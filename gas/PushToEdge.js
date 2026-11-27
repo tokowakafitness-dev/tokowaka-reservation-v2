@@ -5474,8 +5474,9 @@ function setupMetricsProtection() {
   if (st.ok) { _lbWsStatEdit(function (o) { o.protectedAt = o.protectedAt || now; delete o.blockedAt; }); return { ok: true, already: true }; }
   var pr = _lbWsProtectionOf(sh) || sh.protect().setDescription(LB_WS.PROTECT_DESC);
   pr.setWarningOnly(false);
-  var me = Session.getEffectiveUser();
-  pr.addEditor(me);
+  //   ★Session.getEffectiveUser は userinfo.email の権限が要る（appsscript.json に無い・2026-11-27 作業依頼で失敗）。権限は足さない。
+  //     置いた人（＝実行者）と持ち主は removeEditors で外れないので、取れないときは足さずに進む（結果は _lbWsProtState で確かめる）
+  try { pr.addEditor(Session.getEffectiveUser()); } catch (eMe) {}
   pr.removeEditors(pr.getEditors());   // 置いた人と持ち主は外れない
   if (pr.canDomainEdit()) pr.setDomainEdit(false);
   var after = _lbWsProtState(sh);
