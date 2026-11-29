@@ -77,6 +77,7 @@ D1                      その写し ＋ D1で作った枠・引当
 | `remain_shadow_slot` / `remain_shadow` / `remain_shadow_sample` | 設計12 | shadow | 心拍 | — |
 | `squad_digest` / `squad_reads` / `squad_report`（保全部隊が読む口・migration 0040・設計68） | kind（digest／beat）／day（JST）／id=1 | `/squad/digest`（GAS・合言葉・許可リストで組み直した本文だけ・snap_at の新しい側だけ・1種類1行）／`/squad/status` の加算（★部隊の鍵が合った後だけ・1日200回を1つの条件付き UPSERT で）／`/squad/report`（部隊の鍵・★SQUAD_REPORT=on のときだけ・1日6件）・心拍の応答で渡す（handed_at・hand_n：ack が無いまま2時間で渡し直し3回まで）・`/squad/report/ack`（GAS） | `/squad/status`（部隊）・`/quota/status?squad=1`（日次点検 squad_quiet） | 履歴を持たない（上書き）。★氏名・会員番号・自由文の列が無い（I-SQ1）。squad_reads は1日1行ずつ増える（消さない・年に365行） |
 | `write_shadow_log` / `write_shadow_stat` / `calendar_arrival_log` / `fresh_delay_log`（設計54 S1a・migration 0036） | n（GAS が作る8桁の乱数）／(day,key)／id | `/writeshadow`（GAS の送る段から・判定して記録）／calsync の差分（M2）／`/quota/rebuild`（M3）。★WRITE_SHADOW が厳密に "on" のときだけ書く | `/writeshadow/status`（日次点検・作業依頼）| 14日／30日で消す（status の呼び出しで1回50行まで）。★顧客ID・予約ID・予定ID・氏名の列が無い（I84） |
+| `line_wh_seen` / `line_wh_alert` / `line_body_testers` / `line_body_state` / `line_wh_stat` / `line_perf_log`（公式 LINE の受け口・migration 0043・設計72） | event_id（nonce UNIQUE）／kind／customer_id／k／(day,key)／id | `/line/webhook`（★署名が通った後・**オーナーの体重のイベントだけ**受付を応答の前に1つの batch。それ以外は何も置かず本文そのまま GAS へ）・体重の処理（`bodyWrite` を通る）・見回り（`scheduled`・5分ごと）・`/line/testers`（GAS・合言葉・丸ごと入れ替え） | `/line/webhook`（名簿×ONLY の解決・待ち）・見回り・`/quota/status?linewh=1` | seen 3日・stat／perf 30日・state は期限（最長300秒）。★LINE ID を置かない・customer_id は `line_body_*` だけ（I-LW8） |
 
 ### 2-3b. 顧客カルテ（設計28・★Worker だけが書く・D1 が唯一の正本）
 | 表 | 主キー | 書くのは | 読むのは | 備考 |
@@ -329,6 +330,16 @@ trg_alloc_return_pack       同
 | I-SQ7 | **要約の check_id は前進のみ**（snap_at が新しくても check_id が小さい要約は置き換えない） | `squad-read.test.js` I-SQ7 |
 | I-SQ8 | **部隊の鍵は AI に見せない**：Mac の台本は鍵を `IFS= read -r` で1行だけ読み（source しない・600／親700）、ヘッダを secrets/ の下の 600 の一時ファイルで curl に渡してすぐ消し、コマンドライン・出力・記録・inbox・claude の環境（env -i）に出さない。Worker には SHA-256 だけ（入れ替え用に _NEXT） | 会社リポジトリ 90_ops/maintenance-squad/test/test-squad.sh（I-SQ8）・`squad-read.test.js` I-SQ4-4/5 |
 | I-SQ9 | **部隊の報告（④）は列挙と件数だけ。GAS は心拍の応答で受け取り（ack が無いまま2時間たてば Worker が渡し直す・3回まで。GAS は同じ番号を二度送らない＝CacheService で番号を覚える）、もう一度列挙で確かめてから固定の文でオーナー（owner かつ active）へ `_lbPushOnce`（失敗はメール）で送り、結果を ack する**。SQUAD_REPORT が "on" でなければ受けない・渡さない。squad_quiet（部隊が26時間読まない・C）は read_on のときだけ・一度も読まれていなければ出さない | `squad-read.test.js` I-SQ9・`gas-squad.test.js` G3/G4 |
+
+| I-LW1 | **公式 LINE の受け口（/line/webhook・設計72）は署名（X-Line-Signature・生のバイト列の HMAC-SHA256・定数時間）が通るまで処理も転送もせず、D1 に触れない**。鍵 `LINE_CHANNEL_SECRET` が無ければ 503。空の events（検証）も D1 に触れない | `line-webhook.test.js` W1 |
+| I-LW2 | **Worker が自分で処理するのは、要求の全イベントが「テスター名簿（line_body_testers）かつ `LINE_BODY_WORKER_ONLY`（SHA-256(塩＋customer_id) の1つ）に一致する1人（オーナー）の体重のイベント」のときだけ**（2026-11-29 オーナー指示「絶対オーナー以外に反映されないように」）。スイッチ・トークン・ONLY のどれかが無い／形が違う・解決の失敗・webhookEventId なし・他人のイベントが1つでも混ざる → 全員を GAS へ | `line-webhook.test.js` W3・W8 |
+| I-LW3 | **オーナーの体重以外の要求は、受け取った本文のバイト列を1バイトも変えず（Content-Type・X-Line-Signature も LINE のまま）応答の前に GAS へ転送し、GAS が success:true なら 200・それ以外は 500（LINE の再送に任せる）**。Worker はそのとき reply も push もせず、D1 に受付も本文も置かない（D1 が全部使えなくても届く）。1回12秒・打ち切り以外の失敗は1回だけ送り直す | `line-webhook.test.js` W3・W5・W2b |
+| I-LW4 | **オーナーの体重のイベントは、受付（line_wh_seen）を D1 に確定してから 200**。同じ webhookEventId は1回だけ処理。処理の開始は open→processing の条件つき UPDATE・完了は state='processing' を条件に（lost の後は late_done）。D1 が使えなければ本文そのまま GAS へ | `line-webhook.test.js` W2・W2b・W2c |
+| I-LW5 | **返信の文面と Flex は GAS の d1 経路と JSON で完全一致**（gas/MealAi.js の元のコードを vm で動かして突き合わせる）。違いは前回値の出所（D1 の今の答え）・二度押しの判定（1文の UPSERT）・待ちの鍵（customer_id）だけ | `line-webhook.test.js` W4・W4b・W4c |
+| I-LW6 | **体の書き込みは `/body/write` と同じ `bodyWrite` を通る**（I49・I51・body_requests の冪等）。失敗・REQ_REUSED を成功と返さない・二度押しの印を外す | `line-webhook.test.js` W4・W4d、`body-d1.test.js` |
+| I-LW7 | **転送の結果は必ず数える（成功も・往復の ms を perf の 転送 に）** | `line-webhook.test.js` W5 |
+| I-LW8 | **新しい表・console・状態の口・警報の文に LINE ID・氏名・メッセージの本文・体重の値・customer_id（`line_body_*` を除く）・ONLY の値・whToken・鍵を出さない**。テスターは GAS が customer_id だけを送る | `line-webhook.test.js` W7、`gas-line-testers.test.js` G1 |
+| I-LW9 | **警報・開通の知らせの宛先は ONLY に一致する1人（オーナー）の LINE だけ**（0人・2人以上・ONLY なし → 送らない・alert_fail）。種類ごとに6時間に1通・1日4通・送れなければ間引きを消費しない・同時の見回りでも1通。★見回りそのものの停止を GAS の日次点検が見る（`line_webhook`）のは後続（未実装） | `line-webhook.test.js` W9 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。

@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -3836,7 +3836,11 @@ function quotaBuildText(args) {
     if (bstep === 'cutover') return bodyCutover();
     if (bstep === 'copy') return bodyCopy();
     if (bstep === 'verify') return bodyVerify();
-    return 'body は status / arm / cutover / copy / verify のどれか';
+    //   設計72 段B：公式 LINE の受け口のテスター（customer_id だけを Worker へ）／緊急停止
+    if (bstep === 'testers') return maEdgeTestersText_(false);
+    if (bstep === 'testersClear') return maEdgeTestersText_(true);
+    if (bstep === 'linewh') return maEdgeLineWhText_();
+    return 'body は status / arm / cutover / copy / verify / testers / testersClear / linewh のどれか';
   }
   // args.verify を付けたら、D1の行と計算を突き合わせる
   if (a0.verify === true || a0.verify === '1') {

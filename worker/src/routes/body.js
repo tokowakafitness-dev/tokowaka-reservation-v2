@@ -47,7 +47,14 @@ export async function handleBodyWrite(request, env) {
   if (deny) return deny;
   const rj = await readJson(request);
   if (rj.error) return out({ ok: false, code: rj.error }, 400);
-  const b = rj.body;
+  const r = await bodyWrite(env, rj.body);
+  return out(r.body, r.status);
+}
+
+//   本体（設計72 6-1）：HTTP の入口（合言葉・本文の読み取り）と LINE の webhook が同じ関数を通る（I-LW6）
+//   返り値 { status, body }。body は /body/write の応答と同じ形
+export async function bodyWrite(env, b) {
+  const out = (body, status = 200) => ({ status, body });
   const op = String(b.op || ''), channel = String(b.channel || ''), crid = String(b.clientReqId || '');
   const cid = String(b.customerId || ''), date = String(b.date || '');
   if (!['addWeight', 'addFat', 'addInBody'].includes(op)) return out({ ok: false, code: 'BAD_OP' }, 400);
@@ -252,12 +259,21 @@ export async function handleBodySeries(request, env) {
   if (rj.error) return out({ ok: false, code: rj.error }, 400);
   const b = rj.body, cid = String(b.customerId || ''), mode = String(b.mode || '');
   if (!cid) return out({ ok: false, code: 'BAD_REQUEST' }, 400);
-  let fz = String(b.freezeId || '');
-  if (mode === 'live') {
-    //   ★verified の凍結だけ（未確認の写しを LINE ボットに返さない）。無ければ d1 の行だけ
-    const r = await env.DB.prepare(`SELECT freeze_id FROM body_freeze WHERE state = 'verified' ORDER BY started_at DESC LIMIT 1`).first();
-    fz = r ? String(r.freeze_id) : '';
-  } else if (mode !== 'sheet' || !fz) return out({ ok: false, code: 'BAD_MODE' }, 400);
+  if (mode === 'live') return out(await bodyLive(env, cid, b.days));
+  const fz = String(b.freezeId || '');
+  if (mode !== 'sheet' || !fz) return out({ ok: false, code: 'BAD_MODE' }, 400);
+  return out(await bodySeriesOf(env, cid, fz, 'sheet', 0));
+}
+
+//   今の答え（設計72 6-1）：/body/series の live と LINE の webhook が同じ関数を通る
+//   ★verified の凍結だけ（未確認の写しを LINE ボットに返さない）。無ければ d1 の行だけ
+export async function bodyLive(env, cid, days) {
+  const r = await env.DB.prepare(`SELECT freeze_id FROM body_freeze WHERE state = 'verified' ORDER BY started_at DESC LIMIT 1`).first();
+  return bodySeriesOf(env, String(cid), r ? String(r.freeze_id) : '', 'live', days);
+}
+
+async function bodySeriesOf(env, cid, fz, mode, days) {
+  const b = { days };
   const like = fz ? fz + ':%' : '__none__';
   const originCond = mode === 'sheet' ? `origin = 'sheet' AND origin_key LIKE ?` : `(origin = 'd1' OR (origin = 'sheet' AND origin_key LIKE ?))`;
   const [m, g] = await Promise.all([
@@ -266,5 +282,5 @@ export async function handleBodySeries(request, env) {
   ]);
   let rows = synthesizeBody(m.results || []);
   if (mode === 'live' && Number(b.days) > 0) rows = rows.slice(-Math.min(400, Number(b.days)));
-  return out({ ok: true, freezeId: fz || null, rows, goal: pickGoalLine(g.results || []) });
+  return { ok: true, freezeId: fz || null, rows, goal: pickGoalLine(g.results || []) };
 }

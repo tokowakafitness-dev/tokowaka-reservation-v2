@@ -153,6 +153,21 @@ SQUAD_READ_KEY_SHA256_NEXT = ""
 #   ★厳密に "on" のときだけ開く（未設定・打ち間違いは 503）。部隊の鍵で squad_report に書けるようになる＝CEO の守りの判断の後に開く
 # SQUAD_REPORT = "on"
 
+# ---- 公式 LINE の受け口（設計72・/line/webhook）--------------------------------------------
+#   LINE_BODY_WORKER = "on" … テスター（line_body_testers）の体重のイベントを Worker が処理する（★LINE_BODY_WORKER_ONLY の1人だけ。それ以外は全部、本文そのまま GAS へ転送）
+#   書かない（既定）        … Worker は何も処理せず、署名を確かめて全部 GAS へ転送するだけ（今と同じ動き）
+#   ★厳密に "on" のときだけ。書き忘れ・打ち間違いは転送だけに倒れる。"on" にする変更は単独の PR（段B・GAS のテスター同期の反映の後）
+#   ★鍵は Worker の Secret（LINE_CHANNEL_SECRET・LINE_CHANNEL_ACCESS_TOKEN・GAS_WEBHOOK_URL）。ここに書かない（ops/workflows/worker-secret-line.yml）
+# LINE_BODY_WORKER = "on"
+#   LINE_BODY_WORKER_ONLY … ★Worker が処理してよい1人（オーナー）と、警報の宛先。SHA-256("tokowaka-line-body-only-v1:" + customer_id) の小文字16進64桁。
+#     テスター名簿（line_body_testers）とこの1つの両方に一致した人だけ Worker が処理する（二重の絞り・2026-11-29 オーナー指示）。
+#     未設定・形が違う → 誰も処理しない（全員を本文そのまま GAS へ）・警報も送らない。★customer_id そのものは書かない
+LINE_BODY_WORKER_ONLY = "d85d2d0c22b65ca9f321a48a179a604e083b1ec4fdf10ad497d6be8e8679f425"
+
+# 5分ごとの見回り（設計72 §7-4）：止まった受付の数え・掃除・オーナーへの警報
+[triggers]
+crons = ["*/5 * * * *"]
+
 # 契約・顧客・予約。正確さが要るものを置く
 [[d1_databases]]
 binding = "DB"
