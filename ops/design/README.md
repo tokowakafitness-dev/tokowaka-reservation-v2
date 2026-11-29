@@ -44,6 +44,7 @@
 | 68 | `68-squad-read.md` | 保全部隊が要約を無人で読む口（会社の決定0208）：GAS が氏名なしの要約（日次点検・修理の完走の後）と心拍（1時間に1回）を D1 の新しい表へ・部隊は読むだけの鍵（Worker には SHA-256 だけ）・SQUAD_READ=off で D1 0回・squad_quiet（C）・部隊の報告を固定の文で LINE（SQUAD_REPORT=on のときだけ）・/jobs の鍵を D1 より前に。実装・検査済み |
 | 70 | `70-karte-set-layout.md` | 種目の記録の書き方と折り返しを揃える：種目名は1行で独立・セットはその下に折り返さない小片で・同じ重さは「100kg × 15・15」・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品（setPieces）に。会員の画面は別の PR。実装・検査済み |
 | 71 | `71-customer-search-kana.md` | 顧客名簿の検索をひらがなでも当てる：名簿の見出し kana の列を GAS・押し出し・Worker が同じ規則で返し、画面は表記ゆれを畳んで名前と読みに部分一致（読みは表示しない） |
+| 72 | `72-line-webhook-worker.md` | 公式 LINE の webhook を Worker へ（体重の返信を速く・実測4.4〜5.2秒）：署名の検証→受付を D1 に確定してから200→テスターの体重だけ Worker が D1 を直接読み書きして返信（文面・Flex は GAS と JSON で完全一致の突き合わせ）・他は GAS の既存 URL へ転送。follow と vac=off は送信権つきの outbox で確実に届け、それ以外の取りこぼしは5分ごとの見回りが数えてオーナーへ警報。テスター名簿は GAS が customer_id で送る（段A＝転送だけ・段B＝GAS 反映でテスター開通）。migration 0043・スイッチ LINE_BODY_WORKER。関門① 7周で通過（改訂7）・未実装 |
 | P1 | `self-heal-p1.md` | 予約システムが自分で直す（AI なし）P1：点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印・lbSelfHeal は lbNudgeDaily の最後に相乗りし trigger_missing（足すだけ・足した後18本以下）と cancel_notes_unready だけを直す・既定 practice（第8版・関門① 4回・関門② 5回で push 可・決定0201・不変条件 I-H1〜I-H31） |
 
 ## 書き方
