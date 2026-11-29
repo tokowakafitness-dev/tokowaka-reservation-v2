@@ -88,7 +88,17 @@ function world(opt = {}) {
   const w2 = world({ props: { EDGE_URL: '' } });
   ok('G1-11 EDGE_URL が無い → 送らず NOT_CONFIGURED', /NOT_CONFIGURED/.test(w2.ctx.maEdgeTestersText_(false)) && w2.sent.length === 0);
 }
-ok('G1-12 作業依頼 quotaBuild の body から testers／testersClear を呼ぶ',
+{
+  const ctx = { JSON, Math, String, Number, Object, Array, _edgeQuotaStatus: (q) => (q === '?linewh=1' ? { ok: true, build: 'b1', switch: true, keys: { secret: true, token: true, gasUrl: true, only: true },
+    owner_resolved: true, tester_n: 1, last_recv_min: 3, cron_last_min: 1, perf: { n: 5, start_med: 120, code_med: 640 }, fwd_perf: { n: 9, med: 3300 },
+    stat: { '2026-12-01': { recv: 14, fwd_ok: 9, handled_msg: 5 } } } : null) };
+  vm.createContext(ctx); vm.runInContext(pluck(MA, 'maEdgeLineWhText_'), ctx);
+  const t = ctx.maEdgeLineWhText_();
+  ok('G1-13 作業依頼 linewh：数・真偽・中央値だけを並べる', /スイッチ on/.test(t) && /ONLY○/.test(t) && /コード内 640ms/.test(t) && /往復（直近9件の中央値）3300ms/.test(t) && /recv:14/.test(t), t);
+  ctx._edgeQuotaStatus = () => { throw new Error('x'); };
+  ok('G1-14 読めないときは読めないと言う（0 と言わない）', /読めませんでした/.test(ctx.maEdgeLineWhText_()));
+}
+ok('G1-12 作業依頼 quotaBuild の body から testers／testersClear／linewh を呼ぶ', /bstep === 'linewh'\) return maEdgeLineWhText_\(\)/.test(PE) &&
   /bstep === 'testers'\) return maEdgeTestersText_\(false\)/.test(PE) && /bstep === 'testersClear'\) return maEdgeTestersText_\(true\)/.test(PE));
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 設計72 段B GAS のテスター同期 検証: ${pass} passed / ${fail} failed`);

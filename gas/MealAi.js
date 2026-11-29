@@ -1150,6 +1150,26 @@ function maEdgeTestersText_(clear) {
               : 'Worker のテスター表を入れ替えられませんでした（' + r.code + '・照合できた ' + r.resolved + '名）';
 }
 
+/** 公式 LINE の受け口の数と速さ（Worker の /quota/status?linewh=1 を読む・作業依頼 quotaBuild {body:'linewh'}）。数・真偽値・分だけ */
+function maEdgeLineWhText_() {
+  var st;
+  try { st = _edgeQuotaStatus('?linewh=1'); } catch (e) { return '受け口の状態を読めませんでした（' + String((e && e.name) || 'Error') + '）'; }
+  if (!st || st.ok !== true) return '受け口の状態を読めませんでした（' + String((st && st.reason) || 'BAD') + '）';
+  var k = st.keys || {}, p = st.perf || {}, f = st.fwd_perf || {};
+  var out = ['=== 公式 LINE の受け口（' + String(st.build || '') + '）===',
+    'スイッチ ' + (st.switch ? 'on' : 'off') + '・鍵 署名' + (k.secret ? '○' : '×') + ' トークン' + (k.token ? '○' : '×') + ' GAS' + (k.gasUrl ? '○' : '×') + ' ONLY' + (k.only ? '○' : '×')
+      + '・オーナー照合 ' + (st.owner_resolved ? '○' : '×') + '・テスター表 ' + Number(st.tester_n || 0) + '名',
+    '最後の受信 ' + (st.last_recv_min == null ? '—' : st.last_recv_min + '分前') + '・見回り ' + (st.cron_last_min == null ? '—' : st.cron_last_min + '分前'),
+    'オーナーの体重（直近' + Number(p.n || 0) + '件の中央値）起動まで ' + (p.start_med == null ? '—' : p.start_med + 'ms') + '・コード内 ' + (p.code_med == null ? '—' : p.code_med + 'ms'),
+    'GAS への転送の往復（直近' + Number(f.n || 0) + '件の中央値）' + (f.med == null ? '—' : f.med + 'ms')];
+  var days = Object.keys(st.stat || {}).sort().reverse();
+  days.forEach(function (d) {
+    var m = st.stat[d], ks = Object.keys(m).sort();
+    out.push(d + '  ' + ks.map(function (x) { return x + ':' + Number(m[x]); }).join('  '));
+  });
+  return out.join('\n');
+}
+
 /** verified な会員の氏名を並べる。テスター登録で使う正確な表記を確認するため */
 function maListVerifiedNames() {
   var sh = _lbSheet(LINE_BOOKING.MAP_SHEET);
