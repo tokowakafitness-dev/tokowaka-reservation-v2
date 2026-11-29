@@ -38,7 +38,7 @@ import { compatMemberStatus, compatTrainers, compatTrainerReservations,
 
 // 版の印（/health に載せる・認証不要・個人情報なし）。★Worker を変えて出すたびに上げる。
 //   無いと「反映したつもりで入っていない」を外から見分けられない（2026-11-07・設計38 の設置で気づいた）
-export const WORKER_BUILD = '2026-11-29a 設計72 段A 公式 LINE の受け口（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
+export const WORKER_BUILD = '2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
 
 // このオリジンからだけ受ける。ワイルドカードは使わない。
 const ALLOWED_ORIGINS = [
@@ -411,7 +411,7 @@ export default {
     return json({ success: true, ...safe }, origin, 200, { 'X-Worker-Ms': String(Date.now() - t0) });
   },
 
-  // 5分ごとの見回り（設計72 §7-4・wrangler.toml の [triggers] crons）。公式 LINE の受け口の outbox の再送・止まった受付・掃除・警報
+  // 5分ごとの見回り（設計72 §7-4・wrangler.toml の [triggers] crons）。公式 LINE の受け口の止まった受付・掃除・オーナーへの警報
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runLineCron(env, Date.now()));
   },

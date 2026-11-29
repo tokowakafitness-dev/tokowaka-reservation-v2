@@ -1,12 +1,13 @@
 -- 設計72：公式 LINE の webhook（受け口）を Worker へ（体重の返信を速くする）・2026-11-28
 --   ★CREATE IF NOT EXISTS だけ（何度流しても同じ）
---   ★LINE ID・氏名・メッセージの本文・体重の値を置かない（I-LW8）。例外は line_wh_outbox の LINE ID（follow・vac=off・最長24時間）
+--   ★LINE ID・氏名・メッセージの本文・体重の値を置かない（I-LW8）
+--   ★受付・状態を置くのは Worker が処理するオーナーの体重のイベントだけ（それ以外は本文そのまま同期で GAS へ転送し、何も置かない）
 
--- 受付の記録（応答の前に確定・I-LW2）。webhookEventId ごとに1行。3日で消す
+-- 受付の記録（オーナーの体重のイベントだけ・応答の前に確定・I-LW2）。webhookEventId ごとに1行。3日で消す
 CREATE TABLE IF NOT EXISTS line_wh_seen (
   event_id  TEXT PRIMARY KEY,               -- LINE の webhookEventId（仮名の識別子）
   nonce     TEXT NOT NULL UNIQUE,           -- 受付番号（crypto.randomUUID）。この要求が入れた行かを見分ける
-  route     TEXT NOT NULL CHECK (route IN ('worker', 'fwd', 'outbox')),
+  route     TEXT NOT NULL CHECK (route = 'worker'),
   state     TEXT NOT NULL CHECK (state IN ('open', 'processing', 'done', 'failed', 'lost')),
   reason    TEXT,                           -- 失敗の理由の鍵（固定の語だけ）
   at        INTEGER NOT NULL,               -- 受けた時刻（ms）
@@ -14,18 +15,6 @@ CREATE TABLE IF NOT EXISTS line_wh_seen (
 );
 CREATE INDEX IF NOT EXISTS idx_line_wh_seen_state ON line_wh_seen(state, at);
 CREATE INDEX IF NOT EXISTS idx_line_wh_seen_at ON line_wh_seen(at);
-
--- follow・vac=off の転送待ち（送信権つき・I-LW7）。replyToken は入れない
-CREATE TABLE IF NOT EXISTS line_wh_outbox (
-  event_id    TEXT PRIMARY KEY,
-  kind        TEXT NOT NULL CHECK (kind IN ('follow', 'vac_off')),
-  ev_json     TEXT NOT NULL,                -- type・source.userId・postback.data・timestamp・webhookEventId だけ
-  attempts    INTEGER NOT NULL DEFAULT 0,
-  next_at     INTEGER NOT NULL,
-  lease_until INTEGER,
-  created_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_line_wh_outbox_next ON line_wh_outbox(next_at);
 
 -- オーナーへの警報と開通の知らせ（種類ごとに1行・送信権と送信済みを分ける）
 CREATE TABLE IF NOT EXISTS line_wh_alert (

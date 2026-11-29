@@ -5,6 +5,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+
+export const ownerHash = (cid) => createHash('sha256').update('tokowaka-line-body-only-v1:' + cid).digest('hex');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const W = join(HERE, '..');
@@ -59,7 +62,7 @@ export function makeEnv(opt = {}) {
   const env = { LINE_CHANNEL_ID: '1234567890', SHARED_SECRET: 'TEST-INGEST', _db: db, _calls: 0, _blocked: [], _kv: {},
     LINE_CHANNEL_SECRET: 'test-channel-secret-0000', LINE_CHANNEL_ACCESS_TOKEN: 'test-access-token-0000',
     GAS_WEBHOOK_URL: 'https://script.google.com/macros/s/AKfyTEST000/exec?type=webhook&whToken=WHTOKEN-MARK-0000',
-    LINE_BODY_WORKER: 'on', ...(opt.vars || {}) };
+    LINE_BODY_WORKER: 'on', LINE_BODY_WORKER_ONLY: ownerHash('C1'), ...(opt.vars || {}) };
   env._unblock = () => { const b = env._blocked.splice(0); b.forEach((r) => r()); env._blockRe = null; };
   env.DB = makeD1(db, env);
   env.KV = { async get(k) { return env._kv[k] == null ? null : env._kv[k]; }, async put(k, v) { env._kv[k] = v; } };
@@ -85,15 +88,16 @@ export async function sign(secret, bodyStr) {
 
 //   fetch の身代わり。LINE の reply/push と GAS を捕まえる。gas(bodyObj, n) → { status, body, delayMs, throwName } を返す関数で振る舞いを決める
 export function makeNet(clock) {
-  const net = { reply: [], push: [], gas: [], gasRaw: [], other: [],
+  const net = { reply: [], push: [], gas: [], gasRaw: [], gasBytes: [], gasHeaders: [], other: [],
     replyStatus: () => 200, pushStatus: () => 200, gasFn: () => ({ status: 200, body: '{"success":true}' }), hang: null };
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     if (u === 'https://api.line.me/v2/bot/message/reply') { const p = JSON.parse(init.body); net.reply.push(p); return new Response('{}', { status: net.replyStatus(p, net.reply.length) }); }
     if (u === 'https://api.line.me/v2/bot/message/push') { const p = JSON.parse(init.body); net.push.push(p); return new Response('{}', { status: net.pushStatus(p, net.push.length) }); }
     if (u.startsWith('https://script.google.com/')) {
-      net.gasRaw.push(init.body);
-      let b = null; try { b = JSON.parse(init.body); } catch (_) {}
+      const bytes = typeof init.body === 'string' ? Buffer.from(init.body, 'utf8') : Buffer.from(init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : init.body);
+      net.gasRaw.push(bytes.toString('utf8')); net.gasBytes.push(bytes); net.gasHeaders.push({ ...(init.headers || {}) });
+      let b = null; try { b = JSON.parse(bytes.toString('utf8')); } catch (_) {}
       net.gas.push(b);
       if (net.hang) await net.hang;
       const r = net.gasFn(b, net.gas.length) || {};
@@ -110,7 +114,7 @@ export function makeNet(clock) {
 //   入口から webhook を送る。返り値 { status, done }（done＝waitUntil の約束）
 export async function postWebhook(worker, env, payload, opt = {}) {
   const bodyStr = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json; charset=utf-8' };
   if (opt.sig !== null) headers['X-Line-Signature'] = opt.sig || await sign(opt.secret || env.LINE_CHANNEL_SECRET || 'x', bodyStr);
   const waits = [];
   const res = await worker.fetch(new Request('https://w.example/line/webhook', { method: opt.method || 'POST', headers, body: opt.method === 'GET' ? undefined : bodyStr }), env,

@@ -1,31 +1,30 @@
-// 公式 LINE の webhook（受け口）を Worker で受ける（設計72・2026-11-28）
+// 公式 LINE の webhook（受け口）を Worker で受ける（設計72・2026-11-29）
 //
-//   POST /line/webhook … LINE から。署名（X-Line-Signature）で確かめる。体重のイベントだけ Worker が処理し、残りは GAS へ転送する
+//   POST /line/webhook … LINE から。署名（X-Line-Signature）で確かめる
 //   POST /line/testers … GAS から（合言葉）。体重を Worker が処理するテスターの customer_id を丸ごと入れ替える
-//   runLineCron        … 5分ごとの見回り（outbox の再送・止まった受付の数え・掃除・心拍・オーナーへの警報）
+//   runLineCron        … 5分ごとの見回り（止まった受付の数え・掃除・心拍・オーナーへの警報）
 //   lineWhStatus       … 状態の口（/quota/status?linewh=1・数と真偽値と分単位の時刻だけ）
 //
-//   ★署名が通るまで D1 に触れない（I-LW1）。200 を返すのは受付の記録が D1 に確定した後だけ（I-LW2）
-//   ★1つのイベントは Worker か GAS のどちらか一方だけが処理する（I-LW3）
-//   ★鍵・トークン・GAS の URL（whToken を含む）・LINE ID・本文・体重の値を console・応答・D1 の新しい表に出さない（I-LW8）
+//   ★オーナー以外に反映しない（2026-11-29 オーナー指示「絶対オーナー以外に反映されないように」）
+//     ・Worker が自分で処理するのは「要求の全イベントが、テスター名簿 かつ LINE_BODY_WORKER_ONLY（customer_id のハッシュ1つ）に
+//       一致する人の体重のイベント」のときだけ。どちらかが読めない・空・形が不正なら全員を GAS へ
+//     ・それ以外の要求は、受け取った本文のバイト列をそのまま・応答の前に GAS へ転送し、GAS の結果で応答する
+//       （GAS が success:true → 200／それ以外 → 500＝LINE の再送に任せる。今の LINE→GAS 直結と同じ意味）。
+//       Worker は返信も push もしない・本文を D1 に置かない
+//   ★署名が通るまで D1 に触れない（I-LW1）。鍵・トークン・GAS の URL・LINE ID・本文・体重の値を console・応答・D1 の新しい表に出さない（I-LW8）
 
 import { bodyWrite, bodyLive } from './body.js';
 import { requireSecret } from './quota.js';
 import { CUSTOMER_ID_RE } from '../lib/write-covers.js';
 import * as LB from '../lib/line-body.js';
 
-export const LINE_WH_BUILD = '2026-11-29a 設計72 段A';
+export const LINE_WH_BUILD = '2026-11-29b 設計72 段A オーナーだけ（名簿×ONLY・他は本文そのまま同期転送）';
 
 const MAX_BYTES = 1024 * 1024;
 const LINE_API = 'https://api.line.me/v2/bot/message';
-const FWD_TIMEOUT_MS = 12000;      // 転送1回の打ち切り（§7-1）
-const SYNC_TIMEOUT_MS = 10000;     // D1 が使えないときの同期の転送（§3-6）
+const FWD_TIMEOUT_MS = 12000;      // 転送1回の打ち切り
 const RETRY_GAP_MS = 2000;
 const LOST_MS = 2 * 60 * 1000;     // open／processing のまま2分＝止まった（waitUntil は30秒で終わる）
-const OUTBOX_LEASE_MS = 40000;
-const OUTBOX_BACKOFF_MIN = [5, 10, 20, 40, 80];
-const OUTBOX_MAX_ATTEMPTS = 6;
-const UNCONF_KEEP_MS = 24 * 3600 * 1000;
 const ALERT_LEASE_MS = 60000;
 const ALERT_GAP_MS = 6 * 3600 * 1000;
 const ALERT_DAY_MAX = 4;
@@ -34,6 +33,7 @@ const ONCE_W_SEC = 90, ONCE_ASKFAT_SEC = 20;
 const MAX_RESOLVE = 50;
 const TESTERS_MAX = 50;
 const DAY_MS = 24 * 3600 * 1000;
+export const ONLY_SALT = 'tokowaka-line-body-only-v1:';
 //   時刻の鍵（n に ms を入れ、大きい方を残す）
 const TIME_KEYS = new Set(['last_recv_at', 'cron_last_at']);
 
@@ -42,6 +42,7 @@ export const _deps = { now: () => Date.now(), sleep: (ms) => new Promise((r) => 
 
 const S = (sql, ...args) => ({ sql, args });
 const enc = (s) => new TextEncoder().encode(s);
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const rowsOf = (r) => (r && Array.isArray(r.results) ? r.results : []);
 const changesOf = (r) => Number((r && r.meta && r.meta.changes) || 0);
 const isNewRow = (r) => (r && Array.isArray(r.results) ? r.results.length > 0 : changesOf(r) > 0);
@@ -51,6 +52,12 @@ function err(word) { try { console.error('line_wh ' + word); } catch (_) {} }
 
 export function bodyWorkerOn(env) { return String((env && env.LINE_BODY_WORKER) || '') === 'on'; }
 function hasToken(env) { return !!(env && env.LINE_CHANNEL_ACCESS_TOKEN); }
+//   ★Worker が処理してよい1人（オーナー）：SHA-256(ONLY_SALT + customer_id) の小文字16進64桁。形が違えば ''（＝誰も処理しない）
+export function onlyHash(env) {
+  const v = String((env && env.LINE_BODY_WORKER_ONLY) || '');
+  return /^[0-9a-f]{64}$/.test(v) ? v : '';
+}
+export async function cidHash(cid) { return hex(await crypto.subtle.digest('SHA-256', enc(ONLY_SALT + String(cid)))); }
 
 // ================================================================ 署名
 export async function verifyLineSignature(secret, buf, sigB64) {
@@ -71,10 +78,10 @@ async function onceKey(env) {
 }
 export async function onceStateKey(env, cid, gasKey) {
   const mac = await crypto.subtle.sign('HMAC', await onceKey(env), enc(String(gasKey)));
-  return 'once:' + cid + ':' + [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  return 'once:' + cid + ':' + hex(mac).slice(0, 32);
 }
 
-// ================================================================ GAS の URL と転送
+// ================================================================ GAS の URL と転送（本文のバイト列をそのまま）
 export function gasUrl(env) {
   const u = String((env && env.GAS_WEBHOOK_URL) || '');
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec\?/.test(u)) return '';
@@ -82,10 +89,9 @@ export function gasUrl(env) {
   return u;
 }
 
-async function postGas(url, bodyStr, timeoutMs) {
+async function postGas(url, buf, headers, timeoutMs) {
   try {
-    const res = await fetch(url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'application/json' },
-      body: bodyStr, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { method: 'POST', redirect: 'follow', headers, body: buf, signal: AbortSignal.timeout(timeoutMs) });
     if (res.status !== 200) return { ok: false, key: 'fwd_http' };
     let j = null;
     try { j = JSON.parse(await res.text()); } catch (_) { return { ok: false, key: 'fwd_http' }; }
@@ -96,17 +102,19 @@ async function postGas(url, bodyStr, timeoutMs) {
   }
 }
 
-//   1回12秒・打ち切り以外の失敗で、経過が12秒未満なら2秒あけて1回だけ送り直す（最悪 12＋2＋12＝26秒）
-export async function forwardToGas(env, events, destination) {
+//   受け取った本文（ArrayBuffer）を1バイトも変えずに GAS へ。Content-Type と X-Line-Signature も LINE から来たまま付ける
+//   1回12秒・打ち切り以外の失敗で、経過が12秒未満なら2秒あけて1回だけ送り直す（GAS の処理はどれも二度届いて害が無い・関門② 再審）
+export async function forwardRaw(env, buf, inHeaders) {
   const url = gasUrl(env);
-  if (!url) return { ok: false, key: 'fwd_unconfigured' };
-  const bodyStr = JSON.stringify({ destination: destination == null ? '' : destination, events });
+  if (!url) return { ok: false, key: 'fwd_unconfigured', tries: 0 };
+  const headers = { 'Content-Type': inHeaders.get('Content-Type') || 'application/json; charset=utf-8' };
+  const sig = inHeaders.get('X-Line-Signature');
+  if (sig) headers['X-Line-Signature'] = sig;
   const t0 = _deps.now();
-  const r = await postGas(url, bodyStr, FWD_TIMEOUT_MS);
-  if (r.ok || r.key === 'fwd_timeout') return r;
-  if (_deps.now() - t0 >= FWD_TIMEOUT_MS) return r;
+  const r = await postGas(url, buf, headers, FWD_TIMEOUT_MS);
+  if (r.ok || r.key === 'fwd_timeout' || _deps.now() - t0 >= FWD_TIMEOUT_MS) return { ...r, tries: 1 };
   await _deps.sleep(RETRY_GAP_MS);
-  return postGas(url, bodyStr, FWD_TIMEOUT_MS);
+  return { ...(await postGas(url, buf, headers, FWD_TIMEOUT_MS)), tries: 2 };
 }
 
 // ================================================================ LINE の API（reply・push）
@@ -163,19 +171,17 @@ class Perf {
 }
 
 // ================================================================ 振り分け（§4）
-//   返り値：'worker'｜'fwd'｜'outbox'
+//   返り値：'worker'｜'fwd'。follow・vac=* はいつも 'fwd'（本文そのまま同期転送）
 export function classify(ev, ctx) {
   const t = ev && ev.type;
   const uid = ev && ev.source && ev.source.userId;
-  if (t === 'follow') return uid ? 'outbox' : 'fwd';
+  if (!ctx.on) return 'fwd';
   if (t === 'postback') {
     const d = String((ev.postback && ev.postback.data) || '');
-    if (d === 'vac=off') return uid ? 'outbox' : 'fwd';
-    if (d === 'vac=test') return 'fwd';
-    if (ctx.on && d.indexOf('ma=') === 0 && ctx.who(uid)) return 'worker';
+    if (d.indexOf('ma=') === 0 && ctx.who(uid)) return 'worker';
     return 'fwd';
   }
-  if (t === 'message' && ev.message && ev.message.type === 'text' && ctx.on) {
+  if (t === 'message' && ev.message && ev.message.type === 'text') {
     const w = ctx.who(uid);
     if (w) {
       const text = String(ev.message.text || '').trim();
@@ -192,25 +198,25 @@ function needsResolve(ev) {
   return false;
 }
 
-//   テスターと会員の解決（§5）：1回の SELECT。直接入力の待ちも同じ文で見る
-async function resolveTesters(env, events, now) {
-  const uids = [...new Set(events.filter(needsResolve).map((e) => e.source.userId))].slice(0, MAX_RESOLVE);
+//   テスターと会員の解決（§5）：1回の SELECT。★テスター名簿 かつ ONLY のハッシュに一致した1人だけを返す（二重の絞り）
+async function resolveOwner(env, events, now, only) {
   const map = new Map();
+  if (!only) return map;
+  const uids = [...new Set(events.filter(needsResolve).map((e) => e.source.userId))].slice(0, MAX_RESOLVE);
   if (!uids.length) return map;
   const r = await env.DB.prepare(`SELECT c.line_user_id AS u, c.customer_id AS cid, s.v AS aw
       FROM customers c JOIN line_body_testers t ON t.customer_id = c.customer_id
       LEFT JOIN line_body_state s ON s.k = 'await:' || c.customer_id AND s.expires_at > ?
       WHERE c.line_user_id IN (${uids.map(() => '?').join(', ')})`).bind(now, ...uids).all();
-  const seen = new Map();
-  for (const x of rowsOf(r)) seen.set(x.u, (seen.get(x.u) || 0) + 1);
-  for (const x of rowsOf(r)) if (seen.get(x.u) === 1 && CUSTOMER_ID_RE.test(String(x.cid))) map.set(x.u, { cid: String(x.cid), aw: x.aw || null });
+  const rows = rowsOf(r);
+  const n = new Map();
+  for (const x of rows) n.set(x.u, (n.get(x.u) || 0) + 1);
+  for (const x of rows) {
+    if (n.get(x.u) !== 1 || !CUSTOMER_ID_RE.test(String(x.cid))) continue;
+    if ((await cidHash(x.cid)) !== only) continue;
+    map.set(x.u, { cid: String(x.cid), aw: x.aw || null });
+  }
   return map;
-}
-
-function outboxForm(ev) {
-  const o = { type: ev.type, source: { type: 'user', userId: ev.source.userId }, timestamp: ev.timestamp, webhookEventId: ev.webhookEventId };
-  if (ev.type === 'postback') o.postback = { data: String(ev.postback.data) };
-  return o;
 }
 
 // ================================================================ /line/webhook
@@ -233,58 +239,65 @@ export async function handleLineWebhook(request, env, ctx) {
   if (!events.length) return new Response(null, { status: 200 });
 
   const now = _deps.now();
-  const on = bodyWorkerOn(env) && hasToken(env);
+  const only = onlyHash(env);
+  const on = bodyWorkerOn(env) && hasToken(env) && !!only;
   let who = new Map();
   if (on) {
-    try { who = await resolveTesters(env, events, now); } catch (_) { who = new Map(); err('resolve_fail'); }
+    try { who = await resolveOwner(env, events, now, only); } catch (_) { who = new Map(); err('resolve_fail'); }
   }
-  const items = events.map((ev, i) => {
+  const items = events.map((ev) => {
     const id = ev && typeof ev.webhookEventId === 'string' && ev.webhookEventId ? ev.webhookEventId.slice(0, 128) : '';
-    //   ★webhookEventId が無いイベントは受付の記録に入れられない＝Worker では処理せず必ず転送（§3-7）
+    //   ★webhookEventId が無いイベントは受付の記録に入れられない＝Worker では処理しない
     const route = id ? classify(ev, { on, who: (u) => (u ? who.get(u) : null) }) : 'fwd';
     const w = route === 'worker' ? who.get(ev.source.userId) : null;
-    return { i, ev, id, route, cid: w ? w.cid : '', nonce: id ? crypto.randomUUID() : '', isNew: !id };
+    return { ev, id, route, cid: w ? w.cid : '', nonce: id ? crypto.randomUUID() : '', isNew: false };
   });
 
-  //   受付の記録（応答の前・1つの batch・§3-6）。イベント i の文を batch の i 番目に置く
-  const withId = items.filter((x) => x.id);
-  const stmts = withId.map((x) => S(`INSERT INTO line_wh_seen (event_id, nonce, route, state, at) VALUES (?, ?, ?, 'open', ?)
-                                      ON CONFLICT DO NOTHING RETURNING event_id`, x.id, x.nonce, x.route, now));
-  for (const x of withId) {
-    if (x.route !== 'outbox') continue;
-    stmts.push(S(`INSERT INTO line_wh_outbox (event_id, kind, ev_json, attempts, next_at, lease_until, created_at)
-                  SELECT ?, ?, ?, 0, ?, NULL, ? WHERE EXISTS (SELECT 1 FROM line_wh_seen WHERE event_id = ? AND nonce = ?)
-                  ON CONFLICT(event_id) DO NOTHING`,
-      x.id, x.ev.type === 'follow' ? 'follow' : 'vac_off', JSON.stringify(outboxForm(x.ev)), now, now, x.id, x.nonce));
-  }
+  //   ★1つでも Worker の担当でないイベントがあれば、要求をまるごと本文そのまま GAS へ（Worker は何も処理しない）
+  if (!items.every((x) => x.route === 'worker')) return passThrough(env, ctx, request, buf, events.length, now, 'pass');
+
+  //   ここから先はオーナーの体重のイベントだけの要求。受付の記録（応答の前・1つの batch）
+  const stmts = items.map((x) => S(`INSERT INTO line_wh_seen (event_id, nonce, route, state, at) VALUES (?, ?, 'worker', 'open', ?)
+                                    ON CONFLICT DO NOTHING RETURNING event_id`, x.id, x.nonce, now));
   let res;
   try { res = await batch(env, stmts); } catch (_) {
-    //   ★D1 が使えない：Worker は何も処理せず、元の本文をそのまま GAS へ同期で転送し、GAS の結果で応答（§3-6）
+    //   ★D1 が使えない：Worker は何も処理せず、本文そのまま同期で GAS へ（GAS の結果で応答）
     err('d1_down');
-    const url = gasUrl(env);
-    if (!url) return new Response(null, { status: 500 });
-    const r = await postGas(url, new TextDecoder().decode(buf), SYNC_TIMEOUT_MS);
-    return new Response(null, { status: r.ok ? 200 : 500 });
+    return passThrough(env, ctx, request, buf, events.length, now, 'd1_down');
   }
-  withId.forEach((x, k) => { x.isNew = isNewRow(res[k]); });
-
-  const work = processAll(env, items, String(payload.destination || ''), now);
+  items.forEach((x, k) => { x.isNew = isNewRow(res[k]); });
+  const work = processOwner(env, items, now);
   if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work); else await work;
   return new Response(null, { status: 200 });
 }
 
-async function processAll(env, items, destination, recvAt) {
+//   本文そのまま・応答の前に GAS へ。GAS が success:true なら 200、それ以外は 500（LINE の再送に任せる）
+async function passThrough(env, ctx, request, buf, n, now, why) {
+  const perf = new Perf('転送', null);
+  const r = await forwardRaw(env, buf, request.headers);
+  perf.mark('転送');
+  //   数えるのは応答の後（数えに失敗しても応答は変えない）
+  const rec = (async () => {
+    const st = new Stats(now);
+    st.add('recv', n); st.max('last_recv_at', now);
+    st.add('pass', 1);
+    if (why === 'd1_down') st.add('d1_down');
+    st.add(r.key);
+    if (r.tries === 2) st.add('fwd_retry');
+    if (!r.ok) st.add('fwd_500');
+    try { await perf.save(env, null); } catch (_) {}
+    await st.flush(env);
+  })();
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(rec.catch(() => {})); else await rec.catch(() => {});
+  return new Response(null, { status: r.ok ? 200 : 500 });
+}
+
+async function processOwner(env, items, recvAt) {
   const st = new Stats(recvAt);
   st.add('recv', items.length);
   st.max('last_recv_at', recvAt);
-  for (const x of items) {
-    if (!x.id) st.add('no_event_id');
-    else if (!x.isNew) st.add('dup');
-  }
-  try {
-    await Promise.all([runWorkerEvents(env, items.filter((x) => x.id && x.isNew && x.route === 'worker'), st),
-      runForward(env, items.filter((x) => x.isNew && x.route !== 'worker'), destination, st)]);
-  } catch (_) { err('process_fail'); }
+  for (const x of items) if (!x.isNew) st.add('dup');
+  try { await runWorkerEvents(env, items.filter((x) => x.isNew), st); } catch (_) { err('process_fail'); }
   await st.flush(env);
 }
 
@@ -302,72 +315,9 @@ async function finishSeen(env, x, state, reason, st) {
   } catch (_) { err('finish_fail'); }
 }
 
-//   送信権（§7-3）：即時の転送も見回りも同じ関数を通す
-export async function claimOutbox(env, eventId, now) {
-  const r = await env.DB.prepare(`UPDATE line_wh_outbox SET lease_until = ?, attempts = attempts + 1
-      WHERE event_id = ? AND (lease_until IS NULL OR lease_until < ?) RETURNING event_id, attempts, ev_json, created_at`)
-    .bind(now + OUTBOX_LEASE_MS, eventId, now).all();
-  const row = rowsOf(r)[0];
-  return row ? { id: String(row.event_id), attempts: Number(row.attempts), evJson: String(row.ev_json), createdAt: Number(row.created_at) } : null;
-}
-function outboxDone(id, now) {
-  return [S(`DELETE FROM line_wh_outbox WHERE event_id = ?`, id),
-    S(`UPDATE line_wh_seen SET state = 'done', done_at = ? WHERE event_id = ? AND route = 'outbox' AND state = 'open'`, now, id)];
-}
-function outboxGiveUp(id, now, reason) {
-  return [S(`DELETE FROM line_wh_outbox WHERE event_id = ?`, id),
-    S(`UPDATE line_wh_seen SET state = 'failed', reason = ?, done_at = ? WHERE event_id = ? AND route = 'outbox' AND state = 'open'`, reason, now, id)];
-}
-function outboxRelease(id, nextAt) {
-  return [S(`UPDATE line_wh_outbox SET next_at = ?, lease_until = NULL WHERE event_id = ?`, nextAt, id)];
-}
-
-async function runForward(env, list, destination, st) {
-  if (!list.length) return;
-  const sendable = [];
-  for (const x of list) {
-    try {
-      if (!x.id) sendable.push({ x, kind: 'noid' });
-      else if (x.route === 'fwd') { if (await claimProcessing(env, x)) sendable.push({ x, kind: 'fwd' }); else st.add('late_start'); }
-      else if (x.route === 'outbox') {
-        //   claim は送信権としてだけ使い、束には受けたときの元のイベント（replyToken つき）を入れる
-        const c = await claimOutbox(env, x.id, _deps.now());
-        if (c) sendable.push({ x, kind: 'outbox', c });
-      }
-    } catch (_) { err('claim_fail'); }
-  }
-  if (!sendable.length) return;
-  const perf = new Perf('転送', null);
-  const r = await forwardToGas(env, sendable.map((s) => s.x.ev), destination);
-  perf.mark('転送');
-  await perf.save(env, null);
-  const now = _deps.now();
-  st.add(r.key);
-  const stmts = [];
-  if (r.ok) {
-    for (const s of sendable) {
-      if (s.kind === 'outbox') stmts.push(...outboxDone(s.x.id, now));
-    }
-  } else {
-    let lost = 0;
-    for (const s of sendable) {
-      if (s.kind === 'outbox') stmts.push(...outboxRelease(s.x.id, now + OUTBOX_BACKOFF_MIN[0] * 60000));
-      else if (r.key !== 'fwd_timeout') lost++;
-    }
-    st.add('fwd_lost_msg', lost);
-  }
-  try { await batch(env, stmts); } catch (_) { err('fwd_record_fail'); }
-  for (const s of sendable) if (s.kind === 'fwd') await finishSeen(env, s.x, r.ok ? 'done' : 'failed', r.ok ? null : r.key, st);
-}
-
 // ================================================================ 体重の処理（§6）
-//   ★会員ごとに並べて、会員どうしは並行に処理する（1人の返信の遅れで他の会員が waitUntil の30秒を超えないように・関門② 中3）。
-//     同じ会員の中は受けた順（待ち・二度押しの順序を保つ）
-async function runWorkerEvents(env, list, st) {
-  const byCid = new Map();
-  for (const x of list) { if (!byCid.has(x.cid)) byCid.set(x.cid, []); byCid.get(x.cid).push(x); }
-  await Promise.all([...byCid.values()].map((xs) => runWorkerSeq(env, xs, st)));
-}
+//   ★Worker が処理するのはオーナー1人だけ（ONLY）＝受けた順に1件ずつ（待ち・二度押しの順序を保つ）
+async function runWorkerEvents(env, list, st) { return runWorkerSeq(env, list, st); }
 async function runWorkerSeq(env, list, st) {
   for (const x of list) {
     let got = false;
@@ -550,10 +500,15 @@ const pushText = (kind, c) => (kind === 'hello1' ? '【予約システム】LINE
   : kind === 'hello2' ? `【予約システム】LINE の受け口が動き始めました（受信 ${c.recv}・転送成功 ${c.ok}・失敗 ${c.fail}）。`
     : `【予約システム】LINE の受け口で失敗があります（転送 ${c.fwd}件・返信 ${c.reply}件・記録 ${c.write}件）。CEO に伝えてください。`);
 
-async function ownerTargets(env) {
-  const r = await env.DB.prepare(`SELECT DISTINCT line_user_id AS u FROM trainers
-      WHERE role = 'owner' AND active = 1 AND line_user_id IS NOT NULL AND line_user_id <> '' ORDER BY line_user_id LIMIT 3`).all();
-  return rowsOf(r).map((x) => String(x.u));
+//   ★警報の宛先はオーナー1人だけ（固定）：customers のうち SHA-256(ONLY_SALT + customer_id) が LINE_BODY_WORKER_ONLY に一致する1行の LINE ID。
+//     0行・2行以上・ONLY が無い・形が違う → 誰にも送らない（alert_fail）
+export async function ownerTarget(env) {
+  const only = onlyHash(env);
+  if (!only) return null;
+  const rows = rowsOf(await env.DB.prepare(`SELECT customer_id AS cid, line_user_id AS u FROM customers WHERE line_user_id IS NOT NULL AND line_user_id <> ''`).all());
+  const hit = [];
+  for (const x of rows) if ((await cidHash(x.cid)) === only) hit.push(String(x.u));
+  return hit.length === 1 ? hit[0] : null;
 }
 
 //   送信権を取り、送れたら送信済みにする。送れなかったら間引きを消費しない（§7-5）
@@ -574,59 +529,37 @@ async function sendAlert(env, kind, text, now, st) {
          RETURNING kind`, kind, now + ALERT_LEASE_MS, day, now, now - ALERT_GAP_MS, ALERT_DAY_MAX);
   const got = rowsOf(await env.DB.prepare(claim.sql).bind(...claim.args).all()).length === 1;
   if (!got) return false;
-  let ok = 0;
-  if (hasToken(env)) {
-    const to = await ownerTargets(env);
-    for (const u of to) {
-      const s = await lineApi(env, '/push', { to: u, messages: [{ type: 'text', text }] });
-      if (s === 200) ok++; else st.add('alert_fail');
-    }
-    if (!to.length) st.add('alert_fail');
-  } else st.add('alert_fail');
-  if (ok > 0) {
+  let ok = false;
+  const to = hasToken(env) ? await ownerTarget(env) : null;
+  if (to) {
+    const s = await lineApi(env, '/push', { to, messages: [{ type: 'text', text }] });
+    ok = s === 200;
+  }
+  if (ok) {
     await env.DB.prepare(`UPDATE line_wh_alert SET last_sent_at = ?, n_day = n_day + 1, lease_until = NULL WHERE kind = ?`).bind(now, kind).run();
     st.add('alert_sent');
     return true;
   }
+  st.add('alert_fail');
   await env.DB.prepare(`UPDATE line_wh_alert SET lease_until = NULL WHERE kind = ?`).bind(kind).run();
   return false;
 }
+
+const FWD_FAIL_KEYS = ['fwd_http', 'fwd_gas_false', 'fwd_timeout', 'fwd_unconfigured'];
 
 export async function runLineCron(env, nowArg) {
   const now = nowArg == null ? _deps.now() : nowArg;
   const st = new Stats(now);
   const step = async (name, fn) => { try { await fn(); } catch (_) { err('cron_' + name); } };
 
-  // 1. outbox の期限の来た行を5件まで送り直す（replyToken なしの最小の形）
-  await step('outbox', async () => {
-    const due = rowsOf(await env.DB.prepare(`SELECT event_id FROM line_wh_outbox WHERE next_at <= ? AND (lease_until IS NULL OR lease_until < ?)
-        ORDER BY next_at LIMIT 5`).bind(now, now).all());
-    for (const d of due) {
-      const c = await claimOutbox(env, String(d.event_id), now);
-      if (!c) continue;
-      let ev = null;
-      try { ev = JSON.parse(c.evJson); } catch (_) { ev = null; }
-      const r = ev ? await forwardToGas(env, [ev], '') : { ok: false, key: 'fwd_http' };
-      const t = _deps.now();
-      if (r.ok) { st.add('fwd_retry_ok'); await batch(env, outboxDone(c.id, t)); continue; }
-      st.add(r.key);
-      const unconfKeep = r.key === 'fwd_unconfigured' && t - c.createdAt < UNCONF_KEEP_MS;
-      if (!unconfKeep && (c.attempts >= OUTBOX_MAX_ATTEMPTS || r.key === 'fwd_unconfigured')) {
-        st.add('fwd_gave_up'); await batch(env, outboxGiveUp(c.id, t, r.key)); continue;
-      }
-      const gapMin = unconfKeep ? 5 : OUTBOX_BACKOFF_MIN[Math.min(c.attempts, OUTBOX_BACKOFF_MIN.length) - 1];
-      await batch(env, outboxRelease(c.id, t + gapMin * 60000));
-    }
-  });
-
-  // 2. 止まった受付を数える（route＝outbox は outbox の持ち主が動かす＝ここでは数えない）
+  // 1. 止まった受付を数える（Worker の担当＝オーナーの体重だけ）
   await step('lost', async () => {
     const r = await env.DB.prepare(`UPDATE line_wh_seen SET state = 'lost', reason = 'lost', done_at = ?
-        WHERE route IN ('worker', 'fwd') AND state IN ('open', 'processing') AND at < ? RETURNING route`).bind(now, now - LOST_MS).all();
-    for (const x of rowsOf(r)) st.add(x.route === 'worker' ? 'worker_lost' : 'fwd_lost_msg');
+        WHERE state IN ('open', 'processing') AND at < ? RETURNING route`).bind(now, now - LOST_MS).all();
+    st.add('worker_lost', rowsOf(r).length);
   });
 
-  // 3. 掃除（1回につき各100行まで）
+  // 2. 掃除（1回につき各100行まで）
   await step('clean', async () => {
     await batch(env, [
       S(`DELETE FROM line_wh_seen WHERE event_id IN (SELECT event_id FROM line_wh_seen WHERE at < ? LIMIT 100)`, now - 3 * DAY_MS),
@@ -636,30 +569,28 @@ export async function runLineCron(env, nowArg) {
     ]);
   });
 
-  // 4. 心拍
+  // 3. 心拍
   st.max('cron_last_at', now);
   await st.flush(env);
   const st2 = new Stats(now);
 
-  // 5. 警報と開通の知らせ
+  // 4. 警報と開通の知らせ（宛先はオーナー1人だけ）
   await step('alert', async () => {
     const day = LB.jstToday(now);
     const m = {};
     for (const x of rowsOf(await env.DB.prepare(`SELECT key, n FROM line_wh_stat WHERE day = ?`).bind(day).all())) m[x.key] = Number(x.n) || 0;
-    const ob = await env.DB.prepare(`SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM line_wh_outbox`).first();
-    const stale = ob && Number(ob.n) > 0 && ob.oldest != null && now - Number(ob.oldest) > 30 * 60000 ? Number(ob.n) : 0;
     const g = (k) => m[k] || 0;
-    const c = { fwd: g('fwd_lost_msg') + g('fwd_gave_up') + g('fwd_unconfigured') + g('fwd_timeout') + stale,
-      reply: g('reply_fail'), write: g('write_fail') + g('worker_lost') };
-    if (g('fwd_gave_up') + g('fwd_unconfigured') + stale > 0) await sendAlert(env, 'fwd', pushText('fwd', c), now, st2);
-    if (g('reply_fail') + g('write_fail') + g('worker_lost') + g('fwd_lost_msg') + g('fwd_timeout') > 0) await sendAlert(env, 'worker', pushText('worker', c), now, st2);
+    const fwdN = FWD_FAIL_KEYS.reduce((a, k) => a + g(k), 0);
+    const c = { fwd: fwdN, reply: g('reply_fail'), write: g('write_fail') + g('worker_lost') };
+    if (fwdN > 0) await sendAlert(env, 'fwd', pushText('fwd', c), now, st2);
+    if (c.reply + c.write > 0) await sendAlert(env, 'worker', pushText('worker', c), now, st2);
     if (hasToken(env)) await sendAlert(env, 'hello1', pushText('hello1'), now, st2);
     const tot = {};
     for (const x of rowsOf(await env.DB.prepare(`SELECT key, SUM(n) AS n FROM line_wh_stat GROUP BY key`).all())) tot[x.key] = Number(x.n) || 0;
     const T = (k) => tot[k] || 0;
     if (T('recv') > 0 && hasToken(env)) {
-      await sendAlert(env, 'hello2', pushText('hello2', { recv: T('recv'), ok: T('fwd_ok') + T('fwd_retry_ok'),
-        fail: T('fwd_http') + T('fwd_gas_false') + T('fwd_timeout') + T('fwd_unconfigured') + T('fwd_lost_msg') + T('fwd_gave_up') + T('reply_fail') + T('write_fail') + T('worker_lost') }), now, st2);
+      await sendAlert(env, 'hello2', pushText('hello2', { recv: T('recv'), ok: T('fwd_ok') + T('handled_msg') + T('handled_tap') - T('write_fail') - T('reply_fail'),
+        fail: FWD_FAIL_KEYS.reduce((a, k) => a + T(k), 0) + T('reply_fail') + T('write_fail') + T('worker_lost') }), now, st2);
     }
   });
   await st2.flush(env);
@@ -676,20 +607,21 @@ export async function lineWhStatus(env, now) {
   const tmax = async (k) => { const r = await env.DB.prepare(`SELECT MAX(n) AS n FROM line_wh_stat WHERE key = ?`).bind(k).first(); return r && r.n != null ? Number(r.n) : null; };
   const minAgo = (t) => (t == null ? null : Math.floor((now - t) / 60000));
   const testers = await env.DB.prepare(`SELECT COUNT(*) AS n FROM line_body_testers`).first();
-  const ob = await env.DB.prepare(`SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM line_wh_outbox`).first();
-  const perf = rowsOf(await env.DB.prepare(`SELECT start_ms, total_ms FROM line_perf_log WHERE tag IN ('メッセージ', 'タップ') ORDER BY id DESC LIMIT 30`).all());
   const med = (a) => { const b = a.filter((v) => v != null).map(Number).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+  const perfW = rowsOf(await env.DB.prepare(`SELECT start_ms, total_ms FROM line_perf_log WHERE tag IN ('メッセージ', 'タップ') ORDER BY id DESC LIMIT 30`).all());
+  const perfF = rowsOf(await env.DB.prepare(`SELECT total_ms FROM line_perf_log WHERE tag = '転送' ORDER BY id DESC LIMIT 30`).all());
   const recvToday = (stat[days[0]] && stat[days[0]].recv) || 0;
   return {
     ok: true, build: LINE_WH_BUILD,
     switch: bodyWorkerOn(env),
-    keys: { secret: !!env.LINE_CHANNEL_SECRET, token: hasToken(env), gasUrl: !!gasUrl(env) },
+    keys: { secret: !!env.LINE_CHANNEL_SECRET, token: hasToken(env), gasUrl: !!gasUrl(env), only: !!onlyHash(env) },
+    owner_resolved: !!(await ownerTarget(env)),
     tester_n: Number(testers && testers.n) || 0,
     stat,
     last_recv_min: minAgo(await tmax('last_recv_at')),
     cron_last_min: minAgo(await tmax('cron_last_at')),
-    outbox: { n: Number(ob && ob.n) || 0, oldest_min: ob && ob.oldest != null ? minAgo(Number(ob.oldest)) : null },
-    perf: { n: perf.length, start_med: med(perf.map((p) => p.start_ms)), code_med: med(perf.map((p) => p.total_ms)) },
-    est_writes_today: recvToday * 6 + 300,
+    perf: { n: perfW.length, start_med: med(perfW.map((p) => p.start_ms)), code_med: med(perfW.map((p) => p.total_ms)) },
+    fwd_perf: { n: perfF.length, med: med(perfF.map((p) => p.total_ms)) },
+    est_writes_today: recvToday * 3 + 300,
   };
 }
