@@ -728,7 +728,8 @@ function maAddTesterByName(name) {
   if (list.indexOf(m.lineUserId) >= 0) return '「' + m.name + '」は既にテスターです';
   list.push(m.lineUserId);
   props.setProperty(MA_PROP.TESTERS, list.join(','));
-  var msg = '「' + m.name + '」をテスターに追加しました（現在 ' + list.length + '名）';
+  MA_TESTERS_MEMO = null;
+  var msg = '「' + m.name + '」をテスターに追加しました（現在 ' + list.length + '名）' + maSyncEdgeTestersNote_();
   Logger.log(msg);
   return msg;
 }
@@ -742,7 +743,8 @@ function maRemoveTesterByName(name) {
     .map(function (x) { return String(x).trim(); }).filter(Boolean);
   var next = list.filter(function (x) { return x !== m.lineUserId; });
   props.setProperty(MA_PROP.TESTERS, next.join(','));
-  var msg = '「' + m.name + '」をテスターから外しました（現在 ' + next.length + '名）';
+  MA_TESTERS_MEMO = null;
+  var msg = '「' + m.name + '」をテスターから外しました（現在 ' + next.length + '名）' + maSyncEdgeTestersNote_();
   Logger.log(msg);
   return msg;
 }
@@ -1057,15 +1059,95 @@ function maSyncTestersFromNames() {
   });
 
   props.setProperty(MA_PROP.TESTERS, ok.map(function (x) { return x.uid; }).join(','));
+  MA_TESTERS_MEMO = null;
+  var edgeNote = maSyncEdgeTestersNote_();
 
   var msg = '=== テスター同期 ===\n'
     + '  開いた相手 ' + ok.length + '名\n'
     + ok.map(function (x) { return '    ' + x.name + '  ' + x.uid.slice(0, 8) + '…'; }).join('\n')
     + (ng.length ? '\n  見つからなかった氏名 ' + ng.length + '件\n    ' + ng.join('\n    ')
         + '\n  → maListVerifiedNames() で正確な表記を確認してください' : '')
-    + '\n\n  ここに載っていない会員が数字を送っても、何も返りません。';
+    + '\n\n  ここに載っていない会員が数字を送っても、何も返りません。' + edgeNote;
   Logger.log(msg);
   return msg;
+}
+
+/* ============================================================
+ *  設計72 段B：テスターを Worker の受け口へ（公式 LINE の webhook を Worker が受けるとき、体重を Worker が返す相手）
+ *  ★送るのは customer_id だけ。LINE ID・氏名は送らない（I-LW8・G1）
+ *  ★LINE ID → customer_id は、D1 の customers.line_user_id と同じ判定（_edgeVerifiedLineByRow＝verified の先の行だけ）
+ *  ★送れなかったとき Worker の表は前のまま（入れ替えは全部か無か）。緊急停止は maClearEdgeTesters（作業依頼 quotaBuild {body:'testersClear'}）
+ * ============================================================ */
+
+/** いまのテスター（MEAL_TESTERS）を customer_id にする。{ ids, unresolved } */
+function maTesterCustomerIds_() {
+  var raw = PropertiesService.getScriptProperties().getProperty(MA_PROP.TESTERS) || '';
+  var want = {};
+  raw.split(',').map(function (x) { return String(x).trim(); }).filter(Boolean).forEach(function (u) { want[u] = 1; });
+  var n = Object.keys(want).length;
+  if (!n) return { ids: [], unresolved: 0 };
+  var sh = _lbSheet(LINE_BOOKING.MAP_SHEET);
+  var last = sh ? sh.getLastRow() : 0;
+  if (last < 2) return { ids: [], unresolved: n };
+  var v = sh.getRange(2, 1, last - 1, MAP_COL.AUTH_STATE).getValues();
+  var lids = _edgeVerifiedLineByRow(v);
+  var ids = [], seen = {}, hit = {};
+  for (var i = 0; i < v.length; i++) {
+    if (!lids[i] || !want[lids[i]]) continue;
+    var cid = String(v[i][MAP_COL.CUSTOMER_ID - 1] || '');
+    if (!cid || seen[cid]) continue;
+    seen[cid] = 1; hit[lids[i]] = 1; ids.push(cid);
+  }
+  return { ids: ids, unresolved: n - Object.keys(hit).length };
+}
+
+/** Worker の /line/testers へ（合言葉つき）。返り値 { ok, n, code }。件数だけ */
+function maPostEdgeTesters_(body) {
+  var url = _edgeProp('EDGE_URL'), secret = _edgeProp('EDGE_SECRET');
+  if (!url || !secret) return { ok: false, code: 'NOT_CONFIGURED' };
+  try {
+    var res = UrlFetchApp.fetch(String(url).replace(/\/+$/, '') + '/line/testers', {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(body),
+      headers: { 'X-Ingest-Secret': secret }, muteHttpExceptions: true
+    });
+    var j = {}; try { j = JSON.parse(res.getContentText() || '{}'); } catch (e) { j = {}; }
+    if (res.getResponseCode() !== 200 || j.ok !== true) return { ok: false, code: String(j.code || ('HTTP_' + res.getResponseCode())) };
+    return { ok: true, n: Number(j.n) || 0 };
+  } catch (e2) { return { ok: false, code: 'FETCH_FAILED' }; }
+}
+
+/** テスターを Worker へ送る（丸ごと入れ替え）。作業依頼 quotaBuild {body:'testers'} からも呼ぶ */
+function maPushTestersToEdge_() {
+  var t = maTesterCustomerIds_();
+  var r = maPostEdgeTesters_({ customerIds: t.ids });
+  r.unresolved = t.unresolved;
+  r.resolved = t.ids.length;
+  return r;
+}
+
+/** ★緊急停止：Worker のテスター表を空にする（Worker は誰の体重も処理しない＝全部 GAS へ転送）。結果は件数だけ */
+function maClearEdgeTesters() {
+  var r = maPostEdgeTesters_({ clear: true });
+  var msg = r.ok ? 'Worker のテスター表を空にしました（' + r.n + '名）' : 'Worker のテスター表を空にできませんでした（' + r.code + '）';
+  Logger.log(msg);
+  return msg;
+}
+
+/** テスターを変えた関数の最後に付ける1行（失敗しても名簿の変更は止めない＝次の作業依頼か手で送り直す） */
+function maSyncEdgeTestersNote_() {
+  try {
+    var r = maPushTestersToEdge_();
+    return r.ok ? '\n  Worker の受け口へ送りました（' + r.n + '名' + (r.unresolved ? '・照合できない ' + r.unresolved + '名' : '') + '）'
+                : '\n  ⚠️ Worker の受け口へ送れませんでした（' + r.code + '）。Worker は前の名簿のままです';
+  } catch (e) { return '\n  ⚠️ Worker の受け口へ送れませんでした（' + String((e && e.name) || 'Error') + '）'; }
+}
+
+/** 作業依頼の文（件数だけ） */
+function maEdgeTestersText_(clear) {
+  if (clear) return maClearEdgeTesters();
+  var r = maPushTestersToEdge_();
+  return r.ok ? 'Worker のテスター表を入れ替えました（' + r.n + '名・照合できない ' + r.unresolved + '名）'
+              : 'Worker のテスター表を入れ替えられませんでした（' + r.code + '・照合できた ' + r.resolved + '名）';
 }
 
 /** verified な会員の氏名を並べる。テスター登録で使う正確な表記を確認するため */
