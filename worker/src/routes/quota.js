@@ -274,6 +274,12 @@ export async function quotaStatus(request, env) {
     try { return json(await squadQuietStatus(env, Date.now())); }
     catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
   }
+  //   ★公式 LINE の受け口（設計72）の数と状態。日次点検（GAS dailyHealthCheck の line_webhook）が読む。数・真偽値・分単位の時刻だけ
+  if (u.searchParams.get('linewh') === '1') {
+    const { lineWhStatus } = await import('./line-webhook.js');
+    try { return json(await lineWhStatus(env, Date.now())); }
+    catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
+  }
   //   ★カルテの AI 振り分け（設計39）の前日の記録。日次点検（GAS dailyHealthCheck）が1日1回読む。数だけ・名前なし
   if (u.searchParams.get('karteai') === '1') {
     const { buildKarteAiHealth } = await import('../lib/karte-ai-health.js');
