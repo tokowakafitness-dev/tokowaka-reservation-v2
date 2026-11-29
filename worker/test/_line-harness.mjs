@@ -114,7 +114,7 @@ export function makeNet(clock) {
 //   入口から webhook を送る。返り値 { status, done }（done＝waitUntil の約束）
 export async function postWebhook(worker, env, payload, opt = {}) {
   const bodyStr = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+  const headers = opt.noCT ? {} : { 'Content-Type': 'application/json; charset=utf-8' };
   if (opt.sig !== null) headers['X-Line-Signature'] = opt.sig || await sign(opt.secret || env.LINE_CHANNEL_SECRET || 'x', bodyStr);
   const waits = [];
   const res = await worker.fetch(new Request('https://w.example/line/webhook', { method: opt.method || 'POST', headers, body: opt.method === 'GET' ? undefined : bodyStr }), env,

@@ -208,7 +208,7 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
       }
     }
   }
-  ok(`W3-1 ★振り分け表の全 ${cells} セル：オーナー以外は本文を1バイトも変えず GAS へ・ヘッダも同じ・Worker は reply/push 0回・D1 に何も置かない`, bad.length === 0, bad.slice(0, 6).join(' | '));
+  ok(`W3-1 ★振り分け表の全 ${cells} セル：オーナー以外は本文を1バイトも変えず GAS へ・ヘッダも同じ・Worker は reply/push 0回・D1 に受付も体の記録も置かない（数えと時間だけ＝W7）`, bad.length === 0, bad.slice(0, 6).join(' | '));
   //   要求にオーナー以外のイベントが1つでも混ざれば、オーナーの体重も含めて本文そのまま GAS へ（Worker は処理しない）
   const env = fresh();
   const mixed = JSON.stringify({ destination: 'x', events: [msg(T, '70.1'), msg(M, 'こんにちは')] });
@@ -219,6 +219,10 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
   const odd = '{ "events" : [ {"type":"message","message":{"type":"text","text":"\\u3053\\u3093\\u306b\\u3061\\u306f","id":"1"},"webhookEventId":"01ODD","source":{"userId":"U_MEMBER_0002","type":"user"},"timestamp":1,"replyToken":"r"} ], "destination":"x" }\n';
   await postWebhook(worker, env2, odd).then((r) => r.done);
   ok('W3-3 ★空白・エスケープ・キーの順も含めて同じバイト列', net.gasBytes.length === 1 && Buffer.compare(net.gasBytes[0], Buffer.from(odd, 'utf8')) === 0);
+  const envCT = fresh();
+  const reqCT = new Request('https://w.example/', { method: 'POST', body: 'x' }).headers.get('Content-Type');
+  const rq = await postWebhook(worker, envCT, JSON.stringify({ destination: 'x', events: [msg(M, 'ct')] }), { noCT: true }); await rq.done;
+  ok('W3-3b ★Content-Type は届いたものをそのまま（補わない・書き換えない）', net.gasHeaders.length === 1 && net.gasHeaders[0]['Content-Type'] === reqCT && reqCT !== 'application/json; charset=utf-8', `${net.gasHeaders[0] && net.gasHeaders[0]['Content-Type']} / ${reqCT}`);
   const env3 = fresh();
   await send(env3, [tap(T, 'ma=manual&kind=f')]);
   net.gas.length = 0; net.reply.length = 0;

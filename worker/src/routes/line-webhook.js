@@ -107,7 +107,10 @@ async function postGas(url, buf, headers, timeoutMs) {
 export async function forwardRaw(env, buf, inHeaders) {
   const url = gasUrl(env);
   if (!url) return { ok: false, key: 'fwd_unconfigured', tries: 0 };
-  const headers = { 'Content-Type': inHeaders.get('Content-Type') || 'application/json; charset=utf-8' };
+  //   ★ヘッダも LINE から来たものだけを付ける（無いものを補わない・関門② 中1）
+  const headers = {};
+  const ct = inHeaders.get('Content-Type');
+  if (ct) headers['Content-Type'] = ct;
   const sig = inHeaders.get('X-Line-Signature');
   if (sig) headers['X-Line-Signature'] = sig;
   const t0 = _deps.now();
