@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -1810,26 +1810,52 @@
     if (r == null) return null;
     return { v: { w: '', r: String(r), assist: null, forced: false }, end: p + m[0].length };
   }
-  /** set ::= seg ( + seg )* ( + assist )? ( "(" … ")" )?。読めなければ null（そのかたまりから後ろは読めなかった部分） */
-  function memoSet(s, p) {
-    var segs = [], assist = null, q, m, noW = false;
-    m = memoSeg(s, p);
-    if (!m) { m = memoSeg0(s, p); noW = true; }   // G6
+  //   設計73（過去分の取り込みだけ・ctx.past）：左右同じの重さ（16+16×10）・セットの前の決まった語（両足・片足・フォースド 等）
+  var MEMO_PH = /(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)\s*(?:×|x|\*|✕|✖)\s*(\d+)(?:\s*回)?/iy;
+  var MEMO_PRE = /(両足|片足|両手|片手|左右|左|右|フォースド)\s*/y;
+  /**
+   * set ::= seg ( + seg )* ( + assist )? ( "(" … ")" )?。読めなければ null（そのかたまりから後ろは読めなかった部分）
+   *   ctx.past === true（過去分の取り込みだけ・設計73）：PRE? (A+A×R | seg | ×R) ( + seg )* ( + assist )* ( "(" … ")" )?
+   *     ×R の重さは ctx.prev（同じ種目の直前に採ったセット・無ければ自重）。+N が2つ以上は補助の合計（各1〜100・合計も100まで）＋内訳をメモに。
+   *     括弧は健康の言葉・名前らしい印が無ければそのセットのメモ（あれば今どおり括弧の決定待ち）
+   */
+  function memoSet(s, p, ctx) {
+    var px = !!(ctx && ctx.past === true);
+    var segs = [], assist = null, q, m = null, noW = false, preN = [], postN = [], ph = null, forcedPre = false, parts = null;
+    if (px) {
+      MEMO_PRE.lastIndex = p;
+      var pm = MEMO_PRE.exec(s);
+      if (pm) { if (pm[1] === 'フォースド') forcedPre = true; else preN.push(pm[1]); p += pm[0].length; }
+      MEMO_PH.lastIndex = p;
+      var hm = MEMO_PH.exec(s);
+      if (hm) {
+        var wa = memoW(hm[1]), wb = memoW(hm[2]), rh = memoInt(hm[3]);
+        if (wa == null || wb == null || wa === '' || Number(hm[1]) !== Number(hm[2]) || rh == null) return null;   // ★左右が違えば読まない
+        m = { v: { w: wa, r: String(rh), assist: null, forced: false }, end: p + hm[0].length }; ph = wa;
+      }
+    }
+    if (!m) m = memoSeg(s, p);
+    if (!m) {
+      m = memoSeg0(s, p); noW = true;   // G6
+      if (m && px && ctx.prev) { m.v.w = ctx.prev.w; if (ctx.prev.ph && ctx.prev.ph === ctx.prev.w) ph = ctx.prev.ph; }   // 設計73 D3：同じ種目の直前のセットの重さ
+    }
     if (!m) return null;
     segs.push(m.v); p = m.end;
     for (;;) {
       q = memoWs(s, p);
       if (s.charAt(q) !== '+') break;
-      if (assist != null) return null;              // 補助の後ろにさらに続く（50×10+5+3・50×10+5+40×10）は読まない
+      if (assist != null && !px) return null;       // 補助の後ろにさらに続く（50×10+5+3・50×10+5+40×10）は読まない
       q = memoWs(s, q + 1);
       m = memoSeg(s, q);
-      if (m) { segs.push(m.v); p = m.end; continue; }   // ＋の後ろが「重さ×回数」＝ドロップ
+      if (m) { if (assist != null) return null; segs.push(m.v); p = m.end; continue; }   // ＋の後ろが「重さ×回数」＝ドロップ（補助の後ろは読まない）
       MEMO_ASSIST.lastIndex = q;
       m = MEMO_ASSIST.exec(s);
       if (!m) return null;
       var a = memoInt(m[1]);                         // ＋の後ろが数字だけ＝補助の回数
       if (a == null) return null;
-      assist = a; p = q + m[0].length;
+      if (assist != null) { parts = parts || [assist]; parts.push(a); assist += a; if (assist > 100) return null; }   // 設計73 D6
+      else assist = a;
+      p = q + m[0].length;
     }
     var forced = false, paren = null;
     q = memoWs(s, p);
@@ -1838,7 +1864,9 @@
       if (c < 0) return null;
       var inner = s.slice(q + 1, c).trim();
       //   括弧書きで構造にするのは無理やりの確定語だけ。それ以外はそのかたまりごと決定待ち（I71）
-      if (FORCED_WORDS.indexOf(inner) >= 0) forced = true; else paren = inner;
+      if (FORCED_WORDS.indexOf(inner) >= 0) forced = true;
+      else if (px && inner && inner.length <= 20 && !memoQuiet(inner) && !/[()]/.test(inner)) postN.push(inner);   // 設計73 D4
+      else paren = inner;
       p = c + 1;                                     // 括弧の直後は区切りなしで次のセットへ続いてよい
     } else if (p < s.length && !/[\s、,→]/.test(s.charAt(p)) && !(s.charAt(p) === '-' && s.charAt(p + 1) === '>')) {
       //   区切りでも行の終わりでもない（50×10×3・50×10kg 等）＝読まない。
@@ -1849,16 +1877,23 @@
     if (assist != null) (drops.length ? drops[drops.length - 1] : main).assist = assist;   // 補助は最後の段に付く
     //   ★ドロップのあるセットの「(できない)」は、本セットとどの段のどちらに付くかが文法から決まらない＝決定待ちにする
     if (forced && drops.length) { forced = false; paren = inner; }
-    main.forced = forced;
+    main.forced = forced || forcedPre;
     main.drops = drops;
+    if (px) {
+      if (parts) postN.push('補助' + parts.join('+') + '回');
+      var notes = preN.concat(ph ? ['片手' + ph + 'kgずつ'] : [], postN);
+      if (notes.length) main.note = notes.join('・');
+      if (ph) main.ph = ph;   // 片手の印（次の ×R が引き継ぐ・送る値には入らない＝impSet が持たない）
+    }
     return { end: p, set: main, paren: paren, nDrops: drops.length };
   }
-  /** sets_line を頭から読む。chunks＝読めたかたまり、tailAt＝読めなかった残りの位置（-1＝最後まで読めた） */
-  function memoSets(s) {
+  /** sets_line を頭から読む。chunks＝読めたかたまり、tailAt＝読めなかった残りの位置（-1＝最後まで読めた）。ctx は memoSet と同じ（opts なしは今どおり） */
+  function memoSets(s, ctx) {
     var out = [], p = memoWs(s, 0), r;
     while (p < s.length) {
-      r = memoSet(s, p);
+      r = memoSet(s, p, ctx);
       if (!r) return { chunks: out, tailAt: p };
+      if (ctx && ctx.past === true && r.paren == null) ctx.prev = r.set;   // 同じ行の次の ×R は、直前に採ったかたまりの重さ
       out.push({ from: p, to: r.end, set: memoTag(r.set), paren: r.paren, nDrops: r.nDrops });
       p = memoWs(s, r.end);
       if (s.charAt(p) === '、' || s.charAt(p) === ',' || s.charAt(p) === '→') p = memoWs(s, p + 1);   // G7：矢印も区切り
@@ -1955,7 +1990,9 @@
    *     （種目にした→その種目・種目のメモにした→同じ宛先・それ以外→出さない＝Codex 関門② 高：引き継ぐと別の種目へ入る）
    *     ・数値と同じ行の名前（「名前 50×10」）には付けない
    */
-  function parseMemo(text, todayYmd, autoKnown, suggestKnown) {
+  function parseMemo(text, todayYmd, autoKnown, suggestKnown, opts) {
+    //   設計73：opts.past === true（過去分の取り込みだけ）のときだけ、セットの読み方を広げる（記録の画面の読み取るは opts なし＝今どおり）
+    var past = !!(opts && opts.past === true);
     //   設計40（関門②）：名前らしい印（敬称・回目・初回・体験）を含む共有の種目は、自動の照合（完全一致・G2・G4・候補）から外す＝held。
     //     登録された名前を自動で種目にしない。held で始まる行は G9 の「捨てる」にもしない（赤ちゃんのポーズ等の正しい種目を名前と取り違えない）＝1件ずつ
     var autoAll = memoList(autoKnown), sugg = memoList(suggestKnown);
@@ -2040,6 +2077,17 @@
       }
     }
     //   メモの宛先の手がかり：直前が種目ならその添字、直前が名前の決定待ちならその pending の添字（宛先は画面で決定から解く）
+    //   設計73：×R が引き継ぐ「直前のセット」は値で渡す。いまの種目の確定したセットの最後／名前の決定待ちの下見の最後／それ以外は無し
+    function pastCtx() {
+      if (!past) return null;
+      var prev = null;
+      if (cur && !cur.sealed) {
+        if (cur.item != null && cur.item >= 0) { var ss = res.items[cur.item].sets; prev = ss.length ? ss[ss.length - 1] : null; }
+        else if (cur.pend && cur.pend.kind === 'name' && cur.pend.parsed) { var ps = cur.pend.parsed.sets; prev = ps.length ? ps[ps.length - 1] : null; }
+      }
+      return { past: true, prev: prev };
+    }
+    function newCtx() { return past ? { past: true, prev: null } : null; }
     function linkPrev(p) {
       if (!cur) return;
       if (cur.item != null && cur.item >= 0) p.after = cur.item;
@@ -2085,7 +2133,8 @@
 
       //   設計41（改訂2 B の順）：行全体に健康の言葉・名前らしい印があれば当てない／sealed 中は当てない／held の名前で始まる行は当てない
       var curOk = !!(cur && !cur.sealed && !cur.pend && cur.item != null && cur.item >= 0);
-      if (!memoQuiet(body) && !(cur && cur.sealed) && !held.some(function (a) { return body.indexOf(a.n) === 0; })) {
+      //   設計73：過去分の取り込みでは、行全体がセットとして読めるなら R8 の下見（addset）にしない（そのままセットに）
+      if (!memoQuiet(body) && !(cur && cur.sealed) && !held.some(function (a) { return body.indexOf(a.n) === 0; }) && !(past && memoFull(memoSets(s, pastCtx())))) {
         //   R9：「次」「次回」で始まる数字＝次回の目標。セットにしない＝直前の種目のメモを提案（次第・次々は除く）
         if (!isBullet && /^次(?:回)?(?![第々])/.test(body) && /\d/.test(body)) {
           if (curOk) { meta[cur.item].pend = true; pend({ kind: 'tail', rule: 'R9', lines: [ln], text: otext, item: cur.item, propose: 'exnote' }); }
@@ -2118,7 +2167,7 @@
       }
 
       //   sets_line：直前の種目に足す
-      var r = memoSets(s);
+      var r = memoSets(s, pastCtx());
       if (r.chunks.length) {
         if (cur && cur.sealed) { pend({ kind: 'line', lines: [ln], text: otext }); continue; }   // 設計40 sealed：item も下見も付けない
         if (!cur) {
@@ -2145,7 +2194,7 @@
       var cands = [];
       autoLong.forEach(function (a) {
         if (body.indexOf(a.n) !== 0 || body.length <= a.n.length) return;
-        var rnm = memoNorm(body.slice(a.n.length)), rr = memoSets(rnm.s);
+        var rnm = memoNorm(body.slice(a.n.length)), rr = memoSets(rnm.s, newCtx());
         if (rr.chunks.length) cands.push({ a: a, nm: rnm, r: rr });
       });
       if (cands.length === 1) {
@@ -2184,13 +2233,13 @@
       //   一致しない名前＋空白＋数値（autoKnown が空のときの「スクワット 50×10」等）：名前の決定待ちにし、数値は下見に入れる
       var split = null;
       for (var sp = body.indexOf(' '); sp > 0 && !split; sp = body.indexOf(' ', sp + 1)) {
-        var pre = body.slice(0, sp), rr2 = memoSets(memoNorm(body.slice(sp + 1)).s);
+        var pre = body.slice(0, sp), rr2 = memoSets(memoNorm(body.slice(sp + 1)).s, newCtx());
         if (!memoSetish(pre) && memoFull(rr2)) split = { name: pre, r: rr2 };
       }
       //   設計40：名前と数値が空白なしで続く形（インクラインスミスベンチ20×10トップで…）。数字の直前で切る。読めない残りは別の決定待ち（I64）
       var dg = split ? -1 : body.search(/\d/), splitTail = null;
       if (dg >= 2 && !memoSetish(body.slice(0, dg)) && !/[×✕✖*xX+]\s*$/.test(body.slice(0, dg))) {
-        var snm = memoNorm(body.slice(dg)), rr3 = memoSets(snm.s);
+        var snm = memoNorm(body.slice(dg)), rr3 = memoSets(snm.s, newCtx());
         if (rr3.chunks.length && rr3.chunks.every(function (c) { return c.paren == null; })) {
           split = { name: body.slice(0, dg).trim(), r: rr3 };
           if (rr3.tailAt >= 0) splitTail = memoSlice(snm, rr3.tailAt) || null;
@@ -4003,6 +4052,7 @@
   var IMP_DIGEST = /^\s*【これまでのまとめ(?:（(\d{4})年(\d{1,2})月〜(\d{4})年(\d{1,2})月）)?[^】]*】\s*$/;
   var IMP_MEMO_HEADS = ['その日の内容', '指導したこと', 'お客様の様子・話したこと'];
   var IMP_PII_WARN = /⚠\s*名前などが残っていました/;
+  var IMP_NONE = /^\s*【これまでのまとめ[^】]*該当なし[^】]*】/;
   //   共有のプロンプトの最後の塊（AI が直さなかった所）。日にもまとめにも入れない・一覧の上にそのまま見せる（設計62 改訂9）
   var IMP_CHECK = /^\s*【確認が必要な点】\s*(.*)$/;
   var impPageShowOn = false, impWipe = null;   // impWipe：いま開いている取り込みの画面のメモリと DOM を全部消す（bfcache で戻ったとき・関門② 段3 中）
@@ -4028,11 +4078,11 @@
       if (ck) { cur = { kind: 'check', lines: [] }; if (ck[1].trim()) cur.lines.push(ck[1].trim()); blocks.push(cur); return; }
       if (cur && cur.kind === 'check' && !IMP_DATE.test(ln)) { cur.lines.push(ln); return; }
       if (IMP_DATE.test(ln) || (cur === null && seenSep && ln.trim() !== '')) {
-        if (IMP_DIGEST.test(ln)) { cur = { kind: 'digest', lines: [ln] }; blocks.push(cur); return; }
+        if (IMP_DIGEST.test(ln)) { cur = { kind: IMP_NONE.test(ln) ? 'none' : 'digest', lines: [ln] }; blocks.push(cur); return; }   // 設計73 D9：該当なしは中身ごと吸収して数えない
         if (cur && cur.kind === 'digest' && !IMP_DATE.test(ln)) { cur.lines.push(ln); return; }
         if (cur === null || IMP_DATE.test(ln)) { cur = { kind: 'day', lines: [ln] }; blocks.push(cur); return; }
       }
-      if (cur) cur.lines.push(ln); else if (!seenSep && IMP_DIGEST.test(ln)) { cur = { kind: 'digest', lines: [ln] }; blocks.push(cur); } else pre.push(ln);
+      if (cur) cur.lines.push(ln); else if (!seenSep && IMP_DIGEST.test(ln)) { cur = { kind: IMP_NONE.test(ln) ? 'none' : 'digest', lines: [ln] }; blocks.push(cur); } else pre.push(ln);
     });
     blocks.forEach(function (b) { while (b.lines.length && !String(b.lines[b.lines.length - 1]).trim()) b.lines.pop(); });
     return { pre: pre.filter(function (x) { return x.trim() !== ''; }), blocks: blocks };
@@ -4066,7 +4116,7 @@
     var autoKnown = EXERCISES.concat(Object.keys(exMaster));
     var sugg = [];
     (sessions || []).forEach(function (x) { (x.sets || []).forEach(function (st) { if (sugg.indexOf(st.exercise) < 0) sugg.push(st.exercise); }); });
-    var S = { days: [], digests: [], pre: [], checks: [], dec: {}, piiWarn: false, shown: IMP_LIM.page, open: {}, reading: false, sending: false, stop: '', reauth: false,
+    var S = { days: [], digests: [], pre: [], checks: [], dec: {}, decSrc: {}, autoRep: {}, autoOpen: false, piiWarn: false, shown: IMP_LIM.page, open: {}, reading: false, sending: false, stop: '', reauth: false,
               all: 'loading', dates: null, consent: 'loading', healthImport: false, gen: 0, done: 0 };
     var wrap = el('div', { class: 'k-pimp', style: 'display:flex;flex-direction:column;gap:10px;' });
     box.appendChild(wrap);
@@ -4100,9 +4150,9 @@
       window.addEventListener('pageshow', function (e) { if (e && e.persisted && typeof impWipe === 'function') impWipe(); });
     }
     //   ★全部消す＝貼った文・日の配列・決めた結果・送る帯（見えないまま送れる状態を残さない）
-    function wipe() { S.gen++; S.sending = false; S.days = []; S.digests = []; S.pre = []; S.checks = []; S.dec = {}; S.open = {}; S.progress = ''; S.sendErr = ''; S.reauth = false; S.wasRead = false; ta.value = ''; list.innerHTML = ''; info.innerHTML = ''; bar.innerHTML = ''; }
+    function wipe() { S.gen++; S.sending = false; S.days = []; S.digests = []; S.pre = []; S.checks = []; S.dec = {}; S.decSrc = {}; S.autoOpen = false; S.open = {}; S.progress = ''; S.sendErr = ''; S.reauth = false; S.wasRead = false; ta.value = ''; list.innerHTML = ''; info.innerHTML = ''; bar.innerHTML = ''; }
     impWipe = function () { if (ta.isConnected) { wipe(); draw(); } else impWipe = null; };
-    ta.oninput = function () { if (S.sending) return; S.gen++; S.sending = false; S.wasRead = false; S.days = []; S.digests = []; S.pre = []; S.checks = []; S.dec = {}; S.stop = ''; draw(); };
+    ta.oninput = function () { if (S.sending) return; S.gen++; S.sending = false; S.wasRead = false; S.days = []; S.digests = []; S.pre = []; S.checks = []; S.dec = {}; S.decSrc = {}; S.autoOpen = false; S.stop = ''; draw(); };
 
     // ---- 1日の塊を読む
     function dayFrom(b, i) {
@@ -4118,7 +4168,7 @@
     function parseDay(D) {
       D.res = null; D.units = []; D.pos = {};
       if (!D.date || D.tooLong) return;   // ★年の無い・読めない日付の塊は parseMemo に渡さない（年を推測させない・G5）
-      D.res = parseMemo(dateLine(D) + '\n' + D.train, todayYmd, autoKnown, sugg);
+      D.res = parseMemo(dateLine(D) + '\n' + D.train, todayYmd, autoKnown, sugg, { past: true });
       D.units = D.res.pending.map(function (p, j) { return unitOf(D.res, p, j); });
     }
     //   ---- 設計62 改訂9：決めることは名前ごと（取り込む全部の日に効く）
@@ -4149,6 +4199,9 @@
     function exOfDec(u, d) { return d === 'ex' ? u.name : String(d).slice(2); }
     /** その日の決定待ち1件が、いま何で決まるか：{ key }＝名前ごとの決め方を見る／{ auto }＝前の行の決め方に従う（wait＝前が未決・skip＝前の文に含まれる・memo・move） */
     function actOf(D, u) {
+      //   設計73 D8：種目に付いた読めない数字（「？」のある 4×？ だけ。16+18×10 等は今どおり決めること）＝セットにしない・数字は捨てず社内メモの【読めなかった行】へ「種目名：…」（名前の続きの行と同じ）
+      if (u.follow == null && u.type === 'line' && (u.p.kind === 'tail' || u.p.kind === 'line') && typeof u.p.item === 'number' && u.p.item >= 0 && D.res && D.res.items[u.p.item]
+        && memoSetish(memoNorm(u.text).s) && /[?？]/.test(u.text) && !MEMO_HEALTH.test(u.text) && !MEMO_PII_WEAK.test(u.text) && !u.p.pii) return { auto: 'memo', prefix: D.res.items[u.p.item].exercise };
       if (u.follow == null) return { key: u.key };
       var pu = D.units[u.follow], pd = pu ? decOf(D, pu) : null, health = MEMO_HEALTH.test(u.text);
       if (!pd) return { auto: 'wait' };
@@ -4167,7 +4220,7 @@
     }
     function decOf(D, u) { var a = actOf(D, u); return a.key ? (S.dec[a.key] || null) : (a.auto === 'wait' ? null : a.auto); }
     function posOf(D, u) {
-      if (D.pos[u.j] == null) D.pos[u.j] = parseMemo((dateLine(D) + '\n' + D.train).split(/\r\n|\r|\n/).slice(0, u.p.lines[0] - 1).join('\n'), todayYmd, autoKnown, sugg).items.length;
+      if (D.pos[u.j] == null) D.pos[u.j] = parseMemo((dateLine(D) + '\n' + D.train).split(/\r\n|\r|\n/).slice(0, u.p.lines[0] - 1).join('\n'), todayYmd, autoKnown, sugg, { past: true }).items.length;
       return D.pos[u.j];
     }
     function digestFrom(b, i) {
@@ -4185,7 +4238,7 @@
     function memoYm(y, mo) { var n = Number(mo); return n >= 1 && n <= 12 ? y + '-' + (n < 10 ? '0' : '') + n : null; }
     function read() {
       var text = String(ta.value || '');
-      S.stop = ''; S.days = []; S.digests = []; S.pre = []; S.checks = []; S.dec = {}; S.open = {}; S.shown = IMP_LIM.page; S.wasRead = true; S.progress = ''; S.sendErr = '';
+      S.stop = ''; S.days = []; S.digests = []; S.pre = []; S.checks = []; S.dec = {}; S.decSrc = {}; S.autoOpen = false; S.open = {}; S.shown = IMP_LIM.page; S.wasRead = true; S.progress = ''; S.sendErr = '';
       if (!text.trim()) { draw(); return; }
       if (text.length > IMP_LIM.chars) { S.stop = '長すぎます（10万字まで・いま' + text.length + '字）。分けて貼ってください。'; draw(); return; }
       var sp = impSplit(text);
@@ -4227,6 +4280,28 @@
     }
     //   ★候補の名前にも健康の言葉・名前らしい印を許さない（最近の記録・共有の一覧に紛れた名前を種目名へ送らない・関門② 改訂9 第2周 中）
     function candOk(n) { return !!n && n.length <= EX_NAME_MAX && !MEMO_HEALTH.test(n) && !MEMO_PII_WEAK.test(n); }
+    //   設計73 D1：一覧に無い名前を既定で種目にしてよいか（canEx より狭い）。提案つき（文・R3・名前らしい行）・名前に続く文・健康の言葉・名前らしい印は除く。
+    //     さらに「カタカナ・英字を2字以上続けて含む」名前だけ（漢字・ひらがなだけの名前＝氏名かもしれない＝決めること・関門① 重大3・関門② 重大）
+    function canDefaultEx(u) {
+      //   R3（行の途中に一覧の名前）は、ひらがな・空白のある文だけ除く（股関節ストレッチ・アーチスクワットのような名前は既定にしてよい）
+      if (!canEx(u) || u.p.kind !== 'name' || u.p.propose || (u.p.r3 && /[ぁ-ゖ\s]/.test(u.name)) || u.p.pii || u.p.note != null || u.note) return false;
+      if (MEMO_HEALTH.test(u.text) || MEMO_PII_WEAK.test(u.text)) return false;
+      if (/^(?:[・•\-]|\d+[.)]\s)/.test(memoName(u.text).normalize('NFKC'))) return false;   // 箇条書きの行は種目にしない（設計40 G8＝メモの候補）
+      return /[ァ-ヺ][ァ-ヺー]|[A-Za-z]{2}/.test(u.name.normalize('NFKC'));   // ★下にセットがあっても漢字・ひらがなだけの名前は既定にしない（敬称の無い氏名・関門② 重大）
+    }
+    //   全部の日（入れない日も）の出現を名前の鍵ごとに集め、1つでも既定にできなければその鍵は既定にしない。既定の由来は S.decSrc（手で押した決め方は触らない）
+    function applyDefaults() {
+      var okK = {}; S.autoRep = {};
+      S.days.forEach(function (D) {
+        (D.units || []).forEach(function (u) {
+          if (u.type !== 'name' || u.follow != null) return;
+          if (!(u.key in okK)) { okK[u.key] = true; S.autoRep[u.key] = u; }
+          if (!canDefaultEx(u)) okK[u.key] = false;
+        });
+      });
+      Object.keys(S.decSrc).forEach(function (k) { if (S.decSrc[k] === 'default' && okK[k] !== true) { if (S.dec[k] === 'ex') delete S.dec[k]; delete S.decSrc[k]; } });
+      Object.keys(okK).forEach(function (k) { if (okK[k] === true && S.dec[k] === undefined) { S.dec[k] = 'ex'; S.decSrc[k] = 'default'; } });
+    }
     //   ★お客様の名前らしい行（parseMemo の pii）は、名前の部分を〇〇にした文だけを社内メモへ（設計40 G9 と同じ・関門② 改訂9 第3周 中）
     function memoText(u) { return u.p && u.p.pii ? String(u.p.masked || '〇〇') : u.text; }
     function exKnown(n) { return EXERCISES.indexOf(n) >= 0 || Object.prototype.hasOwnProperty.call(exMaster, n); }
@@ -4261,10 +4336,11 @@
       for (var j = 0; j < D.units.length; j++) {
         var u = D.units[j], a = actOf(D, u);
         if (a.auto === 'wait' || a.auto === 'skip') continue;   // wait：前の名前が未決＝その名前の決めることで止まる
-        if (a.auto === 'memo') { unread.push(a.prefix ? a.prefix + '：' + u.text : u.text); continue; }
+        if (a.auto === 'memo') { unread.push(a.prefix ? a.prefix + '：' + memoText(u) : memoText(u)); continue; }
         if (a.auto === 'move') { moved.push(u.text); continue; }
         var d = S.dec[a.key];
         if (!d) { out.why = '決めることがあります'; return out; }
+        if (d === 'ex' && S.decSrc[a.key] === 'default' && !canDefaultEx(u)) { out.why = '決めることがあります'; return out; }   // 設計73：既定の種目は送る前にもう一度確かめる（二重）
         if (isEx(d) && (!canEx(u) || (d !== 'ex' && !candOk(exOfDec(u, d))))) { out.why = '決めることがあります'; return out; }   // 送る前にも名前を確かめる（二重）   // 種目にできない行に種目の決めが当たった（送らない）
         if (isEx(d)) {
           var it = { exercise: exName(exOfDec(u, d)), doneOnly: !u.sets.length, sets: u.sets.map(setOut) };
@@ -4349,10 +4425,20 @@
       if (!S.days.length && !S.digests.length) { if (S.wasRead && !S.checks.length && String(ta.value || '').trim() && !S.stop) info.appendChild(msg('日付の行（年/月/日）が見つかりませんでした。共有のプロンプトの出力をそのまま貼ってください。', true)); return; }
       if (S.piiWarn) info.appendChild(el('div', { class: 'k-msg bad k-pimp-pii', role: 'alert', text: '名前などが残っていたと AI が書いています。貼る前の置き換えを確かめてください。' }));
       if (S.pre.length) info.appendChild(el('div', { class: 'k-sub k-pimp-pre', style: 'white-space:pre-wrap;font-size:12px;', text: '区切りより前の文（入れません）：\n' + S.pre.join('\n') }));
+      applyDefaults();
       var bt = bandText();
       info.appendChild(el('div', { class: 'k-card k-pimp-band', style: 'display:flex;flex-direction:column;gap:2px;font-size:13px;' }, bt.parts.map(function (t) { return el('div', { text: t }); })));
       S.gmap = {};
-      var gs = groups();
+      var gs = groups().filter(function (g) { return S.decSrc[g.key] !== 'default'; });
+      //   設計73：既定で種目にした名前は決めることに出さず、名前を全部並べた1行（押すと開いて変えられる）。数＝名前の鍵の数（全部の日）
+      var au = Object.keys(S.decSrc).filter(function (k) { return S.decSrc[k] === 'default' && S.dec[k] === 'ex' && S.autoRep[k]; });
+      if (au.length) {
+        var ab = el('div', { class: 'k-pimp-autos', style: 'display:flex;flex-direction:column;gap:6px;' });
+        ab.appendChild(el('button', { type: 'button', class: 'k-btn out small k-pimp-autotg', 'aria-expanded': S.autoOpen ? 'true' : 'false', style: 'min-height:44px;margin:0;text-align:left;white-space:normal;',
+          text: '新しい種目 ' + au.length + '件：' + au.map(function (k) { return S.autoRep[k].name; }).join('・'), onclick: function () { S.autoOpen = !S.autoOpen; draw(); } }));
+        if (S.autoOpen) au.forEach(function (k) { ab.appendChild(groupCard(S.gmap[k] || gOf({}, { key: k }, S.autoRep[k]), null)); });
+        list.appendChild(ab);
+      }
       if (gs.length) {
         var left = gs.filter(function (g) { return !S.dec[g.key]; }).length;
         var gb = el('div', { class: 'k-pimp-groups', style: 'display:flex;flex-direction:column;gap:6px;' }, [el('div', { class: 'k-pimp-gcount', style: 'font-weight:700;font-size:14px;', text: '決めること 残り' + left + '件' })]);
@@ -4413,7 +4499,7 @@
       var head = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, [el('span', { style: 'white-space:pre-wrap;font-size:14px;' + (nameG && !inDay ? 'font-weight:700;' : ''), text: nameG && !inDay ? u.name : u.text })]);
       if (!inDay && g.n > 1) head.appendChild(badge(g.n + '日'));
       pc.appendChild(head);
-      var set = function (v) { return function () { S.dec[g.key] = S.dec[g.key] === v ? null : v; draw(); }; };
+      var set = function (v) { return function () { S.dec[g.key] = S.dec[g.key] === v ? null : v; delete S.decSrc[g.key]; draw(); }; };
       var bs = [];
       if (g.rule) bs.push(sbtn('セットにする（' + impLine(u.ruleSets) + '）', 'k-pimp-set', set('set'), d === 'set'));
       if (nameG && g.exOk && canEx(u)) {

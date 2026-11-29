@@ -138,6 +138,9 @@ const band = (w) => (R(w).querySelector('.k-pimp-band') || {}).textContent || ''
 
 const groups = (w) => [...R(w).querySelectorAll('.k-pimp-group')];
 const groupOf = (w, label) => groups(w).find((g) => g.querySelector('span').textContent === label);
+//   設計73 D1：一覧に無い名前は既定で種目＝上の決めることに出ず「新しい種目 N件」の行に並ぶ。押して開くと同じカードが出る
+async function openAutos(w) { const t = R(w).querySelector('.k-pimp-autotg'); if (t && t.getAttribute('aria-expanded') !== 'true') { t.click(); await settle(); } }
+const autos = (w) => (R(w).querySelector('.k-pimp-autos') || {}).textContent || '';
 async function press(el, cls) { const b = el.querySelector(cls); if (!b) return false; b.click(); await settle(); return true; }
 const bodyOf = (sent, d) => sentOf(sent, 'k_importDay').find((b) => b.sessionDate === d);
 const J = (x) => JSON.stringify(x);
@@ -184,32 +187,25 @@ const OUT = [
   const { w, sent } = boot(wk());
   await openImport(w);
   await paste(w, OUT);
-  const names = groups(w).map((g) => g.querySelector('span').textContent);
-  ok('N1 ★決めることは名前ごとに1枚（4件）・前の名前の続きの行（16+16×10・60×？）は前の名前を決めるまで出さない',
-     J(names) === J(['腸腰筋ストレッチ', 'クロスコネクトデッドバグ', 'ワンレッグルーマニアンデット', 'ドンキーキック']), J(names));
-  ok('N1 同じ名前が出る日数を出す（腸腰筋ストレッチ 2日）', groupOf(w, '腸腰筋ストレッチ').textContent.includes('2日') && !groupOf(w, 'クロスコネクトデッドバグ').textContent.includes('日'));
-  ok('N1 ★セットの無い名前・一覧に無い名前にも［種目にする］が出る', groups(w).every((g) => !!g.querySelector('.k-pimp-ex')));
-  const cands = [...groupOf(w, 'ワンレッグルーマニアンデット').querySelectorAll('.k-pimp-cand')].map((b) => b.textContent);
-  ok('N1 ★前置き・表記ゆれの名前は一覧の名前を候補に出す（選ぶまで入れない）', J(cands) === J(['「ルーマニアンデッドリフト」にする']), J(cands));
+  ok('N1 ★設計73：一覧に無い名前は既定で種目＝上の決めることは0件・名前は「新しい種目 4件」に全部並ぶ',
+     !R(w).querySelector('.k-pimp-groups') && autos(w) === '新しい種目 4件：腸腰筋ストレッチ・クロスコネクトデッドバグ・ワンレッグルーマニアンデット・ドンキーキック', autos(w));
+  ok('N1 ★続きの行（16+16×10）は片手の重さで読み、60×？ は決めることに出さない＝そのまま3日とも送れる', band(w).includes('記録に入れる 3日') && band(w).includes('決めることがある日 0日') && !sendBtn(w).disabled, band(w));
   ok('N1 【確認が必要な点】は一覧の上に件数と行をそのまま出す', (R(w).querySelector('.k-pimp-check') || {}).textContent === '確認が必要な点 2件- 2025/11/13 「16+16×10」：左右の合計か片手か分からない- 2025/11/13 ドンキーキック：「60×？」の回数が読めない');
   ok('N1 ★【確認が必要な点】を日として読まない（日付を直す日 0日・日は3つ）', days(w).length === 3 && band(w).includes('日付を直す日 0日'), band(w));
-  const left = () => (R(w).querySelector('.k-pimp-gcount') || {}).textContent;
-  ok('N1 決めるまで日は送れない（まとめだけ）', !sendBtn(w).textContent.includes('日分') && band(w).includes('決めることがある日 3日') && left() === '決めること 残り4件', band(w) + ' / ' + sendBtn(w).textContent);
-
-  await press(groupOf(w, '腸腰筋ストレッチ'), '.k-pimp-ex');
+  await openAutos(w);
+  ok('N1 開くと名前ごとに1枚・［種目にする］が押されている・同じ名前が出る日数（腸腰筋ストレッチ 2日）',
+     groups(w).length === 4 && groups(w).every((g) => g.querySelector('.k-pimp-ex').getAttribute('aria-pressed') === 'true') && groupOf(w, '腸腰筋ストレッチ').textContent.includes('2日') && !groupOf(w, 'クロスコネクトデッドバグ').textContent.includes('日'));
+  const cands = [...groupOf(w, 'ワンレッグルーマニアンデット').querySelectorAll('.k-pimp-cand')].map((b) => b.textContent);
+  ok('N1 ★前置き・表記ゆれの名前は一覧の名前を候補に出す（選ぶまで入れない）', J(cands) === J(['「ルーマニアンデッドリフト」にする']), J(cands));
+  ok('N1 一覧に無い名前を種目にすると推定の部位を出す', groupOf(w, '腸腰筋ストレッチ').textContent.includes('部位：その他（推定）'));
   await press(groupOf(w, 'クロスコネクトデッドバグ'), '.k-pimp-memo');
   await press(groupOf(w, 'ワンレッグルーマニアンデット'), '.k-pimp-cand');
-  await press(groupOf(w, 'ドンキーキック'), '.k-pimp-ex');
-  ok('N1 一覧に無い名前を種目にすると推定の部位を出す', groupOf(w, '腸腰筋ストレッチ').textContent.includes('部位：その他（推定）') && !groupOf(w, 'ワンレッグルーマニアンデット').querySelector('.k-pimp-part'));
-  const rg = groups(w).find((g) => g.querySelector('.k-pimp-set'));
-  ok('N1 ★前の名前を種目にすると、続きの 16+16×10 は［セットにする（16kg × 10）］で1回だけ決める（2日）', !!rg && rg.textContent.includes('16+16×10') && rg.textContent.includes('2日') && rg.querySelector('.k-pimp-set').textContent === 'セットにする（16kg × 10）', rg && rg.textContent);
-  ok('N1 ★60×？ は決めることに出さない（前の名前に従う）', !groups(w).some((g) => g.textContent.includes('60×？')));
+  ok('N1 変えた名前は新しい種目から外れる（2件）・候補にした名前は部位を出さない', autos(w).indexOf('新しい種目 2件：腸腰筋ストレッチ・ドンキーキック') === 0 && !groupOf(w, 'ワンレッグルーマニアンデット').querySelector('.k-pimp-part'), autos(w));
   //   日の中身のカードも同じ決め方を見る（11/6 を開くと ドンキーキック は種目にする が押されている）
   const d6 = await openDay(w, '11/6');
   const p6 = [...d6.querySelectorAll('.k-pimp-pend')].find((p) => p.textContent.indexOf('ドンキーキック') === 0);
-  ok('N1 ★上で1回決めた名前は、別の日の中身でも決まっている', !!p6 && p6.querySelector('.k-pimp-ex').getAttribute('aria-pressed') === 'true', d6.textContent);
-  await press(rg, '.k-pimp-set');
-  ok('N1 全部決まると残り0件・送れる（決めたカードは残して直せる）', left() === '決めること 残り0件' && groups(w).length === 5 && !sendBtn(w).disabled && band(w).includes('記録に入れる 3日'), band(w));
+  ok('N1 ★既定の決め方は、日の中身でも決まっている', !!p6 && p6.querySelector('.k-pimp-ex').getAttribute('aria-pressed') === 'true', d6.textContent);
+  ok('N1 送れる', !sendBtn(w).disabled && band(w).includes('記録に入れる 3日'), band(w));
   await sendAll(w);
   const b13 = bodyOf(sent, '2025-11-13'), b6 = bodyOf(sent, '2025-11-06'), b30 = bodyOf(sent, '2025-10-30');
   ok('N1 ★11/13：セットの無い種目は実施のみ・候補の名前に寄せた種目に 16+16×10 が片手16kg（メモ「片手16kgずつ」）で付く・ドンキーキックのセット・読んだ順',
@@ -228,17 +224,17 @@ const OUT = [
   const { w, sent } = boot(wk());
   await openImport(w);
   await paste(w, OUT);
+  await openAutos(w);
   await press(groupOf(w, '腸腰筋ストレッチ'), '.k-pimp-drop');
   await press(groupOf(w, 'クロスコネクトデッドバグ'), '.k-pimp-drop');
   await press(groupOf(w, 'ドンキーキック'), '.k-pimp-memo');
   await press(groupOf(w, 'ワンレッグルーマニアンデット'), '.k-pimp-drop');
-  const lg = groups(w).map((g) => g.querySelector('span').textContent), g16 = groupOf(w, '16+16×10');
-  ok('N2 ★前の名前を入れないにしても、続きの数字の行（16+16×10）は黙って捨てず自分で決める（1枚・2日・未決）', lg.filter((x) => x === '16+16×10').length === 1 && g16.textContent.includes('2日') && !g16.querySelector('.k-pimp-set') && !g16.querySelector('[aria-pressed="true"]'), J(lg));
-  await press(g16, '.k-pimp-memo');
+  //   設計73：過去分では 16+16×10 は前の名前のセットとして読む（名前を入れないにすれば、そのセットも入れない＝他の名前の下のセットと同じ）
+  ok('N2 ★16+16×10 は別の決めることにしない', !groups(w).some((g) => g.textContent.includes('16+16×10')) && !autos(w), groups(w).map((g) => g.textContent).join(' | '));
   await sendAll(w);
   const b13 = bodyOf(sent, '2025-11-13'), b6 = bodyOf(sent, '2025-11-06');
   ok('N2 ★メモにした名前は続きの行ごと社内メモへ・60×？ は二重に書かない／入れない名前は入らない',
-     b13 && !('items' in b13) && b13.note.body === '【その日の内容】\n下半身の日\n【読めなかった行】\n16+16×10\nドンキーキック\n40×10、60×10、60×?', b13 && J(b13));
+     b13 && !('items' in b13) && b13.note.body === '【その日の内容】\n下半身の日\n【読めなかった行】\nドンキーキック\n40×10、60×10、60×?', b13 && J(b13));
   ok('N2 11/6 も同じ（ドンキーキックはメモ・腸腰筋ストレッチは入れない）', b6 && !('items' in b6) && b6.note.body === '【指導したこと】\n骨盤を立てる\n【読めなかった行】\nドンキーキック\n40×10、40×10', b6 && J(b6));
 }
 
@@ -278,13 +274,12 @@ const OUT = [
   await press(gp, '.k-pimp-ex');
   await press(gh, '.k-pimp-drop');
   await press(groupOf(w, '膝が痛いのでゆっくり'), '.k-pimp-move');
-  const g16 = groupOf(w, '16+16×10');
-  ok('N4 ★前を体の注意へ移しても、続きの数字の行は自分で決める（体の注意へ自動で送らない）', !!g16 && !g16.querySelector('[aria-pressed="true"]') && !!g16.querySelector('.k-pimp-memo'), groups(w).map((g) => g.textContent).join(' | '));
-  await press(g16, '.k-pimp-memo');
+  //   設計73：過去分では 16+16×10 は前の行の下見のセットとして読む（読める数字の行と同じ＝前の行の決め方に従う）
+  ok('N4 ★16+16×10 は別の決めることにしない（前の行と一緒）', !groups(w).some((g) => g.querySelector('span').textContent === '16+16×10'), groups(w).map((g) => g.textContent).join(' | '));
   await sendAll(w);
   const b3 = bodyOf(sent, '2025-09-03'), b4 = bodyOf(sent, '2025-09-04');
   ok('N4 9/3：健康の言葉の行は入らず、もう1つの行は実施のみ＋メモ「30秒」', b3 && J(b3.items) === J([{ exercise: 'プランク', sets: [], doneOnly: true, note: '30秒' }]) && !/痛/.test(J(b3)), b3 && J(b3));
-  ok('N4 9/4：体の注意は前の行だけ・数字の行は社内メモ', b4 && b4.health && b4.health.body === '膝が痛いのでゆっくり' && b4.note && b4.note.body === '【読めなかった行】\n16+16×10' && J(b4.items) === J([{ exercise: 'スクワット', sets: [{ weight: 0, reps: 10 }] }]), b4 && J(b4));
+  ok('N4 9/4：体の注意は前の行（と、その下の数字）・社内メモにも種目にも入れない', b4 && b4.health && b4.health.body === '膝が痛いのでゆっくり\n16+16×10' && !('note' in b4) && J(b4.items) === J([{ exercise: 'スクワット', sets: [{ weight: 0, reps: 10 }] }]), b4 && J(b4));
 }
 
 // ================= N5 関門② 改訂9 第2周：名前らしい印のある候補は出さない =================
@@ -293,6 +288,7 @@ const OUT = [
   const { w } = boot((b) => (b.action === 'k_exercises' ? { success: true, karteSchema: 33, exercises: [{ name: '見本様カール', part: 'arm' }, { name: 'ワイドスクワット', part: 'legs' }], truncated: false } : base(b)));
   await openImport(w);
   await paste(w, ['=====', '2025/9/5', '見本カール', 'ワンレッグワイドスクワット'].join('\n'));
+  await openAutos(w);
   const g1 = groupOf(w, '見本カール'), g2 = groupOf(w, 'ワンレッグワイドスクワット');
   ok('N5 ★共有の一覧の名前らしい印の名前は候補に出さない／印の無い共有の名前は候補に出す', !!g1 && !!g1.querySelector('.k-pimp-ex') && !g1.querySelector('.k-pimp-cand') && !!g2 && J([...g2.querySelectorAll('.k-pimp-cand')].map((b) => b.textContent)) === J(['「ワイドスクワット」にする']),
      groups(w).map((g) => g.textContent).join(' | '));
