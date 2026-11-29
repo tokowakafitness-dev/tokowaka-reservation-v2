@@ -1773,8 +1773,10 @@ function debugOrphanEvents(daysAhead) {
     var copts = { b1Id: CALENDAR_IDS.CAPACITY_B1, oneFId: CALENDAR_IDS.CAPACITY_1F, surToId: surToId, isMember: function () { return false; } };
     var evs = cal.getEvents(now, endD);
     for (var e = 0; e < evs.length; e++) {
+      //   ★予定の題と開始は1件につき1回だけ取る（2026-11-29）。予定の値の取り出しは1回ごとに Calendar への呼び出しになる
       var ttl = String(evs[e].getTitle());
-      var _sk = Utilities.formatDate(evs[e].getStartTime(), tz, 'yyyyMMddHHmm');
+      var st = evs[e].getStartTime();
+      var _sk = Utilities.formatDate(st, tz, 'yyyyMMddHHmm');
       (slotAny[_sk] = slotAny[_sk] || []).push(targets[ci].name + ':' + (ttl || '(タイトルなし)'));
       if (ttl.indexOf('[消化]') === 0) continue;                 // 計上の証跡＝正常
       var cls = _lbClassifyBooking(ttl, targets[ci].id, copts);
@@ -1783,7 +1785,6 @@ function debugOrphanEvents(daysAhead) {
       //   台帳に載らないのは体験・カウンセリング（非会員・枠確保のみ）＝ここだけ外す。
       if (!cls.parsed) continue;                                   // ブロック/出勤シフト/休憩など
       if (cls.mode === 'trial' || cls.mode === 'consultation') continue;
-      var st = evs[e].getStartTime();
       var kk = key(st, cls.cname);
       if (!calSeen[kk]) { calSeen[kk] = true; calWhere[kk] = targets[ci].name; if (targets[ci].name === 'B1') b1Count++; else f1Count++; }
       if (ledger[kk]) continue;                                   // 正常（台帳と一致）
@@ -1807,11 +1808,12 @@ function debugOrphanEvents(daysAhead) {
     for (var x = 0; x < tEvs.length; x++) {
       var tt = String(tEvs[x].getTitle());
       if (tt.indexOf('[消化]') === 0) continue;
-      var _tk = Utilities.formatDate(tEvs[x].getStartTime(), tz, 'yyyyMMddHHmm');
+      var tSt = tEvs[x].getStartTime();   // ★1件につき1回だけ取る（上と同じ）
+      var _tk = Utilities.formatDate(tSt, tz, 'yyyyMMddHHmm');
       if (tt.indexOf('出勤') < 0 && tt.indexOf('休憩') < 0) (trAny[_tk + '|' + tr.id] = trAny[_tk + '|' + tr.id] || []).push(tt);
       if (tt.indexOf('✅') !== 0 || tt.indexOf('_line') < 0) continue;   // システムが作る予約本体のみ
       var nm = tt.replace(/^✅\s*/, '').split('｜')[0];
-      var kt = key(tEvs[x].getStartTime(), nm);
+      var kt = key(tSt, nm);
       trSeen[kt] = true;
       if (!ledger[kt]) {
         //   ★未登録のお客様の仮押さえ（makeAdminBooking・説明欄に channel：admin_hold）は台帳に書かない仕様。
@@ -1819,7 +1821,7 @@ function debugOrphanEvents(daysAhead) {
         //     （2026-10-14：10月下旬の2件・会員F／会員G＝トレーナーが取った新規体験の仮押さえ）
         var _td = ''; try { _td = String(tEvs[x].getDescription() || ''); } catch (eD) {}
         if (_td.indexOf('admin_hold') >= 0) continue;
-        orphanTr.push(label(tEvs[x].getStartTime()) + ' ' + disp(nm) + '（' + tr.name + '）');
+        orphanTr.push(label(tSt) + ' ' + disp(nm) + '（' + tr.name + '）');
       }
     }
   }
@@ -1929,6 +1931,16 @@ function _lbCollectPace(freshContracts) {
   //     要約（LB_HEALTH_STATUS）は氏名の配列（broken）からは作らない。ここで読んだ cid から直接組み立てる
   var brokenIds = [];
   var ticketDone = 0;
+  //   ★会員ごとの _lbBuildHome は、顧客マスタ（電話・登録月）・棚卸し・予約台帳を**1人ごとに丸ごと読み直す**（1人7〜8回）。
+  //     2026-11-29 の日次点検で、この段（会員データ）だけで 124.5 秒かかり、4分の打ち切りに当たった（版 2026-11-28a の LB_HEALTH_STEP）。
+  //     残数の押し出し（_edgeHomeRows）が同じ _lbBuildHome を同じ包み（_edgeWithSheetCache＋_edgeWithResvCache）で回しており、
+  //     本番で 150 秒 → 9.7 秒の実績がある。この走査は読み取りだけ（書き込みは呼び出し側の refreshPaceBoard が走査の後に行う）。
+  //     包みが無い環境（検査の身代わり等）では今のまま読む
+  function _paceCached(fn) {
+    var inner = (typeof _edgeWithResvCache === 'function') ? function () { return _edgeWithResvCache(fn); } : fn;
+    return (typeof _edgeWithSheetCache === 'function') ? _edgeWithSheetCache(inner) : inner();
+  }
+  _paceCached(function () {
   var mapSh = _lbSheet(LINE_BOOKING.MAP_SHEET);
   if (mapSh && mapSh.getLastRow() > 1) {
     var mv = mapSh.getRange(2, 1, mapSh.getLastRow() - 1, MAP_COL.NOTE).getValues();
@@ -1979,6 +1991,7 @@ function _lbCollectPace(freshContracts) {
       }
     }
   }
+  });   // _paceCached（字下げは変えていない）
   // 遅れている順に並べる（均等ペースからの乖離が大きい順）
   monthly.sort(function (a, b) { return b.behind - a.behind; });
   ticket.sort(function (a, b) { return b.needPerMonth - a.needPerMonth; });
@@ -2427,7 +2440,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -2587,7 +2600,7 @@ function dailyHealthCheck(dryRunArg) {
   _step('予約データ');
   // ---- 予約データ（重複・未紐付け）----
   try {
-    var dh = debugDataHealth();
+    var dh = debugDataHealth({ skipMembers: true });   // ★②（全会員の残数）は点検で使っていない＝会員データの段と二重（2026-11-29 に 124.6 秒）
     add('resv_dup_ev', '予約', 'high', dh.dupEv.length, '同じ予定を重複取込＝残数が多重に減る: ' + dh.dupEv.join(' / '));
     add('resv_dup_slot', '予約', 'high', dh.dupSlot.length, '同一日時に2行＝実質の重複: ' + dh.dupSlot.join(' / '));
     add('resv_unlinked', '予約', 'warn', dh.unlinked, '未紐付け＝消化が計上されない: ' + (dh.unlinkedList || []).join(' / '));
@@ -4490,12 +4503,19 @@ function runPaceReportDryRun() { return weeklyPaceReport(true); }
 //     ・未紐付けの予約が残る → 消化が計上されない（店舗の損）
 //   月1回これを回せば、顧客からの申告を待たずに拾える。
 // ============================================================
-function debugDataHealth() {
+//   opts.skipMembers === true … ②（全会員の残数を1人ずつ計算する）を飛ばす。日次点検だけが渡す。
+//     ★日次点検は②の結果（broken / noContract / checked）を**どこにも使っていない**。
+//       点検の member_broken / member_nocontract は「会員データ」の段（refreshPaceBoard → LB_PACE_META）から読む。
+//       ②は同じ全会員の _lbBuildHome をもう一度回すだけで、2026-11-29 の点検ではこの段だけで 124.6 秒かかり、
+//       4分の打ち切りでカレンダー以降の段が一度も走らなかった（版 2026-11-28a の LB_HEALTH_STEP）。
+//     ★`=== true` だけで判定する（GAS エディタの実行・時間主導のトリガーは引数に別のものを渡しうる＝I-H の作法）
+function debugDataHealth(opts) {
   var tz = SETTINGS.TIMEZONE, now = new Date();
+  var _skipMembers = !!(opts && typeof opts === 'object' && opts.skipMembers === true);
   // ★契約フォームは5分キャッシュされる。キャッシュを読むと「契約が見つからない会員」が実態より
   //   多く出て、1分後の再実行で結果が変わる（2026-09-15に実測：8秒/4名 → 59秒/0名）。
-  //   診断は速度より正確さを取り、必ず実データを読む。
-  try { CacheService.getScriptCache().remove('lb_contract_all'); } catch (e) {}
+  //   診断は速度より正確さを取り、必ず実データを読む。（②を飛ばすときは契約を読まないので消さない）
+  if (!_skipMembers) { try { CacheService.getScriptCache().remove('lb_contract_all'); } catch (e) {} }
   var out = ['=== 予約データの健康診断 ' + Utilities.formatDate(now, tz, 'yyyy/MM/dd HH:mm') + '（読み取りのみ）==='];
   var dupEv = [], dupSlot = [], future = [];
   //   ★振替の件数を数える（2026-10-08）。
@@ -4543,7 +4563,7 @@ function debugDataHealth() {
 
   // ---- ② 残数が算出できない会員（予約できない／表示が壊れる）----
   var broken = [], noContract = [], checked = 0;
-  var mapSh = _lbSheet(LINE_BOOKING.MAP_SHEET);
+  var mapSh = _skipMembers ? null : _lbSheet(LINE_BOOKING.MAP_SHEET);
   if (mapSh && mapSh.getLastRow() > 1) {
     var mv = mapSh.getRange(2, 1, mapSh.getLastRow() - 1, MAP_COL.NOTE).getValues();
     for (var m = 0; m < mv.length; m++) {
@@ -4581,20 +4601,21 @@ function debugDataHealth() {
   }
   section('① 同じカレンダー予定の重複取込【残数が多重に減る】', dupEv, 'runDedupeReservations（dryRun=true）で確認→是正できます');
   section('② 同一日時に2行【実質の重複】', dupSlot, '手動紐付けの多重実行の疑い。内容を確認のうえ片方をchangedに');
-  section('③ 残数を算出できない会員【予約できない/表示が壊れる】', broken, 'runRemainingDebug に氏名を入れて原因を特定してください（pack未入力・契約不備など）');
+  if (_skipMembers) { out.push(''); out.push('③ 残数を算出できない会員：日次点検では省略（会員データの段＝refreshPaceBoard で見ています）'); }
+  else section('③ 残数を算出できない会員【予約できない/表示が壊れる】', broken, 'runRemainingDebug に氏名を入れて原因を特定してください（pack未入力・契約不備など）');
   section('④ 予約窓より先の予約', future, '固定枠の先取りなら正常。身に覚えが無ければ要確認');
   out.push('');
-  out.push('契約が見つからない会員：' + noContract.length + '件' + (noContract.length ? '（' + noContract.slice(0, 10).join(', ') + '）＝退会・契約切れなら正常' : ' ✅'));
+  if (!_skipMembers) out.push('契約が見つからない会員：' + noContract.length + '件' + (noContract.length ? '（' + noContract.slice(0, 10).join(', ') + '）＝退会・契約切れなら正常' : ' ✅'));
   out.push('');
   out.push('未紐付けの予約（line_unlinked）：' + unlinked + '件' + (unlinked ? ' → トレーナー管理画面「未紐付け予約を紐付ける」から会員を選ぶと残数に計上されます' : ' ✅'));
   for (var uj = 0; uj < Math.min(unlinkedList.length, 20); uj++) out.push('   ・' + unlinkedList[uj]);
   if (unlinkedList.length > 20) out.push('   …ほか' + (unlinkedList.length - 20) + '件');
-  out.push('残数を確認した会員：' + checked + '名');
+  if (!_skipMembers) out.push('残数を確認した会員：' + checked + '名');
   var txt = out.join('\n');
   Logger.log(txt);
   _LB_DATA_HEALTH_TEXT = txt;   // ★文字列でも取れるようにする（作業依頼から中身を見るため）
   return { dupEv: dupEv, dupSlot: dupSlot, broken: broken, future: future, noContract: noContract, unlinked: unlinked, unlinkedList: unlinkedList, checked: checked,
-           transferAll: transferAll, transferThisMonth: transferThisMonth };
+           transferAll: transferAll, transferThisMonth: transferThisMonth, membersSkipped: _skipMembers };
 }
 
 // 健康診断の結果を文字列で返す（読み取りだけ）。
