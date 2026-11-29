@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -5602,23 +5602,31 @@
       }, function () { busy = false; done(false, '部位の保存の結果を確かめられませんでした。必要なら「部位を直す」からもう一度保存してください。'); });
     }
     //   設計56：候補の順＝前方一致 → 部分一致 → 別名 → もしかして。同じ段の中は「この方の最近の種目」を先に。最大 SUG_MAX 件
-    function aliasHit(x, t) { return EXERCISE_TABLE.some(function (r) { return r[0] === x && r[2].some(function (a) { return a.indexOf(t) >= 0; }); }); }
+    //   2026-11-29 オーナー：ひらがなで打っても候補を出す（べんち→ベンチプレス）。比べる前に memoKey で揃える（ひらがな→カタカナ・全角半角・大小・空白と記号を落とす）
+    function sk(x) { var k = memoKey(x); return k || String(x); }
+    function hasKey(x, t) { return sk(x).indexOf(sk(t)) >= 0; }
+    function sameName(t, all) { var k = sk(t); return all.some(function (x) { return sk(x) === k; }); }
+    function aliasHit(x, t) { return EXERCISE_TABLE.some(function (r) { return r[0] === x && r[2].some(function (a) { return hasKey(a, t); }); }); }
     function rankSuggest(t, all) {
-      var seen = {}, out = [];
+      var seen = {}, out = [], k = sk(t);
       //   ★段の中の順は allNames() の順（最近の種目 → 固定の種目 → 共有の一覧）のまま＝最近の種目が先に来る
       function push(list, tier) { list.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push({ name: x, tier: tier }); } }); }
-      push(all.filter(function (x) { return x.indexOf(t) === 0; }), 'prefix');
-      push(all.filter(function (x) { return x.indexOf(t) > 0; }), 'part');
+      push(all.filter(function (x) { return sk(x).indexOf(k) === 0; }), 'prefix');
+      push(all.filter(function (x) { return sk(x).indexOf(k) > 0; }), 'part');
       push(all.filter(function (x) { return aliasHit(x, t); }), 'alias');
       push(exSuggest(t, all).map(function (c) { return c.name; }).filter(function (x) { return all.indexOf(x) >= 0 || EXERCISES.indexOf(x) >= 0; }), 'maybe');
       return out.slice(0, SUG_MAX);
     }
     function sugName(x, t) {   // 一致した文字を太字に（textContent で入れる＝HTML として解釈しない）
-      var i = t ? x.indexOf(t) : -1, sp = el('span', { class: 'k-sugname' });
+      //   ★揃えた鍵で探し、元の名前の何文字目かへ戻す（ひらがなで打っても名前のカタカナを太字に）
+      var sp = el('span', { class: 'k-sugname' }), key = '', at = [], tk = t ? sk(t) : '';
+      for (var c = 0; c < x.length; c++) { var kc = memoKey(x.charAt(c)); for (var m = 0; m < kc.length; m++) at.push(c); key += kc; }
+      var i = tk ? key.indexOf(tk) : -1;
       if (i < 0) { sp.textContent = x; return sp; }
-      if (i > 0) sp.appendChild(document.createTextNode(x.slice(0, i)));
-      sp.appendChild(el('b', { text: x.slice(i, i + t.length) }));
-      if (i + t.length < x.length) sp.appendChild(document.createTextNode(x.slice(i + t.length)));
+      var a = at[i], b = at[i + tk.length - 1] + 1;
+      if (a > 0) sp.appendChild(document.createTextNode(x.slice(0, a)));
+      sp.appendChild(el('b', { text: x.slice(a, b) }));
+      if (b < x.length) sp.appendChild(document.createTextNode(x.slice(b)));
       return sp;
     }
     //   選んだら入力欄を空にして、キーパッドは出したまま（続けて別の種目を探せる）
@@ -5646,7 +5654,7 @@
           } }, [sugName(x, t), el('span', { class: 'k-sugpart', text: partOf(x) + (c.tier === 'alias' ? '・別名' : c.tier === 'maybe' ? '・もしかして' : '') }), el('span', { class: 'k-sugchk', text: on ? '✓' : '' })]));
       });
       //   一覧に無い名前（設計52）：最後の行で新しい種目として足す（部位は下の欄で変えられる）
-      if (!editMode && hit.indexOf(t) < 0 && t.length <= EX_NAME_MAX) {
+      if (!editMode && !sameName(t, all) && t.length <= EX_NAME_MAX) {
         var np = newPart || guessPart(t);
         var nb = el('button', { type: 'button', role: 'option', class: 'k-sugrow k-sugnew', 'aria-selected': 'false', onclick: function () { addNew(t, np); } },
           [el('span', { class: 'k-sugname', text: '「' + t + '」を新しい種目として足す' }), el('span', { class: 'k-sugpart', text: label(PART_KEYS, np) })]);
@@ -5681,10 +5689,10 @@
       }
       if (editMode && !editing) area.appendChild(el('div', { class: 'k-sub', style: 'margin-top:8px;', text: '部位を直す種目を押してください。' }));
       var t = exName(q.value), all = allNames();
-      var hit = t ? all.filter(function (x) { return x.indexOf(t) >= 0 || aliasHit(x, t); }) : [];   // 設計52：別名でも正式名を出す
+      var hit = t ? all.filter(function (x) { return hasKey(x, t) || aliasHit(x, t); }) : [];   // 設計52：別名でも正式名を出す
       drawSuggest(t, all, hit);   // 設計56：候補は検索欄の直下に縦1列（チップの折り返しはやめた）
       if (t) {
-        if (!editMode && hit.indexOf(t) < 0 && t.length <= EX_NAME_MAX) {
+        if (!editMode && !sameName(t, all) && t.length <= EX_NAME_MAX) {
           var np = newPart || guessPart(t);
           var addBtn = el('button', { type: 'button', class: 'k-btn k-exadd', text: busy ? '送信中…' : '「' + t + '」を' + label(PART_KEYS, np) + 'で登録して選ぶ', onclick: function () { addNew(t, np); } });
           if (busy) addBtn.disabled = true;

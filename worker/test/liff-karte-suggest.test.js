@@ -150,6 +150,23 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   await typeQ(w, 'ベンチプレス');
   ok('G4 一覧にある名前（完全一致）には新しい種目の行を出さない', !R(w).querySelector('.k-sugnew'));
 }
+// ---- G4b ひらがなで打っても候補を出す（2026-11-29 オーナー：べんち→インクラインベンチプレス等）----
+{
+  const { w } = boot({ sessions: HIST_R });
+  await openPicker(w);
+  await typeQ(w, 'べ');
+  ok('G4b ★1文字（べ）から候補が出る', rows(w).some((b) => nameOf(b).indexOf('ベ') === 0 && b.dataset.tier === 'prefix'), JSON.stringify(rows(w).map(nameOf)));
+  await typeQ(w, 'べんち');
+  const nm = rows(w).filter((b) => !b.classList.contains('k-sugnew')).map(nameOf);
+  ok('G4b ★「べんち」でベンチプレス（前方一致）が先・ベンチを含む名前（部分一致）も出る', nm[0] && nm[0].indexOf('ベンチ') === 0 && rows(w)[0].dataset.tier === 'prefix' && nm.some((n) => n.indexOf('ベンチ') > 0), JSON.stringify(nm));
+  ok('G4b ★太字は名前のカタカナ「ベンチ」', rows(w)[0].querySelector('.k-sugname b') && rows(w)[0].querySelector('.k-sugname b').textContent === 'ベンチ');
+  const part = rows(w).find((b) => b.dataset.tier === 'part');
+  ok('G4b 部分一致の太字も途中の「ベンチ」', !!part && part.querySelector('.k-sugname b').textContent === 'ベンチ', part && part.innerHTML);
+  await typeQ(w, 'べんちぷれす');
+  ok('G4b ★同じ名前のひらがな（べんちぷれす）では「新しい種目として足す」を出さない', !R(w).querySelector('.k-sugnew') && !R(w).querySelector('.k-exnew') && rows(w).some((b) => nameOf(b) === 'ベンチプレス'));
+  await typeQ(w, 'れっぐ');
+  ok('G4b 小さい「っ」もそのまま当たる（れっぐ→レッグプレス）', rows(w).some((b) => nameOf(b) === 'レッグプレス'), JSON.stringify(rows(w).map(nameOf)));
+}
 // ---- G5 部位を直すモード：候補を押すと部位を直す欄 ----
 {
   const { w } = boot();
