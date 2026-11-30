@@ -3,6 +3,7 @@
 > 2026-12-01・CTO。決定0224（会社リポジトリ `00_board/decisions/0224-pt-payment-record-first-2026-11-30.md`）・業務の1枚（同 `30_projects/personal-training/contract-migration/OPS-ONE-PAGER.md` 甲 P2・P3）。
 > **設計だけ・未実装。** 個人情報（氏名）は書かない。会員の画面には何も出さない。
 > 改訂1（2026-12-01）：関門① 1周目の指摘（重5・中4・軽1・権限と個人情報の補強）を反映。
+> 改訂3（同日）：3周目の指摘（重1・中2）を反映＝統合は GAS から同期で伝える・記録の還元の規則を表で固定・スナップショットの受け取り方を固定。
 > 改訂2（同日）：2周目の指摘（重2・中3・軽1）を反映＝会員の統合で済が外れない・スナップショットは回ごとに丸ごと切り替える・契約を直した後の記録をオーナーが解く操作。指摘と対処は末尾 §14。
 
 ## 0. 目的（1行）
@@ -43,16 +44,25 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | customer_id | |
 | month_key | `'YYYY-MM'`（JST） |
 | line_key | 払われるはずの行の鍵（§4-3） |
-| action | `paid`／`waive`（免除）／`undo`（取り消し）／`confirm_card`（カードの候補を確定＝paid と同じ効き）／`resolve`（効かなくなった古い記録を、直した後の行に付け替える＝その行に paid と同じ効き・`undo_of` に古い記録の id）／`dismiss`（効かなくなった古い記録を「解決済み」にする＝仮の行を消す・新しい行には効かない）／`carry`（会員の統合で古い ID の記録を新しい ID へ引き継ぐ・`undo_of` に元の id） |
+| action | `paid`／`waive`（免除）／`undo`（取り消し）／`confirm_card`（カードの候補を確定＝paid と同じ効き）／`resolve`（効かなくなった古い記録を、直した後の行に付け替える＝その行に paid と同じ効き・`target_mark_id` に古い記録の id）／`dismiss`（効かなくなった古い記録を「解決済み」にする＝仮の行を消す・新しい行には効かない）／`carry`（会員の統合で古い ID の記録を新しい ID へ引き継ぐ・`target_mark_id` に元の id） |
 | method | `card`／`transfer`（振込・口座振替）／`cash`／`paypay`／`other`／NULL（waive・undo） |
 | amount | 付けたときに画面に出ていた払われるはずの額（円・整数） |
 | fp | 付けたときの契約行の指紋（§4-3・証拠として残す） |
-| undo_of | undo のとき取り消す行の id |
+| target_mark_id | undo・dismiss・resolve・carry が指す元の記録の id（それ以外は NULL） |
+| target_line_key | resolve の付け替え先の line_key（それ以外は NULL） |
+| target_customer_id | carry の引き継ぎ先の customer_id（それ以外は NULL） |
 | by_role / by_id | `owner`／`trainer`／`auto`・その人の ID |
 | at | 時刻（ms） |
 | req_id | 二重送信よけ（`(by_id, req_id)` UNIQUE） |
 
-- **上書き・削除をしない。** 取り消しは `undo` の行を足す。いまの状態＝その line_key で取り消されていない最後の `paid`／`waive`／`confirm_card`
+- **上書き・削除をしない。** 取り消しは `undo` の行を足す
+- **還元の規則（効いている記録の決め方・これ以外の解釈をしない）**
+  1. `undo` は1つの記録だけを指す。**undo を undo しない**（やり直しは新しい記録を足す）。同じ記録への2つ目の undo は 409
+  2. 生きている記録＝undo に指されていない記録
+  3. 行（会員 C・line_key L）に効く候補＝生きている次のもの：(C, L) の `paid`／`waive`／`confirm_card`／`resolve`（target_line_key=L・customer_id=C）／`carry`（target_customer_id=C で、指している元の記録が L の paid・waive・confirm_card・resolve）。**時刻の最も新しい1つ**の効き（済か免除）がその行の状態。`carry` が効くのは、指している元の記録も生きているときだけ
+  4. **孤児**＝生きている `paid`／`waive`／`confirm_card`／`resolve` で、その (会員, line_key) の行が今の計算に無く、かつ生きている `resolve`・`dismiss`・`carry` に指されていないもの → 仮の行（`changed_after_mark`）
+  5. `resolve` を undo → 元の記録は再び孤児（仮の行が戻る）／`dismiss` を undo → 同じ／`carry` を undo → 元の記録は寄せた側の会員に戻る（§4-3 の統合の扱いへ）
+  6. 疑似コード・全組み合わせの表は実装の検査 T4 に表として置く（二重 undo・resolve の後に新しい行を paid・carry の元を undo 等）
 - CHECK：action・method・by_role の値（★新しい値を足すときは CHECK を grep・本物の SQLite に migration を流す検査で通す）
 
 ### 3-2 `pay_todos`（オーナーが書く顧客ごとの毎月のやること）
@@ -71,6 +81,7 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | `pay_snapshot_meta` | batch_id・month_key・total_rows（その月に期間がかかる契約行）・unlinked_rows（名簿の誰にも結べない行）・at | 数だけ。氏名・行番号は送らない |
 - **なぜ要るか**：`calc_contract_rows` の古い行は**1日1回の完全同期まで消えない**（`gas/PushToEdge.js` 計算入力の段は `deleteStale: full`・`worker/src/routes/ingest.js` L335〜）。行を途中に挿入すると idx が変わり、新しい鍵の行と古い鍵の行が翌朝まで同居する＝同じ契約が2回数えられる。支払いの計算は**スナップショットにある指紋の行だけ**を使う
 - **回ごとに丸ごと切り替える**（会員ごとに入れ替えない）：GAS は全員ぶんを1つの `_edgePushRows` で送り、最後のかたまりだけ `final:true`（既存の `PushToEdge.js` L120〜 と同じ性質）。Worker は batch_id をつけて書き、**final を受けて rows・members・meta が全部そろったときだけ** `sync_state` の `paySnapshot` をその batch_id に押す。途中で止まった回は押さない＝読む側は前の回のまま（＝§4-2 で calcContracts と回が違うので月全体が `check`）。古い回は、新しい回を押した後に2つ前より古いものを消す
+- **受け取り方（`paySnapshot` 専用・既存の ingest の1表1種類の形に載せない）**：本文の各行に印（`t: 'm'`＝会員と row_count／`'r'`＝指紋／`'x'`＝月の数）。最初のかたまりに期待の件数 `{m, r, x}`。Worker は控えの表に batch_id つきで `INSERT OR IGNORE`（再送しても同じ）。final を受けたら、控えの件数が期待とすべて一致するときだけ、**1つの D1 batch で** `sync_state.paySnapshot` をその batch_id に押し、2つ前より古い回を消す。一致しなければ押さない（`incomplete` を数えて返す）。名簿が0人で期待が `{m:0,…}` と明示された回は正しい完了とする（既存の空配列の `EMPTY_SOURCE` の扱いを当てない）。今の回より古い回の final が遅れて届いたら捨てる
 - 比べ方：会員ごとに、`calc_contract_rows` の行の指紋の**多重集合**と、スナップショットの（fp, n）の多重集合と row_count を比べる。スナップショットにある行だけを数え、**スナップショットにあるのに写しに無い**・row_count と合わない会員は `check`（`snapshot_mismatch`）。写しにだけ残った古い行は数えない
 - **calc_meta に入れない**（入れると全員の世代が進む・§2-2・`ingest.js` L439〜）。新しい ingest の種類 `paySnapshot` にする＝`sync-version.js` の世代を進める種類に**載せない**
 - GAS では**独立した step**（`step('支払いの写し', …)`）にし、計算入力の段の後に置き、`_pushToEdgeAllImpl` の入口で作った同じ `batchId` を渡す。失敗しても既存の4つの入力を止めない。支払い側だけが §4-2 に倒れる
@@ -109,7 +120,7 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | それ以外（日時の文字列・ISO・小数・負・指数表記・NaN・Infinity・空・null・真偽値） | `amount_unreadable`（単価の欄が日付書式になった実績への備え） |
 期間は `row_json` の日付を読まず、GAS が解釈した `start_ms`／`end_ms` だけを使う（無ければ `check`・`no_period`）。
 
-### 4-2 月全体を `check` にする条件（**未払いを1件も言わない**）
+### 4-2 月全体を `check` にする条件（**未払いを1件も言わない**）と、例外1つ（名簿に無い行）
 | 条件 | 理由の印 |
 |---|---|
 | `sync_state` の `calcContracts`・`calcMeta`・`paySnapshot` の3つが**同じ `batchId`（完全一致）で揃っていない**・45分以上古い・未来（既存の門 `worker/src/lib/remain-read-on.js` `CALC_INPUT_KEYS` L23〜 と同じ考え方・同じ上限） | `stale`／`split` |
@@ -124,7 +135,10 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 - 付けた記録が効く条件：**同じ会員・同じ line_key が今もあり、付けた額＝今の額**。効かなくなった記録（指紋か額が変わった）は、オーナーの一覧に**消えた契約行の仮の行**として `check`（`changed_after_mark`）で必ず出す。黙って消さない
 - その月・その会員・同じ種類に**解けていない** `changed_after_mark` がある間、新しい指紋の行は `unpaid` でなく `check`
 - **オーナーが解く**：仮の行を押すと、同じ月・同じ種類の新しい行が並ぶ。［この行に付け替える］＝`resolve`（新しい行が済になる。額が違えば付け替えは出さず［免除］か［済▾］を選ぶ）／［解決済みにする］＝`dismiss`。どちらかで仮の行は消える。新しい行に効いている paid・waive・resolve があれば、その行は `changed_after_mark` より優先して済・免除
-- **会員の統合**（`gas/MemberMerge.js`：予約の customer_id を付け替え、寄せた側を `統合済み`／`merged` にするだけ・L190〜）：統合した側の ID に記録があって、名簿のその ID が `merged` なら、Worker は**統合先の会員の同じ line_key** にその記録を効かせる（名簿の写しから「寄せた側 → 残す側」を読む・指紋に customer_id が無いので同じ鍵が出る）。名簿から統合先が分からないときは、統合先の同じ line_key を `check`（`merged_unknown`）にする。段A の実装で `MemberMerge.js` に「統合したら Worker へ `payMerge {from, to}` を送り、`carry` の記録を足す」を加え、以後は ID を跨がずに引ける
+- **会員の統合**（`gas/MemberMerge.js`：予約の customer_id を付け替え、寄せた側を `統合済み`／`merged` にするだけ・L190〜。統合先の ID は自由文の備考にしか残らず、名簿の写し customers にも届かない＝`PushToEdge.js` L249〜・`ingest.js` L26〜・migration 0001）：
+  - **名簿から推測しない。** 段A で `MemberMerge.js` に「書き換えの前に Worker へ `payMerge {from, to, req_id}`（合言葉つき）を送り、成功の応答を受けてから書き換える。失敗したら統合を中止する」を加える。Worker は1つの batch で、寄せた側の生きている記録ごとに `carry` を足す（同じ req_id の再送は何もしない）
+  - **安全網**（payMerge を通らずに統合された・carry が undo された）：名簿の `contract_status` が `統合済み` の会員が、生きている記録を持つとき、**ほかの会員の同じ line_key の行**（指紋に customer_id が無いので見つかる）を `check`（`merged_unknown`）にする。未払いとは言わない。オーナーは仮の行から `resolve`（付け替え先の会員を選ぶ＝carry と同じ効き）で解く
+  - 既に済んだ統合の引き継ぎ（backfill）は要らない：`pay_marks` はこの設計で新しく作る表で、過去の統合の時点では記録が無い
 
 ### 4-4 状態（行ごと）
 | 状態 | 条件 | 誰に見えるか |
@@ -210,9 +224,9 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | T1 | `payDue` の規則 R1〜R6・入会金・重なり・同じ指紋・月途中 | 表で入力→行と状態。★単価が日付の文字列・「16,500円」・空・負・ペア・HPB・0円・休会（頻度0・3,300）・入会金の列が2つ |
 | T2 | 「判定できない」は `unpaid` にならない | 全理由の組み合わせで `unpaid` が0件。`check` を出す条件を1行消すと落ちる |
 | T3 | 月全体の `check`（写しが古い・3つの回が違う・meta なし・スナップショットなし） | 古い時刻・違う回を入れて未払い0件・全体が `check` |
-| T3c | スナップショットの切り替え | 途中のかたまりで止まった回は `paySnapshot` が押されず月全体が `check`／途中の会員だけ失敗しても門を通らない／0行になった会員（row_count=0）の古い行は数えない／同じ指紋2つは多重集合として数える |
+| T3c | スナップショットの切り替え | 期待の件数と1つでも違えば押さない／再送で二重にならない／古い回の final が後から来ても切り替わらない／名簿0人の明示は完了／途中のかたまりで止まった回は `paySnapshot` が押されず月全体が `check`／途中の会員だけ失敗しても門を通らない／0行になった会員（row_count=0）の古い行は数えない／同じ指紋2つは多重集合として数える |
 | T3b | 行の挿入 | 同じ契約が古い idx と新しい idx の2行で `calc_contract_rows` にある状態で、スナップショットの指紋1つ → 1行だけ数える。行数が合わなければその会員は `check` |
-| T4 | 付けた記録の効き方 | 指紋か額が変わった→消えた契約行の `check` が一覧に出る（黙って消えない）／新しい行は `unpaid` にならない／行の挿入（idx が変わる）・担当の変更では済のまま／同じ額・同じ開始日の2行で済が入れ替わらない／undo で戻る／トレーナーの undo は10分を過ぎたら拒否／resolve・dismiss で仮の行が消え新しい行が済になる／会員の統合（寄せた側 merged）で済が外れず統合先が `unpaid` にならない・統合先が分からなければ `check` |
+| T4 | 付けた記録の効き方 | 指紋か額が変わった→消えた契約行の `check` が一覧に出る（黙って消えない）／新しい行は `unpaid` にならない／行の挿入（idx が変わる）・担当の変更では済のまま／同じ額・同じ開始日の2行で済が入れ替わらない／undo で戻る／トレーナーの undo は10分を過ぎたら拒否／resolve・dismiss で仮の行が消え新しい行が済になる／payMerge の carry で統合先が済のまま／payMerge を通らない統合では統合先の同じ鍵が `check`（`unpaid` にならない）／payMerge が失敗したら MemberMerge が書き換えない／還元の規則 1〜5 の全組み合わせ（二重 undo は 409・undo の undo は不可・resolve／dismiss／carry の undo で孤児が戻る）・dismiss は指した記録だけを解く |
 | T5 | 許可表 | customer・guest は p_* を1つも通らない（表を機械で読む）。trainer は p_markOwner・p_ownerList・p_undo・p_todoSave を通らない。p_markStore に transfer・card を送ると拒否。見られない会員は 403 |
 | T6 | 入口から通す | index.js を通して p_markStore → p_popup → p_ownerList の順に1件が `unpaid`→`paid` になる。配線を1行落とすと落ちる |
 | T7 | migration | 本物の SQLite に 0001〜0044 を流し、CHECK に無い action・method が弾かれる |
@@ -285,4 +299,12 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | 4 | 中 | 同じ日・同じ条件のチケット補充2回が同じ指紋になる | `pack_id` の列が有効なら指紋に入れる。今の運用では `duplicate_row` の `check`（未払いとは言わない＝安全側。誤りではなく確認の手間として残す） |
 | 5 | 中 | スナップショットの比べ方（多重集合・会員ごとの行数・0行・片方だけ成功）が未定義 | 多重集合・`pay_snapshot_members`（全員・0行も明示）・回ごとの切り替え |
 | 6 | 軽 | 「同じ時刻」は不正確 | 「同じ `batchId`（完全一致）」に |
+
+### 3周目（2026-12-01・Codex・read-only）— 重1・中2（2周目の4・5・6 は「解決」）
+| # | 重さ | 指摘（根拠） | 対処 |
+|---|---|---|---|
+| 1 | 重 | 統合先の ID は名簿の写しに届かない（`MemberMerge.js` L195〜は備考に書くだけ・`PushToEdge.js` L249〜・`ingest.js` L26〜・migration 0001） | 名簿から推測しない。MemberMerge が書き換えの前に `payMerge` を同期で送り、失敗なら中止。安全網は「統合済みの会員の記録と同じ鍵のほかの会員の行を `check`」。backfill は不要（表が新しい） |
+| 2 | 中 | resolve・dismiss・carry と undo の還元が一意でない（undo_of が2つの意味・dismiss の対象を持たない） | 列を target_mark_id・target_line_key・target_customer_id に分け、還元の規則1〜6を固定 |
+| 3 | 中 | 1つの送信で3表に振り分ける形・期待件数・原子的な切り替え・0人の扱いが未定義（`ingest.js` L20〜・L523〜・L556〜） | 印つきの行・期待の件数・控えに INSERT OR IGNORE・final で一致したときだけ1つの batch で押す・0人の明示・古い回の final は捨てる |
+| 軽 | 軽 | 「月全体を check」の見出しと名簿に無い行の例外が矛盾 | 見出しに「例外1つ」と明記 |
 
