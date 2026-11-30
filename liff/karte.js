@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -370,7 +370,17 @@
     '#karteRoot .k-impcard .k-imptext{white-space:pre-wrap;background:var(--k-cream);border:1px solid var(--k-line);border-radius:10px;padding:8px 10px;font-size:14px;}',
     '#karteRoot .k-impbtns{display:flex;flex-direction:column;gap:8px;}',
     '#karteRoot .k-impbtns .k-btn{margin:0;}',
-    '#karteRoot .k-impcard input[type=text]{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;font-family:inherit;}'
+    '#karteRoot .k-impcard input[type=text]{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;font-family:inherit;}',
+    //   ---- 設計74 タブレット（iPad の縦・横）：★既存の行は1文字も変えない。足すのは 768px 以上の @media の中か、狭い画面では作らない新しいクラス（k-side・k-col・k-2col・k-wide）だけ（検査 T1）
+    '#karteRoot .k-side{display:none;}',
+    '@media (min-width:768px){#karteRoot .k-wrap.k-wide{max-width:1120px;--k-sidew:clamp(300px,30vw,380px);}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-body:not(.k-2col){box-sizing:border-box;width:100%;max-width:680px;margin:0 auto;}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-body.k-2col{display:grid;grid-template-columns:var(--k-sidew) minmax(0,1fr);gap:10px 16px;align-items:start;}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-2col>.k-col{display:flex;flex-direction:column;gap:10px;min-width:0;}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-2col>:not(.k-col):not(.k-side):not(.k-trform){grid-column:1/-1;}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-2col>.k-trform{grid-column:2;grid-row:1;min-width:0;}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-2col>.k-side{display:flex;flex-direction:column;gap:10px;min-width:0;grid-column:1;grid-row:1;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;}}',
+    '@media (min-width:768px){#karteRoot .k-wide .k-2col .k-savebar{margin:10px 0 -18px;}}',
   ].join('\n');
   function ensureStyle() {
     if (document.getElementById('karteStyle')) return;
@@ -587,6 +597,7 @@
     else if (h > kb.base) kb.base = h;
     root.style.top = top + 'px'; root.style.height = h + 'px'; root.style.bottom = 'auto';
     if (cur.pickPlace) cur.pickPlace();   // 設計55：種目の欄の帯を見える範囲の下端へ
+    var ab0 = root.querySelector('#kAccessory'); if (ab0) placeRight(ab0, true);   // 設計74：広いときだけ右の列へ
     var open = (kb.base - h) > 120;   // 120px 以上縮んだ＝キーパッドが出ている
     if (open !== kb.on) {
       kb.on = open; root.classList.toggle('k-kb', open);
@@ -622,6 +633,7 @@
       el('button', { type: 'button', class: 'done', text: '完了', onpointerdown: keep, onmousedown: keep, onclick: function () { if (kb.lastInput) kb.lastInput.blur(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } })]);
     var wrap = root.querySelector('.k-wrap') || root;
     wrap.appendChild(bar);
+    placeRight(bar, true);   // 設計74：広いときだけ右の列の幅へ（狭いときは何もしない）
   }
   function onFocusIn(e) {
     var t = e.target;
@@ -754,6 +766,7 @@
     root.addEventListener('scroll', onRootScroll, { passive: true });
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitViewport); window.visualViewport.addEventListener('scroll', fitViewport); }
     window.addEventListener('resize', fitViewport);
+    wideWatch();   // 設計74
     fitNow();
     return root;
   }
@@ -769,7 +782,98 @@
     if (kb.revealT) { clearTimeout(kb.revealT); kb.revealT = 0; }
     if (scrollSave.t) { clearTimeout(scrollSave.t); scrollSave.t = 0; }
     scrollFix.gen++;
+    wideClose(); cur.custWrap = null; cur.sideCtx = null;   // 設計74：回転の受け口はカルテの要素を消すここで必ず外す（閉じる・戻るの両方が通る）
     if (cur.root) { cur.root.remove(); cur.root = null; }
+  }
+
+  // ---------------------------------------------------------------- 設計74 タブレット（768px 以上で2列）
+  //   ★狭い画面では何もしない（DOM を足さない・クラスも付けない）。判定できない（matchMedia が無い・例外）ときは狭い側＝今の見た目
+  //   ★回転で画面を作り直さない：記録の画面は参照の欄（.k-side）を入力の前に差し込むだけ／読み取りのタブは同じ要素を左右へ移すだけ
+  var WIDE_Q = '(min-width:768px)';
+  var wide = { mql: null, fn: null, split: null };
+  function isWide() { try { return !!(window.matchMedia && window.matchMedia(WIDE_Q).matches); } catch (e) { return false; } }
+  function wideOn() { return !!(cur.custWrap && cur.custWrap.isConnected && cur.custWrap.classList.contains('k-wide')); }
+  function wideWatch() {
+    if (wide.mql) return;
+    try {
+      if (!window.matchMedia) return;
+      var m = window.matchMedia(WIDE_Q), fn = function () { onWideChange(); };
+      if (!m) return;
+      if (m.addEventListener) m.addEventListener('change', fn); else if (m.addListener) m.addListener(fn); else return;   // 古い Safari は addListener だけ
+      wide.mql = m; wide.fn = fn;
+    } catch (e) {}
+  }
+  function wideClose() {
+    var m = wide.mql, fn = wide.fn; wide.mql = null; wide.fn = null; wide.split = null;
+    if (!m) return;
+    try { if (m.removeEventListener) m.removeEventListener('change', fn); else if (m.removeListener) m.removeListener(fn); } catch (e) {}
+  }
+  function onWideChange() {
+    if (!cur.root) return;
+    if (cur.custWrap && cur.custWrap.isConnected) cur.custWrap.classList.toggle('k-wide', isWide());
+    applySplit();
+    sideEnsure();
+    if (cur.pickPlace) cur.pickPlace();
+    var ab = cur.root.querySelector('#kAccessory'); if (ab) placeRight(ab, true);
+    revealFocused();   // 守るのは「入力欄が見えること」（スクロールの位置は保証しない・設計74 §5）
+  }
+  //   読み取りのタブ：スマホの並びを cut の前で1か所で切る（左＝cut より上・右＝cut から下）。順番は入れ替えない
+  function splitAt(box, cut) {
+    if (!box || !cut || cut.parentNode !== box) return;
+    wide.split = { box: box, cut: cut };
+    applySplit();
+  }
+  function applySplit() {
+    var sp = wide.split; if (!sp) return;
+    var box = sp.box;
+    if (!box.isConnected || box !== cur.body) { wide.split = null; return; }
+    var cs = Array.prototype.filter.call(box.children, function (x) { return x.classList.contains('k-col'); });
+    if (wideOn() && !cs.length) {
+      if (sp.cut.parentNode !== box) { wide.split = null; return; }
+      var a = el('div', { class: 'k-col' }), b = el('div', { class: 'k-col' }), toB = false;
+      Array.prototype.slice.call(box.childNodes).forEach(function (n) { if (n === sp.cut) toB = true; (toB ? b : a).appendChild(n); });
+      box.appendChild(a); box.appendChild(b); box.classList.add('k-2col');
+    } else if (!wideOn() && cs.length) {
+      cs.forEach(function (c) { Array.prototype.slice.call(c.childNodes).forEach(function (n) { box.insertBefore(n, cs[0]); }); });
+      cs.forEach(function (c) { c.remove(); });
+      box.classList.remove('k-2col');
+    }
+  }
+  //   記録の画面の参照の欄：注意すること（同意ありのときだけ）・前回・直近の指導。★読むだけ（画面を移るボタンを置かない）
+  function sideEnsure() {
+    var c = cur.sideCtx; if (!c) return;
+    var box = c.box;
+    if (!box.isConnected || box !== cur.body || c.cid !== cur.customerId || cur.tab !== 'training') { cur.sideCtx = null; return; }
+    if (!wideOn() || box.querySelector(':scope > .k-side')) return;
+    var form = box.querySelector(':scope > .k-trform'); if (!form) return;
+    var side = el('div', { class: 'k-side' });
+    var last = (c.sessions || []).slice().sort(byNewest)[0];
+    if (last) side.appendChild(lastSessionCard(last));
+    box.insertBefore(side, form);   // ★フォームは動かさない＝フォーカス・入力中の値が外れない
+    box.classList.add('k-2col');
+    var askedFor = c.cid;
+    loadSummary().then(function (r) {
+      //   ★loadSummary は別の顧客の応答も返り値では返す＝描く直前に、頼んだ顧客・記録の画面・欄がまだ画面にあるか、を確かめる（関門①）
+      if (askedFor !== cur.customerId || cur.tab !== 'training' || !side.isConnected || !r || !r.success) return;
+      if (r.consent && r.consent.state === 'agreed') side.insertBefore(el('div', { class: 'k-caution' }, [headRow('注意すること', null), safetyRows(r.safetyBrief)]), side.firstChild);
+      if (r.lastNote) side.appendChild(el('div', { class: 'k-card', style: 'display:flex;flex-direction:column;gap:8px;' }, [headRow('直近の指導（' + md(r.lastNote.session_date) + '）', null)].concat(lastNoteKids(r.lastNote))));
+    }, function () {});
+  }
+  //   種目の欄の帯・キーパッドの上の「前へ／次へ／完了」を、広いときだけ入力のフォームの左端と幅に合わせる（狭いときは触らない＝今の CSS のまま）
+  function placeRight(node, withBottom) {
+    if (!node) return;
+    var form = wideOn() && cur.root ? cur.root.querySelector('.k-trform') : null;
+    var r = form ? form.getBoundingClientRect() : null;
+    if (r && r.width > 0) {
+      node._kRight = true;
+      node.style.position = 'fixed'; node.style.left = Math.round(r.left) + 'px'; node.style.width = Math.round(r.width) + 'px';
+      node.style.right = 'auto'; node.style.maxWidth = 'none'; node.style.margin = '0';
+      if (withBottom) { var vv = window.visualViewport; var gap = vv ? Math.max(0, Math.round((window.innerHeight || 0) - (vv.offsetTop + vv.height))) : 0; node.style.bottom = gap + 'px'; }
+    } else if (node._kRight) {
+      node._kRight = false;
+      ['position', 'left', 'width', 'right', 'maxWidth', 'margin'].forEach(function (k) { node.style[k] = ''; });
+      if (withBottom) node.style.bottom = '';
+    }
   }
 
   function open(customerId, name, tab, draft, mode) {
@@ -784,6 +888,8 @@
     if (!same) cur.summary = null;
     var root = ensureRoot(); root.innerHTML = ''; root.classList.remove('k-entry');
     var wrap = el('div', { class: 'k-wrap' });
+    cur.custWrap = wrap; cur.sideCtx = null; wide.split = null;   // 設計74：お客様の画面だけ広くする（カルテの一覧は 520px のまま）
+    if (isWide()) wrap.classList.add('k-wide');
     var meta = el('div', { class: 'k-meta' });
     var chips = el('div', { class: 'k-chips' });
     var head = el('div', { class: 'k-head' }, [
@@ -870,6 +976,32 @@
     return s;
   }
 
+  //   注意することの中身（概要と記録の画面の参照の欄で共通・読むだけ・同意ありのときだけ呼ぶ）
+  function safetyRows(sb) {
+    var pain = (sb && sb.pain) || [];
+    if (pain.length || (sb && (sb.restrictions || sb.painSites || sb.diagnosis || sb.medication))) {
+      var row = el('div', { style: 'display:flex;gap:12px;align-items:flex-start;' });
+      if (pain.length) row.appendChild(el('div', { style: 'display:flex;gap:2px;' }, [bodyFigure(pain, 'f', 64), bodyFigure(pain, 'b', 64)]));
+      var txt = el('div', { style: 'flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.6;' });
+      pain.forEach(function (p) { txt.appendChild(el('div', { text: label(REGIONS, p.region) + ' ' + p.level + '/10' + (p.symptom ? '（' + p.symptom + '）' : '') })); });
+      if (sb.restrictions) txt.appendChild(el('div', { text: '運動制限：' + sb.restrictions }));
+      if (sb.painSites && !pain.length) txt.appendChild(el('div', { text: '痛む部位：' + sb.painSites }));
+      txt.appendChild(el('div', { class: 'k-sub', text: '医師の診断：' + (sb.diagnosis || 'なし') + ' ／ 服薬：' + (sb.medication || 'なし') }));
+      row.appendChild(txt);
+      return row;
+    }
+    return msg('記録はまだありません。');
+  }
+  //   直近の指導の中身（見出しの後ろ・概要と参照の欄で共通）
+  function lastNoteKids(ln) {
+    var kids = [], lnTags = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' });
+    if (ln.tag) lnTags.appendChild(el('span', { class: 'k-gtag', text: label(TAGS, ln.tag) }));
+    if (ln.condition) lnTags.appendChild(el('span', { class: 'k-gtag', text: '体調：' + (COND[ln.condition] || ln.condition) }));
+    if (ln.body) kids.push(el('div', { style: 'white-space:pre-wrap;font-size:14px;line-height:1.7;', text: ln.body }));
+    if (ln.next_plan) kids.push(el('div', { class: 'k-sub', style: 'font-size:13px;', text: '次回：' + ln.next_plan }));
+    if (lnTags.children.length) kids.push(lnTags);
+    return kids;
+  }
   // ---------------------------------------------------------------- 概要
   function tabSummary(box, draft) {
     if (draft && draft.kind === 'sub' && draft.sub === 'mpreview') { memberPreviewSub(box, draft.navMode, draft.edit && draft.cid === cur.customerId ? 'notes' : null, draft.edit && draft.cid === cur.customerId ? draft.edit : null); return; }   // 戻る・進む・送り直しの画面から
@@ -888,17 +1020,7 @@
       var sb = r.safetyBrief;
       var caut = el('div', { class: 'k-caution' }, [headRow('注意すること', agreed ? '編集 ›' : null, function () { safetyForm(box); })]);
       if (agreed) {
-        var pain = (sb && sb.pain) || [];
-        if (pain.length || (sb && (sb.restrictions || sb.painSites || sb.diagnosis || sb.medication))) {
-          var row = el('div', { style: 'display:flex;gap:12px;align-items:flex-start;' });
-          if (pain.length) row.appendChild(el('div', { style: 'display:flex;gap:2px;' }, [bodyFigure(pain, 'f', 64), bodyFigure(pain, 'b', 64)]));
-          var txt = el('div', { style: 'flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.6;' });
-          pain.forEach(function (p) { txt.appendChild(el('div', { text: label(REGIONS, p.region) + ' ' + p.level + '/10' + (p.symptom ? '（' + p.symptom + '）' : '') })); });
-          if (sb.restrictions) txt.appendChild(el('div', { text: '運動制限：' + sb.restrictions }));
-          if (sb.painSites && !pain.length) txt.appendChild(el('div', { text: '痛む部位：' + sb.painSites }));
-          txt.appendChild(el('div', { class: 'k-sub', text: '医師の診断：' + (sb.diagnosis || 'なし') + ' ／ 服薬：' + (sb.medication || 'なし') }));
-          row.appendChild(txt); caut.appendChild(row);
-        } else caut.appendChild(msg('記録はまだありません。'));
+        caut.appendChild(safetyRows(sb));   // 設計74：記録の画面の参照の欄と同じ部品
       } else {
         caut.appendChild(msg(r.consent && r.consent.state === 'revoked' ? '同意が撤回されています（健康情報は記録できません）。' : '同意待ち：入会時の同意書でカルテでの健康情報の管理に同意をもらってから記録できます。'));
         //   同意の記録は「契約・会員」タブの末尾（管理）へ移した。初回に迷わないよう、ここから直接行けるようにする
@@ -923,15 +1045,11 @@
       box.appendChild(goalCard);
 
       //   直近の指導（モック K1：日付つきの見出し・本文・ゴールドの印）
+      var lnCard = null;   // 設計74：広いときの左右の切れ目（無ければ「お客様のこと」）
       if (r.lastNote) {
-        var ln = r.lastNote, lnTags = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' });
-        if (ln.tag) lnTags.appendChild(el('span', { class: 'k-gtag', text: label(TAGS, ln.tag) }));
-        if (ln.condition) lnTags.appendChild(el('span', { class: 'k-gtag', text: '体調：' + (COND[ln.condition] || ln.condition) }));
-        var lnKids = [headRow('直近の指導（' + md(ln.session_date) + '）', '指導の履歴へ ›', function () { open(cur.customerId, cur.name, 'notes'); })];
-        if (ln.body) lnKids.push(el('div', { style: 'white-space:pre-wrap;font-size:14px;line-height:1.7;', text: ln.body }));
-        if (ln.next_plan) lnKids.push(el('div', { class: 'k-sub', style: 'font-size:13px;', text: '次回：' + ln.next_plan }));
-        if (lnTags.children.length) lnKids.push(lnTags);
-        box.appendChild(el('div', { class: 'k-card', style: 'display:flex;flex-direction:column;gap:8px;' }, lnKids));
+        var ln = r.lastNote;
+        var lnKids = [headRow('直近の指導（' + md(ln.session_date) + '）', '指導の履歴へ ›', function () { open(cur.customerId, cur.name, 'notes'); })].concat(lastNoteKids(ln));
+        box.appendChild((lnCard = el('div', { class: 'k-card', style: 'display:flex;flex-direction:column;gap:8px;' }, lnKids)));
       }
 
       //   お客様のこと（モック K1：目的の印＋やる気 n/10・2列の表）
@@ -952,6 +1070,7 @@
       box.appendChild(who);
       //   お客様の見え方（設計35 C2）：会員の画面と同じ部品で、このお客様の画面を出す。★オーナーは会員として開けないので、確かめるのはここ
       box.appendChild(el('button', { type: 'button', class: 'k-btn out', text: 'お客様の見え方', 'aria-label': 'お客様の画面での見え方を確かめる', onclick: function () { memberPreviewSub(box); } }));
+      splitAt(box, lnCard || who);   // 設計74：左＝注意すること・目標／右＝直近の指導から下（狭い画面では何もしない）
       if (draft && draft.kind === 'profile') hearingForm(box, r, draft.data, draft.navMode);
       else if (draft && draft.kind === 'sub' && draft.sub === 'hearing') hearingForm(box, r, null, draft.navMode);
       else if (draft && draft.kind === 'sub' && draft.sub === 'safety' && agreed) safetyForm(box, draft.navMode);
@@ -1311,7 +1430,8 @@
       }
       METRICS.forEach(function (m) { segM.appendChild(el('button', { type: 'button', text: m[1], onclick: function () { state0.m = m[0]; drawChart(); } })); });
       [[30, '1ヶ月'], [90, '3ヶ月'], [0, '全部']].forEach(function (p) { segP.appendChild(el('button', { type: 'button', text: p[1], onclick: function () { state0.days = p[0]; drawChart(); } })); });
-      box.appendChild(card('推移', [segM, chartBox, segP, el('div', { class: 'k-sub', style: 'margin-top:6px;', text: '● 本人の記録　○ InBody　点線＝体重の目標線' })]));
+      var chartCard = card('推移', [segM, chartBox, segP, el('div', { class: 'k-sub', style: 'margin-top:6px;', text: '● 本人の記録　○ InBody　点線＝体重の目標線' })]);   // 設計74：広いときの左右の切れ目
+      box.appendChild(chartCard);
       drawChart();
 
       var a = assess(rows, hearing.purposes);
@@ -1343,6 +1463,7 @@
       });
       if (!(r.raw || []).length) hist.appendChild(msg('まだ記録がありません。'));
       box.appendChild(hist);
+      splitAt(box, chartCard);   // 設計74：左＝測定の記録・数字・目標／右＝推移のグラフから下（狭い画面では何もしない）
     });
   }
 
@@ -2491,6 +2612,7 @@
       trainingViews(box, sessions);
       //   設計62 段3：過去分の取り込みの入り口（トレーナー画面だけ・一番下＝日々の記録の操作と取り違えない）
       box.appendChild(el('button', { type: 'button', class: 'k-btn out k-pimp-open', style: 'min-height:44px;margin-top:12px;', text: '過去分の取り込み（スマホのメモから）', onclick: function () { importSub(sessions); } }));
+      splitAt(box, box.querySelector(':scope > .k-daycard'));   // 設計74：左＝今日の記録・前回・推移／右＝日別の記録から下（狭い画面では何もしない）
       //   開き直したら入力の途中に戻す（従来どおり）。ただし戻る・進むで来たときは開かない
       if (d0 && !viaNav) trainingSub(box, sessions);
     });
@@ -2500,6 +2622,8 @@
   function entryHead(title, backLabel) {
     var root = cur.root, wrap = root && root.querySelector('.k-wrap');
     if (root) root.classList.add('k-entry');
+    cur.sideCtx = null; wide.split = null;   // 設計74：記入の画面に移ったら2列を外す（記録の画面は trainingSub が参照の欄を付け直す）
+    if (cur.body && cur.body.classList.contains('k-2col')) cur.body.classList.remove('k-2col');
     var old = root && root.querySelector('.k-entryhead'); if (old) old.remove();
     var subText = el('span', { class: 'k-entrydate', text: cur.name ? cur.name + ' 様' : '' });
     var sub = el('div', { class: 'k-entrysub' }, [subText]);
@@ -2517,6 +2641,8 @@
     box.innerHTML = '';
     entryHead('今日の記録を入れる', 'トレーニングの画面に戻る');
     box.appendChild(trainingForm(sessions, exRestore));
+    cur.sideCtx = { box: box, sessions: sessions || [], cid: cur.customerId };   // 設計74：広いときだけ左に参照の欄
+    sideEnsure();
   }
   //   設計58：保存した記録を直す（記録の画面を「この日の記録を直す」モードで開く。新しい画面は作らない）
   function trainingEditSub(box, sessions, sid, mode, exRestore, o) {
@@ -5297,6 +5423,7 @@
     }
     //   キーパッドが出ている間（見える範囲が縮んだ）も帯が見える範囲の下端に来るよう合わせる。visualViewport が無ければ fixed の bottom:0 のまま
     function placePick() {
+      placeRight(pickBar);   // 設計74：広いときだけ右の列の左端と幅へ（狭いときは何もしない）
       if (pickBar.style.display === 'none') { pickBar.style.bottom = ''; return; }
       var vv = window.visualViewport;
       var gap = vv ? Math.max(0, Math.round((window.innerHeight || 0) - (vv.offsetTop + vv.height))) : 0;
@@ -5834,25 +5961,31 @@
   }
 
   //   トレーニングの「見る」（モック K2）：前回 → 種目ごとの推移 → 日別の記録（部位で絞る・押すと中身と削除）
+  function exRowsOf(sess, withNotes) {
+    var o = exOrder(sess), out = el('div', { style: 'display:flex;flex-direction:column;gap:6px;font-size:14px;' });
+    o.groups.forEach(function (g) {
+      out.appendChild(exBlock(g.exercise, g.sets.slice().sort(function (a, b) { return a.set_no - b.set_no; })));
+      if (withNotes) g.sets.forEach(function (st) { if (st.note) out.appendChild(el('div', { class: 'k-sub', style: 'margin:-2px 0 2px 10px;', text: st.set_no + 'セット目：' + st.note })); });
+      if (withNotes && g.note) out.appendChild(el('div', { class: 'k-sub k-exnoteview', style: 'margin:-2px 0 2px 10px;', text: 'メモ：' + g.note }));   // 設計67：数字の無い種目のメモ
+    });
+    return out;
+  }
+  //   前回のカード（トレーニング一覧と記録の画面の参照の欄で共通・読むだけ）
+  function lastSessionCard(last) {
+    var lo = exOrder(last);
+    return el('div', { class: 'k-card', style: 'display:flex;flex-direction:column;gap:8px;' }, [
+      el('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;' }, [el('div', { class: 'k-h', style: 'margin:0;', text: '前回（' + md(last.session_date) + '）' }), el('div', { class: 'k-sub', text: lo.groups.length + '種目・' + (last.sets || []).length + 'セット' })]),
+      exRowsOf(last, true)]);
+  }
   function trainingViews(box, sessions) {
     box.appendChild(el('div', { class: 'k-sub', style: 'letter-spacing:.08em;padding:4px 2px 0;', text: '見る' }));
     var wantDay = cur.wantDayView; cur.wantDayView = null;   // 使っても使わなくても消す
     if (!sessions.length && cur.trOlder !== true) { box.appendChild(msg('まだ記録がありません。')); cur.showDayView = function () {}; return; }   // 設計62：直近3か月が0回でも3か月より前があれば続ける
     var sorted = sessions.slice().sort(byNewest);   // ★日別の記録は drawDays の中で毎回並べ直す（もっと前を足すため）
-    function exRows(sess, withNotes) {
-      var o = exOrder(sess), out = el('div', { style: 'display:flex;flex-direction:column;gap:6px;font-size:14px;' });
-      o.groups.forEach(function (g) {
-        out.appendChild(exBlock(g.exercise, g.sets.slice().sort(function (a, b) { return a.set_no - b.set_no; })));
-        if (withNotes) g.sets.forEach(function (st) { if (st.note) out.appendChild(el('div', { class: 'k-sub', style: 'margin:-2px 0 2px 10px;', text: st.set_no + 'セット目：' + st.note })); });
-        if (withNotes && g.note) out.appendChild(el('div', { class: 'k-sub k-exnoteview', style: 'margin:-2px 0 2px 10px;', text: 'メモ：' + g.note }));   // 設計67：数字の無い種目のメモ
-      });
-      return out;
-    }
+    var exRows = exRowsOf;
     //   前回
-    var last = sorted[0], lo = last ? exOrder(last) : null;
-    if (last) box.appendChild(el('div', { class: 'k-card', style: 'display:flex;flex-direction:column;gap:8px;' }, [
-      el('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;' }, [el('div', { class: 'k-h', style: 'margin:0;', text: '前回（' + md(last.session_date) + '）' }), el('div', { class: 'k-sub', text: lo.groups.length + '種目・' + (last.sets || []).length + 'セット' })]),
-      exRows(last, true)]));
+    var last = sorted[0];
+    if (last) box.appendChild(lastSessionCard(last));
     //   種目ごとの推移
     var exList = [];
     function buildExList() {
@@ -6500,6 +6633,7 @@
     if (!after) navPush({ board: 1 }, mode);   // 「さらに表示」は積まない
     var root = ensureRoot(); root.innerHTML = ''; root.classList.remove('k-entry');
     var wrap = el('div', { class: 'k-wrap' });
+    cur.custWrap = null; cur.sideCtx = null; wide.split = null;   // 設計74：カルテの一覧は広くしない
     wrap.appendChild(el('div', { class: 'k-head' }, [el('div', { class: 'k-head-row' }, [
       el('button', { class: 'k-back', 'aria-label': 'カルテを閉じる', text: '←', onclick: exitKarte }),
       el('div', { class: 'k-name', style: 'flex:1;', text: 'カルテの一覧' })])]));
