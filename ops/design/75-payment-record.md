@@ -168,6 +168,8 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | `p_markOwner` | owner | paid（method は5つのどれか）・waive・confirm_card |
 | `p_undo` | owner | どの行でも取り消し |
 | `p_resolve` | owner | 効かなくなった古い記録の付け替え（resolve）・解決済み（dismiss） |
+| `p_mergeCancel` | owner | 統合の保留（pending）を取り消す（シートの統合をやめたとき） |
+| （`/pay/merge`） | GAS だけ（合言葉・許可表の外の窓口＝`/ingest` と同じ扱い） | prepare・commit |
 | `p_markStore` | trainer | **method は cash か paypay だけ**（店頭で受けたもの）・**`unpaid` か `open` の行だけ**・見られる会員だけ（`canSeeCustomer`＝カルテと同じ担当＋担当なし） |
 | `p_undoOwn` | trainer | 自分が付けた行を、付けてから10分以内だけ |
 | `p_popup` | trainer | 1人の会員の、今月と先月の `unpaid` の行（額つき）＋今月のやること（済でないもの） |
