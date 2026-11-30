@@ -3,6 +3,7 @@
 > 2026-12-01・CTO。決定0224（会社リポジトリ `00_board/decisions/0224-pt-payment-record-first-2026-11-30.md`）・業務の1枚（同 `30_projects/personal-training/contract-migration/OPS-ONE-PAGER.md` 甲 P2・P3）。
 > **設計だけ・未実装。** 個人情報（氏名）は書かない。会員の画面には何も出さない。
 > 改訂1（2026-12-01）：関門① 1周目の指摘（重5・中4・軽1・権限と個人情報の補強）を反映。
+> 改訂6（同日）：6周目の指摘（重1）を反映＝保留の取り消しは「頼む」だけで、名簿の写しが統合していないことを示すまで外れない。
 > 改訂5（同日）：5周目の指摘（重2・中2）を反映＝統合は「先に保留→シート→確定」の2段・carry の対象を還元の結果で固定・carry にも額の一致。
 > 改訂4（同日）：4周目の指摘（重1・中2）を反映＝carry は実際に効いたときだけ元の記録を孤児から外す・安全網は解けていない統合元の記録ごと・統合はシートが先で payMerge が後。
 > 改訂3（同日）：3周目の指摘（重1・中2）を反映＝統合は GAS から同期で伝える・記録の還元の規則を表で固定・スナップショットの受け取り方を固定。
@@ -138,11 +139,11 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 - その月・その会員・同じ種類に**解けていない** `changed_after_mark` がある間、新しい指紋の行は `unpaid` でなく `check`
 - **オーナーが解く**：仮の行を押すと、同じ月・同じ種類の新しい行が並ぶ。［この行に付け替える］＝`resolve`（新しい行が済になる。額が違えば付け替えは出さず［免除］か［済▾］を選ぶ）／［解決済みにする］＝`dismiss`。どちらかで仮の行は消える。新しい行に効いている paid・waive・resolve があれば、その行は `changed_after_mark` より優先して済・免除
 - **会員の統合**（`gas/MemberMerge.js`：予約の customer_id を付け替え、寄せた側を `統合済み`／`merged` にするだけ・L190〜。統合先の ID は自由文の備考にしか残らず、名簿の写し customers にも届かない＝`PushToEdge.js` L249〜・`ingest.js` L26〜・migration 0001）：
-  - **名簿から推測しない。2段で伝える**（表 `pay_merge_holds`：from・to・req_id・state〔pending／done／cancelled〕・at）：
+  - **名簿から推測しない。2段で伝える**（表 `pay_merge_holds`：from・to・req_id・state〔pending／cancel_requested／done／cancelled〕・at）：
     1. `MemberMerge.js` は**シートを書き換える前に** Worker へ `payMerge {stage:'prepare', from, to, req_id}`（合言葉つき）。Worker は保留の行（pending）を作るだけ。**保留がある間、from と to の両方の会員の全部の月を `check`（`merge_pending`）**にする（未払いとは言わない）。prepare が失敗したら統合を中止する（シートは触らない）
     2. シートの書き換え
     3. `payMerge {stage:'commit', req_id}`：1つの batch で carry を足し、保留を done にする。commit が失敗したら再送のコマンド（関数名と req_id・氏名なし）を出して終わる＝保留が残り、両方の会員は `check` のまま
-    - シートの書き換えが途中で失敗したら保留は pending のまま（`check`）。統合をやり直すか、オーナーが保留を取り消す（`p_mergeCancel`・owner）。保留の件数と経過日数はオーナーの一覧の見出しに出す
+    - シートの書き換えが途中で失敗したら保留は pending のまま（`check`）。統合をやり直す（commit を再送）か、オーナーが保留の取り消しを**頼む**（`p_mergeCancel`・owner＝state を `cancel_requested` にするだけ・まだ `check` のまま）。保留が実際に外れる（cancelled）のは、**頼んだ時刻より後に届いた名簿の写し**（`sync_state` の customers の時刻が頼んだ時刻より後）で、from の `contract_status` が `統合済み` でないと分かったときだけ。写しが `統合済み` を示したら取り消しは効かず（409・理由 `already_merged`）、commit を送るか、§4-3 の安全網と resolve で解く。保留の件数と経過日数はオーナーの一覧の見出しに出す
     - 同じ req_id の再送は何もしない・同じ from に pending か done がある状態で違う to は 409
   - **carry を足す対象**（還元の結果で決める・「生きている記録」全部ではない）：寄せた側の会員について、(a) 今の行に実際に効いている `paid`／`waive`／`confirm_card`／`resolve`、(b) 解けていない孤児として残っている同じ種類の記録。**resolve か dismiss で既に解かれた元の記録・undo・dismiss・carry の記録そのものは対象にしない**
   - **安全網**（保留を通らずに統合された・carry が undo された）：名簿の `contract_status` が `統合済み` の会員の、**解けていない記録**（生きていて、生きている carry・resolve・dismiss のどれにも指されていない記録）ごとに、ほかの会員の同じ line_key の行を `check`（`merged_unknown`）にする。統合先を推測しない（同じ内容の契約を持つ無関係の会員も一時的に `check` になる＝未払いとは言わない側）。オーナーがその記録を `resolve`（付け替え先の会員を選ぶ）か `dismiss` で解くか、payMerge が届いて carry が効いた時点で、**その記録による `check` は全員から外れる**。安全網の件数はオーナーの一覧の見出しに出す（倒れた数）
@@ -168,7 +169,7 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | `p_markOwner` | owner | paid（method は5つのどれか）・waive・confirm_card |
 | `p_undo` | owner | どの行でも取り消し |
 | `p_resolve` | owner | 効かなくなった古い記録の付け替え（resolve）・解決済み（dismiss） |
-| `p_mergeCancel` | owner | 統合の保留（pending）を取り消す（シートの統合をやめたとき） |
+| `p_mergeCancel` | owner | 統合の保留の取り消しを頼む（外れるのは名簿の写しが統合していないと示した後だけ） |
 | （`/pay/merge`） | GAS だけ（合言葉・許可表の外の窓口＝`/ingest` と同じ扱い） | prepare・commit |
 | `p_markStore` | trainer | **method は cash か paypay だけ**（店頭で受けたもの）・**`unpaid` か `open` の行だけ**・見られる会員だけ（`canSeeCustomer`＝カルテと同じ担当＋担当なし） |
 | `p_undoOwn` | trainer | 自分が付けた行を、付けてから10分以内だけ |
@@ -236,7 +237,7 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | T3 | 月全体の `check`（写しが古い・3つの回が違う・meta なし・スナップショットなし） | 古い時刻・違う回を入れて未払い0件・全体が `check` |
 | T3c | スナップショットの切り替え | 期待の件数と1つでも違えば押さない／再送で二重にならない／古い回の final が後から来ても切り替わらない／名簿0人の明示は完了／途中のかたまりで止まった回は `paySnapshot` が押されず月全体が `check`／途中の会員だけ失敗しても門を通らない／0行になった会員（row_count=0）の古い行は数えない／同じ指紋2つは多重集合として数える |
 | T3b | 行の挿入 | 同じ契約が古い idx と新しい idx の2行で `calc_contract_rows` にある状態で、スナップショットの指紋1つ → 1行だけ数える。行数が合わなければその会員は `check` |
-| T4 | 付けた記録の効き方 | 指紋か額が変わった→消えた契約行の `check` が一覧に出る（黙って消えない）／新しい行は `unpaid` にならない／行の挿入（idx が変わる）・担当の変更では済のまま／同じ額・同じ開始日の2行で済が入れ替わらない／undo で戻る／トレーナーの undo は10分を過ぎたら拒否／resolve・dismiss で仮の行が消え新しい行が済になる／payMerge の carry で統合先が済のまま／payMerge を通らない統合では統合先の同じ鍵が `check`（`unpaid` にならない）／prepare が失敗したら MemberMerge がシートを書き換えない／prepare の後・commit の前（commit 失敗・シートの書き換えの途中失敗を含む）は from・to の両方で `unpaid` が0件／dismiss・resolve 済みの元の記録は carry されない（済が復活しない）／carry は額が違えば効かない／還元の規則 1〜5 の全組み合わせ（二重 undo は 409・undo の undo は不可・resolve／dismiss／carry の undo で孤児が戻る）・dismiss は指した記録だけを解く・効かない carry（引き継ぎ先に同じ鍵が無い）は元の記録を引き継ぎ先の側の仮の行に出し、その月・種類を `unpaid` にしない・安全網は記録を解くと全員から外れる・同じ from で違う to の payMerge は 409 |
+| T4 | 付けた記録の効き方 | 指紋か額が変わった→消えた契約行の `check` が一覧に出る（黙って消えない）／新しい行は `unpaid` にならない／行の挿入（idx が変わる）・担当の変更では済のまま／同じ額・同じ開始日の2行で済が入れ替わらない／undo で戻る／トレーナーの undo は10分を過ぎたら拒否／resolve・dismiss で仮の行が消え新しい行が済になる／payMerge の carry で統合先が済のまま／payMerge を通らない統合では統合先の同じ鍵が `check`（`unpaid` にならない）／prepare が失敗したら MemberMerge がシートを書き換えない／prepare の後・commit の前（commit 失敗・シートの書き換えの途中失敗を含む）は from・to の両方で `unpaid` が0件／取り消しを頼んだだけでは保留が外れず `unpaid` 0件のまま・頼んだ後の写しが統合済みなら 409・頼んだ後の写しが統合していないと示したときだけ外れる（シートを変えた後・途中失敗の後・commit 失敗の後の取り消しで `unpaid` が0件）／dismiss・resolve 済みの元の記録は carry されない（済が復活しない）／carry は額が違えば効かない／還元の規則 1〜5 の全組み合わせ（二重 undo は 409・undo の undo は不可・resolve／dismiss／carry の undo で孤児が戻る）・dismiss は指した記録だけを解く・効かない carry（引き継ぎ先に同じ鍵が無い）は元の記録を引き継ぎ先の側の仮の行に出し、その月・種類を `unpaid` にしない・安全網は記録を解くと全員から外れる・同じ from で違う to の payMerge は 409 |
 | T5 | 許可表 | customer・guest は p_* を1つも通らない（表を機械で読む）。trainer は p_markOwner・p_ownerList・p_undo・p_todoSave を通らない。p_markStore に transfer・card を送ると拒否。見られない会員は 403 |
 | T6 | 入口から通す | index.js を通して p_markStore → p_popup → p_ownerList の順に1件が `unpaid`→`paid` になる。配線を1行落とすと落ちる |
 | T7 | migration | 本物の SQLite に 0001〜0044 を流し、CHECK に無い action・method が弾かれる |
@@ -332,4 +333,9 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | 2 | 重 | carry の対象が「生きている記録」だと、dismiss・resolve 済みの古い記録が統合で復活する | 対象を還元の結果で固定（効いている記録と解けていない孤児だけ・解かれた記録と制御の記録は除く） |
 | 3 | 中 | T4 が改訂4の順序と矛盾 | T4 を2段の仕様に合わせ、prepare 後・commit 前は unpaid 0件を検査 |
 | 4 | 中 | carry の効きに額の一致が明示されていない | 規則3に「元の記録の額＝今の行の額」 |
+
+### 6周目（2026-12-01・Codex・read-only）— 重1（5周目の carry の対象・額の一致・T4 は「塞いだ」）
+| # | 重さ | 指摘 | 対処 |
+|---|---|---|---|
+| 1 | 重 | `p_mergeCancel` が条件なしで保留を外すと、シートを変えた後の取り消しで、写しに「統合済み」が届くまで統合先を未払いと言い得る | 取り消しは「頼む」だけ（cancel_requested・check のまま）。頼んだ後に届いた名簿の写しで from が統合済みでないときだけ外れる・統合済みなら 409 |
 
