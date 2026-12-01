@@ -73,6 +73,8 @@ ok('決済ログが無ければ NO_SHEET', JSON.parse(world({ noLog: true }).lbP
   const r4 = world({ h: h4, v: [['見本', 16500, 12345, '2026/11/01', '振込'], ['見本', 22000, 23456, '2026/11/02', '1回目 16500円']] }).lbPayP1Text();
   const c4 = JSON.parse(r4).method;
   ok('支払金額・支払者ID・支払日の列は読まない', c4.columnCount === 1 && c4.columns[0].header === 'お支払い方法', JSON.stringify(c4));
+  const r5 = world({ h: ['お客様名', '支払方式ＩＤ', '支払方法Id', 'お支払い方法'], v: [['見本', 'A1', 'B2', '１６５００円']] }).lbPayP1Text();
+  ok('ID の表記揺れの見出しは読まない・全角の金額は伏せる', JSON.parse(r5).method.columnCount === 1 && !r5.includes('１６５００') && JSON.parse(r5).method.columns[0].masked.number === 1, r5);
   ok('金額・番号を含む値は伏せる（16500・12345 が返らない）', !r4.includes('16500') && !r4.includes('12345') && !r4.includes('22000') && c4.columns[0].masked.number === 1, r4);
 }
 
