@@ -29,7 +29,7 @@ export const PAY_GATE_KEYS = Object.freeze(['calcContracts', 'calcMeta', 'paySna
 export const MONTH_REASONS = Object.freeze(['stale', 'split', 'no_meta', 'coverage_unknown', 'schema']);
 export const ROW_REASONS = Object.freeze(['amount_unreadable', 'no_period', 'method_unknown', 'kind_unknown',
   'pair_unknown', 'monthly_mid_start', 'overlap', 'duplicate_row', 'snapshot_mismatch']);
-export const SOFT_REASONS = Object.freeze(['changed_after_mark', 'merge_pending', 'merged_unknown']);
+export const SOFT_REASONS = Object.freeze(['changed_after_mark', 'merge_pending', 'merged_unknown', 'reverted', 'withdrawn']);
 
 const DAY = 86400000;
 const JST = 9 * 3600000;
@@ -112,11 +112,13 @@ export async function fingerprint(parts) {
  *   meta     { cols, headers }
  *   mk       'YYYY-MM'
  *   allow    支払い方の許可の一覧（省略で定数）
+ *   opts     { withdrawn: 名簿の contract_status が「退会」 }
  * 返り値 { lines: [...], monthReasons: [...] }
  *   line = { kind: 'monthly'|'ticket'|'join'|'unknown', fp, lineKey, amount: 整数|null, base: 'due'|'none'|'check',
  *            reasons: [...], method: 'auto'|'manual'|null, methodRaw, anchor: 'YYYY-MM'（締めの月） }
  */
-export async function payLinesFor(rows, meta, mk, allow) {
+export async function payLinesFor(rows, meta, mk, allow, opts) {
+  const withdrawn = !!(opts && opts.withdrawn);
   const monthReasons = [];
   const cols = meta && meta.cols;
   if (!cols || cols.name == null) return { lines: [], monthReasons: ['no_meta'] };
@@ -125,6 +127,34 @@ export async function payLinesFor(rows, meta, mk, allow) {
   const ms0 = monthStartMs(mk), ms1 = monthStartMs(addMonths(mk, 1));
   const pick = (r, k) => (cols[k] != null && cols[k] >= 0 ? r[cols[k]] : null);
   const lines = [];
+  //   ★終わりの無い行（終了日が空＝続いている契約・設計75 改訂19）。残数の計算（Allocate.js：月額は serviceTo 無しを正当とし、
+  //     同じ月にかかる行のうち開始が最も新しい行が勝つ＝_lbMonthlyCoverage）と同じ読み方にそろえる：
+  //     この月の1日 0:00 を覆う行のうち、開始が後の月額系の行（チケットでない・開始日が読める）があれば、この月は出さない。
+  //     ★月ごとに決める（後の行が終わった月は、終わりの無い行へ戻る＝Allocate と同じ・Codex 関門②）
+  //     後の行が月の途中から始まる月・開始が同じ行・終了日が書いてある行どうしは今までどおり両方出す＝overlap（推測しない）
+  const numOrNull = (v) => (v == null ? null : Number(v));
+  const isTicketRow = (x) => {
+    const r = Array.isArray(x.row) ? x.row : [];
+    return str(pick(r, 'method')).indexOf('チケット') >= 0 || str(pick(r, 'type')).indexOf('チケット') >= 0;
+  };
+  //   この月の1日 0:00 を覆っている月額系の行の開始日と、それが「単価が読めて0より大きい普通の月額」か
+  //     ★普通の月額でない後の行（HPB・レンタル・ペア・0円・単価が読めない）では古い行を隠さず check にする（関門② 3周目）
+  const coverStarts = rows.filter((x) => !isTicketRow(x)).map((x) => {
+    const s = numOrNull(x.start_ms), e = numOrNull(x.end_ms);
+    if (s == null || !Number.isFinite(s) || s > ms0) return null;
+    if (e != null && !(Number.isFinite(e) && e + DAY - 1 >= ms0)) return null;
+    const r = Array.isArray(x.row) ? x.row : [];
+    const ty = str(pick(r, 'type')), co = str(pick(r, 'course'));
+    const pr = pc.monthlyPrice.length === 1 ? parseAmount(r[pc.monthlyPrice[0]]) : null;
+    const plain = ty.indexOf('HPB') < 0 && ty.indexOf('レンタル') < 0 && co.indexOf('ペア') < 0 && pr != null && pr > 0;
+    return { x, s, plain };
+  }).filter((v) => v != null);
+  //   ★期間が読めない行（開始日が無い・終了日が読めない・終了日が開始日より前）が1つでもあれば、その会員の払う行は全部 check。
+  //     どの行がこの月を覆うか・同じ購入の壊れた行か言えない（Allocate は終了日 < 開始日を INVALID_ENTITLEMENT で止める・関門② 2〜3周目）
+  const badPeriod = rows.some((x) => {
+    const s = numOrNull(x.start_ms), e = numOrNull(x.end_ms);
+    return s == null || !Number.isFinite(s) || (e != null && (!Number.isFinite(e) || e < s));
+  });
   for (const x of rows) {
     const r = Array.isArray(x.row) ? x.row : [];
     const type = str(pick(r, 'type')), course = str(pick(r, 'course')), method = str(pick(r, 'method'));
@@ -138,18 +168,45 @@ export async function payLinesFor(rows, meta, mk, allow) {
       str(pick(r, 'ticket')).trim(), str(pick(r, 'freq')).trim(), pc.join.length === 1 ? str(r[pc.join[0]]).trim() : '',
       cols.packId >= 0 ? str(r[cols.packId]).trim() : ''];
     const fp = await fingerprint(fpParts);
-    const mkLine = (kind, amount, base, reasons, anchor) => ({
-      kind, fp, lineKey: mk + '|' + kind + '|' + fp, amount, base, reasons: reasons.slice(),
-      method: mcls, methodRaw, anchor: anchor || mk });
+    let laterOdd = false;   // この月を覆う後の行が普通の月額でない（隠さず check）
+    let reverted = false;   // 後の行が終わって、この終わりの無い行へ戻った月
+    //   soft：付けた記録（済・免除）があればそちらが勝ち、無ければ check（decideStates 順4）。未払いとは言わない
+    const mkLine = (kind, amount, base, reasons, anchor) => {
+      const l = { kind, fp, lineKey: mk + '|' + kind + '|' + fp, amount, base, reasons: reasons.slice(), method: mcls, methodRaw, anchor: anchor || mk, soft: [] };
+      if (laterOdd && kind === 'monthly' && base !== 'none') addReason(l, 'overlap');
+      if (base !== 'none') {
+        //   ★戻った月：残数の計算と同じ向き（古い行へ戻る）でも、支払いでは「戻ってよいか」を言えない＝確認が要る（確認係の指摘）
+        if (reverted && kind === 'monthly') l.soft.push('reverted');
+        //   ★退会の会員の終わりの無い行：いつ終わったか（最後の月）が分からない＝確認が要る。終了日が書いてある行は最後の月まで通常どおり
+        if (withdrawn && end == null) l.soft.push('withdrawn');
+      }
+      return l;
+    };
     const common = [];
     if (!mcls) common.push('method_unknown');
 
-    if (start == null || end == null || !Number.isFinite(start) || !Number.isFinite(end)) {
-      //   期間が分からない＝どの月にかかるか言えない → この月に確認の行を1つ
+    if (start == null || !Number.isFinite(start) || (end != null && (!Number.isFinite(end) || end < start))) {
+      //   開始日が分からない（または終了日が読めない値）＝どの月にかかるか言えない → この月に確認の行を1つ
       lines.push(mkLine('unknown', null, 'check', ['no_period']));
       continue;
     }
-    const endInclusive = end + DAY - 1;   // 終了日は日本時間の終わりまで有効
+    let endInclusive;
+    if (end != null) endInclusive = end + DAY - 1;   // 終了日は日本時間の終わりまで有効
+    else {
+      const later = isT ? [] : coverStarts.filter((v) => v.x !== x && v.s > start);
+      //   開始が同じで普通の月額でない行（HPB・0円 等）も隠さず check（none の行は overlap の数に入らないため・関門② 4周目）
+      const sameOdd = isT ? [] : coverStarts.filter((v) => v.x !== x && v.s === start && !v.plain);
+      if (later.some((v) => v.plain)) endInclusive = -Infinity;   // この月は後の普通の月額が覆う
+      else {
+        endInclusive = Infinity; laterOdd = later.length > 0 || sameOdd.length > 0;   // 終わりの無い契約
+        //   この月より前に始まって、この月の1日より前に終わった後の行がある＝その行から古い行へ戻った月
+        reverted = !isT && rows.some((y) => {
+          if (y === x || isTicketRow(y)) return false;
+          const ys = numOrNull(y.start_ms), ye = numOrNull(y.end_ms);
+          return ys != null && Number.isFinite(ys) && ys > start && ys < ms0 && ye != null && Number.isFinite(ye) && ye + DAY - 1 < ms0;
+        });
+      }
+    }
     const overlaps = start < ms1 && endInclusive >= ms0;
     const startMk = monthKeyJst(start);
     // 締めの月：開始日がその月の締めの日より後なら翌月（チケット・入会金）
@@ -184,6 +241,8 @@ export async function payLinesFor(rows, meta, mk, allow) {
     if (isT) {
       if (startMk !== mk) continue;
       const p = parseAmount(pick(r, 'ticketPrice')), q = parseAmount(pick(r, 'ticket'));
+      //   ★期限（終了日）の無いチケットは残数の計算が TICKET_NO_EXPIRY で載せない＝支払いも確認が要る（額は読めれば見せる）
+      if (end == null) { const a0 = (p != null && q != null && Number.isSafeInteger(p * q)) ? p * q : null; lines.push(mkLine('ticket', a0, 'check', ['no_period'])); continue; }
       if (p == null || q == null) { lines.push(mkLine('ticket', null, 'check', ['amount_unreadable'])); continue; }
       const a = p * q;
       if (!Number.isSafeInteger(a)) { lines.push(mkLine('ticket', null, 'check', ['amount_unreadable'])); continue; }
@@ -200,6 +259,7 @@ export async function payLinesFor(rows, meta, mk, allow) {
     if (a === 0) { lines.push(mkLine('monthly', 0, 'none', [])); continue; }
     lines.push(mkLine('monthly', a, common.length ? 'check' : 'due', common, addMonths(mk, -1)));   // ★先払い：締めは前の月
   }
+  if (badPeriod) for (const l of lines) if (l.base !== 'none') addReason(l, 'no_period');
   // 同じ指紋が2つ以上（同じ会員・同じ鍵）→ 全部 check
   const byKey = {};
   for (const l of lines) byKey[l.lineKey] = (byKey[l.lineKey] || 0) + 1;
@@ -371,6 +431,7 @@ export function decideStates(input) {
         const soft = [];
         if (orphanKinds.has(cid + '|' + l.kind)) soft.push('changed_after_mark');
         if (pending.has(cid)) soft.push('merge_pending');
+        for (const r of (l.soft || [])) if (!soft.includes(r)) soft.push(r);   // 戻った月・退会（payLinesFor）
         if (netKeys.has(l.lineKey) && !(merged && merged.has(cid))) soft.push('merged_unknown');
         if (soft.length) { state = 'check'; l.reasons = l.reasons.concat(soft); if (soft.includes('merged_unknown')) counts.safetyNet++; } // 順4
         else if (l.base === 'none') state = 'none';                                                                       // 順6

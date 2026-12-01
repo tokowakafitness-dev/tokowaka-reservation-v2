@@ -39,7 +39,7 @@ import { compatMemberStatus, compatTrainers, compatTrainerReservations,
 
 // 版の印（/health に載せる・認証不要・個人情報なし）。★Worker を変えて出すたびに上げる。
 //   無いと「反映したつもりで入っていない」を外から見分けられない（2026-11-07・設計38 の設置で気づいた）
-export const WORKER_BUILD = '2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
+export const WORKER_BUILD = '2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
 
 // このオリジンからだけ受ける。ワイルドカードは使わない。
 const ALLOWED_ORIGINS = [

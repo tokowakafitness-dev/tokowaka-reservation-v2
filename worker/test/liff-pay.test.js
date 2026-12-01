@@ -102,6 +102,20 @@ const LIST = { success: true, monthKey: '2026-11', gate: { ok: true }, header: {
   ok('確認待ちの行に状態の語と済のボタン', !!c6 && c6.textContent.includes('確認待ち') && [...c6.querySelectorAll('button')].some((b) => /済/.test(b.textContent)));
   ok('見出しに確認待ちの数', /確認待ち 1/.test(doc.querySelector('.pay-sum').textContent));
 }
+// ---- 戻った月・退会（確認が要る・付けた記録が勝つ＝済のボタンを出す・2026-12-01） ----
+{
+  const RL = { ...LIST, header: { ...LIST.header, unpaid: 0, check: 3 }, customers: [
+    { customerId: 'C7', name: 'テスト 七郎', lines: [{ lineKey: 'k7', kind: 'monthly', payAmount: 16500, state: 'check', reasons: ['reverted'], methodRaw: '', markId: null }], orphans: [], tasks: [], history: [] },
+    { customerId: 'C8', name: 'テスト 八郎', lines: [{ lineKey: 'k8', kind: 'monthly', payAmount: 16500, state: 'check', reasons: ['withdrawn'], methodRaw: '', markId: null }], orphans: [], tasks: [], history: [] },
+    { customerId: 'C9', name: 'テスト 九郎', lines: [{ lineKey: 'k9', kind: 'monthly', payAmount: 16500, state: 'check', reasons: ['withdrawn', 'overlap'], methodRaw: '', markId: null }], orphans: [], tasks: [], history: [] }] };
+  const { w, doc } = win({ owner: true, reply: () => RL });
+  w.PayUI.ownerEntry(doc.getElementById('box')); await settle();
+  doc.querySelector('[data-pay-entry]').click(); await settle();
+  const btns = (cid) => [...doc.querySelector('[data-cid="' + cid + '"]').querySelectorAll('button')].map((b) => b.textContent);
+  ok('戻った月：理由の名前と［済］', doc.querySelector('[data-cid="C7"]').textContent.includes('前の契約に戻った') && btns('C7').some((t) => /済/.test(t)), JSON.stringify(btns('C7')));
+  ok('退会：理由の名前と［済］［免除］', doc.querySelector('[data-cid="C8"]').textContent.includes('退会') && btns('C8').some((t) => /済/.test(t)) && btns('C8').includes('免除'));
+  ok('退会＋重なり：［済］を出さない（重なりは確かめてから）', !btns('C9').some((t) => /済/.test(t)));
+}
 // ---- トレーナーのポップアップ ----
 const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind: 'monthly', payAmount: 16500 }], tasks: [] };
 {
@@ -141,7 +155,21 @@ const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind
 // ---- 見た目と配線 ----
 ok('ボタンは 44px 以上', /\.pay-btn\{min-height:44px;min-width:44px/.test(SRC));
 ok('innerHTML を使わない', !/innerHTML/.test(SRC));
-ok('index.html：pay.js を読む', /<script src="pay\.js\?v=2026-12-01b"><\/script>/.test(HTML));
+{
+  //   理由の語はすべて画面の名前を持つ（新しく足した理由が英語のまま出ない・2026-12-01 reverted・withdrawn）
+  const { MONTH_REASONS, ROW_REASONS, SOFT_REASONS } = await import('../src/lib/pay-due.js');
+  const m = SRC.match(/var REASON = \{([\s\S]*?)\};/);
+  const keys = m ? [...m[1].matchAll(/([a-z_]+):\s*'/g)].map((x) => x[1]) : [];
+  const miss = [...MONTH_REASONS, ...ROW_REASONS, ...SOFT_REASONS].filter((r) => !keys.includes(r));
+  ok('理由の語はすべて画面の名前を持つ', keys.length > 0 && miss.length === 0, JSON.stringify(miss));
+  const sm = SRC.match(/var SOFT = (\[[^\]]*\]);/);
+  ok('画面の SOFT は Worker の SOFT_REASONS と同じ（済を出す理由の一覧がずれない）', !!sm && JSON.stringify(JSON.parse(sm[1].replace(/'/g, '"'))) === JSON.stringify(SOFT_REASONS), sm && sm[1]);
+  const PAYR = readFileSync(join(ROOT, 'worker/src/routes/pay.js'), 'utf8');
+  const hm = PAYR.match(/const HARD = new Set\((\[[\s\S]*?\])\)/);
+  const hard = hm ? JSON.parse(hm[1].replace(/'/g, '"')) : [];
+  ok('サーバーの HARD に SOFT の理由が入っていない', hard.length > 0 && SOFT_REASONS.every((r) => !hard.includes(r)), JSON.stringify(hard));
+}
+ok('index.html：pay.js を読む', /<script src="pay\.js\?v=2026-12-01c"><\/script>/.test(HTML));
 ok('index.html：オーナーだけの欄に入口', /row\(ow, '当日キャンセルを取り消す'[\s\S]{0,200}PayUI\.ownerEntry\(ow\)/.test(HTML));
 ok('index.html：顧客の詳細でポップアップ', /staffHead\(box, name \+ ' 様', '顧客一覧 › 顧客の詳細'\);[\s\S]{0,200}PayUI\.onCustomerOpen\(customerId, name/.test(HTML));
 ok('index.html：顧客一覧に数の印', /PayUI\.flags\(function\(n\)/.test(HTML));

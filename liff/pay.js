@@ -7,13 +7,15 @@
  */
 (function () {
   'use strict';
-  var PAY_BUILD = '2026-12-01b';
+  var PAY_BUILD = '2026-12-01c';
   var KIND = { monthly: '月額', ticket: 'チケット', join: '入会金', unknown: '契約' };
   var STATE = { unpaid: '未払い', open: 'まだ', retry_wait: '再引き落とし待ち', owner_check: '確認待ち', check: '確認が要る', paid: '済', waived: '免除', none: '対象外', candidate: 'カードの候補' };
   var REASON = { stale: '写しが古い', split: '写しが揃っていない', no_meta: '列の地図が無い', coverage_unknown: '名簿の数が分からない', schema: '列が足りない',
     amount_unreadable: '額が読めない', no_period: '期間が無い', method_unknown: '支払い方が分からない', kind_unknown: '種別', pair_unknown: 'ペア',
     monthly_mid_start: '月途中の月額', overlap: '重なり', duplicate_row: '同じ行が2つ', snapshot_mismatch: '写しが合わない',
-    changed_after_mark: '契約が変わった', merge_pending: '統合の途中', merged_unknown: '統合先が分からない' };
+    changed_after_mark: '契約が変わった', merge_pending: '統合の途中', merged_unknown: '統合先が分からない', reverted: '前の契約に戻った', withdrawn: '退会' };
+  //   付けた記録が勝つ理由（Worker の pay-due.js SOFT_REASONS と同じ並び・検査で固定）＝確認が要るでも［済］［免除］を出す
+  var SOFT = ['changed_after_mark', 'merge_pending', 'merged_unknown', 'reverted', 'withdrawn'];
   var METHODS = [['transfer', '振込'], ['card', 'カード'], ['cash', '現金'], ['paypay', 'PayPay'], ['other', 'その他']];
   var SEEN_KEY = 'pay_seen_v1';
   //   ★画面の公開の印（既定 off）。off の間は p_* を呼びもしない（Worker の PAY が on でも出ない）。
@@ -149,7 +151,7 @@
       if (l.state === 'check') row.appendChild(el('span', 'pay-small', l.reasons.map(function (x) { return REASON[x] || x; }).join('・')));
       if (l.methodRaw) row.appendChild(el('span', 'pay-small', l.methodRaw));
       row.appendChild(el('span', 'sp'));
-      var hard = l.reasons.some(function (x) { return ['changed_after_mark', 'merge_pending', 'merged_unknown'].indexOf(x) < 0; });
+      var hard = l.reasons.some(function (x) { return SOFT.indexOf(x) < 0; });
       if ((l.state === 'unpaid' || l.state === 'open' || l.state === 'retry_wait' || l.state === 'owner_check' || (l.state === 'check' && !hard)) && l.payAmount != null) {
         var pay = el('button', 'pay-btn pri', '済 ▾'); pay.type = 'button'; pay.onclick = function () { methodSheet(c, l, false); }; row.appendChild(pay);
         if (l.kind === 'monthly') { var g = el('button', 'pay-btn', '一括'); g.type = 'button'; g.onclick = function () { groupSheet(c, l); }; row.appendChild(g); }

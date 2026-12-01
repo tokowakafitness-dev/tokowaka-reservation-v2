@@ -396,6 +396,21 @@ await snapshot();
   ok('ポップアップの応答の鍵は許可した形だけ', Object.keys(pp).sort().join(',') === 'items,status,success,tasks');
 }
 
+// ---------------- 退会の会員（入口から・2026-12-01 確認係の指摘） ----------------
+{
+  d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, contract_status, created_at, updated_at) VALUES
+    ('CW1', '見本会員七', NULL, 't1', '退会', 1, 1), ('CW2', '見本会員八', NULL, 't1', '退会', 1, 1)`);
+  CR.run('CW1#7', 'CW1', 7, JSON.stringify(row({ freq: 4, price: 16500 })), day(PREV, 1), null);              // 終了日が空のまま退会
+  CR.run('CW2#8', 'CW2', 8, JSON.stringify(row({ freq: 4, price: 16500 })), day(PREV, 1), day(NEXT, 0) + 1);   // 今月末で終了を書いて退会
+  await snapshot();
+  const L = await owner({ monthKey: CUR });
+  const w1 = lineOf(L, 'CW1', 'monthly'), w2 = lineOf(L, 'CW2', 'monthly');
+  ok('★退会で終了日が空の行は「確認が要る」（withdrawn・未払いと言わない）', w1 && w1.state === 'check' && w1.reasons.includes('withdrawn'), JSON.stringify(w1));
+  ok('退会でも終了日が書いてある最後の月は通常どおり（withdrawn を付けない）', w2 && w2.state !== 'check' && !w2.reasons.includes('withdrawn'), JSON.stringify(w2));
+  d.exec(`DELETE FROM calc_contract_rows WHERE customer_id IN ('CW1', 'CW2')`); d.exec(`DELETE FROM customers WHERE customer_id IN ('CW1', 'CW2')`);
+  await snapshot();
+}
+
 // ---------------- 本番の設定（2026-12-01：サーバーだけ on・トレーナーと画面は off） ----------------
 {
   const { readFileSync } = await import('node:fs');
