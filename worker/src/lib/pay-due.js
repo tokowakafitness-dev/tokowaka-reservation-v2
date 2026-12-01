@@ -125,6 +125,34 @@ export async function payLinesFor(rows, meta, mk, allow) {
   const ms0 = monthStartMs(mk), ms1 = monthStartMs(addMonths(mk, 1));
   const pick = (r, k) => (cols[k] != null && cols[k] >= 0 ? r[cols[k]] : null);
   const lines = [];
+  //   ★終わりの無い行（終了日が空＝続いている契約・設計75 改訂19）。残数の計算（Allocate.js：月額は serviceTo 無しを正当とし、
+  //     同じ月にかかる行のうち開始が最も新しい行が勝つ＝_lbMonthlyCoverage）と同じ読み方にそろえる：
+  //     この月の1日 0:00 を覆う行のうち、開始が後の月額系の行（チケットでない・開始日が読める）があれば、この月は出さない。
+  //     ★月ごとに決める（後の行が終わった月は、終わりの無い行へ戻る＝Allocate と同じ・Codex 関門②）
+  //     後の行が月の途中から始まる月・開始が同じ行・終了日が書いてある行どうしは今までどおり両方出す＝overlap（推測しない）
+  const numOrNull = (v) => (v == null ? null : Number(v));
+  const isTicketRow = (x) => {
+    const r = Array.isArray(x.row) ? x.row : [];
+    return str(pick(r, 'method')).indexOf('チケット') >= 0 || str(pick(r, 'type')).indexOf('チケット') >= 0;
+  };
+  //   この月の1日 0:00 を覆っている月額系の行の開始日と、それが「単価が読めて0より大きい普通の月額」か
+  //     ★普通の月額でない後の行（HPB・レンタル・ペア・0円・単価が読めない）では古い行を隠さず check にする（関門② 3周目）
+  const coverStarts = rows.filter((x) => !isTicketRow(x)).map((x) => {
+    const s = numOrNull(x.start_ms), e = numOrNull(x.end_ms);
+    if (s == null || !Number.isFinite(s) || s > ms0) return null;
+    if (e != null && !(Number.isFinite(e) && e + DAY - 1 >= ms0)) return null;
+    const r = Array.isArray(x.row) ? x.row : [];
+    const ty = str(pick(r, 'type')), co = str(pick(r, 'course'));
+    const pr = pc.monthlyPrice.length === 1 ? parseAmount(r[pc.monthlyPrice[0]]) : null;
+    const plain = ty.indexOf('HPB') < 0 && ty.indexOf('レンタル') < 0 && co.indexOf('ペア') < 0 && pr != null && pr > 0;
+    return { x, s, plain };
+  }).filter((v) => v != null);
+  //   ★期間が読めない行（開始日が無い・終了日が読めない・終了日が開始日より前）が1つでもあれば、その会員の払う行は全部 check。
+  //     どの行がこの月を覆うか・同じ購入の壊れた行か言えない（Allocate は終了日 < 開始日を INVALID_ENTITLEMENT で止める・関門② 2〜3周目）
+  const badPeriod = rows.some((x) => {
+    const s = numOrNull(x.start_ms), e = numOrNull(x.end_ms);
+    return s == null || !Number.isFinite(s) || (e != null && (!Number.isFinite(e) || e < s));
+  });
   for (const x of rows) {
     const r = Array.isArray(x.row) ? x.row : [];
     const type = str(pick(r, 'type')), course = str(pick(r, 'course')), method = str(pick(r, 'method'));
@@ -138,18 +166,29 @@ export async function payLinesFor(rows, meta, mk, allow) {
       str(pick(r, 'ticket')).trim(), str(pick(r, 'freq')).trim(), pc.join.length === 1 ? str(r[pc.join[0]]).trim() : '',
       cols.packId >= 0 ? str(r[cols.packId]).trim() : ''];
     const fp = await fingerprint(fpParts);
-    const mkLine = (kind, amount, base, reasons, anchor) => ({
-      kind, fp, lineKey: mk + '|' + kind + '|' + fp, amount, base, reasons: reasons.slice(),
-      method: mcls, methodRaw, anchor: anchor || mk });
+    let laterOdd = false;   // この月を覆う後の行が普通の月額でない（隠さず check）
+    const mkLine = (kind, amount, base, reasons, anchor) => {
+      const l = { kind, fp, lineKey: mk + '|' + kind + '|' + fp, amount, base, reasons: reasons.slice(), method: mcls, methodRaw, anchor: anchor || mk };
+      if (laterOdd && kind === 'monthly' && base !== 'none') addReason(l, 'overlap');
+      return l;
+    };
     const common = [];
     if (!mcls) common.push('method_unknown');
 
-    if (start == null || end == null || !Number.isFinite(start) || !Number.isFinite(end)) {
-      //   期間が分からない＝どの月にかかるか言えない → この月に確認の行を1つ
+    if (start == null || !Number.isFinite(start) || (end != null && (!Number.isFinite(end) || end < start))) {
+      //   開始日が分からない（または終了日が読めない値）＝どの月にかかるか言えない → この月に確認の行を1つ
       lines.push(mkLine('unknown', null, 'check', ['no_period']));
       continue;
     }
-    const endInclusive = end + DAY - 1;   // 終了日は日本時間の終わりまで有効
+    let endInclusive;
+    if (end != null) endInclusive = end + DAY - 1;   // 終了日は日本時間の終わりまで有効
+    else {
+      const later = isT ? [] : coverStarts.filter((v) => v.x !== x && v.s > start);
+      //   開始が同じで普通の月額でない行（HPB・0円 等）も隠さず check（none の行は overlap の数に入らないため・関門② 4周目）
+      const sameOdd = isT ? [] : coverStarts.filter((v) => v.x !== x && v.s === start && !v.plain);
+      if (later.some((v) => v.plain)) endInclusive = -Infinity;   // この月は後の普通の月額が覆う
+      else { endInclusive = Infinity; laterOdd = later.length > 0 || sameOdd.length > 0; }   // 終わりの無い契約
+    }
     const overlaps = start < ms1 && endInclusive >= ms0;
     const startMk = monthKeyJst(start);
     // 締めの月：開始日がその月の締めの日より後なら翌月（チケット・入会金）
@@ -200,6 +239,7 @@ export async function payLinesFor(rows, meta, mk, allow) {
     if (a === 0) { lines.push(mkLine('monthly', 0, 'none', [])); continue; }
     lines.push(mkLine('monthly', a, common.length ? 'check' : 'due', common, addMonths(mk, -1)));   // ★先払い：締めは前の月
   }
+  if (badPeriod) for (const l of lines) if (l.base !== 'none') addReason(l, 'no_period');
   // 同じ指紋が2つ以上（同じ会員・同じ鍵）→ 全部 check
   const byKey = {};
   for (const l of lines) byKey[l.lineKey] = (byKey[l.lineKey] || 0) + 1;
