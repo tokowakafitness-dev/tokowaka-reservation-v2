@@ -81,7 +81,7 @@
 ```
 画面なしで、LINE のトーク・写真にある過去の体重を CEO が表に起こして D1 へ（オーナー依頼 12/2）
   設計（関門① Codex 1周・高2 中4 低1 を反映）・実装・検査（body-import 49件・壊して8通り落ちる） ✅ 12/2 claude/job-body-import
-  └ 関門②                                                                          🔄
+  └ 関門②（Codex 2周・高2 中4 を反映・再確認の中1 を反映）                           ✅ 12/2
   └ オーナー：.github/workflows/edge-job.yml の許可一覧に2つ足す＋PR マージ（Worker・migration なし）  ⬜ ★オーナー
   └ 表を起こす（オーナーが過去の記録を渡す → CEO）→ job.json の PR（マージはオーナー）→ dry-run → commit  ⬜
   戻し方：bodyImportUndo（その取り込みの印の行だけ消す）。Worker の口は Worker の版を戻せば消える
