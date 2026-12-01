@@ -119,6 +119,21 @@ const TABLE = {
   //   録音の文字起こしを AI で下書きに（設計39）。isKarteWrite に当たる＝Origin・トークン1時間の守り。何も保存しない
   'k_aiDraft':          ['trainer'],
 
+  // ---- 支払いの記録・毎月のやること（設計75 段A）----
+  //   ★customer・guest には何も載せない（I-PAY6）。役割で分けたいものは操作名を分ける（関数の中に役割の if を書かない）
+  //   ★オーナーは trainer を継承する＝p_popup・p_flags・p_markStore・p_undoOwn・p_taskDone も呼べる
+  'p_ownerList':        ['owner'],     // 月の全員の行・状態・理由・額・見出しの数
+  'p_markOwner':        ['owner'],     // 済（5つの方法）・免除・一括（月ごとの paid の束）
+  'p_undo':             ['owner'],     // どの記録でも取り消し・束の取り消し
+  'p_resolve':          ['owner'],     // 効かなくなった記録の付け替え・解決済み
+  'p_taskSave':         ['owner'],     // 共通のタスク（改訂16）：今は宛先 trainer・毎月だけ受ける
+  'p_taskDelete':       ['owner'],
+  'p_popup':            ['trainer'],   // 1人の会員の未払い（額つき）とやること
+  'p_flags':            ['trainer'],   // 見られる会員ごとの数だけ
+  'p_markStore':        ['trainer'],   // 店頭（現金・PayPay）で受けたものだけ
+  'p_undoOwn':          ['trainer'],   // 自分が付けた記録を10分以内だけ
+  'p_taskDone':         ['trainer'],   // 今の回の済・取り消し（宛先 trainer の task だけ）
+
   // ---- 顧客マスタ ----
   'customerCreate':   ['trainer'],
   'customerUpdate':   ['trainer'],
@@ -140,12 +155,14 @@ const REDACT = {
     'unitPrice', 'monthlyPrice', 'joinFee', 'rewardRate',
     'grossMargin', 'grossAmount', 'trainerPay',
     'phone', 'email', 'note',          // 他人の連絡先は会員には返らない
+    'payAmount', 'payTotal', 'todoBody', 'methodRaw',   // 支払い（設計75）：許可表で届かないが二重に落とす
   ],
   trainer: [
     'grossMargin', 'grossAmount',      // ★粗利はトレーナーに出さない
   ],
   owner: [],
-  guest: ['unitPrice', 'monthlyPrice', 'joinFee', 'rewardRate', 'grossMargin', 'grossAmount', 'trainerPay'],
+  guest: ['unitPrice', 'monthlyPrice', 'joinFee', 'rewardRate', 'grossMargin', 'grossAmount', 'trainerPay',
+          'payAmount', 'payTotal', 'todoBody', 'methodRaw'],
 };
 
 // 深い構造も辿って落とす（配列・入れ子オブジェクト）
