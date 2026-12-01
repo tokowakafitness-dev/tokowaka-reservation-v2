@@ -93,3 +93,8 @@
 
 ## 検査（worker/test/body-import.test.js）
 本物の SQLite（node:sqlite）に schema＋migrations を流し、`worker.fetch` で `/jobs`（登録）→`/jobs/<id>/run` を通す。鍵違い・ハッシュ違い・write なしの commit・誤りがあると0行・dry-run は0行・2回流して1件・同じ日の既存は飛ばす・統合済み・未来日・GAS の claim に渡らない・取り消しは印の行だけ・結果に氏名とフル ID と体重が無い。1行壊して落ちることを確かめる。
+
+## 関門の記録
+- 関門① 1周（2026-12-02）：高2（50行ずつの batch は I49 に反する→batch 1つ＋json_each／塩の検査が無い→{v,salt,rows}・塩32桁以上）・中4（/run も鍵の形を D1 の前に／同じ日の範囲を読み手と同じに・verified 必須／片付けで消える→見張り1／10分の巻き戻しで二重実行→claimed_at の見張り）・低1（detail から日付を外す）。全部反映
+- 関門② 1周目：高（道具の作業フォルダが相対パスでリポジトリの中に作れる→git の作業ツリーの中なら止める）・高（.github/workflows/edge-job.yml が未取り付け→オーナーの操作に明記・drift 検査が赤で知らせる）・中（本文の上限が Content-Length 頼み→上限つきで読む）・中（dry-run だけの依頼が待機の枠を24時間ふさぐ→write の無い依頼は dry-run で閉じる）・中（4字以下の ID が全部出る→* だけ）。全部反映
+- 実装の違い：取り込みの本体は `body.js` でなく `body-import.js` に置いた（`readMeasureValues`・`isRealDate`・`guardOf` を共有。会員と凍結の見張りは行ごとの GUARD_TARGET でなく json_each の1文）

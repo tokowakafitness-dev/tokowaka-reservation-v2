@@ -13,7 +13,8 @@ import { readMeasureValues, isPastOrToday, isRealDate, guardOf } from './karte.j
 export const IMPORT_LIMITS = { ROWS: 300, BYTES: 64 * 1024, MIN_DATE: '2015-01-01', DETAIL: 200 };
 const SOURCES = { self: 'import:self', inbody: 'import:inbody' };
 const S = (sql, ...args) => ({ sql, args });
-const mask = (cid) => '*' + String(cid).slice(-4);
+//   4字以下の ID は下4桁が全部になる＝何も出さない（関門②）
+const mask = (cid) => (String(cid).length <= 4 ? '*' : '*' + String(cid).slice(-4));
 const crPrefix = (rid) => `imp:${rid}:`;
 
 const LATEST_VERIFIED = `SELECT freeze_id FROM body_freeze WHERE state = 'verified' ORDER BY started_at DESC LIMIT 1`;
@@ -123,7 +124,7 @@ export async function runBodyImport(env, job, rows, commit, nowMs) {
   res.mode = commit ? 'commit' : 'dry';
   const errN = Object.values(res.errors).reduce((a, b) => a + b, 0);
   if (!commit) {
-    await saveDryResult(env, job.request_id, res);
+    await saveDryResult(env, job, res);
     return { status: 200, body: { ok: true, result: res } };
   }
   if (res.fatal) return { status: 409, body: { ok: false, code: res.fatal, result: res } };
@@ -152,7 +153,7 @@ export async function runBodyImportUndo(env, job, args, commit, nowMs) {
   const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM body_measurements WHERE ${where}`).bind(pre.length, pre).first();
   const res = { mode: commit ? 'commit' : 'dry', target: Number((n && n.n) || 0) };
   if (!commit) {
-    await saveDryResult(env, job.request_id, res);
+    await saveDryResult(env, job, res);
     return { status: 200, body: { ok: true, result: res } };
   }
   res.undone = res.target;
@@ -161,9 +162,19 @@ export async function runBodyImportUndo(env, job, args, commit, nowMs) {
   return commitWithJob(env, job, stmts, res, nowMs);
 }
 
-async function saveDryResult(env, rid, res) {
+//   write の無い依頼は commit できない＝dry-run で閉じる（待機の枠「同じ作業2つまで」を24時間ふさがない・関門②）。
+//   write つきの依頼は commit のために pending のまま
+async function saveDryResult(env, job, res) {
+  let a = {};
+  try { a = job.args ? JSON.parse(job.args) : {}; } catch (_) {}
+  const close = !(a && a.write === true);
   try {
-    await env.DB.prepare(`UPDATE jobs SET result = ? WHERE request_id = ? AND status = 'pending'`).bind(JSON.stringify(res), rid).run();
+    if (close) {
+      await env.DB.prepare(`UPDATE jobs SET status = 'done', finished_at = ?, result = ? WHERE request_id = ? AND status = 'pending'`)
+        .bind(Date.now(), JSON.stringify(res), job.request_id).run();
+    } else {
+      await env.DB.prepare(`UPDATE jobs SET result = ? WHERE request_id = ? AND status = 'pending'`).bind(JSON.stringify(res), job.request_id).run();
+    }
   } catch (_) { /* 記録の失敗で判定の答えは変えない */ }
 }
 

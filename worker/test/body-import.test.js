@@ -10,7 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import worker from '../src/index.js';
 import { bodyLive } from '../src/routes/body.js';
-import { buildFile, newKey, newRid, jobFor, parseTsv } from '../../tools/body-import.mjs';
+import { buildFile, newKey, newRid, jobFor, parseTsv, assertOutsideRepo } from '../../tools/body-import.mjs';
+import { tmpdir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const W = join(HERE, '..');
@@ -50,8 +51,9 @@ function makeEnv({ verified = true } = {}) {
 const q1 = (env, sql, ...a) => { const r = env._db.prepare(sql).get(...a); return r ? Object.assign({}, r) : null; };
 const nImport = (env, live = true) => q1(env, `SELECT COUNT(*) n FROM body_measurements WHERE entered_by = 'import'${live ? ' AND deleted_at IS NULL' : ''}`).n;
 
-async function call(env, path, { method = 'POST', headers = {}, body } = {}) {
-  const res = await worker.fetch(new Request('https://w.example' + path, { method, headers, body }), env, {});
+async function call(env, path, { method = 'POST', headers = {}, body, duplex } = {}) {
+  const init = { method, headers, body }; if (duplex) init.duplex = duplex;
+  const res = await worker.fetch(new Request('https://w.example' + path, init), env, {});
   const text = await res.text();
   let j = {}; try { j = JSON.parse(text); } catch (_) {}
   return { status: res.status, text, ...j };
@@ -110,6 +112,17 @@ const FUTURE = new Date(Date.now() + 9 * 3600000 + 3 * 86400000).toISOString().s
   ok('1-12 ★write の無い依頼の commit は 403 WRITE_NOT_ALLOWED', w0.status === 403 && w0.code === 'WRITE_NOT_ALLOWED');
   const w1 = await run(env, nw.rid, nw.key, nw.file, false);
   ok('1-13 write の無い依頼でも dry-run はできる', w1.status === 200 && w1.result.ok === 1 && nImport(env) === 0, w1.text);
+  ok('1-14 ★write の無い依頼は dry-run で閉じる（待機の枠をふさがない）', q1(env, `SELECT status FROM jobs WHERE request_id = ?`, nw.rid).status === 'done');
+  const nw2 = await prepared(env, rows, false); await run(env, nw2.rid, nw2.key, nw2.file);
+  const nw3 = await prepared(env, rows, false);
+  ok('1-15 dry-run だけの依頼を何度出しても登録できる', nw3.enq.status === 200, nw3.enq.text);
+  //   本文の上限（Content-Length が無い・偽り・形が違う）
+  const big = Buffer.alloc(70 * 1024, 0x20);
+  const b1 = await call(env, `/jobs/${p.rid}/run`, { headers: { 'X-Job-Read-Key': p.key }, body: new ReadableStream({ start(c) { c.enqueue(big); c.close(); } }), duplex: 'half' });
+  ok('1-16 ★Content-Length の無い 64KB 超の本文は 413（読むのをやめる）', b1.status === 413 && b1.code === 'TOO_LARGE', b1.text);
+  const b2 = await call(env, `/jobs/${p.rid}/run`, { headers: { 'X-Job-Read-Key': p.key, 'Content-Length': 'abc' }, body: p.file });
+  ok('1-17 Content-Length の形が違えば 413', b2.status === 413, b2.text);
+  ok('1-18 上限の検査の後も依頼は pending のまま', q1(env, `SELECT status FROM jobs WHERE request_id = ?`, p.rid).status === 'pending');
 }
 
 // ================= 2. 本文の形 =================
@@ -252,6 +265,28 @@ const FUTURE = new Date(Date.now() + 9 * 3600000 + 3 * 86400000).toISOString().s
   const again = await prepared(env, [{ c: 'C0001', d: '2025-08-01', w: 70, f: null, s: 'self' }]);
   const r = await run(env, again.rid, again.key, again.file, true);
   ok('5-6 取り消した日は入れ直せる（削除済みは数えない）', r.status === 200 && r.result.inserted === 1, r.text);
+}
+
+// ================= 5b. 短い ID は何も出さない =================
+{
+  const env = makeEnv();
+  const p = await prepared(env, [{ c: 'ABC', d: '2025-06-01', w: 70, f: null, s: 'self' }]);
+  const d = await run(env, p.rid, p.key, p.file);
+  ok('5b-1 ★4字以下の会員ID は結果に出さない（* だけ）', d.result.detail[0].m === '*' && !/ABC/.test(d.text), d.text);
+}
+
+// ================= 5c. 道具：表と鍵を git の作業ツリーに置かない =================
+{
+  let threw = false;
+  process.chdir(join(W, '..'));   // 相対パスの基準をリポジトリの根に固定する
+  try { assertOutsideRepo('scratch-in-repo'); } catch (_) { threw = true; }
+  ok('5c-1 ★相対パスでもリポジトリの中の作業フォルダは止める', threw);
+  let threw2 = false;
+  try { assertOutsideRepo(join(W, '..', 'ops', 'x', '..', 'y')); } catch (_) { threw2 = true; }
+  ok('5c-2 .. を含むリポジトリの中も止める', threw2);
+  let threw3 = false;
+  try { assertOutsideRepo(join(tmpdir(), 'body-import-test-' + process.pid)); } catch (e) { threw3 = String(e.message); }
+  ok('5c-3 リポジトリの外（一時フォルダ）は通す', threw3 === false, String(threw3));
 }
 
 // ================= 6. 配線（ワークフローの許可一覧） =================

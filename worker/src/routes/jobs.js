@@ -185,16 +185,17 @@ export async function handleJobs(request, env) {
 export async function handleJobRun(request, env, requestId) {
   try {
     if (!/^[A-Za-z0-9_-]{24,64}$/.test(requestId)) return json({ success: false, code: 'BAD_ID' }, 400);
-    const declared = Number(request.headers.get('Content-Length') || 0);
-    if (declared > IMPORT_LIMITS.BYTES) return json({ success: false, code: 'TOO_LARGE' }, 413);
+    const cl = request.headers.get('Content-Length');
+    if (cl != null && !(/^\d+$/.test(cl) && Number(cl) <= IMPORT_LIMITS.BYTES)) return json({ success: false, code: 'TOO_LARGE' }, 413);
     const k = request.headers.get('X-Job-Read-Key') || '';
     if (!/^[0-9a-f]{48}$/.test(k)) return json({ success: false, code: 'NO_READ_KEY' }, 403);
     const row = await env.DB.prepare('SELECT request_id, op, args, status, result, read_key_hash FROM jobs WHERE request_id = ?').bind(requestId).first();
     //   無い・鍵が違う・Worker の作業でない は同じ答え（どれなのかを外に教えない）
     if (!row || !WORKER_OPS.has(row.op) || !row.read_key_hash || !/^[0-9a-f]{64}$/.test(row.read_key_hash)
         || !safeEqual(await sha256hex(k), row.read_key_hash)) return json({ success: false, code: 'FORBIDDEN' }, 403);
-    const buf = await request.arrayBuffer();
-    if (buf.byteLength > IMPORT_LIMITS.BYTES) return json({ success: false, code: 'TOO_LARGE' }, 413);
+    //   本文は上限つきで読む（Content-Length が無い・偽りでも 64KB を超えたら読むのをやめる・関門②）
+    const buf = await readCapped(request, IMPORT_LIMITS.BYTES);
+    if (!buf) return json({ success: false, code: 'TOO_LARGE' }, 413);
     let args;
     try { args = row.args ? JSON.parse(row.args) : {}; } catch (_) { args = null; }
     if (!args || typeof args !== 'object') return json({ success: false, code: 'BAD_ARGS' }, 400);
@@ -225,6 +226,23 @@ export async function handleJobRun(request, env, requestId) {
     try { console.error('[jobs/run] failed'); } catch (_) {}
     return json({ success: false, code: 'INTERNAL' }, 500);
   }
+}
+async function readCapped(request, max) {
+  if (!request.body) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { try { await reader.cancel(); } catch (_) {} return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.byteLength; }
+  return out.buffer;
 }
 function safeJson(s) { try { return s ? JSON.parse(s) : null; } catch (_) { return null; } }
 

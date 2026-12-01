@@ -16,7 +16,8 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,6 +53,21 @@ export function jobFor(op, rid, args, key) {
   return { op, requestId: rid, args: { ...args, _rk: sha256(key) } };
 }
 
+/** 作業フォルダが git の作業ツリーの中なら止める（相対パス・.. でもリポジトリに表と鍵を置かない・関門②）。
+ *  いちばん近い在るフォルダで git に聞く。判定できなければ止める（出さない側） */
+export function assertOutsideRepo(dir) {
+  let p = resolve(dir);
+  while (!existsSync(p)) { const up = dirname(p); if (up === p) break; p = up; }
+  let inside;
+  try {
+    inside = execFileSync('git', ['-C', p, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === 'true';
+  } catch (e) {
+    if (e && e.status === 128) inside = false;   // git の外（not a git repository）
+    else throw new Error('作業フォルダの場所を確かめられませんでした');
+  }
+  if (inside) throw new Error('作業フォルダは git の作業ツリーの外（scratchpad 等）に置く');
+}
+
 function writeJob(job) {
   writeFileSync(join(ROOT, 'ops/job.json'), JSON.stringify(job, null, 2) + '\n');
 }
@@ -63,7 +79,7 @@ async function main() {
   if (cmd === 'prepare') {
     const [tsv, dir] = pos;
     if (!tsv || !dir) throw new Error('使い方：prepare <表.tsv> <作業フォルダ> [--write]');
-    if (dir.startsWith(ROOT)) throw new Error('作業フォルダはリポジトリの外に置く');
+    assertOutsideRepo(dir);
     mkdirSync(dir, { recursive: true });
     const file = buildFile(parseTsv(readFileSync(tsv, 'utf8')));
     const key = newKey(), rid = newRid();
@@ -77,7 +93,7 @@ async function main() {
   } else if (cmd === 'undo') {
     const [batch, dir] = pos;
     if (!/^[A-Za-z0-9_-]{24,64}$/.test(batch || '') || !dir) throw new Error('使い方：undo <取り込みの requestId> <作業フォルダ> [--write]');
-    if (dir.startsWith(ROOT)) throw new Error('作業フォルダはリポジトリの外に置く');
+    assertOutsideRepo(dir);
     mkdirSync(dir, { recursive: true });
     const key = newKey(), rid = newRid();
     writeFileSync(join(dir, 'key'), key, { mode: 0o600 });
