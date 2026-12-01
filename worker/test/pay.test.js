@@ -217,6 +217,9 @@ await snapshot();
   const k4 = lineOf(await owner(), 'C4').lineKey;
   const pm = await call('U_OWN', 'p_markOwner', { customerId: 'C4', monthKey: PREV, lineKey: k4, kind: 'paid', method: 'transfer', clientReqId: crid() });
   ok('統合の前に C4 が済', pm.status === 200);
+  //   同じ行に古い有効な記録（負けた免除）を置く：commit が運ぶのは効いている1つだけ
+  d.prepare(`INSERT INTO pay_marks (id, customer_id, month_key, line_key, action, amount, by_role, by_id, at, req_id) VALUES ('oldwaive', 'C4', ?, ?, 'waive', 22000, 'owner', 'OWN', 1, 'old-waive-1')`).run(PREV, k4);
+  ok('同じ今の行で負けた古い記録は孤児にしない', (await owner()).customers.find((c) => c.customerId === 'C4').orphans.every((o) => o.markId !== 'oldwaive'));
   const pr = await gas('/pay/merge', { stage: 'prepare', from: 'C4', to: 'C5', reqId: 'merge-req-0001' });
   ok('prepare で保留', pr.success && pr.state === 'pending');
   let o = await owner();
@@ -230,15 +233,24 @@ await snapshot();
   d.prepare(`UPDATE calc_contract_rows SET customer_id = 'C5', row_key = 'C5#4' WHERE row_key = 'C4#4'`).run();
   await snapshot();
   o = await owner();
+  ok('行が消えた後も、同じ鍵で負けた古い記録は孤児にしない（孤児は最新の1つ）', o.customers.find((c) => c.customerId === 'C4').orphans.length === 1);
   ok('commit の前（シートの後）も C5 は unpaid にならない', lineOf(o, 'C5').state === 'check', JSON.stringify(lineOf(o, 'C5')));
   const cm = await gas('/pay/merge', { stage: 'commit', reqId: 'merge-req-0001' });
   ok('commit で carry', cm.success && cm.carried === 1, JSON.stringify(cm));
   o = await owner();
   ok('統合先 C5 が済', lineOf(o, 'C5').state === 'paid', JSON.stringify(lineOf(o, 'C5')));
   ok('commit の再送は何もしない', (await gas('/pay/merge', { stage: 'commit', reqId: 'merge-req-0001' })).replay === true);
+  //   受け取った carry も次の統合で運ぶ（C5 → C8）
+  d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, created_at, updated_at) VALUES ('C8', '見本会員八', NULL, 't1', 1, 1)`);
+  await gas('/pay/merge', { stage: 'prepare', from: 'C5', to: 'C8', reqId: 'merge-req-0003' });
+  const cm2 = await gas('/pay/merge', { stage: 'commit', reqId: 'merge-req-0003' });
+  ok('受け取った carry も次の統合で運ぶ（1つ）', cm2.success && cm2.carried === 1, JSON.stringify(cm2));
+  d.prepare(`UPDATE pay_merge_holds SET state = 'done' WHERE req_id = 'merge-req-0003'`).run();
   //   元を取り消すと統合先も済でなくなる
   await call('U_OWN', 'p_undo', { markId: pm.markId, clientReqId: crid() });
-  ok('元の済を取り消すと統合先も済でなくなる', lineOf(await owner(), 'C5').state === 'unpaid');
+  ok('元の済を取り消すと統合先も済でなくなる（残った古い免除が出てくるので確認が要る）', lineOf(await owner(), 'C5').state === 'check' && lineOf(await owner(), 'C5').reasons.includes('merged_unknown'));
+  await call('U_OWN', 'p_undo', { markId: 'oldwaive', clientReqId: crid() });
+  ok('古い免除も取り消すと統合先は unpaid', lineOf(await owner(), 'C5').state === 'unpaid');
 }
 
 // ---------------- 安全網（保留を通らない統合） ----------------
@@ -270,6 +282,11 @@ await snapshot();
   ok('担当が済にする', (await call('U_t1', 'p_todoDone', { todoId: ts.todoId, done: true, rev: 1, clientReqId: crid() })).status === 200);
   ok('済にしたら出ない', (await call('U_t1', 'p_popup', { customerId: 'C1' })).todos.length === 0);
   ok('古い rev は 409', (await call('U_t1', 'p_todoDone', { todoId: ts.todoId, done: false, rev: 1, clientReqId: crid() })).status === 409);
+  const rq2 = crid();
+  const a1 = await call('U_OWN', 'p_todoSave', { customerId: 'C2', monthKey: CUR, body: '見本二', clientReqId: rq2 });
+  const a2 = await call('U_OWN', 'p_todoSave', { customerId: 'C2', monthKey: CUR, body: '見本二', clientReqId: rq2 });
+  ok('やることの作成の再送で2つ作らない', a2.replay === true && a2.todoId === a1.todoId && qa(`SELECT todo_id FROM pay_todos WHERE customer_id = 'C2'`).length === 1);
+  ok('clientReqId の無いやることの書き込みは 400', (await call('U_OWN', 'p_todoSave', { customerId: 'C2', monthKey: CUR, body: 'x' })).status === 400);
 }
 
 // ---------------- T7 CHECK（本物の SQLite） ----------------
@@ -287,7 +304,7 @@ await snapshot();
   ok('同じ記録への2つ目の undo は表で断る', ins({ id: 'z9', action: 'undo', lk: null, t: 'z8', method: null, amount: null }) && !ins({ id: 'z10', action: 'undo', lk: null, t: 'z8', method: null, amount: null }));
   let held = true; try { d.prepare(`INSERT INTO pay_merge_holds (req_id, from_id, to_id, state, at) VALUES ('h-0000001', 'A', 'B', 'cancelled', 1)`).run(); held = false; } catch (_) {}
   ok('CHECK：保留の状態は pending／done だけ', held);
-  let tb = true; try { d.prepare(`INSERT INTO pay_todos (todo_id, customer_id, month_key, body, created_by, created_at, rev, updated_at) VALUES ('t-1', 'C1', ?, ' x', 'o', 1, 1, 1)`).run(PREV); tb = false; } catch (_) {}
+  let tb = true; try { d.prepare(`INSERT INTO pay_todos (todo_id, customer_id, month_key, body, created_by, created_at, rev, updated_at, req_id) VALUES ('t-1', 'C1', ?, ' x', 'o', 1, 1, 1, 'r1')`).run(PREV); tb = false; } catch (_) {}
   ok('CHECK：やることの前後の空白', tb);
 }
 

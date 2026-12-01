@@ -170,6 +170,11 @@ ok('振込は26日 0:00 から', overdueFromMs(MK, 25) === day(MK, 26));
   ok('循環する resolve は有効でない', st(L, [X1, X2]).rows.C1[0].state === 'unpaid');
   const FUT = { id: 'f1', customer_id: 'C1', month_key: MK, action: 'resolve', amount: 16500, target_mark_id: 'p9', target_line_key: L[0].lineKey, at: 1 };
   ok('未来の記録を指す resolve は有効でない', st(L, [{ ...P, id: 'p9', at: 9, line_key: MK + '|monthly|zz' }, FUT]).orphans.length === 1);
+  const W0 = { ...P, id: 'w0', action: 'waive', method: null, at: 0 };
+  const s8 = st(L, [W0, P]);
+  ok('同じ今の行で負けた古い記録は孤児にしない', s8.orphans.length === 0 && s8.rows.C1[0].state === 'paid' && s8.effective.length === 1);
+  const s9 = st(L2, [W0, P]);
+  ok('行が消えても同じ鍵の孤児は最新の1つ', s9.orphans.length === 1 && s9.orphans[0].mark.id === 'p1');
   // dismiss は指した記録だけ
   const P2 = { ...P, id: 'p2', line_key: 'other|monthly|x', at: 1 };
   const s7 = st(L2, [P, P2, { id: 'd1', customer_id: 'C1', month_key: MK, action: 'dismiss', target_mark_id: 'p1', at: 3 }]);

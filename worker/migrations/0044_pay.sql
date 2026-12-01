@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS pay_todos (
   deleted_at   INTEGER,
   done_by      TEXT,
   done_at      INTEGER,
+  req_id       TEXT NOT NULL,
+  UNIQUE (created_by, req_id),
   CHECK ((done_by IS NULL) = (done_at IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_pay_todos_cm ON pay_todos(customer_id, month_key);

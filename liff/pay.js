@@ -16,6 +16,10 @@
     changed_after_mark: '契約が変わった', merge_pending: '統合の途中', merged_unknown: '統合先が分からない' };
   var METHODS = [['transfer', '振込'], ['card', 'カード'], ['cash', '現金'], ['paypay', 'PayPay'], ['other', 'その他']];
   var SEEN_KEY = 'pay_seen_v1';
+  //   ★画面の公開の印（既定 off）。off の間は p_* を呼びもしない（Worker の PAY が on でも出ない）。
+  //     on にするのは単独の PR。確かめるときだけ URL に ?pay=1 を付けた端末で出る
+  var PAY_UI_ON = false;
+  function uiOn() { try { return PAY_UI_ON || /[?&]pay=1(&|$)/.test(String(location.search || '')); } catch (e) { return PAY_UI_ON; } }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function yen(n) { return n == null ? '¥—' : '¥' + Number(n).toLocaleString('ja-JP'); }
@@ -70,6 +74,7 @@
   // ================================================================ オーナー：支払い
   var O = { mk: null, root: null, data: null };
   function ownerEntry(container) {
+    if (!uiOn()) return;
     if (!(typeof state !== 'undefined' && state && state._isOwner)) return;
     post('p_ownerList', { monthKey: nowMonth() }).then(function (r) {
       if (!r || r.success !== true) return;   // PAY が off（503）なら何も出さない
@@ -231,6 +236,7 @@
   var T = { counts: null, at: 0 };
   /** 一覧を描くとき1回（5分は受け皿）。cb(counts) は数だけ（額・中身なし） */
   function flags(cb) {
+    if (!uiOn()) return;
     if (T.counts && Date.now() - T.at < 5 * 60000) { cb(T.counts); return; }
     post('p_flags', {}).then(function (r) { if (r && r.success) { T.counts = r.counts || {}; T.at = Date.now(); cb(T.counts); } });
   }
@@ -245,6 +251,7 @@
   function markSeen(k) { try { var s = seen(), d = todayJst(); for (var x in s) if (s[x] !== d) delete s[x]; s[k] = d; localStorage.setItem(SEEN_KEY, JSON.stringify(s)); } catch (e) {} }
   /** 顧客の詳細を開いたとき。同じ中身なら1日1回だけ自動で出す。閉じた後は見出しの印から開き直せる */
   function onCustomerOpen(customerId, name, headEl) {
+    if (!uiOn()) return;
     post('p_popup', { customerId: customerId }).then(function (r) {
       if (!r || r.success !== true) return;   // PAY・PAY_TRAINER が off なら何も出さない
       var n = (r.items || []).length + (r.todos || []).length;

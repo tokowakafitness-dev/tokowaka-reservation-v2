@@ -328,6 +328,7 @@ async function resolveOrphan(c) {
 function bodyOf(v) { const s = typeof v === 'string' ? v.trim() : ''; return (s.length >= 1 && s.length <= 200) ? s : null; }
 async function todoSave(c) {
   const b = c.body, who = c.who, now = Date.now();
+  if (!reqOf(b)) return err('BAD_REQUEST', 400, 'REQ');
   const text = bodyOf(b.body); if (!text) return err('BAD_REQUEST', 400, 'BODY');
   if (b.todoId) {
     const r = await c.env.DB.prepare('UPDATE pay_todos SET body = ?, rev = rev + 1, updated_at = ? WHERE todo_id = ? AND rev = ? AND deleted_at IS NULL')
@@ -335,22 +336,27 @@ async function todoSave(c) {
     if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
     return { ok: true };
   }
+  const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
+  const prev = await c.env.DB.prepare('SELECT todo_id FROM pay_todos WHERE created_by = ? AND req_id = ?').bind(byIdOf(who), req).first();
+  if (prev) return { todoId: prev.todo_id, replay: true };   // ★再送で同じやることを2つ作らない
   const cid = String(b.customerId || ''), mk = String(b.monthKey || '');
   if (!isMonthKey(mk) || !(await canSeeCustomer(c.env, who, cid))) return err('BAD_REQUEST', 400);
   const ex = await c.env.DB.prepare('SELECT 1 AS x FROM customers WHERE customer_id = ?').bind(cid).first();
   if (!ex) return err('NOT_FOUND', 404);
   const id = newId();
-  await c.env.DB.prepare('INSERT INTO pay_todos (todo_id, customer_id, month_key, body, created_by, created_at, rev, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)')
-    .bind(id, cid, mk, text, byIdOf(who), now, now).run();
+  await c.env.DB.prepare('INSERT INTO pay_todos (todo_id, customer_id, month_key, body, created_by, created_at, rev, updated_at, req_id) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)')
+    .bind(id, cid, mk, text, byIdOf(who), now, now, req).run();
   return { todoId: id };
 }
 async function todoDelete(c) {
+  if (!reqOf(c.body)) return err('BAD_REQUEST', 400, 'REQ');   // ★直す・消す・済は rev で一度だけ効く（再送は 409）
   const r = await c.env.DB.prepare('UPDATE pay_todos SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE todo_id = ? AND rev = ? AND deleted_at IS NULL')
     .bind(Date.now(), Date.now(), String(c.body.todoId || ''), Number(c.body.rev)).run();
   if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
   return { ok: true };
 }
 async function todoDone(c) {
+  if (!reqOf(c.body)) return err('BAD_REQUEST', 400, 'REQ');
   const t = await c.env.DB.prepare('SELECT customer_id FROM pay_todos WHERE todo_id = ? AND deleted_at IS NULL').bind(String(c.body.todoId || '')).first();
   if (!t) return err('NOT_FOUND', 404);
   if (!(await canSeeCustomer(c.env, c.who, t.customer_id))) return err('FORBIDDEN', 403);
@@ -460,18 +466,23 @@ export async function handlePayMerge(request, env) {
     const h = await env.DB.prepare('SELECT * FROM pay_merge_holds WHERE req_id = ?').bind(reqId).first();
     if (!h) return jres({ success: false, code: 'NOT_FOUND' }, 404);
     if (h.state === 'done') return jres({ success: true, state: 'done', replay: true });
-    //   carry を足す対象＝寄せた側の、解かれていない有効な paid／waive／confirm_card／resolve（月ごとに還元して決める）
-    const all = await env.DB.prepare('SELECT * FROM pay_marks WHERE month_key IN (SELECT DISTINCT month_key FROM pay_marks WHERE customer_id = ?)').bind(h.from_id).all();
-    const byMonth = new Map();
-    for (const m of (all.results || [])) { if (!byMonth.has(m.month_key)) byMonth.set(m.month_key, []); byMonth.get(m.month_key).push(m); }
-    const rows = [];
+    //   carry を足す対象＝還元の結果で決める（設計75 §4-3）：寄せた側に今効いている記録（受け取った carry を含む）＋寄せた側に出ている解けていない孤児。
+    //   ★解かれた記録・同じ行で後の記録に負けた記録・制御の記録（undo・dismiss）は対象にしない。1つの記録は1回だけ
+    const ms = await env.DB.prepare('SELECT DISTINCT month_key FROM pay_marks WHERE customer_id = ? OR target_customer_id = ?').bind(h.from_id, h.from_id).all();
+    const rows = [], seenIds = new Set();
     let i = 0;
-    for (const [mk, list] of byMonth) {
-      const R = reduceMarks(list);
-      for (const m of list) {
-        if (m.customer_id !== h.from_id || !['paid', 'waive', 'confirm_card', 'resolve'].includes(m.action) || !R.valid(m)) continue;
-        const solved = list.some((x) => (x.action === 'resolve' && x.target_mark_id === m.id && R.valid(x)) || (x.action === 'dismiss' && x.target_mark_id === m.id && !list.some((u) => u.action === 'undo' && u.target_mark_id === x.id)));
-        if (solved) continue;
+    for (const { month_key: mk } of (ms.results || [])) {
+      const M = await computeMonth(env, mk, now, { skipCoverage: true });
+      const R = reduceMarks(M.marks);
+      const picks = [];
+      for (const m of (M.decided.effective || [])) {
+        const c = R.claimOf(m);
+        if (c && c.cid === h.from_id) picks.push(m);
+      }
+      for (const o of M.decided.orphans) if (o.cid === h.from_id) picks.push(o.mark);
+      for (const m of picks) {
+        if (seenIds.has(m.id)) continue;
+        seenIds.add(m.id);
         const cl = R.claimOf(m);
         rows.push({ id: newId(), customer_id: h.from_id, month_key: mk, line_key: cl ? cl.lineKey : null, action: 'carry', amount: cl ? cl.amount : null,
           target_mark_id: m.id, target_customer_id: h.to_id, by_role: 'auto', by_id: 'merge', at: now, req_id: reqId + '#' + (i++) });

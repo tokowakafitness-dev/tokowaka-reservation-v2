@@ -20,7 +20,7 @@ function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 function win(opt) {
-  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="box"></div></body></html>', { runScripts: 'outside-only', url: 'https://reservation.example/' });
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="box"></div></body></html>', { runScripts: 'outside-only', url: 'https://reservation.example/' + (opt.noFlag ? '' : '?pay=1') });
   const w = dom.window;
   const calls = [];
   w.eval(`var idToken = 'tok'; var EDGE_URL = 'https://w.example'; var state = { _isOwner: ${!!opt.owner} }; var liff = { getIDToken: function(){ return 'tok'; } };`);
@@ -31,6 +31,14 @@ function win(opt) {
 }
 const OFF = () => ({ success: false, code: 'PAY_OFF' });
 
+// ---- 画面の公開の印が off（既定）なら呼びもしない ----
+{
+  const { w, doc, calls } = win({ owner: true, noFlag: true, reply: () => ({ success: true, items: [{ monthKey: '2026-11', lineKey: 'k', kind: 'monthly', payAmount: 1 }], todos: [], header: {}, customers: [] }) });
+  w.PayUI.ownerEntry(doc.getElementById('box')); w.PayUI.onCustomerOpen('C1', 'テスト 太郎', doc.getElementById('box')); w.PayUI.flags(() => {});
+  await settle();
+  ok('画面の公開の印が off なら p_* を1回も呼ばない', calls.length === 0 && !doc.getElementById('paySheet'));
+  ok('既定は off', /var PAY_UI_ON = false;/.test(SRC));
+}
 // ---- off なら何も出さない ----
 {
   const { w, doc } = win({ owner: true, reply: OFF });

@@ -317,6 +317,9 @@ export function decideStates(input) {
     if (!['paid', 'waive', 'confirm_card', 'resolve'].includes(m.action)) continue;
     if (!R.valid(m)) continue;
     if (effectiveIds.has(m.id)) continue;
+    //   ★今の行に同じ鍵・同じ額で残っている記録は孤児でない（同じ行に後から別の記録が付いただけ）
+    const cm = R.claimOf(m);
+    if (cm && cm.lineKey) { const lm = lineAt.get(cm.cid + '|' + cm.lineKey); if (amountKnown(lm) && Number(cm.amount) === Number(lm.amount)) continue; }
     //   有効な resolve に指されている・生きている dismiss に指されている
     const resolvedBy = R.all.some((x) => x.action === 'resolve' && x.target_mark_id === m.id && R.valid(x));
     if (resolvedBy || R.dismissed.has(m.id)) continue;
@@ -328,6 +331,14 @@ export function decideStates(input) {
     if (effRoots.has(m.id)) continue;   // 派生の記録を通して効いている
     orphans.push({ cid: showCid, mark: m, kind: kindOfKey(R.claimOf(m) && R.claimOf(m).lineKey) });
   }
+  //   ★同じ（会員, 行の鍵）の孤児は最新の1つだけ（後の記録に負けた古い記録は孤児でない＝統合で運ばない）
+  const latest = new Map();
+  for (const o of orphans) {
+    const c = R.claimOf(o.mark), k = (c ? c.cid : o.mark.customer_id) + '|' + (c ? c.lineKey : '');
+    const cur = latest.get(k);
+    if (!cur || Number(o.mark.at) > Number(cur.mark.at) || (Number(o.mark.at) === Number(cur.mark.at) && o.mark.id > cur.mark.id)) latest.set(k, o);
+  }
+  orphans.splice(0, orphans.length, ...latest.values());
   const orphanKinds = new Set(orphans.map((o) => o.cid + '|' + o.kind));
 
   // 統合の安全網：統合済みの会員の解けていない記録（＝孤児）と同じ行の鍵を持つ、ほかの会員の行
@@ -366,6 +377,6 @@ export function decideStates(input) {
       return { ...l, state, markId: by ? by.id : null, markMethod: by ? (by.method || null) : null, markRole: by ? by.by_role : null };
     });
   }
-  return { rows: out, orphans, counts };
+  return { rows: out, orphans, counts, effective: [...effective.values()] };
 }
 function kindOfKey(lineKey) { const p = String(lineKey || '').split('|'); return p[1] || ''; }
