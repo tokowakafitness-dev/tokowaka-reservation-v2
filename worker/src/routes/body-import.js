@@ -123,10 +123,7 @@ export async function runBodyImport(env, job, rows, commit, nowMs) {
   const { freezeId, res, insert } = await planImport(env, job.request_id, rows, nowMs);
   res.mode = commit ? 'commit' : 'dry';
   const errN = Object.values(res.errors).reduce((a, b) => a + b, 0);
-  if (!commit) {
-    await saveDryResult(env, job, res);
-    return { status: 200, body: { ok: true, result: res } };
-  }
+  if (!commit) return dryOut(await saveDryResult(env, job, res), res);
   if (res.fatal) return { status: 409, body: { ok: false, code: res.fatal, result: res } };
   if (errN > 0) return { status: 422, body: { ok: false, code: 'HAS_ERRORS', result: res } };
   res.inserted = insert.length;
@@ -152,10 +149,7 @@ export async function runBodyImportUndo(env, job, args, commit, nowMs) {
   const where = `entered_by = 'import' AND origin = 'd1' AND deleted_at IS NULL AND substr(client_req_id, 1, ?) = ?`;
   const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM body_measurements WHERE ${where}`).bind(pre.length, pre).first();
   const res = { mode: commit ? 'commit' : 'dry', target: Number((n && n.n) || 0) };
-  if (!commit) {
-    await saveDryResult(env, job, res);
-    return { status: 200, body: { ok: true, result: res } };
-  }
+  if (!commit) return dryOut(await saveDryResult(env, job, res), res);
   res.undone = res.target;
   const stmts = [S(`UPDATE body_measurements SET deleted_at = ?, deleted_by = 'import-undo', rev = rev + 1, updated_at = ? WHERE ${where}`,
                    nowMs, nowMs, pre.length, pre)];
@@ -163,20 +157,23 @@ export async function runBodyImportUndo(env, job, args, commit, nowMs) {
 }
 
 //   write の無い依頼は commit できない＝dry-run で閉じる（待機の枠「同じ作業2つまで」を24時間ふさがない・関門②）。
-//   write つきの依頼は commit のために pending のまま
+//   write つきの依頼は commit のために pending のまま（結果の記録の失敗で判定の答えは変えない）。
+//   ★閉じる更新が失敗・0件なら成功と言わない（関門② 再確認：枠をふさいだまま 200 を返さない）。返り値 true＝問題なし
 async function saveDryResult(env, job, res) {
   let a = {};
   try { a = job.args ? JSON.parse(job.args) : {}; } catch (_) {}
-  const close = !(a && a.write === true);
+  if (a && a.write === true) {
+    try { await env.DB.prepare(`UPDATE jobs SET result = ? WHERE request_id = ? AND status = 'pending'`).bind(JSON.stringify(res), job.request_id).run(); } catch (_) {}
+    return true;
+  }
   try {
-    if (close) {
-      await env.DB.prepare(`UPDATE jobs SET status = 'done', finished_at = ?, result = ? WHERE request_id = ? AND status = 'pending'`)
-        .bind(Date.now(), JSON.stringify(res), job.request_id).run();
-    } else {
-      await env.DB.prepare(`UPDATE jobs SET result = ? WHERE request_id = ? AND status = 'pending'`).bind(JSON.stringify(res), job.request_id).run();
-    }
-  } catch (_) { /* 記録の失敗で判定の答えは変えない */ }
+    const u = await env.DB.prepare(`UPDATE jobs SET status = 'done', finished_at = ?, result = ? WHERE request_id = ? AND status = 'pending'`)
+      .bind(Date.now(), JSON.stringify(res), job.request_id).run();
+    return !!(u && u.meta && u.meta.changes === 1);
+  } catch (_) { return false; }
 }
+const dryOut = (closed, res) => (closed ? { status: 200, body: { ok: true, result: res } }
+                                        : { status: 500, body: { ok: false, code: 'JOB_CLOSE_FAILED', result: res } });
 
 //   pending → running を条件つきで取り、見張り（依頼をまだ自分が持っているか）＋本体＋完了を1つの batch で
 async function commitWithJob(env, job, stmts, res, nowMs) {

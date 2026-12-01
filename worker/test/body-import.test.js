@@ -113,6 +113,18 @@ const FUTURE = new Date(Date.now() + 9 * 3600000 + 3 * 86400000).toISOString().s
   const w1 = await run(env, nw.rid, nw.key, nw.file, false);
   ok('1-13 write の無い依頼でも dry-run はできる', w1.status === 200 && w1.result.ok === 1 && nImport(env) === 0, w1.text);
   ok('1-14 ★write の無い依頼は dry-run で閉じる（待機の枠をふさがない）', q1(env, `SELECT status FROM jobs WHERE request_id = ?`, nw.rid).status === 'done');
+  const g14 = await call(env, `/jobs/${nw.rid}`, { method: 'GET', headers: { 'X-Job-Read-Key': nw.key } });
+  ok('1-14b 閉じた dry-run の結果は鍵つきの GET で読める', g14.job && g14.job.status === 'done' && JSON.parse(g14.job.result).ok === 1, g14.text);
+  const again14 = await run(env, nw.rid, nw.key, nw.file);
+  ok('1-14c 閉じた依頼の2回目は ALREADY_DONE', again14.status === 409 && again14.code === 'ALREADY_DONE');
+  //   閉じる更新が失敗したら成功と言わない
+  const nwF = await prepared(env, rows, false);
+  const realPrep = env.DB.prepare;
+  env.DB.prepare = function (q) { if (/SET status = 'done', finished_at = \?, result = \? WHERE request_id = \? AND status = 'pending'/.test(q)) throw new Error('D1 down'); return realPrep.call(this, q); };
+  const f14 = await run(env, nwF.rid, nwF.key, nwF.file);
+  env.DB.prepare = realPrep;
+  ok('1-14d ★閉じる更新が失敗したら 500 JOB_CLOSE_FAILED（200 を返さない）', f14.status === 500 && f14.code === 'JOB_CLOSE_FAILED', f14.text);
+  env._db.exec(`UPDATE jobs SET status = 'done' WHERE request_id = '${nwF.rid}'`);
   const nw2 = await prepared(env, rows, false); await run(env, nw2.rid, nw2.key, nw2.file);
   const nw3 = await prepared(env, rows, false);
   ok('1-15 dry-run だけの依頼を何度出しても登録できる', nw3.enq.status === 200, nw3.enq.text);
