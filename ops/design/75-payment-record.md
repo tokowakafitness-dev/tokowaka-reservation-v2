@@ -1,10 +1,11 @@
-# 設計75 支払いの記録と、オーナー→トレーナーの顧客ごとの毎月のやること
+# 設計75 支払いの記録と、オーナー→トレーナーの顧客ごとの毎月のやること（共通のタスク）
 
 > 2026-12-01・CTO。決定0224（会社リポジトリ `00_board/decisions/0224-pt-payment-record-first-2026-11-30.md`）・業務の1枚（同 `30_projects/personal-training/contract-migration/OPS-ONE-PAGER.md` 甲 P2・P3）。
 > **関門① 11周で通過（改訂10・重なし）→ 改訂11（オーナーの答え Q1〜Q3・2026-12-01）→ 改訂12（12周目の指摘：一括は月ごとの paid の束にする）→ 改訂13（13周目：resolve も元が生きている間だけ効く・一括は1つの batch）→ 改訂14（14周目：「有効な記録」を系列の根までたどって定義）→ 改訂15（15周目：重なしで通過・安全網の定義を規則2b にそろえた）。未実装。** 個人情報（氏名）は書かない。会員の画面には何も出さない。
 > 改訂1（2026-12-01）：関門① 1周目の指摘（重5・中4・軽1・権限と個人情報の補強）を反映。
 > 改訂10（同日）：10周目の指摘（重1・中1）を反映＝`check` の条件に §4-3 の3つ（changed_after_mark・merge_pending・merged_unknown）を入れ、済と check のどちらが勝つかを理由ごとの表に。
 > 改訂9（同日）：9周目の指摘（重1・中1）を反映＝状態の優先順位を固定（カードの候補は未払いにならない）・保留の状態は pending／done の2つだけ。
+> 改訂16（同日）：オーナー決定＝タスクを1つの共通の仕組みに。`pay_todos` を共通のタスク `tasks`・`task_marks`（宛先・くり返し・書いた人・対象の会員・期間）に置き換え（§3-2）。今回使うのはオーナー→トレーナー・毎月だけ。
 > 改訂8（同日）：8周目の指摘（重1）を反映＝**保留の取り消しを設けない**（途中まで付け替えた統合を今の正本から見分けられないため）。やめた統合の2人は、統合を最後まで終えて commit するか、オーナーが行ごとに済・免除を付ける。
 > 改訂7（同日）：7周目の指摘を反映（改訂8で置き換え）。
 > 改訂6（同日）：6周目の指摘（重1）を反映（改訂7で置き換え）。
@@ -78,13 +79,32 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
   6. 疑似コード・全組み合わせの表は実装の検査 T4 に表として置く（二重 undo・resolve の後に新しい行を paid・carry の元を undo 等）
 - CHECK：action・method・by_role の値（★新しい値を足すときは CHECK を grep・本物の SQLite に migration を流す検査で通す）
 
-### 3-2 `pay_todos`（オーナーが書く顧客ごとの毎月のやること）
-| 列 | 内容 |
+### 3-2 共通のタスク `tasks`・`task_marks`（改訂16・オーナー決定 2026-12-01：タスクを1つの仕組みに）
+`pay_todos` をやめ、会員に結び付くやることを**1つの表**で持つ。項目ごとに宛先・くり返し・書いた人・対象の会員・期間を持つ。
+
+| `tasks` の列 | 内容 |
 |---|---|
-| todo_id / customer_id / month_key | |
+| task_id | Worker が作る |
+| customer_id | 対象の会員（NOT NULL） |
+| audience | `trainer`／`member`／`both`（CHECK） |
+| recurrence | `once`／`daily`／`monthly`（CHECK） |
+| author_role / author_id | `owner`／`trainer`（CHECK）・その人の ID |
 | body | 1〜200字・前後の空白なし（CHECK） |
-| created_by / created_at / rev / updated_at / deleted_at | 直す＝rev+1・消す＝deleted_at |
-| done_by / done_at | トレーナーかオーナーが「済」。取り消しは done_* を NULL に戻し rev+1 |
+| valid_from / valid_to | 期間（`'YYYY-MM-DD'`・JST）。valid_to は NULL＝終わりなし。CHECK valid_from ≤ valid_to |
+| source_ref | 将来の出どころ（例：カルテの回）。今は NULL |
+| rev / created_at / updated_at / deleted_at / req_id | 直す＝rev+1・消す＝deleted_at・作成の再送よけ（`UNIQUE(author_id, req_id)`） |
+
+| `task_marks` の列 | 内容 |
+|---|---|
+| id / task_id / occ_key | 回の鍵：once＝`'once'`・daily＝`'YYYY-MM-DD'`・monthly＝`'YYYY-MM'`（形を CHECK） |
+| action | `done`／`undo`（`undo` は target_mark_id で1つを指す・2つ目の undo は表で断る） |
+| by_role / by_id / at / req_id | `UNIQUE(by_id, req_id)` |
+- その回が済＝その (task_id, occ_key) の取り消されていない最後の `done`。追記だけ（上書き・削除をしない）
+- 回があるか：monthly は月 M が期間に重なる・daily は日 D が期間の中・once は期間の中で一度（occ_key `'once'`）
+- **今回使うのはオーナー→トレーナー・毎月だけ**（audience=`trainer`・recurrence=`monthly`・author=`owner`）。オーナーの画面で［今月だけ］（valid_from＝その月の1日・valid_to＝その月の末日）か［毎月］（valid_to＝NULL）を選ぶ
+- **宛先 `member`・`both` は表と CHECK だけ**。書く操作（`p_taskSave`）は audience=`trainer` 以外を 400 で断る。会員の画面・会員向けの窓口（c_*・m_*・`buildMemberKarte`）はこの表を**読まない**（I-M3 を壊さない）。トレーナーへの読み出しも audience が `trainer`・`both` のものだけ（`member` だけの項目は出さない）
+- 書いた人 `trainer` も表だけ（今は p_taskSave がオーナーだけ）
+- カルテの「次回までに」（トレーナー→会員・`karte_member_notes.todo_json`・回に結び付く3件×60字・済の状態なし）は**将来この表へ寄せられる**：audience=`member`・recurrence=`once`・author=`trainer`・source_ref＝カルテの回。ただし回の論理削除・直したときの付け替え（設計58）に source_ref を合わせる仕組みが要る。**今回は移さない**
 
 ### 3-3 `pay_snapshot`（いまのシートにある契約行の指紋と、名簿に無い行の数・GAS が押し出す）
 | 表 | 列 | 備考 |
@@ -205,16 +225,16 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | （`/pay/merge`） | GAS だけ（合言葉・許可表の外の窓口＝`/ingest` と同じ扱い） | prepare・commit（取り消しは無い） |
 | `p_markStore` | trainer | **method は cash か paypay だけ**（店頭で受けたもの）・**`unpaid` か `open` の行だけ**・見られる会員だけ（`canSeeCustomer`＝カルテと同じ担当＋担当なし） |
 | `p_undoOwn` | trainer | 自分が付けた行を、付けてから10分以内だけ |
-| `p_popup` | trainer | 1人の会員の、今月と先月の `unpaid` の行（額つき）＋今月のやること（済でないもの） |
+| `p_popup` | trainer | 1人の会員の、今月と先月の `unpaid` の行（額つき）＋共通のタスクのうち宛先が trainer／both で今の回が済でないもの |
 | `p_flags` | trainer | 見られる会員のうち、ポップアップに出すものがある customer_id の一覧（額・中身なし） |
-| `p_todoSave` / `p_todoDelete` | owner | やることを書く・直す（rev）・消す |
-| `p_todoDone` | trainer | 済／取り消し（見られる会員だけ） |
+| `p_taskSave` / `p_taskDelete` | owner | 共通のタスクを書く（今は audience=trainer・recurrence=monthly だけ受ける）・直す（rev）・消す |
+| `p_taskDone` | trainer | 今の回を済／取り消し（見られる会員だけ・宛先が trainer／both だけ） |
 | `p_cardAlias` | owner | 段B：ローマ字の名前を会員に結ぶ・外す |
 
 - 役割で分けたいもの（オーナーは振込も付けられる・トレーナーは店頭だけ）は**操作名を分けて**表で決める（関数の中に役割の if を書かない＝perms.js の方針）
 - 書き込みは karte と同じ守り（Origin・トークンの鮮度・`req_id`）。入口で停止スイッチ `PAY`（off で全部 503）と、トレーナーのポップアップだけのスイッチ `PAY_TRAINER`（既定 off＝P5 の1か月はオーナーだけ）
 - 二重の守り：(1) 許可表に customer・guest を載せない（入口が403・`worker/src/index.js` L345〜）(2) p_* の応答は**役割ごとの許可リストで組み立てる**（DB の行をそのまま返さない）(3) `REDACT` の customer・guest に `amount`・`body`・`alias_norm`・`dueAmount` を足す
-- owner は trainer を継承する（`perms.js` `isAllowed` L127〜）＝owner も `p_markStore`・`p_popup`・`p_todoDone` を呼べる。検査の期待値にそう書く
+- owner は trainer を継承する（`perms.js` `isAllowed` L127〜）＝owner も `p_markStore`・`p_popup`・`p_taskDone` を呼べる。検査の期待値にそう書く
 - `alias_norm` を SELECT するのは `p_ownerList`・`p_cardAlias` だけ（検査で SQL を数える）
 
 ## 6. 画面
@@ -271,7 +291,7 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | T3c | スナップショットの切り替え | 期待の件数と1つでも違えば押さない／再送で二重にならない／古い回の final が後から来ても切り替わらない／名簿0人の明示は完了／途中のかたまりで止まった回は `paySnapshot` が押されず月全体が `check`／途中の会員だけ失敗しても門を通らない／0行になった会員（row_count=0）の古い行は数えない／同じ指紋2つは多重集合として数える |
 | T3b | 行の挿入 | 同じ契約が古い idx と新しい idx の2行で `calc_contract_rows` にある状態で、スナップショットの指紋1つ → 1行だけ数える。行数が合わなければその会員は `check` |
 | T4 | 付けた記録の効き方 | 一括：範囲の月ごとに paid が1行ずつ同じ group_id で入る・行の無い月を含む範囲は 400・1か月だけ契約が直されたらその月だけ孤児・束の取り消しで全部戻る・一括の後に統合（prepare→commit）で範囲の全部が統合先で済・carry の undo で戻る・トレーナーは一括を付けられない・合計が月額×月数と違っても入り履歴に印・pay_groups と paid のどれかの INSERT を失敗させると何も残らない（months＝paid の数）・一括→契約を直す→resolve→束の取り消しで、その月は付け替え先でも済でなくなる・一括→統合（carry）→1か月だけの取り消し・carry→resolve→元の取り消しも同じ・paid→resolve→carry→paid を undo で統合先も済でなくなる（系列の根までたどる）・循環する target_mark_id・未来の記録を指す target は書けない・根を undo した後の resolve は孤児にならず新しい行を `check` にしない・取り消した月が締めの後なら `unpaid`、統合先が分からなければ `check`／指紋か額が変わった→消えた契約行の `check` が一覧に出る（黙って消えない）／新しい行は `unpaid` にならない／行の挿入（idx が変わる）・担当の変更では済のまま／同じ額・同じ開始日の2行で済が入れ替わらない／undo で戻る／トレーナーの undo は10分を過ぎたら拒否／resolve・dismiss で仮の行が消え新しい行が済になる／payMerge の carry で統合先が済のまま／payMerge を通らない統合では統合先の同じ鍵が `check`（`unpaid` にならない）／prepare が失敗したら MemberMerge がシートを書き換えない／prepare の後・commit の前（commit 失敗・シートの書き換えの途中失敗を含む）は from・to の両方で `unpaid` が0件／保留を外す道が commit しか無い（Worker の p_*・GAS のどちらにも取り消しが無い）・予約の1件目／途中／全件の付け替えの後・名簿を変える前に止まった統合でも `unpaid` 0件・保留中にオーナーが付けた済・免除はその行に効く／dismiss・resolve 済みの元の記録は carry されない（済が復活しない）／carry は額が違えば効かない／還元の規則 1〜5 の全組み合わせ（二重 undo は 409・undo の undo は不可・resolve／dismiss／carry の undo で孤児が戻る）・dismiss は指した記録だけを解く・効かない carry（引き継ぎ先に同じ鍵が無い）は元の記録を引き継ぎ先の側の仮の行に出し、その月・種類を `unpaid` にしない・安全網は記録を解くと全員から外れる・同じ from で違う to の payMerge は 409 |
-| T5 | 許可表 | customer・guest は p_* を1つも通らない（表を機械で読む）。trainer は p_markOwner・p_ownerList・p_undo・p_todoSave を通らない。p_markStore に transfer・card を送ると拒否。見られない会員は 403 |
+| T5 | 許可表 | customer・guest は p_* を1つも通らない（表を機械で読む）。trainer は p_markOwner・p_ownerList・p_undo・p_taskSave を通らない。p_markStore に transfer・card を送ると拒否。見られない会員は 403 |
 | T6 | 入口から通す | index.js を通して p_markStore → p_popup → p_ownerList の順に1件が `unpaid`→`paid` になる。配線を1行落とすと落ちる |
 | T7 | migration | 本物の SQLite に 0001〜0044 を流し、CHECK に無い action・method が弾かれる |
 | T8 | 画面（jsdom） | `p_popup`・`p_flags` が共通の判定の結果から `unpaid` だけを使う（11周目の固定事項）／ポップアップは同じ中身では1日1回・中身が増えたらまた出る・localStorage が投げても出る／トレーナーに check・金額の合計・他の会員が出ない／オーナーのメニューはトレーナーに出ない |
@@ -285,6 +305,8 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 - **I-PAY2** 写しが古い・3つの写しが同じ回で揃わない・列の地図が無い・スナップショットが無い月は、未払いを1件も言わない。スナップショットに指紋が無い行は数えない。T3・T3b
 - **I-PAY3** `pay_marks` は追記だけ。状態は記録から毎回出す（払われるはずを保存しない）。T4・T7
 - **I-PAY4** 付けた記録は、同じ指紋・同じ額のときだけ効く。効かなくなった記録はオーナーが resolve か dismiss で解くまで一覧に `check` として出し、その間の新しい行は `unpaid` にしない。会員の統合で済は外れない。T4
+- **I-TASK1** 共通のタスクの宛先 member の項目は、会員の画面・会員向けの窓口・トレーナーへの読み出しのどこにも出ない（今回）。書く窓口は audience=trainer・recurrence=monthly 以外を断る。T5・T8
+- **I-TASK2** task_marks は追記だけ。回の済は取り消されていない最後の done。T4
 - **I-PAY9** スナップショットは回ごとに丸ごと切り替え、全部そろった回だけを読む。T3c
 - **I-PAY5** トレーナーが付けられるのは店頭（現金・PayPay）だけ・見られる会員だけ。トレーナーに `check`・他の会員・合計は返さない。T5・T8
 - **I-PAY6** customer・guest から p_* の表に届く道が無い。T5
@@ -302,7 +324,7 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 戻し方：`PAY` を off（全部止まる・D1 の記録は残る）。トレーナーだけ止めるなら `PAY_TRAINER` を off。
 
 ## 11. 契約の移行（乙・12/28 以降）でそのまま使えるか
-- 使える（条件つき）。払われるはずの**材料**を `calc_contract_rows`＋`pay_snapshot_rows` から、乙の D1 の契約表に差し替える。`pay_marks`・`pay_todos` は契約の表を参照しない（customer_id・month_key・line_key・額で持つ）
+- 使える（条件つき）。払われるはずの**材料**を `calc_contract_rows`＋`pay_snapshot_rows` から、乙の D1 の契約表に差し替える。`pay_marks`・`tasks` は契約の表を参照しない（customer_id・month_key・line_key・額で持つ）
 - 鍵は行の位置でなく**請求の根拠の指紋**（§4-3）＝乙で行の ID が変わっても、同じ列の値なら同じ指紋が出る。乙の契約表には不変の契約明細 ID を持たせ、切り替えのときに「指紋 → 明細 ID」の対応を1回だけ記録する（それ以降の月の line_key は明細 ID を使ってよい。過去の月は指紋のまま）
 - 切り替えの前に、両方の材料で同じ月を出し、**行ごと・状態ごと・消えた契約行（孤児の記録）の数がすべて差0**を確かめる（乙 #7 の請求の差0 と同じ並べ方）。差が出た月は切り替えない
 - 乙で入会金・お支払い方法が列として持てるようになったら、§4-1 の見出しから探す部分を消す。乙では古い行の残りが無くなる（D1 が正本）ので `pay_snapshot_rows` は役目を終える
