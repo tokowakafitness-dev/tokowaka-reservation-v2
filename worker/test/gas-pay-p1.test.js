@@ -64,9 +64,16 @@ ok('決済ログが無ければ NO_SHEET', JSON.parse(world({ noLog: true }).lbP
   ok('値の種類が多すぎれば残りはまとめる', c2.counts.length === 40 && c2.other === 10);
 }
 {
-  const h2 = ['お客様名', 'テスト 太郎の支払', 'お支払い方法'];
+  const h2 = ['お客様名', 'テスト 太郎の支払方法', 'お支払い方法'];
   const c3 = JSON.parse(world({ h: h2, v: [['見本', 'x', '振込']] }).lbPayP1Text()).method;
-  ok('名前を含む見出しは伏せる', c3.columns[0].header === '（伏せた見出し）' && c3.columnCount === 2);
+  ok('名前を含む見出しは伏せる', c3.columnCount === 2 && c3.columns[0].header === '（伏せた見出し）' && !JSON.stringify(c3).includes('太郎'));
+}
+{
+  const h4 = ['お客様名', '支払金額', '支払者ID', '支払日', 'お支払い方法'];
+  const r4 = world({ h: h4, v: [['見本', 16500, 12345, '2026/11/01', '振込'], ['見本', 22000, 23456, '2026/11/02', '1回目 16500円']] }).lbPayP1Text();
+  const c4 = JSON.parse(r4).method;
+  ok('支払金額・支払者ID・支払日の列は読まない', c4.columnCount === 1 && c4.columns[0].header === 'お支払い方法', JSON.stringify(c4));
+  ok('金額・番号を含む値は伏せる（16500・12345 が返らない）', !r4.includes('16500') && !r4.includes('12345') && !r4.includes('22000') && c4.columns[0].masked.number === 1, r4);
 }
 
 console.log(`${fail ? '❌' : '✅'} 作業依頼 payP1（設計75 P1） 検証: ${pass} passed / ${fail} failed`);

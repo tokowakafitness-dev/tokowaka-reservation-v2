@@ -382,7 +382,8 @@ function _lbPayP1Mask(v, names) {
   var t = String(v == null ? '' : v).replace(/^\s+|\s+$/g, '');
   if (!t) return { blank: true };
   if (/@/.test(t)) return { masked: 'mail' };
-  if (/\d{2,}[-‐－]?\d{2,}[-‐－]?\d{3,}/.test(t) || /\d{7,}/.test(t)) return { masked: 'number' };
+  //   ★支払い方の値に3桁以上の数字は要らない＝金額・番号・電話とみなして伏せる（関門②）
+  if (/\d{3,}/.test(t) || /\d{2,}[-‐－]?\d{2,}[-‐－]?\d{3,}/.test(t)) return { masked: 'number' };
   if (/様$/.test(t)) return { masked: 'name' };
   var flat = t.replace(/[ 　]+/g, '');
   for (var i = 0; i < names.length; i++) { var n = String(names[i]).replace(/[ 　]+/g, ''); if (n.length >= 2 && flat.indexOf(n) >= 0) return { masked: 'name' }; }
@@ -402,7 +403,11 @@ function lbPayP1Text() {
     var lastCol = sh.getLastColumn(), last = sh.getLastRow();
     var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
     var cols = [];
-    for (var c = 0; c < headers.length; c++) if (String(headers[c]).indexOf('支払') >= 0) cols.push(c);
+    //   ★「支払」と「方法・方式・手段」を両方含み、金額・番号・ID・人・日付の語を含まない見出しだけ（支払金額・支払者ID を読まない・関門②）
+    for (var c = 0; c < headers.length; c++) {
+      var hh = String(headers[c]);
+      if (hh.indexOf('支払') >= 0 && /方法|方式|手段/.test(hh) && !/額|金|番号|ID|ｉｄ|id|者|日|名/.test(hh)) cols.push(c);
+    }
     var res = [];
     var vals = last >= 2 ? sh.getRange(2, 1, last - 1, lastCol).getValues() : [];
     for (var k = 0; k < cols.length; k++) {
