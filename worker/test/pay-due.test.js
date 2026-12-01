@@ -120,9 +120,21 @@ ok('振込は26日 0:00 から', overdueFromMs(MK, 25) === day(MK, 26));
   ok('自動：前の月の28日 0:00 は unpaid', st(base, day(PM, 28)) === 'unpaid');
   ok('自動：その月の中も unpaid のまま', st(base, day(MK, 20)) === 'unpaid');
   ok('振込：前の月の25日 23:59 は open', st(man, day(PM, 26) - 1) === 'open');
-  ok('振込：前の月の26日 0:00 は unpaid', st(man, day(PM, 26)) === 'unpaid');
-  ok('振込は再引き落とし待ちにならない', st(man, day(PM, 27)) === 'unpaid');
-  ok('UTC の日付で作らない（26日 0:00 JST の1分前＝UTC では25日 15:59）', st(man, Date.UTC(2026, 9, 25, 14, 59)) === 'open' && st(man, Date.UTC(2026, 9, 25, 15, 0)) === 'unpaid');
+  //   ★都度（決定0228）：前の月の26日 0:00〜末日 23:59 は確認待ち（owner_check・オーナーだけ）・その月の1日 0:00 から unpaid
+  ok('振込：前の月の26日 0:00 は確認待ち', st(man, day(PM, 26)) === 'owner_check');
+  ok('振込：前の月の末日 23:59 は確認待ち', st(man, monthStartMs(MK) - 1) === 'owner_check');
+  ok('振込：その月の1日 0:00 は unpaid', st(man, monthStartMs(MK)) === 'unpaid');
+  ok('振込は再引き落とし待ちにならない', st(man, day(PM, 27)) === 'owner_check');
+  ok('自動は確認待ちにならない（28日〜末日は unpaid）', st(base, monthStartMs(MK) - 1) === 'unpaid');
+  ok('UTC の日付で作らない（26日 0:00 JST の1分前＝UTC では25日 15:59）', st(man, Date.UTC(2026, 9, 25, 14, 59)) === 'open' && st(man, Date.UTC(2026, 9, 25, 15, 0)) === 'owner_check');
+  ok('UTC の日付で作らない（1日 0:00 JST＝UTC では前の日 15:00）', st(man, Date.UTC(2026, 9, 31, 14, 59)) === 'owner_check' && st(man, Date.UTC(2026, 9, 31, 15, 0)) === 'unpaid');
+  //   2月の末日：3月分の都度は2月26日〜28日が確認待ち・3月1日から unpaid（2027年は平年・2028年はうるう年）
+  for (const [y, last] of [['2027', 28], ['2028', 29]]) {
+    const mm = await lines([{ freq: 4, price: 16500, pay: '振込', end: day('2028-12', 31) }], y + '-03');
+    const sm = (now) => decideStates({ mk: y + '-03', nowMs: now, perCustomer: { C1: { lines: mm.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).rows.C1[0].state;
+    ok(y + ' 2月：25日 open・26日 確認待ち・' + last + '日 23:59 確認待ち・3/1 unpaid',
+      sm(day(y + '-02', 26) - 1) === 'open' && sm(day(y + '-02', 26)) === 'owner_check' && sm(day(y + '-02', last + 1) - 1) === 'owner_check' && sm(monthStartMs(y + '-03')) === 'unpaid');
+  }
   //   年またぎ：2027年1月分の締めは2026年12月
   {
     const JM = '2027-01';
@@ -131,11 +143,13 @@ ok('振込は26日 0:00 から', overdueFromMs(MK, 25) === day(MK, 26));
     ok('年またぎ：1月分の締めの月は前の年の12月', ja.lines[0].anchor === '2026-12' && jm.lines[0].anchor === '2026-12');
     ok('年またぎ 自動 12/17 23:59 open・12/18 待ち・12/27 23:59 待ち・12/28 unpaid',
       sj(ja, day('2026-12', 18) - 1) === 'open' && sj(ja, day('2026-12', 18)) === 'retry_wait' && sj(ja, day('2026-12', 28) - 1) === 'retry_wait' && sj(ja, day('2026-12', 28)) === 'unpaid');
-    ok('年またぎ 振込 12/25 23:59 open・12/26 unpaid', sj(jm, day('2026-12', 26) - 1) === 'open' && sj(jm, day('2026-12', 26)) === 'unpaid');
+    ok('年またぎ 振込 12/25 23:59 open・12/26 確認待ち・12/31 23:59 確認待ち・1/1 unpaid', sj(jm, day('2026-12', 26) - 1) === 'open' && sj(jm, day('2026-12', 26)) === 'owner_check' && sj(jm, monthStartMs(JM) - 1) === 'owner_check' && sj(jm, monthStartMs(JM)) === 'unpaid');
   }
   {
     const c = decideStates({ mk: MK, nowMs: day(PM, 20), perCustomer: { C1: { lines: base.lines }, C2: { lines: man.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).counts;
     ok('数：再引き落とし待ちを別に数える', c.retry_wait === 1 && c.open === 1 && c.unpaid === 0, JSON.stringify(c));
+    const c2 = decideStates({ mk: MK, nowMs: day(PM, 29), perCustomer: { C1: { lines: base.lines }, C2: { lines: man.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).counts;
+    ok('数：確認待ちを別に数える', c2.owner_check === 1 && c2.unpaid === 1 && c2.retry_wait === 0, JSON.stringify(c2));
     const paid = { id: 'r1', customer_id: 'C1', month_key: MK, line_key: base.lines[0].lineKey, action: 'paid', method: 'card', amount: 16500, by_role: 'owner', by_id: 'OWN', at: 1 };
     ok('再引き落とし待ちの間に済を付ければ済', decideStates({ mk: MK, nowMs: day(PM, 20), perCustomer: { C1: { lines: base.lines } }, monthReasons: [], marks: [paid], holds: [], merged: new Set() }).rows.C1[0].state === 'paid');
   }
@@ -154,7 +168,7 @@ ok('振込は26日 0:00 から', overdueFromMs(MK, 25) === day(MK, 26));
   }
   const t26 = await lines([{ method: 'チケット', ticket: 1, price: 5500, pay: '振込', start: day(MK, 26), end: day('2026-12', 31) }]);
   const stt = (now) => decideStates({ mk: MK, nowMs: now, perCustomer: { C1: { lines: t26.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).rows.C1[0].state;
-  ok('26日に始まるチケット（振込）は翌月26日 0:00 まで open', stt(day('2026-12', 26) - 1) === 'open' && stt(day('2026-12', 26)) === 'unpaid');
+  ok('26日に始まるチケット（振込）は翌月25日まで open・26日から確認待ち・翌々月1日から unpaid', stt(day('2026-12', 26) - 1) === 'open' && stt(day('2026-12', 26)) === 'owner_check' && stt(monthStartMs('2027-01') - 1) === 'owner_check' && stt(monthStartMs('2027-01')) === 'unpaid');
 }
 
 // ---------------- T2 決め方の表（unpaid は順7だけ） ----------------

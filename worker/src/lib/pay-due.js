@@ -13,7 +13,8 @@ export const PAY_METHOD_AUTO = Object.freeze(['クレジット継続', '口座�
 export const PAY_METHOD_MANUAL = Object.freeze(['クレジット単発', 'クレジット単発（次回）', 'ペイペイ', '現金', '振込']);   // 振込・その他＝毎月25日
 export const DUE_DAY = Object.freeze({ auto: 17, manual: 25 });
 //   ★先払い（決定0226）：M月分の月額の締めは前の月（M-1）の DUE_DAY。自動は17日に失敗すると27日に再び引き落とす
-//     ＝18日 0:00〜27日 23:59 は「再引き落とし待ち」（retry_wait・オーナーだけ）・28日 0:00 から unpaid。その他は26日 0:00 から unpaid
+//     ＝18日 0:00〜27日 23:59 は「再引き落とし待ち」（retry_wait・オーナーだけ）・28日 0:00 から unpaid。
+//     その他（都度）は26日 0:00〜末日 23:59 が「確認待ち」（owner_check・オーナーだけ・決定0228）・翌月1日 0:00 から unpaid
 export const RETRY_DAY = 27;
 //   検査だけが差し替える（本番のコードからは呼ばない・wrangler の値では変えられない）
 let ALLOW = { auto: PAY_METHOD_AUTO, manual: PAY_METHOD_MANUAL };
@@ -356,7 +357,7 @@ export function decideStates(input) {
   }
 
   const out = {};
-  const counts = { lines: 0, paid: 0, waived: 0, check: 0, candidate: 0, none: 0, open: 0, retry_wait: 0, unpaid: 0, safetyNet: 0, methodUnknown: 0 };
+  const counts = { lines: 0, paid: 0, waived: 0, check: 0, candidate: 0, none: 0, open: 0, retry_wait: 0, owner_check: 0, unpaid: 0, safetyNet: 0, methodUnknown: 0 };
   for (const [cid, pc] of Object.entries(perCustomer)) {
     out[cid] = pc.lines.map((l0) => {
       const l = { ...l0, reasons: l0.reasons.slice() };
@@ -378,6 +379,7 @@ export function decideStates(input) {
           const due = overdueFromMs(anchor, DUE_DAY[l.method]);
           if (nowMs < due) state = 'open';                                                                                // 順7
           else if (l.method === 'auto' && nowMs < overdueFromMs(anchor, RETRY_DAY)) state = 'retry_wait';                  // 順7：再引き落とし待ち
+          else if (l.method === 'manual' && nowMs < monthStartMs(addMonths(anchor, 1))) state = 'owner_check';             // 順7：確認待ち（都度）
           else state = 'unpaid';
         }
       }

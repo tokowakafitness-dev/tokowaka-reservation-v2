@@ -89,6 +89,19 @@ const LIST = { success: true, monthKey: '2026-11', gate: { ok: true }, header: {
   ok('再引き落とし待ちの行に状態の語と済のボタン', !!c5 && c5.textContent.includes('再引き落とし待ち') && [...c5.querySelectorAll('button')].some((b) => /済/.test(b.textContent)));
   ok('見出しに再引き落とし待ちの数', /再引き落とし待ち 1/.test(doc.querySelector('.pay-sum').textContent));
 }
+// ---- 確認待ち（都度・決定0228・オーナーだけ） ----
+{
+  const RL = { ...LIST, header: { ...LIST.header, unpaid: 0, owner_check: 1 }, customers: [
+    { customerId: 'C6', name: 'テスト 六郎', lines: [{ lineKey: 'k6', kind: 'monthly', payAmount: 16500, state: 'owner_check', reasons: [], methodRaw: 'ペイペイ', markId: null }], orphans: [], tasks: [], history: [] }] };
+  const { w, doc } = win({ owner: true, reply: () => RL });
+  w.PayUI.ownerEntry(doc.getElementById('box')); await settle();
+  doc.querySelector('[data-pay-entry]').click(); await settle();
+  const c6 = doc.querySelector('[data-cid="C6"]');
+  const secs = [...doc.querySelectorAll('.pay-sec')].map((x) => x.textContent);
+  ok('確認待ちは自分の見出しに並ぶ（未払いに混ぜない）', secs.includes('確認待ち（1）') && !secs.some((t) => /^未払い/.test(t)), JSON.stringify(secs));
+  ok('確認待ちの行に状態の語と済のボタン', !!c6 && c6.textContent.includes('確認待ち') && [...c6.querySelectorAll('button')].some((b) => /済/.test(b.textContent)));
+  ok('見出しに確認待ちの数', /確認待ち 1/.test(doc.querySelector('.pay-sum').textContent));
+}
 // ---- トレーナーのポップアップ ----
 const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind: 'monthly', payAmount: 16500 }], tasks: [] };
 {
