@@ -35,6 +35,8 @@ WRITE_SHADOW = "on"
 #   PAY = "on"          … p_*・/pay/snapshot・/pay/merge を受ける。書かない（既定）＝全部 503（誰にも出ない）
 #   PAY_TRAINER = "on"  … トレーナー向け（ポップアップ・一覧の印・店頭の済・やることの済）。書かない（既定）＝オーナーだけ
 #   ★on にするのは単独の PR（P5 のオーナー先行の1か月の前に PAY だけ・関門③の後に PAY_TRAINER）
+#   ★2026-12-01 PAY だけ on（オーナーの端末で ?pay=1 のときだけ画面が出る＝liff/pay.js PAY_UI_ON は false のまま）。PAY_TRAINER は書かない
+PAY = "on"
 
 # ---- ★読み取りの肩代わりを全部止めるための一行（2026-10-03）-----------------
 #   EDGE_READS = "off"  … 画面が呼ぶ窓口（c_ で始まるもの）をすべてGASへ戻す。

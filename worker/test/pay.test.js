@@ -133,24 +133,30 @@ ok('そのとき C1 は unpaid に数えない', L.header.unpaid === 3, JSON.str
 putRow('C1#1', 'C1', { freq: 4, price: 16500 });
 
 // ---------------- トレーナーのポップアップ（PAY_TRAINER） ----------------
+//   ★PAY だけ on・PAY_TRAINER 未設定（2026-12-01 の本番の形）：トレーナー向けの5つは全部 503（オーナー以外に何も出ない）
+for (const a of ['p_popup', 'p_flags', 'p_markStore', 'p_undoOwn', 'p_taskDone']) {
+  const r = await call('U_t1', a, { customerId: 'C1', clientReqId: crid() });
+  ok('PAY_TRAINER 未設定：トレーナーの ' + a + ' は 503', r.status === 503 && r.code === 'PAY_TRAINER_OFF', JSON.stringify(r));
+}
 let p = await call('U_t1', 'p_popup', { customerId: 'C1' });
 ok('PAY_TRAINER 未設定：トレーナーは 503', p.status === 503 && p.code === 'PAY_TRAINER_OFF');
 ok('PAY_TRAINER 未設定でもオーナーは p_popup を呼べる', (await call('U_OWN', 'p_popup', { customerId: 'C1' })).status === 200);
 env.PAY_TRAINER = 'on';
 p = await call('U_t1', 'p_popup', { customerId: 'C1' });
-ok('担当に未払いの額を出す', p.status === 200 && p.items.length === 1 && p.items[0].payAmount === 16500 && p.items[0].monthKey === PREV, JSON.stringify(p));
+//   ★先払い（決定0226）：今月分の締めは先月＝今月分も先月分も未払い（どの日に走らせても同じ）
+ok('担当に未払いの額を出す（今月分と先月分）', p.status === 200 && p.items.length === 2 && p.items.every((x) => x.payAmount === 16500) && p.items.map((x) => x.monthKey).sort().join() === [PREV, CUR].sort().join(), JSON.stringify(p));
 ok('ほかの担当の会員は 403', (await call('U_t1', 'p_popup', { customerId: 'C2' })).status === 403);
 const p3 = await call('U_t1', 'p_popup', { customerId: 'C3' });
 ok('担当なしの会員は見られるが check は出さない', p3.status === 200 && p3.items.length === 0);
 const fl = await call('U_t1', 'p_flags', {});
-ok('p_flags は数だけ・見られる会員だけ', fl.status === 200 && fl.counts.C1 === 1 && fl.counts.C2 == null && !JSON.stringify(fl).includes('16500'), JSON.stringify(fl));
+ok('p_flags は数だけ・見られる会員だけ', fl.status === 200 && fl.counts.C1 === 2 && fl.counts.C2 == null && !JSON.stringify(fl).includes('16500'), JSON.stringify(fl));
 
 // ---------------- T4 トレーナーの店頭の済・取り消し ----------------
 const C1KEY = lineOf(await owner(), 'C1').lineKey;
 ok('トレーナーは振込を付けられない', (await call('U_t1', 'p_markStore', { customerId: 'C1', monthKey: PREV, lineKey: C1KEY, method: 'transfer', clientReqId: crid() })).status === 400);
 const ms = await call('U_t1', 'p_markStore', { customerId: 'C1', monthKey: PREV, lineKey: C1KEY, method: 'cash', clientReqId: crid() });
 ok('トレーナーは現金を付けられる', ms.status === 200 && !!ms.markId, JSON.stringify(ms));
-ok('付けた後はポップアップから消える', (await call('U_t1', 'p_popup', { customerId: 'C1' })).items.length === 0);
+ok('付けた月だけポップアップから消える', (await call('U_t1', 'p_popup', { customerId: 'C1' })).items.map((x) => x.monthKey).join() === CUR);
 ok('オーナーの一覧で済', lineOf(await owner(), 'C1').state === 'paid');
 ok('トレーナーはほかの担当の会員に付けられない', (await call('U_t1', 'p_markStore', { customerId: 'C2', monthKey: PREV, lineKey: 'x', method: 'cash', clientReqId: crid() })).status === 403);
 const uo = await call('U_t1', 'p_undoOwn', { markId: ms.markId, clientReqId: crid() });
@@ -388,6 +394,17 @@ await snapshot();
   ok('失敗のログに中身を出さない（action と INTERNAL だけ）', logs.length >= 1 && logs.every((l) => /^p_popup INTERNAL$/.test(l)), JSON.stringify(logs));
   const pp = await call('U_t1', 'p_popup', { customerId: 'C1' });
   ok('ポップアップの応答の鍵は許可した形だけ', Object.keys(pp).sort().join(',') === 'items,status,success,tasks');
+}
+
+// ---------------- 本番の設定（2026-12-01：サーバーだけ on・トレーナーと画面は off） ----------------
+{
+  const { readFileSync } = await import('node:fs');
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../../liff/pay.js', import.meta.url), 'utf8');
+  const live = (re) => toml.split('\n').filter((l) => !/^\s*#/.test(l) && re.test(l));
+  ok('wrangler.toml：PAY = "on" がちょうど1行', live(/^\s*PAY\s*=/).length === 1 && live(/^PAY = "on"$/).length === 1, JSON.stringify(live(/^\s*PAY\s*=/)));
+  ok('wrangler.toml：PAY_TRAINER は書かない（オーナー以外は 503）', live(/^\s*PAY_TRAINER\s*=/).length === 0);
+  ok('liff/pay.js：PAY_UI_ON は false のまま（?pay=1 の端末だけ）', /^\s*var PAY_UI_ON = false;\s*$/m.test(ui) && !/PAY_UI_ON\s*=\s*true/.test(ui));
 }
 
 _setPayAllowForTest(null);

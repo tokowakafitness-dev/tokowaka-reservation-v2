@@ -7,9 +7,9 @@
  */
 (function () {
   'use strict';
-  var PAY_BUILD = '2026-12-01a';
+  var PAY_BUILD = '2026-12-01b';
   var KIND = { monthly: '月額', ticket: 'チケット', join: '入会金', unknown: '契約' };
-  var STATE = { unpaid: '未払い', open: 'まだ', check: '確認が要る', paid: '済', waived: '免除', none: '対象外', candidate: 'カードの候補' };
+  var STATE = { unpaid: '未払い', open: 'まだ', retry_wait: '再引き落とし待ち', owner_check: '確認待ち', check: '確認が要る', paid: '済', waived: '免除', none: '対象外', candidate: 'カードの候補' };
   var REASON = { stale: '写しが古い', split: '写しが揃っていない', no_meta: '列の地図が無い', coverage_unknown: '名簿の数が分からない', schema: '列が足りない',
     amount_unreadable: '額が読めない', no_period: '期間が無い', method_unknown: '支払い方が分からない', kind_unknown: '種別', pair_unknown: 'ペア',
     monthly_mid_start: '月途中の月額', overlap: '重なり', duplicate_row: '同じ行が2つ', snapshot_mismatch: '写しが合わない',
@@ -113,19 +113,21 @@
     function chip(t, cls) { sum.appendChild(el('span', 'pay-chip' + (cls ? ' ' + cls : ''), t)); }
     chip((h.unlinkedRows ? '名簿にいる ' : '払われるはず ') + h.dueCustomers + '名');
     chip('済 ' + (h.paid + h.waived), 'ok'); chip('未払い ' + h.unpaid, 'warn'); chip('確認が要る ' + h.check, 'chk');
+    if (h.retry_wait) chip('再引き落とし待ち ' + h.retry_wait, 'chk');
+    if (h.owner_check) chip('確認待ち ' + h.owner_check, 'chk');
     if (h.unlinkedRows) chip('名簿に無い契約 ' + h.unlinkedRows + '行', 'warn');
     if (h.holdsPending) chip('統合の途中 ' + h.holdsPending + '件・' + h.holdsOldestDays + '日', 'chk');
     if (h.safetyNet) chip('統合先が分からない ' + h.safetyNet, 'chk');
     if (h.methodUnknown) chip('支払い方が分からない ' + h.methodUnknown, 'chk');
     if (r.gate && !r.gate.ok) chip(REASON[r.gate.reason] || r.gate.reason, 'chk');
     w.appendChild(sum);
-    var groups = { check: [], unpaid: [], open: [], paid: [] };
+    var groups = { check: [], unpaid: [], retry_wait: [], owner_check: [], open: [], paid: [] };
     (r.customers || []).forEach(function (c) {
       var st = c.lines.map(function (l) { return l.state; });
-      var g = (c.orphans.length || st.indexOf('check') >= 0) ? 'check' : st.indexOf('unpaid') >= 0 ? 'unpaid' : st.indexOf('open') >= 0 ? 'open' : 'paid';
+      var g = (c.orphans.length || st.indexOf('check') >= 0) ? 'check' : st.indexOf('unpaid') >= 0 ? 'unpaid' : st.indexOf('retry_wait') >= 0 ? 'retry_wait' : st.indexOf('owner_check') >= 0 ? 'owner_check' : st.indexOf('open') >= 0 ? 'open' : 'paid';
       groups[g].push(c);
     });
-    [['check', '確認が要る'], ['unpaid', '未払い'], ['open', 'まだ'], ['paid', '済・対象外']].forEach(function (s) {
+    [['check', '確認が要る'], ['unpaid', '未払い'], ['retry_wait', '再引き落とし待ち'], ['owner_check', '確認待ち'], ['open', 'まだ'], ['paid', '済・対象外']].forEach(function (s) {
       var list = groups[s[0]];
       if (!list.length) return;
       var sec = el('div', 'pay-sec', s[1] + '（' + list.length + '）');
@@ -148,7 +150,7 @@
       if (l.methodRaw) row.appendChild(el('span', 'pay-small', l.methodRaw));
       row.appendChild(el('span', 'sp'));
       var hard = l.reasons.some(function (x) { return ['changed_after_mark', 'merge_pending', 'merged_unknown'].indexOf(x) < 0; });
-      if ((l.state === 'unpaid' || l.state === 'open' || (l.state === 'check' && !hard)) && l.payAmount != null) {
+      if ((l.state === 'unpaid' || l.state === 'open' || l.state === 'retry_wait' || l.state === 'owner_check' || (l.state === 'check' && !hard)) && l.payAmount != null) {
         var pay = el('button', 'pay-btn pri', '済 ▾'); pay.type = 'button'; pay.onclick = function () { methodSheet(c, l, false); }; row.appendChild(pay);
         if (l.kind === 'monthly') { var g = el('button', 'pay-btn', '一括'); g.type = 'button'; g.onclick = function () { groupSheet(c, l); }; row.appendChild(g); }
         var wv = el('button', 'pay-btn', '免除'); wv.type = 'button';
