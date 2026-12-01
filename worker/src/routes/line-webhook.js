@@ -17,8 +17,10 @@ import { bodyWrite, bodyLive } from './body.js';
 import { requireSecret } from './quota.js';
 import { CUSTOMER_ID_RE } from '../lib/write-covers.js';
 import * as LB from '../lib/line-body.js';
+import { lineMac } from '../lib/line-mac.js';
+import { runReassignCron } from './body-reassign.js';
 
-export const LINE_WH_BUILD = '2026-11-29b 設計72 段A オーナーだけ（名簿×ONLY・他は本文そのまま同期転送）';
+export const LINE_WH_BUILD = '2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
 
 const MAX_BYTES = 1024 * 1024;
 const LINE_API = 'https://api.line.me/v2/bot/message';
@@ -33,6 +35,11 @@ const ONCE_W_SEC = 90, ONCE_ASKFAT_SEC = 20;
 const MAX_RESOLVE = 50;
 const TESTERS_MAX = 50;
 const DAY_MS = 24 * 3600 * 1000;
+const EV_TTL_MS = DAY_MS;              // 処理落ちの知らせの印（ev:）は24時間（§29）
+const EV_SENDING_STALE_MS = 10 * 60 * 1000;
+const EV_TRY_MAX = 3;
+const LOST_NOTIFY_MAX = 20;
+export const LOST_NOTIFY_TEXT = '体重の記録ができませんでした。お手数ですが、もう一度送ってください。';
 export const ONLY_SALT = 'tokowaka-line-body-only-v1:';
 //   時刻の鍵（n に ms を入れ、大きい方を残す）
 const TIME_KEYS = new Set(['last_recv_at', 'cron_last_at']);
@@ -51,6 +58,8 @@ function warn(word) { try { console.warn('line_wh ' + word); } catch (_) {} }
 function err(word) { try { console.error('line_wh ' + word); } catch (_) {} }
 
 export function bodyWorkerOn(env) { return String((env && env.LINE_BODY_WORKER) || '') === 'on'; }
+//   設計72 段C：会員全員（customers の LINE ID が1行に当たり contract_status が 'active'）。★厳密に "members" のときだけ。それ以外は段A（オーナーだけ）
+export function scopeMembers(env) { return String((env && env.LINE_BODY_WORKER_SCOPE) || '') === 'members'; }
 function hasToken(env) { return !!(env && env.LINE_CHANNEL_ACCESS_TOKEN); }
 //   ★Worker が処理してよい1人（オーナー）：SHA-256(ONLY_SALT + customer_id) の小文字16進64桁。形が違えば ''（＝誰も処理しない）
 export function onlyHash(env) {
@@ -104,8 +113,10 @@ async function postGas(url, buf, headers, timeoutMs) {
 
 //   受け取った本文（ArrayBuffer）を1バイトも変えずに GAS へ。Content-Type と X-Line-Signature も LINE から来たまま付ける
 //   1回12秒・打ち切り以外の失敗で、経過が12秒未満なら2秒あけて1回だけ送り直す（GAS の処理はどれも二度届いて害が無い・関門② 再審）
-export async function forwardRaw(env, buf, inHeaders) {
-  const url = gasUrl(env);
+export async function forwardRaw(env, buf, inHeaders, opts) {
+  const base = gasUrl(env);
+  //   ★段C：会員全員のときは、すべての転送に edge=members を付ける＝GAS はその要求の meal-ai（体重）を呼ばない（I-LW12）
+  const url = base && opts && opts.edge ? base + '&edge=members' : base;
   if (!url) return { ok: false, key: 'fwd_unconfigured', tries: 0 };
   //   ★ヘッダも LINE から来たものだけを付ける（無いものを補わない・関門② 中1）
   const headers = {};
@@ -175,10 +186,34 @@ class Perf {
 
 // ================================================================ 振り分け（§4）
 //   返り値：'worker'｜'fwd'。follow・vac=* はいつも 'fwd'（本文そのまま同期転送）
+//   小数か kg・キロ付きの数字だけ「待ちなしでも体重」（「30」は取らない・決定0230・§23-2）
+export function looksIntentional(text) {
+  const t = String(text || '').replace(/[０-９．，]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/,/g, '.').replace(/\s/g, '');
+  return /\.\d/.test(t) || /(kg|ｷﾛ|キロ)$/i.test(t);
+}
+//   段C の振り分け（§23-2 の表）。返り値 { route, writes }（writes＝bodyWrite を呼ぶ経路＝処理落ちの知らせの印を置く）
+export function classifyMember(ev, w) {
+  const t = ev && ev.type;
+  if (!w) return { route: 'fwd', writes: false };
+  if (t === 'postback') {
+    const d = String((ev.postback && ev.postback.data) || '');
+    if (d.indexOf('ma=') !== 0) return { route: 'fwd', writes: false };
+    return { route: 'worker', writes: /(^|&)ma=(w|f)(&|$)/.test(d) };
+  }
+  if (t === 'message' && ev.message && ev.message.type === 'text') {
+    const text = String(ev.message.text || '').trim();
+    if (LB.MA_TRIGGER.test(text)) return { route: 'worker', writes: false };
+    if (w.aw === 'w') return LB.maParseWeight_(text) !== null ? { route: 'worker', writes: true } : { route: 'fwd', writes: false };
+    if (w.aw === 'f') return LB.maParsePercent_(text) !== null ? { route: 'worker', writes: true } : { route: 'fwd', writes: false };
+    if (LB.maParseWeight_(text) !== null && looksIntentional(text)) return { route: 'worker', writes: true };
+  }
+  return { route: 'fwd', writes: false };
+}
 export function classify(ev, ctx) {
   const t = ev && ev.type;
   const uid = ev && ev.source && ev.source.userId;
   if (!ctx.on) return 'fwd';
+  if (ctx.members) return classifyMember(ev, ctx.who(uid)).route;
   if (t === 'postback') {
     const d = String((ev.postback && ev.postback.data) || '');
     if (d.indexOf('ma=') === 0 && ctx.who(uid)) return 'worker';
@@ -199,6 +234,28 @@ function needsResolve(ev) {
   if (ev.type === 'message') return !!(ev.message && ev.message.type === 'text');
   if (ev.type === 'postback') return String((ev.postback && ev.postback.data) || '').indexOf('ma=') === 0;
   return false;
+}
+
+//   段C：会員全員の解決（§23-1）。LINE ID がちょうど1行に当たり、contract_status が 'active'（ONLY のオーナーは問わない）
+async function resolveMembers(env, events, now, only) {
+  const map = new Map();
+  if (!only) return map;
+  const uids = [...new Set(events.filter(needsResolve).map((e) => e.source.userId))].slice(0, MAX_RESOLVE);
+  if (!uids.length) return map;
+  const r = await env.DB.prepare(`SELECT c.line_user_id AS u, c.customer_id AS cid, c.contract_status AS cs, s.v AS aw
+      FROM customers c
+      LEFT JOIN line_body_state s ON s.k = 'await:' || c.customer_id AND s.expires_at > ?
+      WHERE c.line_user_id IN (${uids.map(() => '?').join(', ')})`).bind(now, ...uids).all();
+  const rows = rowsOf(r);
+  const n = new Map();
+  for (const x of rows) n.set(x.u, (n.get(x.u) || 0) + 1);
+  for (const x of rows) {
+    if (n.get(x.u) !== 1 || !CUSTOMER_ID_RE.test(String(x.cid))) continue;
+    const owner = (await cidHash(x.cid)) === only;
+    if (String(x.cs || '') !== 'active' && !owner) continue;
+    map.set(x.u, { cid: String(x.cid), aw: x.aw || null, owner });
+  }
+  return map;
 }
 
 //   テスターと会員の解決（§5）：1回の SELECT。★テスター名簿 かつ ONLY のハッシュに一致した1人だけを返す（二重の絞り）
@@ -244,10 +301,12 @@ export async function handleLineWebhook(request, env, ctx) {
   const now = _deps.now();
   const only = onlyHash(env);
   const on = bodyWorkerOn(env) && hasToken(env) && !!only;
+  const members = on && scopeMembers(env);
   let who = new Map();
   if (on) {
-    try { who = await resolveOwner(env, events, now, only); } catch (_) { who = new Map(); err('resolve_fail'); }
+    try { who = await (members ? resolveMembers : resolveOwner)(env, events, now, only); } catch (_) { who = new Map(); err('resolve_fail'); }
   }
+  if (members) return handleMembers(env, ctx, request, buf, events, who, now);
   const items = events.map((ev) => {
     const id = ev && typeof ev.webhookEventId === 'string' && ev.webhookEventId ? ev.webhookEventId.slice(0, 128) : '';
     //   ★webhookEventId が無いイベントは受付の記録に入れられない＝Worker では処理しない
@@ -274,10 +333,60 @@ export async function handleLineWebhook(request, env, ctx) {
   return new Response(null, { status: 200 });
 }
 
+// ================================================================ 段C：会員全員（§23〜§37）
+//   ①振り分けは応答の前（§23-2）②待ち中に読めない文は fwd・待ちは転送の前に消す（§24）
+//   ③Worker の担当は受付（line_wh_seen）と処理落ちの知らせの印（ev:）を1つの batch で確定してから waitUntil で処理
+//   ④1つでも fwd があれば、本文を丸ごと edge=members 付きで同期転送し GAS の結果で応答（混ざった要求も・§23-3）
+async function handleMembers(env, ctx, request, buf, events, who, now) {
+  const items = events.map((ev) => {
+    const id = ev && typeof ev.webhookEventId === 'string' && ev.webhookEventId ? ev.webhookEventId.slice(0, 128) : '';
+    const uid = ev && ev.source && typeof ev.source.userId === 'string' ? ev.source.userId : '';
+    const w = uid ? who.get(uid) : null;
+    const c = id ? classifyMember(ev, w) : { route: 'fwd', writes: false };
+    return { ev, id, uid, mem: true, route: c.route, writes: c.writes, cid: w ? w.cid : '', owner: !!(w && w.owner), aw: w ? w.aw : null,
+             nonce: id ? crypto.randomUUID() : '', isNew: false };
+  });
+  const work = items.filter((x) => x.route === 'worker');
+  const fwdN = items.length - work.length;
+  //   待ち中に体重に読めない文（fwd になった会員の text）：待ちを転送の前に消す（失敗しても転送は続ける＝5分で切れる）
+  const clear = [...new Set(items.filter((x) => x.route === 'fwd' && x.aw && x.cid && x.ev.type === 'message').map((x) => x.cid))];
+  if (clear.length) {
+    try { await batch(env, clear.map((c) => S(`DELETE FROM line_body_state WHERE k = ?`, 'await:' + c))); } catch (_) { err('await_clear_fail'); }
+  }
+  if (!work.length) return passThrough(env, ctx, request, buf, events.length, now, 'pass', { edge: true });
+  const stmts = [];
+  for (const x of work) {
+    stmts.push(S(`INSERT INTO line_wh_seen (event_id, nonce, route, state, at) VALUES (?, ?, 'worker', 'open', ?)
+                  ON CONFLICT DO NOTHING RETURNING event_id`, x.id, x.nonce, now));
+  }
+  const evs = [];
+  for (const x of work) {
+    if (!x.writes) continue;
+    x.evKey = 'ev:' + x.id.replace(/[^A-Za-z0-9_-]/g, '');
+    const u = await lineMac(env, x.uid);
+    //   ★この要求が受付を入れたとき（nonce が一致）だけ置く＝再送の重複で知らせの印を置き直さない
+    stmts.push(S(`INSERT INTO line_body_state (k, v, expires_at)
+                  SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM line_wh_seen WHERE event_id = ? AND nonce = ?)
+                  ON CONFLICT(k) DO NOTHING`,
+      x.evKey, JSON.stringify({ c: x.cid, u, s: 'open', t: '', n: 0, at: now }), now + EV_TTL_MS, x.id, x.nonce));
+    evs.push(x);
+  }
+  let res;
+  try { res = await batch(env, stmts); } catch (_) {
+    err('d1_down');
+    return passThrough(env, ctx, request, buf, events.length, now, 'd1_down', { edge: true });
+  }
+  work.forEach((x, k) => { x.isNew = isNewRow(res[k]); });
+  const job = processOwner(env, work, now);
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job;
+  if (fwdN > 0) return passThrough(env, ctx, request, buf, fwdN, now, 'mixed', { edge: true });
+  return new Response(null, { status: 200 });
+}
+
 //   本文そのまま・応答の前に GAS へ。GAS が success:true なら 200、それ以外は 500（LINE の再送に任せる）
-async function passThrough(env, ctx, request, buf, n, now, why) {
+async function passThrough(env, ctx, request, buf, n, now, why, opts) {
   const perf = new Perf('転送', null);
-  const r = await forwardRaw(env, buf, request.headers);
+  const r = await forwardRaw(env, buf, request.headers, opts);
   perf.mark('転送');
   //   数えるのは応答の後（数えに失敗しても応答は変えない）
   const rec = (async () => {
@@ -285,6 +394,7 @@ async function passThrough(env, ctx, request, buf, n, now, why) {
     st.add('recv', n); st.max('last_recv_at', now);
     st.add('pass', 1);
     if (why === 'd1_down') st.add('d1_down');
+    if (why === 'mixed') st.add('mixed');
     st.add(r.key);
     if (r.tries === 2) st.add('fwd_retry');
     if (!r.ok) st.add('fwd_500');
@@ -330,9 +440,11 @@ async function runWorkerSeq(env, list, st) {
     const perf = new Perf(isTap ? 'タップ' : 'メッセージ', x.ev);
     const o = { write: false, reply: null };
     try {
-      if (isTap) await onPostback(env, x.ev, x.cid, perf, o);
-      else await onMessage(env, x.ev, x.cid, perf, o);
+      if (isTap) await onPostback(env, x.ev, x.cid, perf, o, x.mem ? x : null);
+      else await onMessage(env, x.ev, x.cid, perf, o, x.mem ? x : null);
     } catch (_) { o.write = true; err('worker_fail'); }
+    //   段C：処理が終わったら知らせの印を消す（書けたときは書き込みの batch で既に消えている）
+    if (x.mem && x.evKey) { try { await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? AND k LIKE 'ev:%'`).bind(x.evKey).run(); } catch (_) { err('ev_clear_fail'); } }
     st.add(isTap ? 'handled_tap' : 'handled_msg');
     if (o.write) st.add('write_fail');
     if (o.reply === false) st.add('reply_fail');
@@ -348,19 +460,21 @@ async function send(env, ev, messages, perf, o) {
 }
 const txt = (t) => [LB.textMsg(t)];
 
-async function logWeight(env, cid, kg, eventId, today, perf) {
+//   段C：書く瞬間の見張り（lineGuard）と知らせの印の削除（evKey）を bodyWrite へ渡す
+function memberExtra(m) { return m ? { lineGuard: { u: m.uid, any: m.owner === true }, evKey: m.evKey || undefined } : {}; }
+async function logWeight(env, cid, kg, eventId, today, perf, m) {
   const before = await bodyLive(env, cid, 60);
   const wasToday = !!(before && (before.rows || []).some((r) => r.d === today && r.w));
   //   ★GAS と同じく JSON を通した値で書く（NaN は null になる＝/body/write と同じ答え）
   const payload = JSON.parse(JSON.stringify({ op: 'addWeight', channel: 'line', customerId: String(cid), date: today, weightKg: kg,
     clientReqId: String(eventId ? eventId + ':w' : ('w:' + cid + ':' + today + ':' + kg)).slice(0, 128) }));
-  const w = await bodyWrite(env, payload);
+  const w = await bodyWrite(env, { ...payload, ...memberExtra(m) });
   if (!w.body || !w.body.ok) throw new Error('BODY_WRITE_FAILED');
   perf.mark('保存');
   return LB.maWeightReplyFromLive_(before, today, kg, wasToday);
 }
 
-async function logFat(env, cid, pct, eventId, today, perf) {
+async function logFat(env, cid, pct, eventId, today, perf, m) {
   const live = await bodyLive(env, cid, 60);
   const rows = (live && live.rows) || [];
   const todayRow = rows.filter((r) => r.d === today)[0] || null;
@@ -369,7 +483,7 @@ async function logFat(env, cid, pct, eventId, today, perf) {
   const prevLeanRow = rows.filter((r) => r.d !== today && r.lean).sort((a, b) => (a.d < b.d ? 1 : -1))[0] || null;
   const payload = JSON.parse(JSON.stringify({ op: 'addFat', channel: 'line', customerId: String(cid), date: today, fatPct: pct, knownWeightKg: known,
     clientReqId: String(eventId ? eventId + ':f' : ('f:' + cid + ':' + today + ':' + pct)).slice(0, 128) }));
-  const w = await bodyWrite(env, payload);
+  const w = await bodyWrite(env, { ...payload, ...memberExtra(m) });
   perf.mark('保存');
   if (!w.body.ok && w.body.code === 'NEED_WEIGHT_FIRST') return LB.TXT.needWeight;
   if (!w.body.ok) throw new Error('BODY_WRITE_FAILED');
@@ -393,6 +507,9 @@ async function setAwait(env, cid, kind) {
   await env.DB.prepare(`INSERT INTO line_body_state (k, v, expires_at) VALUES (?, ?, ?)
       ON CONFLICT(k) DO UPDATE SET v = excluded.v, expires_at = excluded.expires_at`).bind('await:' + cid, kind, _deps.now() + AWAIT_SEC * 1000).run();
 }
+async function clearAwait(env, cid) {
+  try { await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ?`).bind('await:' + cid).run(); } catch (_) { err('await_clear_fail'); }
+}
 //   読んだら消す（maClearAwait_ と同じ）。期限切れは無いものとして扱う
 async function takeAwait(env, cid) {
   const r = await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? RETURNING v, expires_at`).bind('await:' + cid).all();
@@ -400,13 +517,15 @@ async function takeAwait(env, cid) {
   return row && Number(row.expires_at) > _deps.now() ? String(row.v) : null;
 }
 
-async function onMessage(env, ev, cid, perf, o) {
+async function onMessage(env, ev, cid, perf, o, m) {
   const text = String(ev.message.text || '').trim();
   const today = LB.jstToday(_deps.now());
   const eid = ev.webhookEventId || '';
   try {
     if (LB.MA_TRIGGER.test(text)) {
       perf.mark('会員照合');
+      //   段C：「体重」で待ち w を立てる（この後5分の数字だけは体重・決定0230）
+      if (m) await setAwait(env, cid, 'w');
       const prev = LB.lastOf(await bodyLive(env, cid, 0), 'w');
       perf.mark('前回値');
       return send(env, ev, [LB.weightCard(prev)], perf, o);
@@ -414,18 +533,19 @@ async function onMessage(env, ev, cid, perf, o) {
     const awaiting = await takeAwait(env, cid);
     if (awaiting === 'f') {
       const pct = LB.maParsePercent_(text);
-      if (pct === null) return send(env, ev, txt(LB.TXT.badF), perf, o);
-      return send(env, ev, txt(await logFat(env, cid, pct, eid, today, perf)), perf, o);
+      if (pct === null) return m ? undefined : send(env, ev, txt(LB.TXT.badF), perf, o);   // 段C：読めない文は返事をしない（振り分けで fwd になる）
+      return send(env, ev, txt(await logFat(env, cid, pct, eid, today, perf, m)), perf, o);
     }
     if (awaiting === 'w') {
       const kgm = LB.maParseWeight_(text);
-      if (kgm === null) return send(env, ev, txt(LB.TXT.badW), perf, o);
-      const rm = await logWeight(env, cid, kgm, eid, today, perf);
+      if (kgm === null) return m ? undefined : send(env, ev, txt(LB.TXT.badW), perf, o);
+      const rm = await logWeight(env, cid, kgm, eid, today, perf, m);
       return send(env, ev, [LB.textMsg(LB.maBuildWeightReply_(kgm, rm)), LB.askFatMsg()], perf, o);
     }
     const kg = LB.maParseWeight_(text);
     if (kg === null) return;                          // 体重に見えない（待ちが切れた等）＝返信しない（GAS も false を返す）
-    const res = await logWeight(env, cid, kg, eid, today, perf);
+    if (m && !looksIntentional(text)) return;         // 段C：待ちなしの「30」は取らない（振り分けで fwd になる・二重の守り）
+    const res = await logWeight(env, cid, kg, eid, today, perf, m);
     return send(env, ev, txt(LB.maBuildWeightReply_(kg, res)), perf, o);
   } catch (_) {
     o.write = true;
@@ -433,7 +553,7 @@ async function onMessage(env, ev, cid, perf, o) {
   }
 }
 
-async function onPostback(env, ev, cid, perf, o) {
+async function onPostback(env, ev, cid, perf, o, m) {
   const today = LB.jstToday(_deps.now());
   const eid = ev.webhookEventId || '';
   try {
@@ -444,7 +564,8 @@ async function onPostback(env, ev, cid, perf, o) {
       const kg = parseFloat(q.v);
       if (!(await claimOnce(env, cid, 'w' + today + kg, ONCE_W_SEC))) return;
       let res;
-      try { res = await logWeight(env, cid, kg, eid, today, perf); } catch (e) { await releaseOnce(env, cid, 'w' + today + kg); throw e; }
+      try { res = await logWeight(env, cid, kg, eid, today, perf, m); } catch (e) { await releaseOnce(env, cid, 'w' + today + kg); throw e; }
+      if (m) await clearAwait(env, cid);              // 段C：カードで記録したら待ちを消す（§23-4）
       return send(env, ev, [LB.textMsg(LB.maBuildWeightReply_(kg, res)), LB.askFatMsg()], perf, o);
     }
     if (q.ma === 'askfat') {
@@ -456,10 +577,11 @@ async function onPostback(env, ev, cid, perf, o) {
       const pct = parseFloat(q.v);
       if (!(await claimOnce(env, cid, 'f' + today + pct, ONCE_W_SEC))) return;
       let fr;
-      try { fr = await logFat(env, cid, pct, eid, today, perf); } catch (e) { await releaseOnce(env, cid, 'f' + today + pct); throw e; }
+      try { fr = await logFat(env, cid, pct, eid, today, perf, m); } catch (e) { await releaseOnce(env, cid, 'f' + today + pct); throw e; }
+      if (m) await clearAwait(env, cid);
       return send(env, ev, txt(fr), perf, o);
     }
-    if (q.ma === 'done') return send(env, ev, txt(LB.TXT.done), perf, o);
+    if (q.ma === 'done') { if (m) await clearAwait(env, cid); return send(env, ev, txt(LB.TXT.done), perf, o); }
     if (q.ma === 'manual') {
       const kind = q.kind === 'f' ? 'f' : 'w';
       await setAwait(env, cid, kind);
@@ -562,6 +684,16 @@ export async function runLineCron(env, nowArg) {
     st.add('worker_lost', rowsOf(r).length);
   });
 
+  // 1b. 段C：処理が落ちたイベントの本人へ1回だけ知らせる（ev: を正本にした独立の段・§28〜§30）
+  await step('lost_notify', async () => { await notifyLost(env, now, st); });
+
+  // 1c. 段C：統合のときの体の記録の付け替え（キューを条件つきで処理・§25〜§37）
+  await step('reassign', async () => {
+    const r = await runReassignCron(env, now);
+    st.add('reassign_moved', r.moved);
+    st.add('reassign_stuck', r.stuck);
+  });
+
   // 2. 掃除（1回につき各100行まで）
   await step('clean', async () => {
     await batch(env, [
@@ -584,7 +716,7 @@ export async function runLineCron(env, nowArg) {
     for (const x of rowsOf(await env.DB.prepare(`SELECT key, n FROM line_wh_stat WHERE day = ?`).bind(day).all())) m[x.key] = Number(x.n) || 0;
     const g = (k) => m[k] || 0;
     const fwdN = FWD_FAIL_KEYS.reduce((a, k) => a + g(k), 0);
-    const c = { fwd: fwdN, reply: g('reply_fail'), write: g('write_fail') + g('worker_lost') };
+    const c = { fwd: fwdN, reply: g('reply_fail'), write: g('write_fail') + g('worker_lost') + g('reassign_stuck') + g('lost_notify_fail') + g('lost_notify_skip') };
     if (fwdN > 0) await sendAlert(env, 'fwd', pushText('fwd', c), now, st2);
     if (c.reply + c.write > 0) await sendAlert(env, 'worker', pushText('worker', c), now, st2);
     if (hasToken(env)) await sendAlert(env, 'hello1', pushText('hello1'), now, st2);
@@ -597,6 +729,44 @@ export async function runLineCron(env, nowArg) {
     }
   });
   await st2.flush(env);
+}
+
+//   処理落ちの知らせ：ev:<event_id> が残り、受付が lost のもの。条件つきで取ってから push・送れたら消す
+//   ★送る直前に、その customer_id のいまの LINE ID の印が受けたときの印と同じか確かめる（違えば送らない・§29）
+async function notifyLost(env, now, st) {
+  if (!hasToken(env)) return;
+  const rows = rowsOf(await env.DB.prepare(`SELECT b.k AS k, b.v AS v FROM line_body_state b JOIN line_wh_seen s ON s.event_id = substr(b.k, 4)
+      WHERE b.k LIKE 'ev:%' AND b.expires_at > ? AND s.state = 'lost' LIMIT ${LOST_NOTIFY_MAX}`).bind(now).all());
+  for (const row of rows) {
+    let v;
+    try { v = JSON.parse(String(row.v)); } catch (_) { v = null; }
+    if (!v || typeof v !== 'object') { await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ?`).bind(row.k).run(); continue; }
+    if (v.s === 'sending' && now - Number(v.ts || 0) < EV_SENDING_STALE_MS) continue;
+    const token = crypto.randomUUID();
+    const nv = JSON.stringify({ ...v, s: 'sending', t: token, ts: now });
+    const got = changesOf(await env.DB.prepare(`UPDATE line_body_state SET v = ? WHERE k = ? AND v = ?`).bind(nv, row.k, String(row.v)).run()) === 1;
+    if (!got) continue;
+    const cust = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u FROM customers WHERE customer_id = ?`).bind(String(v.c || '')).first();
+    const to = cust ? String(cust.u || '') : '';
+    if (!to || !v.u || (await lineMac(env, to)) !== String(v.u)) {
+      await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? AND v = ?`).bind(row.k, nv).run();
+      st.add('lost_notify_skip');
+      continue;
+    }
+    const code = await lineApi(env, '/push', { to, messages: [{ type: 'text', text: LOST_NOTIFY_TEXT }] });
+    if (code === 200) {
+      await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? AND v = ?`).bind(row.k, nv).run();
+      st.add('lost_notify_sent');
+      continue;
+    }
+    const n = Number(v.n || 0) + 1;
+    if (n >= EV_TRY_MAX) {
+      await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? AND v = ?`).bind(row.k, nv).run();
+      st.add('lost_notify_fail');
+    } else {
+      await env.DB.prepare(`UPDATE line_body_state SET v = ? WHERE k = ? AND v = ?`).bind(JSON.stringify({ ...v, s: 'open', t: '', n }), row.k, nv).run();
+    }
+  }
 }
 
 // ================================================================ 状態の口（/quota/status?linewh=1）
@@ -617,6 +787,7 @@ export async function lineWhStatus(env, now) {
   return {
     ok: true, build: LINE_WH_BUILD,
     switch: bodyWorkerOn(env),
+    scope_members: scopeMembers(env),
     keys: { secret: !!env.LINE_CHANNEL_SECRET, token: hasToken(env), gasUrl: !!gasUrl(env), only: !!onlyHash(env) },
     owner_resolved: !!(await ownerTarget(env)),
     tester_n: Number(testers && testers.n) || 0,

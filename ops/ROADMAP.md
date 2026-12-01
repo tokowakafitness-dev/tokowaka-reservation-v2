@@ -83,8 +83,12 @@
   設計（関門① Codex 7周・main の 70／71 と重なったので 72 に改番）                    ✅ 11/27
   段A＋段B の GAS 準備（claude/line-webhook-worker・D1 0043・検査 line-webhook／gas-line-testers） ✅ 11/29
   └ 関門②（Codex・再審で問題なし）                                                ✅ 11/28
-  └ オーナー：PR マージ → GAS 反映 → 鍵3つ put → 開通の知らせ① → URL 切り替え → 開通の知らせ② ⬜ ★オーナー ■ 次 ■
-  └ 作業依頼 {body:'testers'}（CEO）→ claude/line-body-worker-on のマージ（テスター＝オーナーだけ） ⬜
+  └ オーナー：PR マージ → GAS 反映 → 鍵3つ put → URL 切り替え → テスター1名＋on（#50〜#53） ✅ 11/29（オーナーへの返信 約1.2秒）
+  段C 会員全員へ（改訂10〜24・関門① 16周・実装・関門② 2周で通過）                ✅ 12/1 claude/line-body-members
+  └ オーナー 1回目：PR-B マージ（Worker・migration 0045）→ GAS 反映（LineBooking・MemberMerge・PushToEdge） ⬜ ★オーナー
+  └ オーナー 2回目：PR-A（会員カルテ）と PR-C（SCOPE=members）を同時にマージ                          ⬜ ★オーナー
+  └ 会員の体重の速さと失敗0件を見る（?linewh=1）                                       ⬜
+  └ 作業依頼 {body:'testers'}（CEO）→ claude/line-body-worker-on のマージ（テスター＝オーナーだけ） ✅ 11/29
   └ オーナーが体重を送って速さを見る／?linewh=1 の中央値                               ⬜
   └ 日次点検 line_webhook（見回りの停止・テスター数の不一致）                         ⬜ 後続
   戻し方：LINE Developers の Webhook URL を GAS の URL（GAS_WEBHOOK_URL の値）へ戻す（1分・GAS は何も変えていない）

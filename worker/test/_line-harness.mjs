@@ -88,7 +88,7 @@ export async function sign(secret, bodyStr) {
 
 //   fetch の身代わり。LINE の reply/push と GAS を捕まえる。gas(bodyObj, n) → { status, body, delayMs, throwName } を返す関数で振る舞いを決める
 export function makeNet(clock) {
-  const net = { reply: [], push: [], gas: [], gasRaw: [], gasBytes: [], gasHeaders: [], other: [],
+  const net = { reply: [], push: [], gas: [], gasRaw: [], gasBytes: [], gasHeaders: [], gasUrls: [], other: [],
     replyStatus: () => 200, pushStatus: () => 200, gasFn: () => ({ status: 200, body: '{"success":true}' }), hang: null };
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
@@ -96,6 +96,7 @@ export function makeNet(clock) {
     if (u === 'https://api.line.me/v2/bot/message/push') { const p = JSON.parse(init.body); net.push.push(p); return new Response('{}', { status: net.pushStatus(p, net.push.length) }); }
     if (u.startsWith('https://script.google.com/')) {
       const bytes = typeof init.body === 'string' ? Buffer.from(init.body, 'utf8') : Buffer.from(init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : init.body);
+      net.gasUrls.push(u);
       net.gasRaw.push(bytes.toString('utf8')); net.gasBytes.push(bytes); net.gasHeaders.push({ ...(init.headers || {}) });
       let b = null; try { b = JSON.parse(bytes.toString('utf8')); } catch (_) {}
       net.gas.push(b);

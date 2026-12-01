@@ -450,3 +450,261 @@ LINE ──(署名つき POST)──> Worker /line/webhook
 
 - ONLY の値は公開リポジトリに載るので customer_id ではなくハッシュで持つ。ただし customer_id は候補が狭く、ハッシュは総当たりで戻せる（customer_id そのものは氏名ではない＝秘密ではない識別子として扱う）。
 - オーナー以外に残る違い：Worker を1段通る分の遅れ（未実測・perf の 転送 で測る）・Cloudflare の障害時は届かない（LINE の再送の設定次第）・本文が Cloudflare の処理系を通る（置かない）。
+
+## 22. 改訂9 段C（2026-12-01・案・関門①前）：会員全員に広げる（名簿で本人確認が済んだ会員）
+
+> オーナー方針（12/1）：体重の記録の会員公開は Worker の経路が前提。GAS の遅い経路では公開しない。
+
+### 22-1. 目的（1行）
+customers.line_user_id を持つ会員（＝GAS の押し出しが verified の行にだけ LINE ID を付ける・PushToEdge.js `_edgeCustomers`）の体重のイベントを、Worker が D1 に書いて reply で返す。
+
+### 22-2. 外すもの・残すもの
+| | 改訂8 | 段C |
+|---|---|---|
+| 対象の決め方 | テスター名簿 かつ ONLY | 新しい変数 `LINE_BODY_WORKER_SCOPE = "members"`（厳密一致）のときは `customers.line_user_id` に**ちょうど1行**当たる会員全員（名簿・ONLY は見ない）。それ以外の値・未設定は改訂8のまま |
+| ONLY | 対象と警報の宛先 | 警報の宛先だけ（変えない） |
+| 混ざった要求（体重と体重以外が同じ要求に入る） | 丸ごと GAS へ（GAS が体重も処理） | ★Worker が体重のイベントを処理し、**本文はそのまま丸ごと GAS へも同期で転送**（GAS の結果で 200／500）。GAS 側では会員の体重は門番（maIsTester_）で担当外＝二重に処理しない。500 で LINE が再送しても Worker 側は line_wh_seen の event_id で1回だけ |
+| GAS の MEAL_TESTERS | テスター | ★段C を入れる前に**空にする**（テスターも Worker が会員として処理する。空にしないとテスターの体重が Worker と GAS の両方で処理される＝二度返信・二度記録）。GAS の反映は要らない（Script Property） |
+
+### 22-3. 会員の判定を D1 だけで正しくできるか
+- 正しい形：LINE ID は verified の行にだけ付く（I-M6）。同じ LINE ID の verified 2行は先の行だけ（UNIQUE）。Worker は1行に当たったときだけ処理・0行や2行は GAS へ（今と同じ）。
+- 鮮度：customers は pushToEdgeLight（15分ごと）で入れ替わる。**紐付けを直してから最長15分（押し出しが失敗していればそれ以上）は、古い customer_id に書く**。未確認：統合・付け替えの関数がその場で押し出しを呼ぶか。呼ばないなら、付け替えの後に押し出しを1回走らせる手順か、関数の最後で呼ぶ変更（GAS 反映）を足す。
+- 名簿に無い人（未登録・pending）：Worker は処理せず GAS へ。GAS も非テスターなので無反応＝今と同じ（スタッフが読む）。
+
+### 22-4. 体の記録・時間・失敗・費用
+- 書き込みは `/body/write` と同じ bodyWrite（I-LW6・I51）。**body_freeze が verified でなければ書けない＝全員に「記録できませんでした」**。段C の前に作業依頼 `quotaBuild {body:'status'}` で確かめる。
+- 時間：見込み1秒前後（§0・未実測）。段A のオーナーの体重の perf（?linewh=1 の中央値）で確かめてから広げる。
+- 失敗：書けなければ GAS と同じ失敗の文（§6-6）。reply の失敗は reply_fail（記録は済み）→ 見回りがオーナーへ警報（1日4通まで）。Worker が落ちたら LINE の再送（設定次第）・Cloudflare の障害時は届かない。
+- 数字だけの体重（決定0230）：「体重」と送ってから記録が終わるまでは数字だけでも体重（Worker の待ち line_body_state を「体重」の文字でも立てる・記録したら消す・5分）。★待ちの間に体重に見えない文（予約の連絡等）が来たら、待ちを消して**GAS へ回す**（「読み取れませんでした」で飲み込まない。GAS の「直接入力」の待ちは今それをしている）。それ以外の数字だけ（「30」）は体重として取らず GAS へ（スタッフが読む）。小数・kg 付きは取る。★これは GAS の今の動き（テスターは「30」も取る）と違う＝I-LW5（文面の完全一致）の例外として書く。
+- 費用：返事は reply（無料・通数に数えない）。push はオーナーへの警報だけ（今と同じ）。D1 は体重1件で十数行の書き込み（seen・数え・体の記録・待ち）。無料枠 10万行/日に対して会員数×1〜2回/日。
+
+### 22-5. 段C に入る前提（未確認）
+1. 段A・B のオーナー操作（鍵3つ・URL 切り替え）が済んでいるか（ROADMAP は ⬜）
+2. body_freeze が verified か
+3. オーナーの体重で Worker の経路の速さと reply が実測で通っているか
+
+### 22-6. 戻し方
+`LINE_BODY_WORKER_SCOPE` の行を消して push（改訂8＝オーナーだけに戻る）。急ぐときは LINE Developers の URL を GAS へ（§14）。どちらも会員は「無反応＝スタッフが読む」に戻る。
+
+### 22-7. 関門① 第1周（Codex・2026-12-01）：重大2・中5・軽2 → 未通過（改訂10 で直す）
+| 指摘 | 直す方向 |
+|---|---|
+| 重大：待ち中の体重に見えない文は、今の作りでは 200 を返した後（waitUntil）に分かる＝GAS の結果で応答できない・今は「読み取れません」で飲み込む（line-webhook.js 187-192・262-274・396-424） | 受付の前に「待ち＋本文」で行き先を決める（体重に見えなければ待ちを消して転送の側へ） |
+| 重大：統合・付け替え（LineBooking.js mergeMemberLink・MemberMerge.js mergeMembers）が押し出しを呼ばず、体の記録も移さない＝窓の間の体重が古い customer_id に恒久的に残る | 統合・付け替えの最後で押し出しを呼び成功を確かめる／体の記録も keep へ移す手順（GAS 反映） |
+| 中：MEAL_TESTERS を空にするだけでは後日のテスター追加で二重処理が戻る | GAS に段C のスイッチ（体重の webhook を担当外に固定・テスターの追加を拒む） |
+| 中：混ざった要求の再送で GAS 側のイベントは再実行される（GAS に webhookEventId の重複排除が無い） | GAS に event_id の重複排除 |
+| 中：「体重」で立てた待ちがカードのタップの後も残る／待ち中の「30」を体重と誤記録 | 全部の終わり方で待ちを消す／待ち中の数字だけは確認を1回挟むか kg・小数に限る（オーナー決定0230 との兼ね合いを COO・CEO へ） |
+| 中：waitUntil が落ちると記録も返信も無い・reply の失敗後に送り直すと二重記録 | 失敗の文に「記録の画面で確かめてから」・見回りの警報は今どおり |
+| 軽：verified の紐付けが残る退会者も対象になる | contract_status を条件にするか方針を決める（COO） |
+| 軽：警報の宛先が customers の鮮度に依存（0件で誰にも届かない） | 警報をメールにも |
+
+## 23. 改訂10 段C（2026-12-01・§22 を置き換える・関門① 第2周へ）
+
+> CEO の方針（12/1）：待ちの間の数字だけ（「30」等）は決定0230 どおり体重として記録（20〜250 の外・待ちが切れた後は取らない・待ちは記録かカードのタップで必ず消す）。退会者は対象外。重大2・中5を入れて関門①を通す。
+
+### 23-0. 前提の事実（確かめた）
+- 段A・B は 11/29 に済んでいる（会社の sessions/2026-11-29：鍵3つ・URL を Worker へ切り替え・テスター1名＋on・オーナーへの返信 約1.2秒）。予約 repo の ROADMAP の ⬜ は古い（この PR で直す）。
+- オーナーの体重が Worker で D1 に書けている＝bodyWrite の GUARD_READY を通っている＝凍結は済み（body_freeze の verified）。本番での最終確認は作業依頼 `quotaBuild {body:'status'}`。
+- ★GAS の webhook（LineBooking.js `handleLineWebhook` 1199〜1235行）が message でするのは meal-ai（`_maHandleMessage`）だけ、postback は vac=off／test と meal-ai だけ、follow は `_lbUpsertFollower`（上書き）。**会員の予約の連絡の文に GAS は何もしない**（スタッフが LINE の管理画面で読む）。Worker が返事をしなければ「飲み込まない」。
+
+### 23-1. 対象（`LINE_BODY_WORKER_SCOPE = "members"`・厳密一致）
+- `customers.line_user_id` が**ちょうど1行**に当たり、その行の `contract_status` が厳密に `'active'`（syncContractStatus が書く値）。`expired`（退会・失効）・`退会`・`統合済み`・空（判定保留）は対象外＝Worker は処理せず GAS へ（GAS も門番で何もしない＝スタッフが読む）。★「expired を退会と同じに扱う」は COO に確かめる点。
+- ONLY・`LINE_BODY_WORKER`・鍵の条件は今のまま（ONLY は警報の宛先。ONLY が無ければ誰も処理しない）。テスター名簿は見ない。
+- 未設定・打ち間違い＝改訂8（オーナー1人）のまま。
+
+### 23-2. 振り分け（★応答の前に決める＝重大1）
+`classify` を次にする（resolve は今どおり応答の前に1回の SELECT で line_body_state の待ちも読む）：
+| イベント | 待ち | 行き先 |
+|---|---|---|
+| postback `ma=*`（対象の会員） | — | worker |
+| text「体重」等（MA_TRIGGER） | — | worker（カードを返し、**待ち `w` を立てる**） |
+| text・待ち `w` あり | 体重に読める（20〜250・整数も可） | worker（記録・待ちを消す） |
+| text・待ち `w` あり | 体重に読めない | **fwd**（Worker は返信しない。待ちは転送の後で消す） |
+| text・待ち `f` あり | 体脂肪率に読める | worker / 読めない → fwd（同上） |
+| text・待ちなし | 小数か kg・キロ付きで体重に読める | worker |
+| text・待ちなし | 小数も kg も無い数字（「30」）・その他 | fwd |
+| それ以外（follow・vac・画像等） | — | fwd |
+- 今の「待ち中に読めなければ『読み取れませんでした』と返す」は**やめる**（返事をしない＝スタッフが読む）。
+- 待ちが切れた後（5分・AWAIT_SEC）は「待ちなし」として扱う。
+
+### 23-3. 混ざった要求（体重と体重以外が同じ要求）
+- worker のイベントは受付（line_wh_seen）を確定して Worker が処理（waitUntil）。本文は**丸ごと・1バイトも変えず** GAS へ同期で転送し、GAS の結果で 200／500。
+- ★GAS は体重を処理しない：新しい Script Property `MEAL_EDGE_ONLY = 'on'` のとき `_maHandleMessageInner`・`_maHandlePostbackInner` は**最初の行で false**（テスターでも）。門番より前なのでテスター名簿の中身に関わらず二重処理は起きない（中1）。開閉は作業依頼 `quotaBuild {body:'edgeOnlyOn'|'edgeOnlyOff'|'edgeOnlyStatus'}`。★Worker を members にする**前**に on・戻すときは Worker を戻した**後**に off。
+- 500 で LINE が再送：Worker のイベントは event_id で1回だけ。GAS 側で再実行されるのは follow の上書き・vac=off（同じ値を書く）・vac=test（返信トークンは1回しか使えない＝二通目は失敗するだけ）・meal-ai（MEAL_EDGE_ONLY で何もしない）＝**どれも二度届いて害が無い**。今の改訂8 でも全部の転送が同じ条件で再送されている（forwardRaw の送り直し・関門② 再審で確認済み）。よって GAS に event_id の重複排除は足さない（中2・却下の理由）。
+
+### 23-4. 待ちの規則（決定0230）
+- 立てる：「体重」（MA_TRIGGER）→ `w`、カードの「直接入力」→ `w`／`f`。5分。
+- 消す：①待ちの間の text が来たとき（読めて記録しても・読めずに fwd でも。fwd の時は転送の後に Worker が消す）②postback `ma=w`・`ma=f` の記録が成功したとき ③`ma=done` ④`ma=manual` は上書き。★タップで記録した後に送った「30」は待ちなし＝取らない（中3）。
+- 待ちの間の「30」は 30kg として記録する（決定0230）。範囲 20〜250 の外は記録しない（maParseWeight_）。★この規則は GAS の今の動き（テスターは待ち無しでも「30」を取る）と違う＝I-LW5（GAS と一字一句同じ）の例外に書く。
+
+### 23-5. 統合・付け替え（重大2）
+- 新しい口 `POST /body/reassign`（X-Ingest-Secret・GAS からだけ）`{ from, to, lineSince? }`：1つの batch で `body_measurements`・`body_goals` の `origin='d1' AND customer_id=from`（lineSince があれば `entered_by='line' AND created_at >= lineSince` だけ）を `to` へ。`line_body_state` の `await:from` を消す。件数を返す。同じ呼び出しを2回しても2回目は0件（冪等）。sheet の行（凍結の写し）は動かさない。
+- GAS `mergeMemberLink`・`mergeMembers` の最後（シートの書き換えとロックの解放の後）：①`pushToEdgeAll(false)` で名簿の写しを即時に入れ替える ②`/body/reassign {from: drop, to: keep}` ③60秒後でなく**同じ実行の中で②をもう1回**（①の前に解決済みで①の後に書かれた分を拾う）。どれかが失敗したら Logger と戻り値に「作業依頼 `{body:'reassign', from, to}` を実行」と出す（CEO が実行）。
+- 手でシートの紐付けを直したとき（関数を通らない）：最長15分（押し出しの間隔）は古い customer_id に書く。直した人（オーナー）か CEO が作業依頼 `{body:'reassign', from, to, lineSince: 直した時刻の少し前}` で LINE の分だけ移す。★手順を ops/OPS-RULES の紐付けの直し方に書く（COO）。
+
+### 23-6. 失敗のとき会員に何が返るか（中5）
+| 起きたこと | 会員に見えるもの | 気づく人 |
+|---|---|---|
+| 書けない（D1・凍結） | 「記録できませんでした。少し時間をおいて、もう一度お送りください。」 | 見回り write_fail → オーナーへ |
+| 返信だけ失敗 | 無反応（記録は済み） | reply_fail → オーナーへ。送り直されても同じ日の後勝ち（synthesizeBody）＝表示は同じ |
+| 処理が落ちた（waitUntil） | 無反応（記録なし） | worker_lost → オーナーへ。送り直せば新しい event_id で記録 |
+| 対象外（退会・未登録・判定保留） | 無反応（今と同じ） | スタッフが読む |
+- 記録は会員カルテの体組成で確かめられる（設計76 で会員に開く）。
+
+### 23-7. 費用・量
+- 返事は reply（無料）。push は ONLY への警報だけ（1日4通まで・今と同じ）。
+- D1：体重1件で受付・数え・計測・体の記録・待ちの十数行。会員数×1〜2回/日＝無料枠 10万行/日の1%未満。
+- 警報の宛先が customers の鮮度に依存する点（軽2）は今の I-LW9 のまま（宛先が決められなければ alert_fail を数え、状態の口に出る）。メールの警報は後続（日次点検の line_webhook）。
+
+### 23-8. 変えるもの（実装の範囲）
+- Worker：line-webhook.js（SCOPE・resolve の条件・classify・待ちの立て消し・fwd のときの待ちの削除・読めないときの返信をやめる）／body.js に `/body/reassign`／index.js の配線／wrangler.toml の `LINE_BODY_WORKER_SCOPE = "members"`（★別のコミット）
+- GAS（反映1回）：LineBooking.js（handleLineWebhook の edge=members・mergeMemberLink の書き換えの前に積む）・MemberMerge.js（mergeMembers の支払いの保留の前に積む）・PushToEdge.js（`_edgeBodyReassign`・`_edgePushCustomersNow`）。MealAi.js は変えない（§24 で MEAL_EDGE_ONLY をやめた）
+- 不変条件：I-LW2 を書き換え（SCOPE）・I-LW10（MEAL_EDGE_ONLY）・I-LW11（待ちの規則）・I-LW12（/body/reassign）。検査：line-webhook（振り分けの表を全行・待ちの立て消し・混ざった要求で GAS へ転送かつ Worker が1回）・body-reassign（本物の SQLite）・gas（MEAL_EDGE_ONLY・統合の最後）
+- 出す順（実装・12/1 オーナー方針）：**1回目＝PR-B（段C の本体・Worker と migration 0045 が先に出る）のマージ → GAS の反映**。この時点から統合の関数は SCOPE に関係なく `/body/reassign` を呼ぶ。**2回目＝PR-A（会員カルテ・MEMBER_KARTE=on）と PR-C（`LINE_BODY_WORKER_SCOPE="members"`）を同時にマージ**（GAS が先＝edge=members を GAS が分かってから SCOPE）
+- 戻し方：SCOPE の行を消して push（段A に戻る・GAS は印の無い要求では今どおり）。急ぐときは LINE の URL を GAS へ（§14）
+
+## 24. 改訂11（2026-12-01・関門① 第2周の指摘を反映。§23 のうち下の項目を置き換える）
+
+### 第2周の指摘と対処
+| 指摘 | 対処（改訂11） |
+|---|---|
+| 重大：押し出し前に旧 customer_id を解決した書き込みが、2回目の付け替えの後に着地して残る | ★**書く瞬間に紐付けを確かめる**：LINE の書き込み（Worker の logWeight／logFat → bodyWrite に `lineUserId` を足す）の batch に見張りの文を1つ足す：`INSERT INTO karte_guard (target) SELECT 1 WHERE (SELECT COUNT(*) FROM customers WHERE line_user_id = ? AND customer_id = ? AND contract_status = 'active') <> 1`（見張りの表は1行入ると batch ごと巻き戻る＝今の GUARD_TARGET と同じ仕組み）。D1 は文を1つずつ順に実行する＝押し出しの batch より前に書けた分は旧 ID（→ 付け替えが拾う）、後なら見張りで失敗（会員には失敗の文・送り直せば新しい ID）。**押し出しの後の付け替え1回で窓が閉じる**（2回目は要らない） |
+| 重大：pushToEdgeAll は customers の失敗を返さない | 統合の関数は pushToEdgeAll を使わず、**customers だけを送る関数** `_edgePushCustomersNow()`（`_edgeLocked` の中で `_edgePushRowsF('customers', …)`・例外を {ok:false} にする）を呼ぶ。ok のときだけ付け替え。失敗なら付け替えをせず Script Property `LB_BODY_REASSIGN_PENDING`（{from,to,mode,at} の配列・customer_id だけ）に積む。`_pushToEdgeAllImpl` の customers の段が成功したら `LB_EDGE_CUST_OK_AT` を書き、`pushToEdgeLight` の最後で「保留の at より後に customers が成功していれば付け替え→成功した分を消す」。保留が1時間を超えたら日次点検が鳴らす（body_reassign_pending） |
+| 中：follow・vac=off は確認と追加にロックが無く、重なると重複行 | ★この差分で増えない：混ざった要求は改訂8 でも丸ごと転送している（§21）。転送の回数・送り直しの条件（forwardRaw）は変えない。既存の性質として ROADMAP に別件で積む（follow・vac=off をロックつきに）。この PR の範囲外 |
+| 中：MEAL_EDGE_ONLY の出す順・戻す順に取りこぼしの窓 | ★**Script Property をやめ、要求ごとに決める**：Worker が members で転送するときだけ、GAS の URL に `&edge=members` を足す（URL の whToken を持つ Worker だけが付けられる・本文と署名は変えない）。GAS の `handleLineWebhook` は `e.parameter.edge === 'members'` のときだけ meal-ai を呼ばない。SCOPE を外した Worker・URL を GAS へ戻した直結はこの印を付けない＝今どおりテスターを GAS が処理。**切り替えの瞬間が要求ごとに1つ＝窓が無い**。出す順：GAS の反映 → SCOPE のコミット（GAS が古いままだと印が無視される＝混ざった要求のテスターの体重が二重。テスターはオーナー1人＝Worker が処理する人と同じなので、GAS の反映を先にする） |
+| 中：「送り直せば新しい event_id」は自動再送と混同 | §23-6 を「会員が**もう一度新しいメッセージとして**送れば記録される（LINE の自動再送は同じ event_id＝処理しない）」に直す |
+| 軽：待ちを消すのは転送の前か後か | **転送の前に消す**（D1 の DELETE を同期で。失敗しても転送は続ける＝5分で切れる）。GAS が 500 で再送されても、同じ文は「待ちなし」で fwd になる＝結果は同じ |
+| 軽：active の鮮度（退会の反映から押し出しまで） | 受ける：見張りは D1 の contract_status を書く瞬間に見る。遅れは syncContractStatus（1日1回）＋押し出し（15分）。退会の当日に体重が1件記録されても会員本人の記録で害は無い |
+
+### §23 から変わるところ（まとめ）
+- §23-3：MEAL_EDGE_ONLY → URL の印 `edge=members`（作業依頼 edgeOnly* は作らない）
+- §23-5：押し出し→付け替え1回（customers だけを送る・失敗は保留→次の押し出しの後に自動で）。手でシートを直したときの `lineSince` の作業依頼は残す（書く瞬間の見張りで、直した後に旧 ID へは書かれない。直す前の15分の LINE の分だけを移す）
+- 新しい不変条件：I-LW11（LINE の書き込みは書く瞬間に line_user_id→customer_id・active を見張る）・I-LW12（edge=members の印のときだけ GAS は meal-ai を呼ばない）・I-LW13（待ちの規則）・I-LW14（/body/reassign は origin='d1' だけ・1つの batch・冪等）
+
+## 25. 改訂12（2026-12-01・関門① 第3周の指摘を反映。§24 の「保留」を置き換える）
+
+### 第3周の指摘と対処
+| 指摘 | 対処 |
+|---|---|
+| 重大：Script Property の保留は読み書きがロックの外で、統合の追加と競合（消える・二重） | ★保留を**D1 の表 `body_reassign_queue` に移す**（状態は1か所・Script Property を使わない）。統合の関数は付け替えを**頼むだけ**（積む）。実際に移すのは Worker の5分ごとの見回り（既にある Cron）。行の鍵 `UNIQUE(from_cid, to_cid, mode)`＝同じ依頼は1行（`INSERT … ON CONFLICT DO NOTHING`） |
+| 重大：押し出しは成功・付け替えだけ失敗が保留に残らない | 付け替えは**積んだ時点で保留**。見回りが移して `done` にするまで残る。押し出しの成否に関係しない |
+| 中：保留の保存の失敗・容量 | 積む `POST /body/reassign`（X-Ingest-Secret）は D1 に書けたときだけ `{ok:true, queued|exists}`。GAS は2回まで試し、だめなら統合の戻り値と Logger に「付け替えを積めませんでした：作業依頼 `quotaBuild {body:'reassign', from, to}` を実行」と出す（統合は既に済んでいる＝取り消さない）。表は1依頼1行・`done` の行は90日で消す |
+
+### 付け替えの規則（見回りが移す条件）
+- 移してよいのは、**from に LINE の紐付けが残っていないことを D1 で確かめた後**だけ：`NOT EXISTS (SELECT 1 FROM customers WHERE customer_id = from AND line_user_id IS NOT NULL AND contract_status = 'active')`。この条件が真になった後は、書く瞬間の見張り（§24・I-LW11）で from へ LINE の書き込みは着地しない＝**1回移せば窓は閉じる**（押し出しが遅れても、条件が真になるまで待つだけ）。
+- 移す：1つの batch で `body_measurements`・`body_goals` の `origin='d1' AND customer_id=from`（mode=`line` のときは `entered_by='line' AND created_at >= since` だけ）を to へ・`line_body_state` の `await:from` を消す・キューの行を `done`（移した件数）。冪等（2回目は0件）。
+- 1時間たっても条件が真にならない行（例：from に別の LINE が紐付いたまま）は `reassign_stuck` を数え、見回りの警報でオーナーへ（既存の間引き）。
+- 統合の関数の最後：①customers だけを即時に送る（`_edgePushCustomersNow`・失敗しても続ける＝見回りが条件を待つ）②付け替えを積む。順は②→①でもよい（条件で守られる）。
+- 手でシートを直したとき：作業依頼 `{body:'reassign', from, to, mode:'line', since}` で積む（同じ規則）。
+
+### 新しい表（D1）
+`body_reassign_queue(id, from_cid, to_cid, mode CHECK IN ('all','line'), since_ms, state CHECK IN ('open','done'), moved, created_at, done_at, UNIQUE(from_cid, to_cid, mode))`。LINE ID・氏名を置かない（I-LW8）。
+- 不変条件 I-LW14 を「付け替えはキューに積み、from に LINE の紐付けが無いと D1 で確かめた後に見回りが1つの batch で移す」に改める。
+
+## 26. 改訂13（2026-12-01・関門① 第4周の指摘を反映。§25 のキューの規則を置き換える）
+
+| 指摘 | 対処 |
+|---|---|
+| 重大：UNIQUE(from,to,mode) だと done の後の再依頼が積めず、exists を成功と誤認 | 一意は**開いている行だけ**：部分 UNIQUE `ON body_reassign_queue(from_cid, to_cid, mode) WHERE state = 'open'`。done の後の依頼は新しい行。開いている行と重なったら `since_ms = MIN(既存, 新)`（広げる側だけ）に更新して `{ok:true, merged:true}`。応答は必ず「その依頼を含む開いた行が在る」ことを確かめてから ok |
+| 中：条件の確認と移す batch の間に customers が変わりうる | 条件は**移す batch の1文目の見張り**にする：`INSERT INTO karte_guard (target) SELECT 1 WHERE EXISTS (SELECT 1 FROM customers WHERE customer_id = from AND COALESCE(line_user_id,'') <> '' AND contract_status = 'active')`（真なら batch ごと巻き戻る＝移さない・行は open のまま次の見回りへ）。移した後に from が新しく LINE と紐付くのは正当な紐付け（その後の from への書き込みは from 本人のもの） |
+| 中：並行する見回りの claim・done の上書き・連鎖（A→B と B→C） | 同じ batch の2文目で**取る**：`UPDATE body_reassign_queue SET state='done', token=?, done_at=? WHERE id=? AND state='open'`。移す文はすべて `AND EXISTS (SELECT 1 FROM body_reassign_queue WHERE id=? AND token=?)` 付き＝取れなかった見回りの batch は何も動かさない。移した件数は batch の結果から数え、`UPDATE … SET moved=? WHERE id=? AND token=?` で取った見回りだけが書く。連鎖：見回りは `id` の順に1件ずつ。行き先は実行時に「done の mode='all' の行を to から辿った最後」（5段まで・輪は止める）にする＝A→B が B→C の後に走っても C へ着く。mode='line' は辿らない（手の直しの連鎖は想定しない・stuck で見える） |
+| 軽：空文字の LINE ID | 条件は `COALESCE(line_user_id,'') <> ''`。書く瞬間の見張りは Worker が受けた userId（空でない）で照合 |
+
+- 不変条件 I-LW14：付け替えはキュー（開いた行は1依頼1行）に積み、見回りが「from に有効な LINE の紐付けが無い」を同じ batch の見張りで確かめ、条件つきで取ってから移す。行き先は done の統合（all）を辿る
+- 検査（body-reassign・本物の SQLite）：同時に2本の見回り（片方だけ動かす）・取った後に customers を変えた場合・done の後の再依頼・開いた行への重ねる依頼・A→B と B→C の順を入れ替え・空文字の LINE ID
+
+## 27. 改訂14（2026-12-01・関門① 第5周の指摘を反映。§26 の連鎖と件数を置き換える）
+
+| 指摘 | 対処 |
+|---|---|
+| 重大：連鎖を5段で止めると最後に届かない・輪／枝分かれ／上限の扱いが無い | 行き先は「done の mode='all' の行を to から**終わりまで**辿る」。訪れた ID を覚え、①輪（同じ ID に戻る）②枝分かれ（同じ from に to の違う done が2つ以上）③50段を超える、のどれかなら**移さず取らず open のまま** `reassign_stuck` を数える（見回りの警報でオーナーへ）。一意の終わりが決まったときだけ batch に進む。★batch の見張りにもう1文：`INSERT INTO karte_guard (target) SELECT 1 WHERE EXISTS (SELECT 1 FROM body_reassign_queue WHERE from_cid = <終わり> AND mode = 'all' AND state = 'done')`＝辿った後に終わりが別の統合で先へ移っていたら巻き戻し、次の見回りで辿り直す |
+| 軽：moved が移す batch の外 | batch の中、移す文の**前**に `UPDATE body_reassign_queue SET moved = (SELECT COUNT(*) FROM body_measurements WHERE …同じ条件…) + (SELECT COUNT(*) FROM body_goals WHERE …) WHERE id = ? AND token = ?` を置く（同じトランザクション＝移す件数と一致） |
+
+batch の順（1つのトランザクション）：①from に有効な LINE の紐付けが在れば巻き戻す ②終わりが既に統合済みなら巻き戻す ③取る（state='open' のときだけ token を書く）④件数を書く（token 付き）⑤移す（token 付き）⑥`await:from` を消す（token 付き）。
+- 検査に足す：7段の連鎖・輪・枝分かれ・辿った後に終わりが統合された場合（巻き戻し→次で正しい終わりへ）・件数が移した行の数と一致
+
+## 28. 改訂15（2026-12-01・関門① 第6周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 重大：辿った後に途中の節で枝分かれが起きても見張り②では分からない | ★**枝分かれを作らせない**：mode='all' を積む文を `INSERT … SELECT … WHERE NOT EXISTS (SELECT 1 FROM body_reassign_queue WHERE from_cid = ? AND mode = 'all' AND to_cid <> ?)`（open・done とも）にする＝同じ from を別の行き先へ統合する依頼は1文の中で拒む（`{ok:false, code:'CONFLICT'}`・GAS は統合の戻り値に出し、`reassign_stuck` と同じ警報）。mode='all' の行は消さない（90日の掃除は mode='line' の done だけ）。よって辿った道の各節の行き先は一度決まれば変わらず、変わりうるのは終わりの先だけ＝見張り②で足りる。輪（終わりの先が道の途中へ戻る）も終わりに done が付く形なので見張り②で巻き戻り、次の見回りの探索で輪として stuck |
+| 中：waitUntil が落ちると記録も返信も無く、自動再送でも戻らない | 受付の batch（応答の前）で、Worker の担当のイベントごとに `line_body_state` に `ev:<event_id>` → customer_id（1時間で切れる）を置く（customer_id は line_body_* にだけ置く＝I-LW8 のまま。本文・体重の値は置かない）。処理が終われば消す。見回りが `lost` にした行で `ev:` が残っていれば、その customer_id の LINE（customers）へ**1回だけ push**：「体重の記録ができませんでした。お手数ですが、もう一度送ってください。」（push は月の通数に数える。落ちたときだけ＝通常0通。送れなければ alert_fail と同じに数えて警報）。送ったら `ev:` を消す（二度送らない） |
+
+- I-LW8 の例外は増やさない（customer_id は line_body_state、LINE ID は customers から送る瞬間に読むだけ）
+- 検査に足す：枝分かれの依頼が拒まれる（同時に2本でも1本だけ入る）・mode='all' の done が掃除で消えない・処理が落ちた（waitUntil を捨てる）→見回りで1回だけ push・終わったイベントには push しない
+
+## 29. 改訂16（2026-12-01・関門① 第7周の指摘を反映。§28 の lost の知らせを置き換える）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：知らせの宛先を customer_id から引き直すと、その間に紐付けが変わったら別人へ | `ev:<event_id>` の値は `customer_id|u:<HMAC(受けた userId)>`（HMAC の鍵は二度押しの鍵と同じ HKDF の作り方で info だけ変える・§6-3。LINE ID そのものは置かない）。push の直前に customers のその customer_id の LINE ID で同じ HMAC を作り、**一致したときだけ**送る。違えば送らず `lost_notify_skip` を数える（警報に乗る） |
+| 中：lost にする段と知らせる段が一体でなく、途中で落ちると知らせが永久に落ちる | 知らせは **`ev:` の行を正本にした独立の段**にする（lost の段の RETURNING に頼らない）：毎回の見回りで `SELECT … FROM line_body_state b JOIN line_wh_seen s ON s.event_id = substr(b.k, 4) WHERE b.k LIKE 'ev:%' AND s.state = 'lost' AND (b.v のしるしが 'open' か、'sending' で10分より古い)`。取る：`UPDATE line_body_state SET v = 'sending:<token>:<元の値>' WHERE k = ? AND v = <読んだ値>`（1行のときだけ送る）。送れたら行を消す。送れなければ回数を足して 'open' に戻す（3回で止めて警報）。`ev:` は24時間で切れる（掃除の段は `ev:` の期限を24時間にする・lost の行は3日残る＝JOIN は24時間の間ずっと成り立つ）。lost の段が失敗しても次の回に lost になれば拾う |
+| 残すこと（軽） | push が成功して行を消す前に落ちると、10分後にもう一度送る（同じ知らせが2通）。体重の値・他人の情報は含まない固定の文なので、取りこぼしより二度送りを選ぶ |
+
+## 30. 改訂17（2026-12-01・関門① 第8周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：書けた後・`ev:` を消す前に落ちると、記録済みの会員に「記録できませんでした」 | ①`ev:` を置くのは**書き込みをするイベントだけ**（待ち中や数字の text・`ma=w`・`ma=f`）。カード・askfat・done・manual には置かない ②**書き込みの batch の中で `ev:` を消す**（bodyWrite に任意の `evKey` を足し、`DELETE FROM line_body_state WHERE k = ?` を同じ batch に入れる）＝記録できたら必ず消えている。書けずに失敗の文を返したときは処理の終わりで消す（返した後・消す前に落ちたら知らせが重なる＝固定の文・害は小さい） |
+| 中：付け替え先 to が本当の統合先か確かめていない（誤った ID へ全記録を移せる） | ★**証拠を積む時点で D1 から取り、移す batch で照らす**：積む `/body/reassign` は統合の関数が**押し出しの前**に呼ぶ（順を ②積む→①押し出し に固定）。積むとき Worker は from のいまの LINE ID の HMAC（§29 と同じ鍵）を行に `line_mac` として残す（LINE ID は置かない）。移す batch の見張り：`to` の LINE ID の HMAC が `line_mac` と同じ（＝その LINE が from から to へ移った・mergeMemberLink）**か**、from の contract_status が `'統合済み'`（mergeMembers が書く値・pay.js と同じ値で変えない）のどちらでもなければ巻き戻し、1時間で stuck の警報。mode='line'（手の直し）は**やめる**（to を確かめる証拠が無い。シートを手で直したときの直す前の15分は、もともと誤って紐付いていた期間の記録＝この設計の範囲外として ROADMAP に別件） |
+| 軽：値の書式が未固定 | 実装で `ev:` の値を JSON `{"c":customer_id,"u":HMAC,"s":"open"|"sending","t":token,"n":回数,"at":ms}` に固定し検査する |
+
+- HMAC はアプリの外に出ない（D1 の中だけ）。LINE ID は 33字のランダム＝HMAC から戻せない
+- 検査に足す：書けた後に落ちたら知らせない・to の取り違え（LINE が移っていない・統合済みでない）は移さず stuck・mergeMembers の統合済みでは移す
+
+## 31. 改訂18（2026-12-01・関門① 第9周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：mergeMembers の '統合済み' には行き先が入らず、誤った A→C を通せる | ★**積めるのは統合の関数だけ・行き先はその関数自身の引数だけ**にする：①`/body/reassign` を呼ぶのは `mergeMemberLink(keepCid, dropCid)`・`mergeMembers` の中の1か所だけ（`_edgeBodyReassignEnqueue(dropCid, keepCid)`）。同じ関数が同じ引数で予約の customer_id を付け替えている（LineBooking.js 5080〜5085・MemberMerge.js 198〜201）＝体の記録は**予約と同じ行き先**へ行く。②手で from/to を打つ作業依頼は作らない。積めなかったときは、関数が `{from,to}` を Script Property `LB_BODY_REASSIGN_RETRY` に **LockService のスクリプトロックの中で**足す（読み→足す→書く を同じロックの中で・重複は除く・20件まで、超えたら統合の戻り値で止めて知らせる）。作業依頼 `{body:'reassignRetry'}`（引数なし）と日次点検が同じロックの中でその一覧を読み、積めた分だけ消す。③移す batch の見張りは §30 のとおり（mergeMemberLink＝to の LINE の HMAC が line_mac と同じ／mergeMembers＝from が '統合済み' かつ **to が customers に在って '統合済み' でない**）。④A→B が先に在れば A→C は §28 の1文で拒まれる |
+| 軽：「書き込みをするイベント」の範囲 | `ev:` を置くのは、振り分け（§23-2）の結果 bodyWrite を呼ぶ経路に入るイベントだけ：待ち `w` 中で体重に読める text・待ち `f` 中で体脂肪率に読める text・待ちなしで小数か kg の text・`ma=w`・`ma=f`。fwd・カード・askfat・done・manual には置かない |
+
+- 残る前提（受ける）：統合の関数に渡す keepCid 自体の誤りは、予約の付け替えも同じく誤る＝この設計の外（統合のやり直しで直す）
+
+## 32. 改訂19（2026-12-01・関門① 第10周の指摘を反映。§31 の再試行の一覧をやめる）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：積めず一覧も満杯なら、名簿と予約は書き換わったのに付け替えが失われる | ★**積むのを書き換えの前の必須条件にする**：統合の関数は「引数と行の確認（ROW_NOT_FOUND 等）→（mergeMembers は支払いの保留の後）→ `/body/reassign` に積む → 成功したときだけシートを書き換える」。積めなければ（2回試して）何も書き換えずに `{ok:false, code:'REASSIGN_ENQUEUE_FAILED'}`＝統合そのものをやり直せばよい（今の BUSY・支払いの保留の失敗と同じ扱い）。Script Property の再試行の一覧と `reassignRetry` は作らない |
+
+- 先に積んだのに統合が後の段で止まった場合：行は open のまま。移す条件（mergeMemberLink＝to の LINE の HMAC が line_mac と同じ／mergeMembers＝from が統合済み）が満たされない＝**移さない**。1時間で `reassign_stuck` の警報。同じ引数で統合をやり直せば、開いた行と重なって1行のまま（§26）条件が満たされた時点で移る
+- 積む時点は名簿を書き換える前＝D1 の from にはまだ LINE が在る＝line_mac が取れる（mergeMemberLink）。from に LINE が無い統合（mergeMembers で LINE の無い行同士）は line_mac が空＝'統合済み' の見張りだけで移る
+
+## 33. 改訂20（2026-12-01・関門① 第11周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：mergeMemberLink は drop に LINE が無くても通る・D1 の名簿が遅れて from の LINE が無いこともある＝空の line_mac で積み、永久に stuck | mergeMemberLink：シートの drop 行に LINE ID が在る（dLu が空でない）ときは、積む応答の **line_mac が空でないことを必須**にし、空なら書き換えずに `{ok:false, code:'REASSIGN_NO_LINE_PROOF'}`（D1 の名簿が追いついてからやり直す＝15分以内）。dLu が空のとき（LINE の無い行の統合）は**積まない**（Worker の LINE の経路で drop に書かれることは無い＝この設計の窓が無い。drop にトレーナーが入れた体の記録を移すかは今の統合でも移していない既存の性質＝ROADMAP に別件） |
+| 中：mergeMembers で支払いの保留の後に積むと、積めないとき支払いの保留だけが残る | mergeMembers は**支払いの保留より前に積む**：確認→積む→支払いの保留→書き換え。支払いの保留が失敗して止まるときは、積んだ行を取り消す `POST /body/reassign {cancel:true, from, to}`（open のときだけ state='cancelled'）。取り消しに失敗しても行は open のまま移らない（from が統合済みにならない）＝1時間で stuck の警報だけ |
+
+- 表の state に 'cancelled' を足す（部分 UNIQUE は open だけ＝取り消した後に同じ統合をやり直せる）
+
+## 34. 改訂21（2026-12-01・関門① 第12周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：シートの drop に LINE が無くても、D1 には古い LINE が残っていて Worker が drop に書けることがある | mergeMemberLink は**いつも** `/body/reassign` を呼び、`expectLine`（シートの dLu が空でないか）を渡す。Worker は D1 の from の LINE ID から line_mac を作り、①expectLine=真・line_mac 空 → 積まず `NO_LINE_PROOF` ②expectLine=偽・line_mac 空でない（D1 がシートより遅れている）→ 積まず `D1_LAG` ③expectLine=偽・line_mac 空 → 積まず `{ok:true, skip:true}`（どちらにも LINE が無い＝Worker が drop に書く経路が無い）④expectLine=真・line_mac 在り → 積む。①②は GAS が書き換えずに止める（押し出しの後にやり直す） |
+| 中：要求ごとの `edge=members` が、同じ要求の GAS で処理すべき meal-ai まで止める | ★members のときは**GAS の meal-ai（webhook の体重）を使わないのが方針**（オーナー 12/1「GAS 経由の遅い経路では公開しない」）。テスターもオーナー1人＝会員として Worker が処理する。だから members の Worker は**すべての転送**に `edge=members` を付け、GAS はその要求の meal-ai を呼ばない＝Worker が fwd にした体重らしい文（退会・判定保留・待ちなしの「30」）は**わざと誰も処理しない**（スタッフが読む・§23-2 の表のとおり）。止めて困る GAS の meal-ai の処理は members の間は無い。follow・vac は meal-ai ではないので止まらない（LineBooking.js 1215〜1225 の分岐） |
+
+## 35. 改訂22（2026-12-01・関門① 第13周の指摘を反映。§34 の expectLine を置き換える）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：D1 の from の LINE がシートの dLu と別の LINE でも積めてしまい、移る見張りを永久に通れない | GAS は `expectLine` の代わりに**シートの dLu そのもの**（空なら空）を積む要求に入れる（X-Ingest-Secret・HTTPS。GAS は今も押し出しで LINE ID を Worker へ送っている＝新しい経路ではない）。Worker は D1 の from の `line_user_id`（`COALESCE(…,'')`）と**完全一致**を確かめる：①一致かつ空でない → 積み、line_mac＝HMAC(dLu) を残す（LINE ID は置かない）②一致かつ両方空 → 積まず `{ok:true, skip:true}` ③不一致 → 積まず `D1_LAG`（GAS は書き換えずに止める・押し出しの後にやり直す）。要求の dLu は記録・console に出さない（I-LW8） |
+
+## 36. 改訂23（2026-12-01・関門① 第14周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：LINE の無い mergeMembers を「両方空＝積まない」にすると、drop の体の記録が移らない | 積む要求に**統合の種類** `kind: 'link'`（mergeMemberLink）／`'members'`（mergeMembers）を入れる。§35 の dLu の完全一致は両方で確かめる（不一致は D1_LAG）。両方空のとき：`link` → 積まない（skip）／`members` → **空の line_mac で積む**。移す見張りは種類で分ける：`link`＝to の LINE の HMAC が line_mac と同じ／`members`＝from が '統合済み' かつ to が在って '統合済み' でない（line_mac が在っても無くても）。種類は行に残し、§28 の枝分かれの拒否は種類に関わらず mode='all' で効く |
+
+## 37. 改訂24（2026-12-01・関門① 第15周の指摘を反映）
+
+| 指摘 | 対処 |
+|---|---|
+| 中：種類（kind）の違う依頼が同じ開いた行へ合流し、古い種類の見張りで stuck | 開いた行と重なったとき、**kind と line_mac が両方とも同じときだけ合流**（`{ok:true, merged:true}`）。違えば積まず `{ok:false, code:'CONFLICT'}`＝GAS は書き換えずに止める（統合の戻り値に出す）。古い開いた行は、止まった統合の後始末として `cancel` で消せる（§33）。一意の鍵は (from, to, mode) の open のままで、同じ from に2本の開いた行は作らない |
+
+### 関門① 段C の結論（2026-12-01）
+- 第1〜15周の指摘（重大7・中20 前後）を改訂10〜24 で反映。第16周で「重大・中・軽なし＝関門① 通過」（Codex）。
+- 却下・範囲外として受けたもの：follow／vac=off の重複（改訂8 から同じ・別件）／LINE の無い mergeMemberLink の drop のトレーナー入力の記録（既存の性質・別件）／シートを手で直したときの直す前の15分（もともと誤った紐付けの期間・別件）／統合の関数に渡す keepCid の誤り
+- 実装の正本は §23 を土台に §24〜§37 の置き換えを当てたもの（実装の前に1枚に畳む）

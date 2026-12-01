@@ -113,6 +113,8 @@ function mergeWorld(payCode) {
     SpreadsheetApp: { flush: () => calls.push(['flush']) }, CacheService: { getScriptCache: () => ({ remove: () => {} }) },
     Utilities: { formatDate: () => '2026/12/01', computeDigest: () => new Array(32).fill(7), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 } },
     _edgeProp: (k) => (k === 'EDGE_URL' ? 'https://w.example' : 'sec'),
+    //   設計72 段C：体の記録の付け替え（積む）と名簿の写しは別の検査（gas-line-members）。ここでは通す
+    _edgeBodyReassign: () => ({ ok: true, queued: true }), _edgePushCustomersNow: () => ({ ok: true }),
     UrlFetchApp: { fetch: (url, o) => { const b = JSON.parse(o.payload); calls.push(['pay', b.stage]); const code = payCode(b.stage);
       return { getResponseCode: () => code, getContentText: () => JSON.stringify(code === 200 ? { success: true } : { code: code === 503 ? 'PAY_OFF' : 'X' }) }; } },
     Date,

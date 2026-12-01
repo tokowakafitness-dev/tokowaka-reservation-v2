@@ -121,7 +121,8 @@ console.log('=== 2. 押し出しの順（外す行を先に）===');
   ok('2-4 null は null のまま', ctx._edgeCustomersForPush(null) === null);
   ok('2-5 ★配線：customers の押し出しは _edgeCustomersForPush を通す',
      /_edgePushRowsF\('customers', _edgeCustomersForPush\(customers\),/.test(PE)
-     && (PE.match(/_edgePushRowsF\('customers'/g) || []).length === 1);
+     //   段C（2026-12-01）：統合の直後に名簿だけ送る _edgePushCustomersNow も同じ関数を通す＝どの呼び出しも _edgeCustomersForPush を通る
+     && (PE.match(/_edgePushRowsF\('customers'/g) || []).length === (PE.match(/_edgePushRowsF\('customers', _edgeCustomersForPush\(/g) || []).length);
 
   // 本物の SQLite で、ingest と同じ形の upsert を1つの transaction で順に流す。
   //   D1 に「pending の行が L(d) を持ったまま」残っているところへ、verified の行が L(d) を取りに来る。
