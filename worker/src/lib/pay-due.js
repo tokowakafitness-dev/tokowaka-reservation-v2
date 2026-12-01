@@ -12,6 +12,9 @@
 export const PAY_METHOD_AUTO = Object.freeze(['クレジット継続', '口座振替']);   // 自動の継続決済＝毎月17日
 export const PAY_METHOD_MANUAL = Object.freeze(['クレジット単発', 'クレジット単発（次回）', 'ペイペイ', '現金', '振込']);   // 振込・その他＝毎月25日
 export const DUE_DAY = Object.freeze({ auto: 17, manual: 25 });
+//   ★先払い（決定0226）：M月分の月額の締めは前の月（M-1）の DUE_DAY。自動は17日に失敗すると27日に再び引き落とす
+//     ＝18日 0:00〜27日 23:59 は「再引き落とし待ち」（retry_wait・オーナーだけ）・28日 0:00 から unpaid。その他は26日 0:00 から unpaid
+export const RETRY_DAY = 27;
 //   検査だけが差し替える（本番のコードからは呼ばない・wrangler の値では変えられない）
 let ALLOW = { auto: PAY_METHOD_AUTO, manual: PAY_METHOD_MANUAL };
 export function _setPayAllowForTest(a) { ALLOW = a ? { auto: a.auto || [], manual: a.manual || [] } : { auto: PAY_METHOD_AUTO, manual: PAY_METHOD_MANUAL }; }
@@ -194,7 +197,7 @@ export async function payLinesFor(rows, meta, mk, allow) {
     const a = parseAmount(r[pc.monthlyPrice[0]]);
     if (a == null) { lines.push(mkLine('monthly', null, 'check', ['amount_unreadable'])); continue; }
     if (a === 0) { lines.push(mkLine('monthly', 0, 'none', [])); continue; }
-    lines.push(mkLine('monthly', a, common.length ? 'check' : 'due', common, mk));
+    lines.push(mkLine('monthly', a, common.length ? 'check' : 'due', common, addMonths(mk, -1)));   // ★先払い：締めは前の月
   }
   // 同じ指紋が2つ以上（同じ会員・同じ鍵）→ 全部 check
   const byKey = {};
@@ -353,7 +356,7 @@ export function decideStates(input) {
   }
 
   const out = {};
-  const counts = { lines: 0, paid: 0, waived: 0, check: 0, candidate: 0, none: 0, open: 0, unpaid: 0, safetyNet: 0, methodUnknown: 0 };
+  const counts = { lines: 0, paid: 0, waived: 0, check: 0, candidate: 0, none: 0, open: 0, retry_wait: 0, unpaid: 0, safetyNet: 0, methodUnknown: 0 };
   for (const [cid, pc] of Object.entries(perCustomer)) {
     out[cid] = pc.lines.map((l0) => {
       const l = { ...l0, reasons: l0.reasons.slice() };
@@ -371,8 +374,11 @@ export function decideStates(input) {
         if (soft.length) { state = 'check'; l.reasons = l.reasons.concat(soft); if (soft.includes('merged_unknown')) counts.safetyNet++; } // 順4
         else if (l.base === 'none') state = 'none';                                                                       // 順6
         else {
-          const due = overdueFromMs(l.anchor || mk, DUE_DAY[l.method]);
-          state = nowMs >= due ? 'unpaid' : 'open';                                                                       // 順7
+          const anchor = l.anchor || mk;
+          const due = overdueFromMs(anchor, DUE_DAY[l.method]);
+          if (nowMs < due) state = 'open';                                                                                // 順7
+          else if (l.method === 'auto' && nowMs < overdueFromMs(anchor, RETRY_DAY)) state = 'retry_wait';                  // 順7：再引き落とし待ち
+          else state = 'unpaid';
         }
       }
       if (l.reasons.includes('method_unknown')) counts.methodUnknown++;

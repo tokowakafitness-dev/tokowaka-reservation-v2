@@ -76,6 +76,19 @@ const LIST = { success: true, monthKey: '2026-11', gate: { ok: true }, header: {
   const toast = doc.querySelector('.pay-toast');
   ok('ダイアログなしで［元に戻す］', toast && /元に戻す/.test(toast.textContent));
 }
+// ---- 再引き落とし待ち（決定0226・オーナーだけ） ----
+{
+  const RL = { ...LIST, header: { ...LIST.header, unpaid: 0, retry_wait: 1 }, customers: [
+    { customerId: 'C5', name: 'テスト 五郎', lines: [{ lineKey: 'k5', kind: 'monthly', payAmount: 16500, state: 'retry_wait', reasons: [], methodRaw: 'クレジット継続', markId: null }], orphans: [], tasks: [], history: [] }] };
+  const { w, doc } = win({ owner: true, reply: () => RL });
+  w.PayUI.ownerEntry(doc.getElementById('box')); await settle();
+  doc.querySelector('[data-pay-entry]').click(); await settle();
+  const c5 = doc.querySelector('[data-cid="C5"]');
+  const secs = [...doc.querySelectorAll('.pay-sec')].map((x) => x.textContent);
+  ok('再引き落とし待ちは自分の見出しに並ぶ（未払いに混ぜない）', secs.includes('再引き落とし待ち（1）') && !secs.some((t) => /^未払い/.test(t)), JSON.stringify(secs));
+  ok('再引き落とし待ちの行に状態の語と済のボタン', !!c5 && c5.textContent.includes('再引き落とし待ち') && [...c5.querySelectorAll('button')].some((b) => /済/.test(b.textContent)));
+  ok('見出しに再引き落とし待ちの数', /再引き落とし待ち 1/.test(doc.querySelector('.pay-sum').textContent));
+}
 // ---- トレーナーのポップアップ ----
 const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind: 'monthly', payAmount: 16500 }], tasks: [] };
 {
@@ -115,7 +128,7 @@ const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind
 // ---- 見た目と配線 ----
 ok('ボタンは 44px 以上', /\.pay-btn\{min-height:44px;min-width:44px/.test(SRC));
 ok('innerHTML を使わない', !/innerHTML/.test(SRC));
-ok('index.html：pay.js を読む', /<script src="pay\.js\?v=2026-12-01a"><\/script>/.test(HTML));
+ok('index.html：pay.js を読む', /<script src="pay\.js\?v=2026-12-01b"><\/script>/.test(HTML));
 ok('index.html：オーナーだけの欄に入口', /row\(ow, '当日キャンセルを取り消す'[\s\S]{0,200}PayUI\.ownerEntry\(ow\)/.test(HTML));
 ok('index.html：顧客の詳細でポップアップ', /staffHead\(box, name \+ ' 様', '顧客一覧 › 顧客の詳細'\);[\s\S]{0,200}PayUI\.onCustomerOpen\(customerId, name/.test(HTML));
 ok('index.html：顧客一覧に数の印', /PayUI\.flags\(function\(n\)/.test(HTML));
