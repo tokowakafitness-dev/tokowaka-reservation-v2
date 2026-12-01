@@ -103,15 +103,14 @@ const KON = Object.assign({}, HOME, { memberKarte: true });
 // ================= 1. 出す条件 =================
 for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, { memberKarte: false })], ['"true"（文字）', Object.assign({}, HOME, { memberKarte: 'true' })]]) {
   const w = boot({ bootRes: res }); await settle();
-  ok('1-1 ★memberKarte が' + label + 'ならタブも追加部分も出さず、c_myKarte も呼ばない', cur(w) === 's-home' && $(w, 'mkTabs').hidden && $(w, 'homeKarte').hidden && myKarteCalls(w) === 0 && !w.document.body.classList.contains('mk-on'), cur(w) + ' calls=' + myKarteCalls(w));
+  ok('1-1 ★memberKarte が' + label + 'ならタブも追加部分も出さず、c_myKarte も呼ばない', cur(w) === 's-home' && $(w, 'mkTabs').hidden && !w.document.getElementById('homeKarte') && myKarteCalls(w) === 0 && !w.document.body.classList.contains('mk-on'), cur(w) + ' calls=' + myKarteCalls(w));
   ok('1-2 次回のご予約は memberKarte に関係なく出る（' + label + '）', !$(w, 'homeNext').hidden && $(w, 'homeNext').textContent.includes('次回のご予約'));
 }
 {
   const w = boot({ bootRes: KON }); await settle();
-  ok('1-3 ★memberKarte:true でタブとホームの追加部分が出る', !$(w, 'mkTabs').hidden && !$(w, 'homeKarte').hidden && w.document.body.classList.contains('mk-on'));
-  const hk = $(w, 'homeKarte').textContent;
-  ok('1-4 目標と進み具合（いま・目標・期日・％）', hk.includes('目標と進み具合') && hk.includes('70.3') && hk.includes('66.0') && hk.includes('3/31') && hk.includes('体組成へ ›') && !!$(w, 'homeKarte').querySelector('svg[aria-label^="目標まで"]'), hk.slice(0, 200));
-  ok('1-5 ★直近の指導はタグだけの枚を飛ばし、お客様へのある最新の枚（11/1）・次回までに 2つ', hk.includes('直近の指導（11/1）') && hk.includes(EVIL + 'しゃがめていました') && hk.includes('次回までに 2つ') && !hk.includes('直近の指導（11/2）'), hk);
+  ok('1-3 ★memberKarte:true でタブが出る', !$(w, 'mkTabs').hidden && w.document.body.classList.contains('mk-on'));
+  ok('1-4 ★ホームに会員カルテの欄（目標と進み具合・直近の指導）を出さない（2026-12-01 オーナー決定・目標は体組成のタブだけ）', !$(w, 's-home').querySelector('.mk-card:not(#homeNext), .mk-ring, svg[aria-label^="目標まで"]') && !$(w, 's-home').textContent.includes('目標と進み具合') && !$(w, 's-home').textContent.includes('直近の指導') && !w.document.getElementById('homeKarte'), $(w, 's-home').textContent.slice(0, 300));
+  ok('1-5 ★それでもホームを開いた時点で c_myKarte を取りにいく（体組成のタブを開いたときに待たない）', myKarteCalls(w) === 1 && w.__g.state.mk && w.__g.state.mk.st === 'ok');
   ok('1-6 ★ホームの値は文字として（img が作られない）', !$(w, 's-home').querySelector('img') && !w.pwned);
   const nx = $(w, 'homeNext').textContent;
   ok('1-7 次回のご予約：先頭の日時・担当・このあとの2日', nx.includes('担当 ' + EVIL + '一郎') && nx.includes('このあと') && nx.includes('にもご予約があります') && /\d+\/\d+\(.\) 10:00/.test(nx), nx);
@@ -162,7 +161,7 @@ for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, 
   w.rsvBack(); await settle();
   ok('5-3 概要では何もしない（LIFF を閉じない・C1 のまま）', cur(w) === 's-home');
   w.__g.setLang('en'); await settle();
-  ok('5-4 ★概要に戻った後の言語切替は概要を描き直す（別の画面へ飛ばない）', cur(w) === 's-home' && $(w, 'homeKarte').textContent.includes('Goal & progress') && myKarteCalls(w) === 1);
+  ok('5-4 ★概要に戻った後の言語切替は概要を描き直す（別の画面へ飛ばない）', cur(w) === 's-home' && $(w, 's-home').textContent.includes('Book') && !$(w, 's-home').textContent.includes('Goal') && myKarteCalls(w) === 1, $(w, 's-home').textContent.slice(0, 200));
   ok('5-5 予約の流れに入るとタブは隠れる', (() => { w.__g.state._repaint = null; w.show('s-trainer'); return $(w, 'mkTabs').hidden; })());
 }
 {
@@ -170,14 +169,14 @@ for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, 
   let res2 = HOME;
   const w = boot({ bootRes: KON, handlers: { line_getMemberStatus: () => res2 } }); await settle();
   w.__g.loadHome(); await settle();
-  ok('1-11 ★後から memberKarte の無い応答が来たら出さない（無い＝false）', $(w, 'mkTabs').hidden && $(w, 'homeKarte').hidden);
+  ok('1-11 ★後から memberKarte の無い応答が来たら出さない（無い＝false）', $(w, 'mkTabs').hidden && !w.document.getElementById('homeKarte'));
   ok('1-12 予約の後のホームでは次回のご予約を取り直す', w.sent.filter((p) => p.action === 'line_getMyReservations').length === 2);
 }
 
 // ================= 3. 失敗・503 =================
 for (const [label, f] of [['503（MEMBER_KARTE_OFF）', () => ({ success: false, code: 'MEMBER_KARTE_OFF' })], ['通信できない', () => new Error('net')], ['FALLBACK', () => ({ success: false, code: 'FALLBACK' })]]) {
   const w = boot({ bootRes: KON, fetch: f }); await settle();
-  ok('3-1 ★' + label + '：ホームに「いまは表示できません」', $(w, 'homeKarte').textContent.includes('いまは表示できません'), $(w, 'homeKarte').textContent);
+  ok('3-1 ★' + label + '：ホームには何も足さない（失敗の文もホームに出さない）', !$(w, 's-home').textContent.includes('いまは表示できません') && cur(w) === 's-home');
   tab(w, 'notes').click(); await settle();
   tab(w, 'body').click(); await settle();
   ok('3-2 ★' + label + '：タブも「いまは表示できません」で空のまま', $(w, 'mkBody').textContent.includes('いまは表示できません') && !$(w, 'mkBody').querySelector('svg'));
@@ -189,9 +188,9 @@ for (const [label, f] of [['503（MEMBER_KARTE_OFF）', () => ({ success: false,
   const EMPTY = { success: true, goal: { targetWeight: null, deadline: null }, body: { latest: null, prev: null, series: [], recent: [], goalLine: null }, training: { sessions: [], best: [] }, notes: [{ date: '2026-11-02', message: null, todo: [], trainerName: 'x' }], contract: null };
   const w = boot({ bootRes: KON, fetch: () => EMPTY, handlers: { line_getMyReservations: { success: true, reservations: [], history: [] } } }); await settle();
   ok('2b-1 予約が無ければ次回のご予約は出さない', $(w, 'homeNext').hidden);
-  ok('2b-2 ホーム：目標は未設定・指導の記録はまだ（タグだけの枚は数えない）', $(w, 'homeKarte').textContent.includes('目標はまだ決まっていません') && $(w, 'homeKarte').textContent.includes('指導の記録はまだありません'));
+  ok('2b-2 ホームには目標の欄を出さない（目標が無くても）', !$(w, 's-home').textContent.includes('目標はまだ決まっていません'));
   tab(w, 'body').click(); await settle();
-  ok('2b-3 体組成：記録なし', $(w, 'mkBody').textContent.includes('体組成の記録はまだありません'));
+  ok('2b-3 体組成：記録なし・目標は未設定の文のまま（リング・期日は出さない）', $(w, 'mkBody').textContent.includes('体組成の記録はまだありません') && $(w, 'mkBody').textContent.includes('目標はまだ決まっていません') && !$(w, 'mkBody').querySelector('svg[aria-label^="目標まで"], .mk-goalrow'));
   tab(w, 'training').click(); await settle();
   ok('2b-4 トレーニング：記録なし', $(w, 'mkBody').textContent.includes('トレーニングの記録はまだありません'));
   tab(w, 'notes').click(); await settle();
@@ -382,7 +381,7 @@ const PREV = Object.assign({}, KARTE, { notes: [
   const { w, root } = await previewEnv(false, kfetch);
   const pv = w.fetched.filter((b) => b.action === 'k_memberPreview');
   ok('7-1 ★「お客様の見え方」で k_memberPreview を顧客を指定して読む', pv.length === 1 && pv[0].customerId === 'C1' && root.querySelector('.k-entrytitle').textContent === 'お客様の見え方');
-  ok('7-2 ★会員の画面と同じ部品で描く（概要の2枚・同じ class）', !!root.querySelector('.k-mpreview .card.mk-card') && root.textContent.includes('目標と進み具合') && root.textContent.includes('直近の指導（11/1）'));
+  ok('7-2 ★お客様の見え方の概要もお客様のホームと同じ＝会員カルテの欄を出さず、注記の1行だけ', root.querySelector('.k-mpreview').textContent.trim() === 'お客様の概要には、予約とご利用状況だけが出ます（目標と進み具合は体組成のタブに出ます）。' && !root.querySelector('.k-mpreview .card'), root.querySelector('.k-mpreview').textContent);
   kbtn(root, '指導の履歴').click(); await settle();
   const cards = [...root.querySelectorAll('.k-mpreview .card')];
   const mine = cards.find((c) => c.textContent.includes('わたしの枚')), other = cards.find((c) => c.textContent.includes('ほかの人の枚'));
@@ -637,6 +636,8 @@ const PREV = Object.assign({}, KARTE, { notes: [
   ok('16-9 ★グラフの文字は10〜11px・大きい数字は18〜20px', [...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text')].every((x) => ['10', '11'].includes(x.getAttribute('font-size')))
      && /\.mk-gbig \{[^}]*font-size:(18|19|20)px/.test(STYLE) && /\.mk-statv \{[^}]*font-size:(18|19|20)px/.test(STYLE));
 
+  ok('16-1b ★目標までの進み具合の1枚に、ホームにあったリング（%）・いま・目標・期日・あと何日', (() => { const c = $(w, 'mkBody').querySelector('.mk-card'); const tx = c.textContent;
+    return !!c.querySelector('svg[aria-label="目標まで59%"]') && !!c.querySelector('.mk-goalrow') && tx.includes('いま68.6kg') && tx.includes('目標66.0kg') && tx.includes('期日3/31') && /あと\d+日/.test(tx) && tx.includes('あと 2.6kg') && tx.includes('59% 達成'); })(), $(w, 'mkBody').querySelector('.mk-card').textContent);
   w = await open(mk({ prev: { date: ymd(0, -5), weight: 67.9, fat: 27.6, muscle: 24.3 } }));
   ok('16-10 ★体重が目標から離れたら落ち着いた色（mk-away・赤ではない）', $(w, 'mkBody').querySelectorAll('.mk-stat .mk-away').length === 1 && $(w, 'mkBody').querySelectorAll('.mk-stat .mk-near, .mk-stat .mk-bad').length === 0 && /\.mk-away \{[^}]*color:#8a6f5c/.test(STYLE));
 
@@ -728,7 +729,7 @@ const PREV = Object.assign({}, KARTE, { notes: [
   }
   ok('16b-15 ★値の文字どうしが重ならない（重なる位置にしか置けない値は出さない）', overlaps.length === 0, JSON.stringify(overlaps));
   ok('16b-12 ★4言語の辞書が出所の言葉を持つ', Object.keys(w.__g.I18N).every((l) => ['mk_src_store', 'mk_src_self', 'mk_tag_store', 'mk_tag_self'].every((k) => typeof w.__g.I18N[l][k] === 'string' && w.__g.I18N[l][k])) && Object.keys(w.__g.I18N).length >= 4, Object.keys(w.__g.I18N).join(','));
-  ok('16b-13 版の印を上げた', /var LIFF_BUILD = '2026-12-01e /.test(HTML));
+  ok('16b-13 版の印を上げた', /var LIFF_BUILD = '2026-12-01[e-z] /.test(HTML));
 }
 {
   const ymd = (k) => new Date(Date.UTC(2026, 10, 30) + k * 86400000).toISOString().slice(0, 10);
@@ -743,8 +744,9 @@ const PREV = Object.assign({}, KARTE, { notes: [
 // ================= 16c. 会員ホームの並びと間隔（2026-12-01 オーナー指示） =================
 for (const [label, res] of [['カルテあり', KON], ['カルテなし', HOME]]) {
   const w = boot({ bootRes: res }); await settle();
-  const ids = [...$(w, 's-home').children].map((e) => e.id || (e.classList.contains('sect-h') ? 'sect-h' : '')).filter((x) => ['homeReserve', 'homeNext', 'homeMyRes', 'homeConsent', 'sect-h', 'homeInfo', 'homeKarte'].includes(x));
-  eq('16c-1 ★ホームの並び：予約する→次回のご予約→予約の確認・変更→同意→ご利用状況→目標と進み具合（' + label + '）', ids, ['homeReserve', 'homeNext', 'homeMyRes', 'homeConsent', 'sect-h', 'homeInfo', 'homeKarte']);
+  const ids = [...$(w, 's-home').children].map((e) => e.id || (e.classList.contains('sect-h') ? 'sect-h' : '')).filter((x) => x);
+  eq('16c-1 ★ホームの並び：予約する→次回のご予約→予約の確認・変更→同意→ご利用状況だけ（目標と進み具合は出さない・' + label + '）', ids, ['homeReserve', 'homeNext', 'homeMyRes', 'homeConsent', 'sect-h', 'homeInfo']);
+  ok('16c-1b ★ホームに目標と進み具合の欄が無い（' + label + '）', !$(w, 's-home').querySelector('.mk-card:not(#homeNext), .mk-ring, svg[aria-label^="目標まで"]') && !$(w, 's-home').textContent.includes('目標と進み具合'));
   const mt = w.getComputedStyle($(w, 'homeNext')).marginTop;
   ok('16c-2 ★「予約する」と「次回のご予約」の間を空ける（margin-top 12px・' + label + '）', mt === '12px' && !$(w, 'homeNext').hidden, mt);
 }
@@ -753,8 +755,8 @@ for (const [label, res] of [['カルテあり', KON], ['カルテなし', HOME]]
 {
   const NON = Object.assign({}, KARTE, { training: null, notes: null });
   const w = boot({ bootRes: KON, fetch: () => NON }); await settle();
-  const hk = $(w, 'homeKarte').textContent;
-  ok('17-1 ★notes が null なら概要に「直近の指導」の欄を出さない（目標の欄は出す）', hk.includes('目標と進み具合') && !hk.includes('直近の指導') && !hk.includes('指導の履歴へ'), hk);
+  const hk = $(w, 's-home').textContent;
+  ok('17-1 ★notes が null でも概要に「直近の指導」「目標」の欄は出さない', !hk.includes('目標と進み具合') && !hk.includes('直近の指導') && !hk.includes('指導の履歴へ'), hk);
   tab(w, 'notes').click(); await settle();
   ok('17-2 ★指導の履歴のタブは「現在準備中です」の1行だけ', cur(w) === 's-mk' && $(w, 'mkBody').textContent.trim() === '現在準備中です', $(w, 'mkBody').textContent);
 }

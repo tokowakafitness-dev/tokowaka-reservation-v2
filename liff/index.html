@@ -320,8 +320,6 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     <button id="homeConsent" class="mrow" type="button" hidden><span data-i18n="mc_entry">同意の内容（カルテ・録音）</span><span class="go">›</span></button>
     <div class="sect-h" data-i18n="home_balance">ご利用状況</div>
     <div class="card" id="homeInfo"></div>
-    <!-- 目標と進み具合（会員カルテ）はご利用状況の下（2026-12-01 オーナー指示） -->
-    <div id="homeKarte" hidden></div>
   </div>
 
   <!-- 会員画面の同意（設計44）。画面ではなく上に重ねる1枚（戻るの履歴に積まない）。中身は _mcOpen が文字として入れる -->
@@ -444,7 +442,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -2821,7 +2819,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       if (reserveBtn) reserveBtn.style.display = '';
     }
     _mkHomeNext();    // 次回のご予約（起動のまとめの予約一覧から・memberKarte に関係なく出す）
-    _mkHomeKarte();   // 目標と進み具合・直近の指導（memberKarte のときだけ）
+    _mkHomeKarte();   // 会員カルテを先に取りにいく（memberKarte のときだけ・ホームには描かない）
     show('s-home');
     //   リッチメニューから ?tab=body 等で開いたら、最初の1回だけそのタブへ（2026-12-01 オーナー決定）。会員カルテが閉じていれば無視
     if (!state._mkStartDone) { state._mkStartDone = true; var _st0 = state.mkOn ? _mkStartTab() : 'home'; if (_st0 !== 'home') mkGo(_st0); }
@@ -3125,29 +3123,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _mkTagChips(tags){ var c = _mkEl('div', 'mk-chips'); _mkArr(tags).forEach(function(tg){ if (tg != null && tg !== '') c.appendChild(_mkEl('span', 'mk-chip', _mkStr(tg))); }); return c; }
 
   // ---- 概要（ホーム）に足す2枚：目標と進み具合・直近の指導
+  //   概要：お客様のホームには会員カルテの欄を出さない（目標と進み具合は体組成のタブだけ・直近の指導も出さない・2026-12-01 オーナー決定）
+  //   ★お客様の画面からは呼ばれない。トレーナーの「お客様の見え方」の「概要」だけが通る＝見え方が渡す注記の1行だけ（お客様の概要と食い違わない）
   function _mkViewHome(box, data, opts){
-    var go = (opts && opts.goTab) || function(){};
-    var g = _mkGoal(data);
-    var row = _mkEl('div'); row.style.cssText = 'display:flex;gap:14px;align-items:center;';
-    if (g.pct != null) row.appendChild(_mkRing(g.pct, 72));
-    var grid = _mkEl('div', 'mk-grid3'); grid.style.cssText = 'flex:1;font-size:12px;';
-    function col(k, v, sub, strong){ var d = _mkEl('div'); d.appendChild(_mkEl('div', 'mk-sub', k)); var b = _mkEl('div', '', v); b.style.cssText = 'font-size:17px;font-weight:700;' + (strong ? 'color:var(--pri);' : ''); d.appendChild(b); d.appendChild(_mkEl('div', 'mk-sub', sub)); return d; }
-    grid.appendChild(col(t('mk_now'), g.now != null ? _mk1(g.now) : '—', 'kg'));
-    grid.appendChild(col(t('mk_target'), g.target != null ? _mk1(g.target) : '—', 'kg', true));
-    grid.appendChild(col(t('mk_deadline'), g.deadline ? _mkMd(g.deadline) : '—', g.daysLeft == null ? '' : (g.daysLeft >= 0 ? t('mk_days_left', { n: g.daysLeft }) : t('mk_days_over'))));
-    row.appendChild(grid);
-    var goalKids = [_mkHrow(t('mk_goal_title'), t('mk_to_body'), function(){ go('body'); }), row];
-    if (g.target == null) goalKids.push(_mkMuted(t('mk_goal_unset')));
-    box.appendChild(_mkCard(goalKids));
-    if (!Array.isArray(data && data.notes)) return;   // 指導の履歴が準備中の間は「直近の指導」の欄を出さない（2026-12-01 オーナー決定）
-    var notes = _mkShownNotes(data, false);   // ★直近の指導はタグだけの枚を飛ばす（お客様の画面と見え方の画面で同じ）
-    if (!notes.length) { box.appendChild(_mkCard([_mkHrow(t('mk_notes_title'), t('mk_to_notes'), function(){ go('notes'); }), _mkMuted(t('mk_no_notes'))])); return; }
-    var n = notes[0], todo = _mkTodo(n);
-    var chips = _mkEl('div', 'mk-chips');
-    if (n.trainerName) chips.appendChild(_mkEl('span', 'mk-chip gold', t('mk_by', { name: _mkStr(n.trainerName) })));
-    if (todo.length) chips.appendChild(_mkEl('span', 'mk-chip gold', t('mk_todo_n', { n: todo.length })));
-    box.appendChild(_mkCard([_mkHrow(t('mk_last_note', { date: _mkMd(n.date) }), t('mk_to_notes'), function(){ go('notes'); }),
-      n.message ? _mkEl('div', 'mk-text', _mkStr(n.message)) : null, chips.children.length ? chips : null]));
+    if (opts && opts.homeNote) box.appendChild(_mkMuted(String(opts.homeNote)));
   }
 
   // ---- タブ：体組成（F2）
@@ -3249,6 +3228,16 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     //   ① 目標まで（目標が無ければ今の文のまま・バーは出さない）
     var prog = [_mkEl('div', 'mk-h', t('mk_progress_title'))];
     if (g.target != null) {
+      //   ホームにあった欄をここへ（リング・いま・目標・期日・あと何日・2026-12-01 オーナー決定＝情報は減らさない）
+      var grow0 = _mkEl('div', 'mk-goalrow'); grow0.style.cssText = 'display:flex;gap:14px;align-items:center;';
+      if (g.pct != null) grow0.appendChild(_mkRing(g.pct, 72));
+      var ggrid = _mkEl('div', 'mk-grid3'); ggrid.style.cssText = 'flex:1;font-size:12px;';
+      var gcol = function(k, v, sub, strong){ var d0 = _mkEl('div'); d0.appendChild(_mkEl('div', 'mk-sub', k)); var b0 = _mkEl('div', '', v); b0.style.cssText = 'font-size:17px;font-weight:700;' + (strong ? 'color:var(--pri);' : ''); d0.appendChild(b0); d0.appendChild(_mkEl('div', 'mk-sub', sub)); return d0; };
+      if (g.now != null) ggrid.appendChild(gcol(t('mk_now'), _mk1(g.now), 'kg')); else { var um0 = _mkEl('div'); um0.appendChild(_mkEl('div', 'mk-sub', t('mk_now'))); um0.appendChild(_mkEl('div', 'mk-um', t('mk_unmeasured'))); ggrid.appendChild(um0); }   // 測っていない値は「未測定」（「—」を出さない）
+      ggrid.appendChild(gcol(t('mk_target'), _mk1(g.target), 'kg', true));
+      if (g.deadline) ggrid.appendChild(gcol(t('mk_deadline'), _mkMd(g.deadline), g.daysLeft == null ? '' : (g.daysLeft >= 0 ? t('mk_days_left', { n: g.daysLeft }) : t('mk_days_over'))));   // 期日が無ければ欄を出さない
+      grow0.appendChild(ggrid);
+      prog.push(grow0);
       var gb = _mkEl('div', 'mk-gbar');
       var r1 = _mkEl('div', 'mk-grow'); r1.appendChild(_mkEl('span', 'mk-sub', t('mk_goal_to', { w: _mk1(g.target) })));
       if (g.now != null && g.first != null) { var dv = Math.round((g.now - g.first) * 10) / 10; r1.appendChild(_mkEl('span', 'mk-chip', t('mk_since_join', { v: (dv > 0 ? '+' : (dv < 0 ? '−' : '±')) + Math.abs(dv).toFixed(1) }))); }
@@ -3476,8 +3465,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   }
   function _mkVisible(id){ var e = document.getElementById(id); return !!(e && !e.hidden); }
   function _mkRefresh(){
-    if (_mkVisible('s-home')) _mkHomeKarte();
-    else if (_mkVisible('s-mk')) renderMk(state.mkTab);
+    if (_mkVisible('s-mk')) renderMk(state.mkTab);
   }
   //   読み込み中・失敗・中身（ホームとタブで同じ扱い）
   function _mkState(box){
@@ -3486,14 +3474,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     box.appendChild(_mkCard([_mkMuted(mk.st === 'fail' ? t('mk_unavail') : t('loading'))]));
     return false;
   }
-  function _mkHomeKarte(){
-    var box = document.getElementById('homeKarte'); if (!box) return;
-    box.innerHTML = '';
-    if (!state.mkOn) { box.hidden = true; return; }
-    box.hidden = false;
-    _mkFetch();
-    if (_mkState(box)) _mkViewHome(box, state.mk.data, { goTab: mkGo });
-  }
+  //   ホームには会員カルテの欄を出さない（目標と進み具合は体組成のタブだけ・2026-12-01 オーナー決定）。
+  //   ★ただし起動の時機は今までどおり＝ホームを開いたら c_myKarte を先に取りにいく（体組成のタブを開いたときに待たない）
+  function _mkHomeKarte(){ if (state.mkOn) _mkFetch(); }
   function _mkRemainEl(){
     var res = state._homeRes || {};
     var d = _mkEl('div');
@@ -4567,7 +4550,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   boot();
 </script>
 <!-- 顧客カルテ（設計28・トレーナー画面だけ）。全体の変数（idToken・EDGE_URL・state）を使う -->
-<script src="karte.js?v=2026-12-01b"></script>
+<script src="karte.js?v=2026-12-01c"></script>
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 </body>
