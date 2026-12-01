@@ -50,9 +50,22 @@ const wfOps = mWf ? mWf[1].split('|').map((s) => s.trim()).filter(Boolean) : [];
 // ---------- ★3つが揃っているか ----------
 const sortU = (a) => [...new Set(a)].sort();
 const W = sortU(workerOps), G = sortU(gasOps), F = sortU(wfOps);
+//   設計76：Worker が自分で実行する作業（WORKER_OPS）は GAS に渡らない＝GAS の一覧には無いのが正しい
+const mWk = JOBS.match(/const WORKER_OPS = new Set\(\[([^\]]+)\]\)/);
+ok('Worker が自分で実行する作業の一覧が読める', !!mWk);
+const workerOnly = mWk ? mWk[1].split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean) : [];
+const WG = W.filter((op) => !workerOnly.includes(op));
+ok('Worker が自分で実行する作業は Worker の許可リストに載り、GAS には無い',
+  workerOnly.length > 0 && workerOnly.every((op) => W.includes(op) && !G.includes(op)), `WORKER_OPS=${workerOnly.join(',')}`);
 
-ok('★WorkerとGASが一致する', JSON.stringify(W) === JSON.stringify(G),
-  `Worker=${W.join(',')}\n   GAS   =${G.join(',')}`);
+ok('★Worker（GAS に渡す作業）とGASが一致する', JSON.stringify(WG) === JSON.stringify(G),
+  `Worker=${WG.join(',')}\n   GAS   =${G.join(',')}`);
+//   取り付ける前の写し（ops/workflows/）も揃っているか（オーナーが取り付けるのはこれ）
+const WF2 = readFileSync(join(ROOT, 'ops/workflows/edge-job.yml'), 'utf8');
+const mWf2 = WF2.match(/^\s*([A-Za-z|]+)\) : ;;/m);
+const F2 = sortU(mWf2 ? mWf2[1].split('|').map((s) => s.trim()).filter(Boolean) : []);
+ok('ops/workflows/edge-job.yml（取り付ける前の写し）とWorkerが一致する', JSON.stringify(F2) === JSON.stringify(W),
+  `写し=${F2.join(',')}\n   Worker=${W.join(',')}`);
 ok('★ワークフローとWorkerが一致する', JSON.stringify(F) === JSON.stringify(W),
   `ワークフロー=${F.join(',')}\n   Worker      =${W.join(',')}\n`
   + '   ★ワークフローはCEOのPATでは直せない。足りなければオーナーに\n'

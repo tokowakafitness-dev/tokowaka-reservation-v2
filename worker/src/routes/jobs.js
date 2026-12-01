@@ -10,12 +10,19 @@
 //     いまは依頼のたびに CEO が手元で鍵を作り、公開するのは SHA-256（args._rk）だけ。
 //     鍵の無い依頼の結果は返さない（状態だけ返す）。
 
-const OPS = new Set(['audit', 'verify', 'previewMerge', 'testConnection', 'pushAll', 'remaining', 'remainingAt', 'nudgePreview', 'quotaBuild']);
+import { runBodyImport, runBodyImportUndo, parseImportFile, IMPORT_LIMITS } from './body-import.js';
+
+const OPS = new Set(['audit', 'verify', 'previewMerge', 'testConnection', 'pushAll', 'remaining', 'remainingAt', 'nudgePreview', 'quotaBuild',
+                     'bodyImport', 'bodyImportUndo']);
+//   Worker が自分で実行する作業（設計76）。GAS の claim には渡さない（GAS は知らない作業＝失敗で閉じてしまう）。
+//   実行は POST /jobs/<id>/run（読み取りの鍵＋本文のハッシュ）だけ
+const WORKER_OPS = new Set(['bodyImport', 'bodyImportUndo']);
+const WORKER_OPS_SQL = [...WORKER_OPS].map((o) => `'${o}'`).join(', ');
 // 写しを書き換える作業は点検と分ける（Codexの指摘）。二重起動も防ぐ。
 // 書き込みを伴う作業。承認や記録の扱いが読み取り専用と変わる。
 //   ★quotaBuild は args.write を付けたときだけ書く。付けなければ試すだけ。
 //     「書くかもしれない」ものはここに入れておく（安全側）。
-const WRITE_OPS = new Set(['pushAll', 'quotaBuild']);
+const WRITE_OPS = new Set(['pushAll', 'quotaBuild', 'bodyImport', 'bodyImportUndo']);
 
 const MAX_RESULT = 60000;      // 返す文字数の上限。途中で切れたことが分かるようにする
 const JOB_TTL_MS = 24 * 3600000;
@@ -86,6 +93,15 @@ export async function handleJobs(request, env) {
                   && /^[0-9a-f]{64}$/.test(a0._rk)) ? a0._rk : null;
       if (!rk) return json({ success: false, code: 'NO_READ_KEY' }, 400);
       a0 = Object.assign({}, a0); delete a0._rk;
+      //   Worker の作業は args の形を登録で確かめる（形が違えば Actions が赤くなる）。write は真偽値だけ
+      if (WORKER_OPS.has(op)) {
+        const keys = Object.keys(a0).sort().join(',');
+        const wOk = a0.write === undefined || typeof a0.write === 'boolean';
+        const okShape = op === 'bodyImport'
+          ? (/^[0-9a-f]{64}$/.test(String(a0.dh || '')) && (keys === 'dh' || keys === 'dh,write'))
+          : (/^[A-Za-z0-9_-]{24,64}$/.test(String(a0.batch || '')) && (keys === 'batch' || keys === 'batch,write'));
+        if (!okShape || !wOk) return json({ success: false, code: 'BAD_ARGS' }, 400);
+      }
       const args = a0 == null ? null : JSON.stringify(a0).slice(0, 2000);
 
       // 同じ作業が待機中なら増やさない（押し過ぎで詰まらせない）
@@ -115,7 +131,7 @@ export async function handleJobs(request, env) {
       ).bind(now - CLAIM_TIMEOUT_MS).run();
 
       const row = await env.DB.prepare(
-        "SELECT request_id, op, args FROM jobs WHERE status = 'pending' ORDER BY enqueued_at LIMIT 1"
+        `SELECT request_id, op, args FROM jobs WHERE op NOT IN (${WORKER_OPS_SQL}) AND status = 'pending' ORDER BY enqueued_at LIMIT 1`
       ).first();
       if (!row) return json({ success: true, job: null });
 
@@ -163,4 +179,53 @@ export async function handleJobs(request, env) {
   }
 }
 
-export const _forTest = { OPS, WRITE_OPS, MAX_RESULT };
+/** POST /jobs/<request_id>/run（設計76）… Worker が自分で実行する作業（bodyImport・bodyImportUndo）
+ *   ヘッダ X-Job-Read-Key（登録した _rk の元の鍵）。本文＝表のファイル（bodyImport）・空（Undo）。?commit=1 のときだけ書く
+ *   ★順序：ID の形 → 本文の大きさ → 鍵の形 → ここで初めて D1 → 鍵のハッシュ（定数時間）→ 本文のハッシュ */
+export async function handleJobRun(request, env, requestId) {
+  try {
+    if (!/^[A-Za-z0-9_-]{24,64}$/.test(requestId)) return json({ success: false, code: 'BAD_ID' }, 400);
+    const declared = Number(request.headers.get('Content-Length') || 0);
+    if (declared > IMPORT_LIMITS.BYTES) return json({ success: false, code: 'TOO_LARGE' }, 413);
+    const k = request.headers.get('X-Job-Read-Key') || '';
+    if (!/^[0-9a-f]{48}$/.test(k)) return json({ success: false, code: 'NO_READ_KEY' }, 403);
+    const row = await env.DB.prepare('SELECT request_id, op, args, status, result, read_key_hash FROM jobs WHERE request_id = ?').bind(requestId).first();
+    //   無い・鍵が違う・Worker の作業でない は同じ答え（どれなのかを外に教えない）
+    if (!row || !WORKER_OPS.has(row.op) || !row.read_key_hash || !/^[0-9a-f]{64}$/.test(row.read_key_hash)
+        || !safeEqual(await sha256hex(k), row.read_key_hash)) return json({ success: false, code: 'FORBIDDEN' }, 403);
+    const buf = await request.arrayBuffer();
+    if (buf.byteLength > IMPORT_LIMITS.BYTES) return json({ success: false, code: 'TOO_LARGE' }, 413);
+    let args;
+    try { args = row.args ? JSON.parse(row.args) : {}; } catch (_) { args = null; }
+    if (!args || typeof args !== 'object') return json({ success: false, code: 'BAD_ARGS' }, 400);
+    const commit = new URL(request.url).searchParams.get('commit') === '1';
+    if (commit && args.write !== true) return json({ success: false, code: 'WRITE_NOT_ALLOWED' }, 403);
+    if (row.status === 'done') return json({ success: false, code: 'ALREADY_DONE', result: safeJson(row.result) }, 409);
+    if (row.status !== 'pending') return json({ success: false, code: 'BUSY' }, 409);
+    const now = Date.now();
+    let r;
+    if (row.op === 'bodyImport') {
+      //   本文のバイト列そのもののハッシュ＝オーナーがマージした job.json の dh と同じ表だけを受ける
+      const bytes = new Uint8Array(buf);
+      const d = await crypto.subtle.digest('SHA-256', bytes);
+      const dh = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      if (!safeEqual(dh, String(args.dh || ''))) return json({ success: false, code: 'HASH_MISMATCH' }, 403);
+      let text;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (_) { return json({ success: false, code: 'BAD_FILE' }, 400); }
+      const file = parseImportFile(text);
+      if (!file) return json({ success: false, code: 'BAD_FILE' }, 400);
+      r = await runBodyImport(env, row, file.rows, commit, now);
+    } else {
+      if (buf.byteLength !== 0) return json({ success: false, code: 'BAD_FILE' }, 400);
+      r = await runBodyImportUndo(env, row, args, commit, now);
+    }
+    return json({ success: r.body.ok === true, ...r.body }, r.status);
+  } catch (e) {
+    //   ★例外の文に表の中身が混ざりうる＝固定の語だけ返す
+    try { console.error('[jobs/run] failed'); } catch (_) {}
+    return json({ success: false, code: 'INTERNAL' }, 500);
+  }
+}
+function safeJson(s) { try { return s ? JSON.parse(s) : null; } catch (_) { return null; } }
+
+export const _forTest = { OPS, WRITE_OPS, WORKER_OPS, MAX_RESULT };
