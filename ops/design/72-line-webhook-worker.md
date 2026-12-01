@@ -558,10 +558,10 @@ customers.line_user_id を持つ会員（＝GAS の押し出しが verified の�
 
 ### 23-8. 変えるもの（実装の範囲）
 - Worker：line-webhook.js（SCOPE・resolve の条件・classify・待ちの立て消し・fwd のときの待ちの削除・読めないときの返信をやめる）／body.js に `/body/reassign`／index.js の配線／wrangler.toml の `LINE_BODY_WORKER_SCOPE = "members"`（★別のコミット）
-- GAS（反映1回）：MealAi.js（MEAL_EDGE_ONLY）・LineBooking.js（mergeMemberLink の最後）・MemberMerge.js（mergeMembers の最後）・PushToEdge.js（作業依頼 edgeOnly*・reassign と `_edgeBodyReassign`）
+- GAS（反映1回）：LineBooking.js（handleLineWebhook の edge=members・mergeMemberLink の書き換えの前に積む）・MemberMerge.js（mergeMembers の支払いの保留の前に積む）・PushToEdge.js（`_edgeBodyReassign`・`_edgePushCustomersNow`）。MealAi.js は変えない（§24 で MEAL_EDGE_ONLY をやめた）
 - 不変条件：I-LW2 を書き換え（SCOPE）・I-LW10（MEAL_EDGE_ONLY）・I-LW11（待ちの規則）・I-LW12（/body/reassign）。検査：line-webhook（振り分けの表を全行・待ちの立て消し・混ざった要求で GAS へ転送かつ Worker が1回）・body-reassign（本物の SQLite）・gas（MEAL_EDGE_ONLY・統合の最後）
-- 出す順：①PR マージ（Worker は SCOPE なし＝今と同じ）＋GAS 反映 → ②作業依頼 edgeOnlyOn → ③SCOPE を入れたコミットのマージ（または同じ PR の2つ目のコミット）
-- 戻し方：SCOPE の行を消して push → 作業依頼 edgeOnlyOff。急ぐときは LINE の URL を GAS へ（§14・その時は edgeOnlyOff も）
+- 出す順（実装・12/1 オーナー方針）：**1回目＝PR-B（段C の本体・Worker と migration 0045 が先に出る）のマージ → GAS の反映**。この時点から統合の関数は SCOPE に関係なく `/body/reassign` を呼ぶ。**2回目＝PR-A（会員カルテ・MEMBER_KARTE=on）と PR-C（`LINE_BODY_WORKER_SCOPE="members"`）を同時にマージ**（GAS が先＝edge=members を GAS が分かってから SCOPE）
+- 戻し方：SCOPE の行を消して push（段A に戻る・GAS は印の無い要求では今どおり）。急ぐときは LINE の URL を GAS へ（§14）
 
 ## 24. 改訂11（2026-12-01・関門① 第2周の指摘を反映。§23 のうち下の項目を置き換える）
 

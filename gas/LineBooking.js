@@ -1203,6 +1203,9 @@ function handleLineWebhook(e) {
     Logger.log('webhook: whToken不一致 → 拒否');
     return _lbJson({ success:false, code:'UNAUTHORIZED' });
   }
+  //   ★設計72 段C（I-LW12）：Worker が会員全員を処理しているときの転送には edge=members が付く。その要求では meal-ai（体重）を呼ばない
+  //     （体重は Worker だけが処理する・二重に返信しない）。URL の whToken を持つ Worker だけが付けられる。follow・vac は今どおり
+  var edgeBody = String(p.edge || '') === 'members';
   try {
     var payload = JSON.parse(e.postData.contents);
     var events = (payload && payload.events) || [];
@@ -1214,6 +1217,7 @@ function handleLineWebhook(e) {
       // ★meal-ai（体重・のちに食事）。MealAi.js が未配置でも ReferenceError をここで握りつぶし、
       //   予約側は絶対に巻き込まない（設計 §2.1）。
       else if (ev.type === 'message') {
+        if (edgeBody) continue;
         try { _maHandleMessage(ev); }
         catch (mealErr) { Logger.log('meal-ai 隔離: ' + mealErr.message); }
       }
@@ -1223,6 +1227,7 @@ function handleLineWebhook(e) {
         catch (vacErr) { Logger.log('空き枠のお知らせ（postback）で例外: ' + String((vacErr && vacErr.name) || 'Error')); }
       }
       else if (ev.type === 'postback') {
+        if (edgeBody) continue;
         try { _maHandlePostback(ev); }
         catch (mealErr2) { Logger.log('meal-ai 隔離(postback): ' + mealErr2.message); }
       }
@@ -5071,6 +5076,9 @@ function mergeMemberLink(keepCid, dropCid) {
       if (cid === dropCid) { dropRow = i + 2; dLu = String(v[i][MAP_COL.LINE_USER_ID - 1] || ''); dPhone = String(v[i][MAP_COL.PHONE - 1] || ''); }
     }
     if (keepRow < 0 || dropRow < 0) return { ok: false, code: 'ROW_NOT_FOUND', keepRow: keepRow, dropRow: dropRow };
+    //   ★設計72 段C（I-LW14）：体の記録の付け替えを「書き換えの前」に積む。積めなければ何も書き換えずに止める（予約と同じ行き先＝この関数の引数）
+    var rq = _edgeBodyReassign({ kind: 'link', from: dropCid, to: keepCid, lineUserId: dLu });
+    if (!rq.ok) return { ok: false, code: 'REASSIGN_' + String(rq.code || 'FAILED') };
     // keep行へ本人LINE・電話を寄せる（lineUserIdは値があるときだけ＝冪等／電話は空欄補完）
     if (dLu) sh.getRange(keepRow, MAP_COL.LINE_USER_ID).setValue(dLu);
     if (dPhone) _lbSetIfBlank(sh, keepRow, MAP_COL.PHONE, dPhone);
@@ -5091,7 +5099,9 @@ function mergeMemberLink(keepCid, dropCid) {
     sh.getRange(dropRow, MAP_COL.LINE_USER_ID).setValue('');
     sh.getRange(dropRow, MAP_COL.AUTH_STATE).setValue('rejected');
     Logger.log('✅ 統合：' + dropCid + '→' + keepCid + ' / lineUserId寄せ=' + (dLu ? 'あり' : 'なし') + ' / 予約' + moved + '件付替 / drop行rejected');
-    return { ok: true, keepCid: keepCid, dropCid: dropCid, movedReservations: moved };
+    //   段C：名簿の写しを今すぐ入れ替える（失敗しても15分ごとの押し出しが追う。付け替えは見回りが条件を待って行う）
+    var cp = null; try { cp = _edgePushCustomersNow(); } catch (eP) { cp = { ok: false }; }
+    return { ok: true, keepCid: keepCid, dropCid: dropCid, movedReservations: moved, bodyReassign: rq.skip ? 'skip' : 'queued', customersPushed: !!(cp && cp.ok) };
   } finally { if (_wl.owned) lock.releaseLock();   /* 設計47：自分で取ったときだけ放す */ _lbWlFlush(); }   // 設計47：放した後に数を書く
 }
 

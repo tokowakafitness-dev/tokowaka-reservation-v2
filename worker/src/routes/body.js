@@ -63,6 +63,14 @@ export async function bodyWrite(env, b) {
   if (!cid || !isRealDate(date)) return out({ ok: false, code: 'BAD_REQUEST' }, 400);
   const enteredBy = String(b.enteredBy || '').slice(0, 50) || null;
   const now = Date.now();
+  //   設計72 段C（I-LW11）：LINE の書き込みは「書く瞬間に、その LINE ID がこの customer_id で active か」を同じ batch で見張る
+  //     lineGuard { u: LINE ID, any: true＝contract_status を問わない（ONLY のオーナーだけ） }。渡されないとき（GAS からの /body/write）は今どおり
+  const lg = b.lineGuard && typeof b.lineGuard === 'object' && typeof b.lineGuard.u === 'string' && b.lineGuard.u ? b.lineGuard : null;
+  const LINE_GUARD = lg ? [S(`INSERT INTO line_guard (line) SELECT 1 WHERE (SELECT COUNT(*) FROM customers WHERE line_user_id = ? AND customer_id = ?
+                                 AND (contract_status = 'active' OR ? = 1)) <> 1`, lg.u, cid, lg.any === true ? 1 : 0)] : [];
+  //   処理落ちの知らせの印（ev:<event_id>・§30）は書けたのと同じ batch で消す＝記録できたら必ず消えている
+  const evKey = typeof b.evKey === 'string' && /^ev:[A-Za-z0-9_-]{1,128}$/.test(b.evKey) ? b.evKey : '';
+  const EV_DEL = evKey ? [S(`DELETE FROM line_body_state WHERE k = ?`, evKey)] : [];
 
   let stmts, resultSql;
   try {
@@ -120,7 +128,7 @@ export async function bodyWrite(env, b) {
     ? S(`UPDATE body_requests SET result_json = ${resultSql} WHERE channel = ? AND client_req_id = ?`, cid, date, channel, crid)
     : S(`UPDATE body_requests SET result_json = ${resultSql} WHERE channel = ? AND client_req_id = ?`, channel, crid);
   try {
-    await env.DB.batch([reqStmt, ...stmts, fillStmt].map((x) => env.DB.prepare(x.sql).bind(...x.args)));
+    await env.DB.batch([reqStmt, ...LINE_GUARD, ...stmts, fillStmt, ...EV_DEL].map((x) => env.DB.prepare(x.sql).bind(...x.args)));
   } catch (e) {
     const g = guardOf(e);
     if (g) return out({ ok: false, code: g.code === 'NOT_FOUND' && op === 'addFat' ? 'NEED_WEIGHT_FIRST' : g.code }, g.status);

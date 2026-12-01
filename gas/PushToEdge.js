@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -37,6 +37,43 @@ function _edgeIdOrNull(v) {
   return s === '' ? null : s;
 }
 function _edgeEnabled() { return _edgeProp('EDGE_PUSH_ON') === '1'; }
+
+// ============================================================
+// 設計72 段C：統合のときの体の記録の付け替え（Worker の /body/reassign）・2026-12-01
+//   統合の関数（mergeMemberLink・mergeMembers）が「シートを書き換える前」に積む。積めなければ統合を止める（I-LW14）
+//   obj：{ kind:'link'|'members', from, to, lineUserId } か { cancel:true, from, to }
+//   返り値 { ok, code?, skip?, queued?, merged? }。LINE ID・氏名を Logger に出さない
+// ============================================================
+function _edgeBodyReassign(obj) {
+  //   ★写しが止まっていても D1 に体の記録はありうる＝積めないなら統合を止める（関門②：off で黙って通さない）
+  if (!_edgeEnabled()) return { ok: false, code: 'EDGE_OFF' };
+  var url = _edgeProp('EDGE_URL'), secret = _edgeProp('EDGE_SECRET');
+  if (!url || !secret) return { ok: false, code: 'NOT_CONFIGURED' };
+  var last = { ok: false, code: 'FETCH_FAILED' };
+  for (var i = 0; i < 2; i++) {
+    try {
+      var res = UrlFetchApp.fetch(String(url).replace(/\/+$/, '') + '/body/reassign', {
+        method: 'post', contentType: 'application/json', payload: JSON.stringify(obj),
+        headers: { 'X-Ingest-Secret': secret }, muteHttpExceptions: true
+      });
+      var j = {}; try { j = JSON.parse(res.getContentText() || '{}'); } catch (eJ) { j = {}; }
+      if (res.getResponseCode() === 200 && j.ok === true) return j;
+      last = { ok: false, code: String(j.code || ('HTTP_' + res.getResponseCode())) };
+      if (res.getResponseCode() === 200) return last;   // 答えのある拒否（D1_LAG・CONFLICT 等）は送り直さない
+    } catch (e) { last = { ok: false, code: 'FETCH_FAILED' }; }
+  }
+  return last;
+}
+
+/** 名簿の写し（customers）だけを今すぐ送る。成否を {ok} で返す（pushToEdgeAll は段の失敗を返さないため・段C §24） */
+function _edgePushCustomersNow() {
+  if (!_edgeEnabled()) return { ok: false, code: 'EDGE_OFF' };
+  var r = _edgeLocked(function () {
+    try { _edgePushRowsF('customers', _edgeCustomersForPush(_edgeCustomers()), Date.now(), { scope: 'all', deleteStale: false }); return { ok: true }; }
+    catch (e) { return { ok: false, code: 'PUSH_FAILED' }; }
+  }, 10000, 'customers');
+  return r && r.ok === true ? r : { ok: false, code: (r && r.code) || 'BUSY' };
+}
 
 function _edgePost(payload) {
   var url = _edgeProp('EDGE_URL');

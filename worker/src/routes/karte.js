@@ -142,6 +142,8 @@ const GUARD_CODES = [
   ['KARTE_GUARD_READY', 'BODY_NOT_READY', 409, 'denied'],
   //   同意の状態の見張り（設計44・karte_consent_guard）。画面には「ほかの人が先に更新しました」と同じ扱い
   ['KARTE_GUARD_CSTATE', 'CONFLICT', 409, 'conflict'],
+  //   設計72 段C：LINE の紐付けが書く瞬間に変わっていた（I-LW11）・付け替えの条件が満たされていない（I-LW14）
+  ['KARTE_GUARD_LINE', 'LINE_MOVED', 409, 'conflict'],
 ];
 /** エラー文に既知の制約の名前が**含まれるか**だけを見る。無ければ null（推測しない＝500） */
 export function guardOf(e) {

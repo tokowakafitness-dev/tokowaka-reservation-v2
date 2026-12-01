@@ -85,7 +85,8 @@
   └ 関門②（Codex・再審で問題なし）                                                ✅ 11/28
   └ オーナー：PR マージ → GAS 反映 → 鍵3つ put → URL 切り替え → テスター1名＋on（#50〜#53） ✅ 11/29（オーナーへの返信 約1.2秒）
   段C 会員全員へ（改訂10〜24・関門① 16周・実装・関門② 2周で通過）                ✅ 12/1 claude/line-body-members
-  └ オーナー：PR マージ（Worker・migration 0045）→ GAS 反映（LineBooking・MemberMerge・PushToEdge）→ SCOPE のコミットのマージ ⬜ ★オーナー
+  └ オーナー 1回目：PR-B マージ（Worker・migration 0045）→ GAS 反映（LineBooking・MemberMerge・PushToEdge） ⬜ ★オーナー
+  └ オーナー 2回目：PR-A（会員カルテ）と PR-C（SCOPE=members）を同時にマージ                          ⬜ ★オーナー
   └ 会員の体重の速さと失敗0件を見る（?linewh=1）                                       ⬜
   └ 作業依頼 {body:'testers'}（CEO）→ claude/line-body-worker-on のマージ（テスター＝オーナーだけ） ✅ 11/29
   └ オーナーが体重を送って速さを見る／?linewh=1 の中央値                               ⬜

@@ -187,10 +187,21 @@ function mergeMembers(keepId, dropId, apply) {
       Logger.log(log.join('\n')); return;
     }
 
+    // --- 設計72 段C：体の記録の付け替えを積む（支払いの保留より前・積めなければ何も書き換えずに中止・I-LW14） ---
+    var dropLine = String(mv[dropRow - 2][MAP_COL.LINE_USER_ID - 1] || '');
+    var rq = _edgeBodyReassign({ kind: 'members', from: dropId, to: keepId, lineUserId: dropLine });
+    if (!rq.ok) {
+      say('❌ 体の記録の付け替えを積めませんでした（' + rq.code + '）。統合を中止しました（何も書き換えていません）。'
+          + (rq.code === 'D1_LAG' ? '写しが追いついてから（15分ほど）もう一度実行してください。' : ''));
+      Logger.log(log.join('\n')); return;
+    }
+
     // --- 設計75：支払いの記録へ統合の保留を先に伝える（失敗したら統合を中止＝シートを触らない） ---
     var payReq = _mmPayReqId(keepId, dropId);
     var pr = _mmPayMerge({ stage: 'prepare', from: dropId, to: keepId, reqId: payReq });
     if (!pr.ok && !pr.payOff) {
+      //   段C：積んだ付け替えを取り消す（失敗しても行は移らない＝drop が統合済みにならない）
+      if (!rq.skip) { try { _edgeBodyReassign({ cancel: true, from: dropId, to: keepId }); } catch (eC) {} }
       say('❌ 支払いの記録に統合の保留を置けませんでした（' + pr.why + '）。統合を中止しました（何も書き換えていません）。');
       Logger.log(log.join('\n')); return;
     }
@@ -212,6 +223,9 @@ function mergeMembers(keepId, dropId, apply) {
 
     say('');
     say('✅ 完了：予約 ' + moved + '件を付け替え、' + dropId + ' を「統合済み」にしました。');
+    //   段C：名簿の写し（customers）だけは今すぐ入れ替える（失敗しても15分ごとの押し出しが追う）
+    var cpm = null; try { cpm = _edgePushCustomersNow(); } catch (eP) { cpm = { ok: false }; }
+    say('体の記録の付け替え … ' + (rq.skip ? '対象なし' : '積みました（写しが入れ替わった後、5分ごとの見回りが移します）') + '／名簿の写し … ' + (cpm && cpm.ok ? '入れ替えました' : '次の定期の押し出しで入れ替わります'));
     say('次に pushToEdgeAll を1回実行して、写しにも反映してください。');
     //   ★設計75：シートを書き換えた後に確定（carry）。失敗したら保留が残る＝両方の会員は「確認が要る」のまま
     if (!pr.payOff) {
