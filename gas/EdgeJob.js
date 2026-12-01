@@ -122,7 +122,7 @@ function _ejDateMs(text) {
 //   作業依頼の仕組み自体の版（★反映されたかを毎回の結果で見分けるため）。
 //     2026-10-09、PushToEdge.js の印を上げ忘れたために
 //     「反映済みの変更を未反映だと誤認」した。印は変更のたびに上げる。
-var LB_JOB_BUILD = '2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
+var LB_JOB_BUILD = '2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
 
 function _ejRun(op, args) {
   return '[job ' + LB_JOB_BUILD + ']\n' + _ejRunInner(op, args);
@@ -195,6 +195,8 @@ function _ejRunInner(op, args) {
       //   保護を置く（確かめられる範囲が通ったときだけ・冪等）。★結果を読んでから CEO が明示して呼ぶ
       if (args && args.wsProtect === 'setup') return _ejScrub(JSON.stringify(setupMetricsProtection()));
       if (args && args.writeShadow) return _ejScrub(lbWriteShadowStatusText());
+      //   設計75 P1：支払い方の値ごとの件数と決済ログの見出し・最新の日付・行数だけ（氏名・メール・金額の明細は返さない）。新しい op は足さない
+      if (args && args.payP1) return _ejScrub(lbPayP1Text());
       if (args && args.date) return _ejScrub(dayReservationsText(args.date));
       return _ejScrub(remainingDebugText((args && args.name) || ''));
     // 過去のある時点の残数を再現する（2026-10-04）。args = { name, at: '2026-09-25 12:56' }。
@@ -365,3 +367,86 @@ function stopEdgeJobPolling() {
   }
   Logger.log('見回りを止めました。');
 }
+
+// ============================================================
+// 設計75 P1：支払い方の値と決済ログの形を、氏名なしで数える（読み取りだけ）
+//   返すのは (1)「フォームの回答 1」の「支払」を含む見出しの列ごとに、値の文字列と件数
+//   (2)「決済ログ」の見出しの行・最新の日付・行数 だけ。氏名・メール・金額の明細は返さない
+//   ★値の文字列が名前らしい・メールらしい・電話らしい・長い自由文なら、返す前に伏せる（件数は数える）
+//   ★_ejScrub をさらに通す（二重の守り）
+// ============================================================
+//   これより長い値は自由文とみなして伏せる／値の種類がこれより多ければ残りはまとめる
+var LB_PAYP1_MAX_LEN = 20;
+var LB_PAYP1_MAX_VALUES = 40;
+function _lbPayP1Mask(v, names) {
+  var t = String(v == null ? '' : v).replace(/^\s+|\s+$/g, '');
+  if (!t) return { blank: true };
+  if (/@/.test(t)) return { masked: 'mail' };
+  if (/\d{2,}[-‐－]?\d{2,}[-‐－]?\d{3,}/.test(t) || /\d{7,}/.test(t)) return { masked: 'number' };
+  if (/様$/.test(t)) return { masked: 'name' };
+  var flat = t.replace(/[ 　]+/g, '');
+  for (var i = 0; i < names.length; i++) { var n = String(names[i]).replace(/[ 　]+/g, ''); if (n.length >= 2 && flat.indexOf(n) >= 0) return { masked: 'name' }; }
+  if (t.length > LB_PAYP1_MAX_LEN) return { masked: 'long' };
+  return { value: t };
+}
+function lbPayP1Text() {
+  var names = [];
+  try { names = _ejNameList(); } catch (e) { names = []; }
+  var id = _lbProp('STAGING_CONTRACT_SS_ID') || LINE_BOOKING.CONTRACT_SS_ID;
+  var ss = SpreadsheetApp.openById(id);
+  var out = { build: LB_JOB_BUILD.slice(0, 10), method: null, log: null };
+  // (1) 支払い方
+  var sh = ss.getSheetByName('フォームの回答 1');
+  if (!sh) out.method = { error: 'NO_SHEET' };
+  else {
+    var lastCol = sh.getLastColumn(), last = sh.getLastRow();
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var cols = [];
+    for (var c = 0; c < headers.length; c++) if (String(headers[c]).indexOf('支払') >= 0) cols.push(c);
+    var res = [];
+    var vals = last >= 2 ? sh.getRange(2, 1, last - 1, lastCol).getValues() : [];
+    for (var k = 0; k < cols.length; k++) {
+      var cnt = {}, masked = { mail: 0, number: 0, name: 0, long: 0 }, blank = 0, total = 0;
+      for (var r = 0; r < vals.length; r++) {
+        var row = vals[r], any = false;
+        for (var q = 0; q < row.length; q++) if (String(row[q] == null ? '' : row[q]).replace(/\s+/g, '') !== '') { any = true; break; }
+        if (!any) continue;
+        total++;
+        var m = _lbPayP1Mask(row[cols[k]], names);
+        if (m.blank) blank++;
+        else if (m.masked) masked[m.masked]++;
+        else cnt[m.value] = (cnt[m.value] || 0) + 1;
+      }
+      var list = Object.keys(cnt).map(function (v) { return { v: v, n: cnt[v] }; }).sort(function (a, b) { return b.n - a.n || (a.v < b.v ? -1 : 1); });
+      var other = 0;
+      if (list.length > LB_PAYP1_MAX_VALUES) { for (var z = LB_PAYP1_MAX_VALUES; z < list.length; z++) other += list[z].n; list = list.slice(0, LB_PAYP1_MAX_VALUES); }
+      var hm = _lbPayP1Mask(headers[cols[k]], names);
+      res.push({ header: hm.value || '（伏せた見出し）', counts: list, other: other, masked: masked, blank: blank, rows: total });
+    }
+    out.method = { columns: res, columnCount: cols.length };
+  }
+  // (2) 決済ログ
+  var lg = ss.getSheetByName('決済ログ');
+  if (!lg) out.log = { error: 'NO_SHEET' };
+  else {
+    var lc = lg.getLastColumn(), lr = lg.getLastRow();
+    var hs = lc >= 1 ? lg.getRange(1, 1, 1, lc).getValues()[0] : [];
+    var latest = null, rows = 0;
+    if (lr >= 2 && lc >= 1) {
+      var lv = lg.getRange(2, 1, lr - 1, lc).getValues();
+      for (var i = 0; i < lv.length; i++) {
+        var has = false;
+        for (var j = 0; j < lv[i].length; j++) {
+          var x = lv[i][j];
+          if (x !== '' && x != null) has = true;
+          if (x instanceof Date && !isNaN(x.getTime()) && (!latest || x.getTime() > latest.getTime())) latest = x;
+        }
+        if (has) rows++;
+      }
+    }
+    out.log = { headers: hs.map(function (h) { var m = _lbPayP1Mask(h, names); return m.value || (m.blank ? '' : '（伏せた見出し）'); }), rows: rows,
+                latest: latest ? Utilities.formatDate(latest, SETTINGS.TIMEZONE, 'yyyy-MM-dd') : null };
+  }
+  return JSON.stringify(out);
+}
+
