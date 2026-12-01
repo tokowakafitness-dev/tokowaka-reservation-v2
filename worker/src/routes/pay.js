@@ -336,7 +336,7 @@ function activeInMonth(t, mk) { return t.valid_from <= monthLast(mk) && (t.valid
 /** その月の回がある、宛先 trainer・both の生きた毎月の task と、その回が済か（cids=null で全員） */
 export async function trainerTasks(env, mk, cids) {
   const ph = TASK_AUD_READ.map(() => '?').join(',');
-  let q = `SELECT task_id, customer_id, body, rev, valid_from, valid_to, created_at FROM tasks
+  let q = `SELECT task_id, customer_id, body, rev, valid_from, valid_to, created_at FROM shared_tasks
             WHERE deleted_at IS NULL AND recurrence = 'monthly' AND audience IN (${ph})`;
   //   ★D1 の1文の引数は100まで＝会員・task の一覧を IN に並べない（読んでから絞る）
   const want = cids ? new Set(cids) : null;
@@ -347,7 +347,7 @@ export async function trainerTasks(env, mk, cids) {
   const list = (r.results || []).filter((t) => (!want || want.has(t.customer_id)) && activeInMonth(t, mk));
   if (!list.length) return [];
   const ids = new Set(list.map((t) => t.task_id));
-  const m0 = await env.DB.prepare('SELECT id, task_id, action, target_mark_id FROM task_marks WHERE occ_key = ?').bind(mk).all();
+  const m0 = await env.DB.prepare('SELECT id, task_id, action, target_mark_id FROM shared_task_marks WHERE occ_key = ?').bind(mk).all();
   const m = { results: (m0.results || []).filter((x) => ids.has(x.task_id)) };
   const undone = new Set((m.results || []).filter((x) => x.action === 'undo').map((x) => x.target_mark_id));
   const doneBy = new Set((m.results || []).filter((x) => x.action === 'done' && !undone.has(x.id)).map((x) => x.task_id));
@@ -355,7 +355,7 @@ export async function trainerTasks(env, mk, cids) {
 }
 //   書く前の確かめ（全部の書き込みで同じ）
 async function loadWritableTask(env, who, taskId) {
-  const t = await env.DB.prepare('SELECT * FROM tasks WHERE task_id = ?').bind(String(taskId || '')).first();
+  const t = await env.DB.prepare('SELECT * FROM shared_tasks WHERE task_id = ?').bind(String(taskId || '')).first();
   if (!t || t.deleted_at != null) return { e: err('NOT_FOUND', 404) };
   if (t.audience !== 'trainer' || t.recurrence !== 'monthly' || t.author_role !== 'owner') return { e: err('FORBIDDEN', 403, 'TASK_KIND') };
   if (!(await canSeeCustomer(env, who, t.customer_id))) return { e: err('FORBIDDEN', 403) };
@@ -372,14 +372,14 @@ async function taskSave(c) {
     let vto = L.t.valid_to;
     if (b.validTo !== undefined) { vto = b.validTo === null ? null : String(b.validTo); if (vto != null && (!isRealYmd(vto) || vto < L.t.valid_from)) return err('BAD_REQUEST', 400, 'VALID_TO'); }
     if (!Number.isSafeInteger(b.rev)) return err('BAD_REQUEST', 400, 'REV');
-    const r = await c.env.DB.prepare('UPDATE tasks SET body = ?, valid_to = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
+    const r = await c.env.DB.prepare('UPDATE shared_tasks SET body = ?, valid_to = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
       .bind(text, vto, now, L.t.task_id, b.rev).run();
     if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
     return { ok: true };
   }
   for (const k of ['audience', 'recurrence']) if (b[k] != null && b[k] !== { audience: 'trainer', recurrence: 'monthly' }[k]) return err('BAD_REQUEST', 400, 'TASK_KIND');   // ★今回は trainer・monthly だけ
   const text = bodyOf(b.body); if (!text) return err('BAD_REQUEST', 400, 'BODY');
-  const prev = await c.env.DB.prepare('SELECT task_id FROM tasks WHERE author_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
+  const prev = await c.env.DB.prepare('SELECT task_id FROM shared_tasks WHERE author_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
   if (prev) return { taskId: prev.task_id, replay: true };   // ★再送で同じタスクを2つ作らない
   const cid = String(b.customerId || ''), mk = String(b.monthKey || '');
   if (!isMonthKey(mk) || !['month', 'every'].includes(b.scope)) return err('BAD_REQUEST', 400);
@@ -390,7 +390,7 @@ async function taskSave(c) {
   const from = b.scope === 'month' ? monthFirst(mk) : monthFirst(monthKeyJst(now));
   const to = b.scope === 'month' ? monthLast(mk) : null;
   const id = newId();
-  await c.env.DB.prepare(`INSERT INTO tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id)
+  await c.env.DB.prepare(`INSERT INTO shared_tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id)
       VALUES (?, ?, 'trainer', 'monthly', 'owner', ?, ?, ?, ?, 1, ?, ?, ?)`).bind(id, cid, byIdOf(who), text, from, to, now, now, req).run();
   return { taskId: id };
 }
@@ -399,7 +399,7 @@ async function taskDelete(c) {
   const L = await loadWritableTask(c.env, c.who, c.body.taskId); if (L.e) return L.e;
   if (!Number.isSafeInteger(c.body.rev)) return err('BAD_REQUEST', 400, 'REV');
   const now = Date.now();
-  const r = await c.env.DB.prepare('UPDATE tasks SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
+  const r = await c.env.DB.prepare('UPDATE shared_tasks SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
     .bind(now, now, L.t.task_id, c.body.rev).run();
   if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
   return { ok: true };
@@ -407,14 +407,14 @@ async function taskDelete(c) {
 async function taskDone(c) {
   const b = c.body, who = c.who, now = Date.now();
   const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
-  const dup = await c.env.DB.prepare('SELECT id FROM task_marks WHERE by_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
+  const dup = await c.env.DB.prepare('SELECT id FROM shared_task_marks WHERE by_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
   if (dup) return { markId: dup.id, replay: true };
   if (b.done !== true && b.done !== false) return err('BAD_REQUEST', 400, 'DONE');
   const L = await loadWritableTask(c.env, who, b.taskId); if (L.e) return L.e;
   //   回はいつも JST の当月（トレーナーの画面は今月のやることだけ）
   const occ = monthKeyJst(now);
   if (!activeInMonth(L.t, occ)) return err('CONFLICT', 409, 'OUT_OF_PERIOD');
-  const ms = await c.env.DB.prepare('SELECT id, action, target_mark_id, at FROM task_marks WHERE task_id = ? AND occ_key = ? ORDER BY at, id').bind(L.t.task_id, occ).all();
+  const ms = await c.env.DB.prepare('SELECT id, action, target_mark_id, at FROM shared_task_marks WHERE task_id = ? AND occ_key = ? ORDER BY at, id').bind(L.t.task_id, occ).all();
   const undone = new Set((ms.results || []).filter((x) => x.action === 'undo').map((x) => x.target_mark_id));
   const live = (ms.results || []).filter((x) => x.action === 'done' && !undone.has(x.id));
   const role = who.role === 'owner' ? 'owner' : 'trainer';
@@ -422,20 +422,20 @@ async function taskDone(c) {
     if (live.length) return err('CONFLICT', 409, 'ALREADY_DONE');   // ★1つの回に生きた done は最大1つ
     const id = newId();
     //   ★同時に来ても2つ目が入らないよう、確かめと書き込みを1つの文で（task が生きていて期間の中・生きた done が無いときだけ入る）
-    const r = await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, by_role, by_id, at, req_id)
+    const r = await c.env.DB.prepare(`INSERT INTO shared_task_marks (id, task_id, occ_key, action, by_role, by_id, at, req_id)
         SELECT ?, ?, ?, 'done', ?, ?, ?, ?
-         WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer' AND t.recurrence = 'monthly'
+         WHERE EXISTS (SELECT 1 FROM shared_tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer' AND t.recurrence = 'monthly'
                          AND t.valid_from <= ? AND (t.valid_to IS NULL OR t.valid_to >= ?))
-           AND NOT EXISTS (SELECT 1 FROM task_marks d WHERE d.task_id = ? AND d.occ_key = ? AND d.action = 'done'
-                             AND NOT EXISTS (SELECT 1 FROM task_marks u WHERE u.action = 'undo' AND u.target_mark_id = d.id))`)
+           AND NOT EXISTS (SELECT 1 FROM shared_task_marks d WHERE d.task_id = ? AND d.occ_key = ? AND d.action = 'done'
+                             AND NOT EXISTS (SELECT 1 FROM shared_task_marks u WHERE u.action = 'undo' AND u.target_mark_id = d.id))`)
       .bind(id, L.t.task_id, occ, role, byIdOf(who), now, req, L.t.task_id, monthLast(occ), monthFirst(occ), L.t.task_id, occ).run();
     if (!r.meta || !r.meta.changes) return err('CONFLICT', 409, 'ALREADY_DONE');
     return { markId: id };
   }
   if (!live.length) return err('CONFLICT', 409, 'NOT_DONE');
   try {
-    const r = await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id)
-        SELECT ?, ?, ?, 'undo', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer')`)
+    const r = await c.env.DB.prepare(`INSERT INTO shared_task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id)
+        SELECT ?, ?, ?, 'undo', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM shared_tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer')`)
       .bind(newId(), L.t.task_id, occ, live[live.length - 1].id, role, byIdOf(who), now, req, L.t.task_id).run();
     if (!r.meta || !r.meta.changes) return err('NOT_FOUND', 404);
   } catch (e) { if (/UNIQUE/i.test(String(e && e.message))) return err('CONFLICT', 409, 'ALREADY_UNDONE'); throw e; }

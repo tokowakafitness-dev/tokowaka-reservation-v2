@@ -39,7 +39,7 @@
 | カルテ | **D1 が唯一の正本**（Worker だけが書く） | `customer_id` | トレーナー画面・会員画面（会員に見せる文だけ・I-M3） | MODEL §2-3b・設計28／35 |
 | 契約 | **シート「フォームの回答 1」**（請求ブック）→ D1 `calc_contract_rows`（写し・行のまま） | 氏名（＋電話）で照合して `customer_id` に結ぶ。厳密 ID モードは未使用 | 残数の計算・カルテの契約タブ（金額なし）・支払い | MODEL §1・§2-2・決定0158 |
 | 支払いの記録 | D1 `pay_marks`（付けた記録だけ）。払われるはずは契約の写しから毎回計算 | `customer_id`＋行の鍵（指紋） | オーナーの画面・トレーナーのポップアップ（既定 off） | 設計75・MODEL I-PAY1〜9 |
-| 共通のタスク | D1 `tasks`・`task_marks` | `customer_id`（宛先 trainer／member／both） | 今はトレーナーのポップアップとオーナーの画面だけ（宛先 trainer） | 設計75 §3-2・I-TASK1／2 |
+| 共通のタスク | D1 `shared_tasks`・`shared_task_marks` | `customer_id`（宛先 trainer／member／both） | 今はトレーナーのポップアップとオーナーの画面だけ（宛先 trainer） | 設計75 §3-2・I-TASK1／2 |
 | 会員サイト（会員画面） | 上の各正本を読むだけ | LIFF の `line_user_id` → `customer_id`（本人だけ） | 会員 | MODEL §5・§6 |
 | カウンセリング録音 | **構想**（2026-11-30）。体験の予約に結び付け、入会後にカルテへ引き継ぐ | まだ無い | トレーナー全員（予定） | 会社リポジトリ `counseling-review/CONCEPT.md` |
 | トレーナー画面 | 上の各正本を読む・書く（予約の代行・カルテ・店頭の済） | `trainer_id`。見られる会員は担当＋担当なし（オーナーは全員・`canSeeCustomer`） | トレーナー・オーナー | `worker/src/perms.js` |

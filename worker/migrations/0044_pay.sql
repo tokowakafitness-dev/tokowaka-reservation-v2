@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS pay_groups (
 --   ★今回使うのはオーナー→トレーナー・毎月だけ。宛先 member・both・くり返し once・daily・書いた人 trainer は表と CHECK だけ
 --   ★宛先 member の行は会員の画面・会員向けの窓口・トレーナーへの読み出しのどこからも読まない（I-TASK1・I-M3）
 --   ★作った後に変えない：customer_id・audience・recurrence・valid_from・author（直せるのは body と valid_to だけ）
-CREATE TABLE IF NOT EXISTS tasks (
+CREATE TABLE IF NOT EXISTS shared_tasks (
   task_id      TEXT PRIMARY KEY,
   customer_id  TEXT NOT NULL,
   audience     TEXT NOT NULL CHECK (audience IN ('trainer', 'member', 'both')),
@@ -68,10 +68,10 @@ CREATE TABLE IF NOT EXISTS tasks (
   req_id       TEXT NOT NULL,
   UNIQUE (author_id, req_id)
 );
-CREATE INDEX IF NOT EXISTS idx_tasks_cust ON tasks(customer_id, audience);
+CREATE INDEX IF NOT EXISTS idx_shared_tasks_cust ON shared_tasks(customer_id, audience);
 
 -- 回の済（追記だけ）。1つの回に生きた done は最大1つ（Worker が 409・undo は表で1つ）
-CREATE TABLE IF NOT EXISTS task_marks (
+CREATE TABLE IF NOT EXISTS shared_task_marks (
   id             TEXT PRIMARY KEY,
   task_id        TEXT NOT NULL,
   occ_key        TEXT NOT NULL CHECK (occ_key = 'once'
@@ -86,8 +86,8 @@ CREATE TABLE IF NOT EXISTS task_marks (
   UNIQUE (by_id, req_id),
   CHECK ((action = 'undo') = (target_mark_id IS NOT NULL))
 );
-CREATE INDEX IF NOT EXISTS idx_task_marks_task ON task_marks(task_id, occ_key);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_task_marks_one_undo ON task_marks(target_mark_id) WHERE action = 'undo';
+CREATE INDEX IF NOT EXISTS idx_shared_task_marks_task ON shared_task_marks(task_id, occ_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shared_task_marks_one_undo ON shared_task_marks(target_mark_id) WHERE action = 'undo';
 
 -- いまのシートにある契約行（回ごとに丸ごと切り替える・設計75 §3-3）
 --   受けた回（batch_id）の期待の件数。final で全部そろったときだけ sync_state.paySnapshot を押す
