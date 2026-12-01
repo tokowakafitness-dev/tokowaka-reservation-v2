@@ -97,9 +97,14 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | `task_marks` の列 | 内容 |
 |---|---|
 | id / task_id / occ_key | 回の鍵：once＝`'once'`・daily＝`'YYYY-MM-DD'`・monthly＝`'YYYY-MM'`（形を CHECK） |
-| action | `done`／`undo`（`undo` は target_mark_id で1つを指す・2つ目の undo は表で断る） |
+| action / target_mark_id | `done`／`undo`。undo は target_mark_id で同じ task・同じ回の、自分より前の done を1つ指す（`target_mark_id IS NOT NULL` ⇔ undo を CHECK・2つ目の undo は部分 UNIQUE で断る） |
 | by_role / by_id / at / req_id | `UNIQUE(by_id, req_id)` |
-- その回が済＝その (task_id, occ_key) の取り消されていない最後の `done`。追記だけ（上書き・削除をしない）
+- その回が済＝その (task_id, occ_key) に取り消されていない `done` があること。**取り消されていない done がある間は次の done を 409**（＝1つの回に生きた done は最大1つ・done A→done B→B を undo で A が復活する形にならない）。並びは (at, id)。追記だけ（上書き・削除をしない）
+- **書くたびに Worker が task を読み直して確かめる**（全部の書き込み：作る・直す・消す・済・取り消し）：生きている（deleted_at IS NULL）・audience=`trainer`・recurrence=`monthly`・対象の会員を見られる・済と取り消しは occ_key が recurrence の形でその回が期間の中。どれかが違えば断る（宛先 member の行は今回どの窓口からも触れない）
+- **作った後に変えないもの**：customer_id・audience・recurrence・valid_from・author。直せるのは本文と valid_to だけ（期待の rev が必須）。valid_to を縮めた後に戻しても、その間の回の済の記録はそのまま（追記の記録は消えない・回の判定だけが期間で決まる）。済の追記は task の rev を変えない
+- **消した task**（deleted_at）は済・取り消しを書けず、読み出しからも外す
+- 時計は JST。日付は実在する暦日だけ（`2026-02-31` を断る）・両端を含む。［毎月］の valid_from＝作った月（JST）の1日
+- **読み出しは1つの関数**（JST の基準日 → occ_key → 期間の中の生きた task → task_marks の還元）を3経路が使う：p_ownerList＝その月の回（宛先 trainer・both）／p_popup・p_flags＝JST の当月の回・宛先 trainer・both・済でないもの（p_flags と p_popup は同じ結果の数）
 - 回があるか：monthly は月 M が期間に重なる・daily は日 D が期間の中・once は期間の中で一度（occ_key `'once'`）
 - **今回使うのはオーナー→トレーナー・毎月だけ**（audience=`trainer`・recurrence=`monthly`・author=`owner`）。オーナーの画面で［今月だけ］（valid_from＝その月の1日・valid_to＝その月の末日）か［毎月］（valid_to＝NULL）を選ぶ
 - **宛先 `member`・`both` は表と CHECK だけ**。書く操作（`p_taskSave`）は audience=`trainer` 以外を 400 で断る。会員の画面・会員向けの窓口（c_*・m_*・`buildMemberKarte`）はこの表を**読まない**（I-M3 を壊さない）。トレーナーへの読み出しも audience が `trainer`・`both` のものだけ（`member` だけの項目は出さない）
@@ -276,9 +281,9 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 ## 7. 呼ばれ方・天井
 | 経路 | 回数 | D1 の読み |
 |---|---|---|
-| `p_ownerList` | オーナーが開いたとき・月を替えたとき | calc_contract_rows 全行（数百行）＋その月の pay_marks＋todos＋スナップショット（＋段B events） |
-| `p_popup` | トレーナーが顧客を開くたび1回（c_customerCard と並べて投げる・待たない） | 1人ぶんの契約行＋スナップショット＋marks＋todos |
-| `p_flags` | 一覧を描くとき1回（5分受け皿） | 見られる会員ぶんの契約行・marks・todos（★`p_ownerList` と同じ関数を対象を絞って呼ぶ） |
+| `p_ownerList` | オーナーが開いたとき・月を替えたとき | calc_contract_rows 全行（数百行）＋その月の pay_marks＋共通のタスク（その月の回）＋スナップショット（＋段B events） |
+| `p_popup` | トレーナーが顧客を開くたび1回（c_customerCard と並べて投げる・待たない） | 1人ぶんの契約行＋スナップショット＋marks＋共通のタスク（当月の回） |
+| `p_flags` | 一覧を描くとき1回（5分受け皿） | 見られる会員ぶんの契約行・marks・共通のタスク（★p_popup と同じ関数・同じ結果の数） |
 - トリガー・GAS の定期処理は**増やさない**。GAS は既存の押し出しの中に独立した step として `paySnapshot`（段A）と `pay_card_events`（段B）を足す（失敗しても既存の入力を止めない）＝GAS の反映は段A・段B をまとめて1回
 - D1 の書き込みは付けた回数だけ（1日数十行）
 
@@ -305,8 +310,8 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 - **I-PAY2** 写しが古い・3つの写しが同じ回で揃わない・列の地図が無い・スナップショットが無い月は、未払いを1件も言わない。スナップショットに指紋が無い行は数えない。T3・T3b
 - **I-PAY3** `pay_marks` は追記だけ。状態は記録から毎回出す（払われるはずを保存しない）。T4・T7
 - **I-PAY4** 付けた記録は、同じ指紋・同じ額のときだけ効く。効かなくなった記録はオーナーが resolve か dismiss で解くまで一覧に `check` として出し、その間の新しい行は `unpaid` にしない。会員の統合で済は外れない。T4
-- **I-TASK1** 共通のタスクの宛先 member の項目は、会員の画面・会員向けの窓口・トレーナーへの読み出しのどこにも出ない（今回）。書く窓口は audience=trainer・recurrence=monthly 以外を断る。T5・T8
-- **I-TASK2** task_marks は追記だけ。回の済は取り消されていない最後の done。T4
+- **I-TASK1** 共通のタスクの宛先 member の項目は、会員の画面・会員向けの窓口・トレーナーへの読み出しのどこにも出ない（今回）。全部の書く窓口が task を読み直し、audience=trainer・recurrence=monthly・生きている・見られる会員以外を断る。会員向けの窓口（member-karte・member-consent・compat）の SQL に tasks が無い。検査 `pay.test.js` の「共通のタスク」節（T-TASK）
+- **I-TASK2** task_marks は追記だけ。1つの回に生きた done は最大1つ（二重の done は 409・2つ目の undo は表で断る）。期間の外・形の違う occ_key・消した task には書けない。検査 T-TASK・T7
 - **I-PAY9** スナップショットは回ごとに丸ごと切り替え、全部そろった回だけを読む。T3c
 - **I-PAY5** トレーナーが付けられるのは店頭（現金・PayPay）だけ・見られる会員だけ。トレーナーに `check`・他の会員・合計は返さない。T5・T8
 - **I-PAY6** customer・guest から p_* の表に届く道が無い。T5
@@ -451,3 +456,12 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 - 支払い方の許可の一覧（`worker/src/lib/pay-due.js` の `PAY_METHOD_AUTO`・`PAY_METHOD_MANUAL`）は**空**＝本番では全部の行が `method_unknown`（確認が要る）。P1 で実際の値を数えてから足す
 - 段A で入れていないもの：その日の予約の一覧の印（顧客一覧と顧客の詳細には入れた）・カード（段B）
 
+### 改訂16 の関門①（2026-12-01・Codex・read-only）— 重1・中3・軽1
+| # | 重さ | 指摘 | 対処 |
+|---|---|---|---|
+| 1 | 重 | task_marks に target_mark_id が無く undo を保存できない・done A→done B→B を undo で A が復活 | target_mark_id と CHECK・部分 UNIQUE。生きた done がある間の次の done は 409 |
+| 2 | 中 | 期間・occ_key・削除・rev の規則が足りない | 作った後に変えない列・期待の rev・JST の実在日・書くたびの読み直し・消した task は書けない |
+| 3 | 中 | member を断るのが作る窓口だけ | 全部の書く窓口が task を読み直して断る・audience は変えられない |
+| 4 | 中 | I-TASK の検査が空 | pay.test.js に T-TASK 節（member 行の全窓口拒否・popup／flags の除外・会員向け SQL に tasks 無し・二重 done／undo・期間外） |
+| 5 | 軽 | §7 に todos が残る | 3経路の読み出しを1つの関数で・各経路の範囲を明記 |
+- 改訂16 の実装（2026-12-01）：`pay_todos` を `tasks`・`task_marks` に差し替え（migration 0044 の中で置き換え・未反映なので移行は無い）。窓口は p_taskSave・p_taskDelete・p_taskDone。つながりの地図は `ops/SYSTEM-MAP.md`

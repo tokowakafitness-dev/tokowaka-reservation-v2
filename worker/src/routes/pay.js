@@ -108,11 +108,10 @@ async function ownerList(c) {
   const now = Date.now();
   const mk = isMonthKey(c.body.monthKey) ? c.body.monthKey : monthKeyJst(now);
   const M = await computeMonth(c.env, mk, now);
-  const todos = await c.env.DB.prepare('SELECT todo_id, customer_id, body, rev, done_at FROM pay_todos WHERE month_key = ? AND deleted_at IS NULL').bind(mk).all();
   const todoBy = new Map();
-  for (const t of (todos.results || [])) {
+  for (const t of await trainerTasks(c.env, mk, null)) {
     if (!todoBy.has(t.customer_id)) todoBy.set(t.customer_id, []);
-    todoBy.get(t.customer_id).push({ todoId: t.todo_id, todoBody: t.body, rev: t.rev, done: t.done_at != null });
+    todoBy.get(t.customer_id).push({ taskId: t.task_id, todoBody: t.body, rev: t.rev, done: t.done, every: t.valid_to == null });
   }
   const orphanBy = new Map();
   for (const o of M.decided.orphans) {
@@ -134,7 +133,7 @@ async function ownerList(c) {
     if (lines.some((l) => l.state !== 'none')) dueCustomers++;
     const cu = M.custMap.get(cid);
     customers.push({ customerId: cid, name: cu ? String(cu.name || '') : '', lines, orphans: orphanBy.get(cid) || [],
-      todos: todoBy.get(cid) || [], history: histBy.get(cid) || [] });
+      tasks: todoBy.get(cid) || [], history: histBy.get(cid) || [] });
   }
   const oldest = M.holds.length ? Math.min(...M.holds.map((h) => Number(h.at))) : null;
   return {
@@ -167,9 +166,8 @@ async function popup(c) {
   if (!(await canSeeCustomer(c.env, c.who, cid))) return err('FORBIDDEN', 403);
   const now = Date.now();
   const items = (await trainerItems(c.env, c.who, [cid], now)).get(cid) || [];
-  const t = await c.env.DB.prepare('SELECT todo_id, body, rev FROM pay_todos WHERE customer_id = ? AND month_key = ? AND deleted_at IS NULL AND done_at IS NULL ORDER BY created_at')
-    .bind(cid, monthKeyJst(now)).all();
-  return { items, todos: (t.results || []).map((x) => ({ todoId: x.todo_id, todoBody: x.body, rev: x.rev })) };
+  const tasks = (await trainerTasks(c.env, monthKeyJst(now), [cid])).filter((x) => !x.done);
+  return { items, tasks: tasks.map((x) => ({ taskId: x.task_id, todoBody: x.body, rev: x.rev })) };
 }
 async function flags(c) {
   const now = Date.now();
@@ -177,12 +175,10 @@ async function flags(c) {
   const cids = [];
   for (const r of (all.results || [])) if (await canSeeCustomer(c.env, c.who, r.customer_id)) cids.push(r.customer_id);
   const items = await trainerItems(c.env, c.who, cids, now);
-  const t = await c.env.DB.prepare('SELECT customer_id, COUNT(*) AS n FROM pay_todos WHERE month_key = ? AND deleted_at IS NULL AND done_at IS NULL GROUP BY customer_id')
-    .bind(monthKeyJst(now)).all();
   const n = {};
   for (const [cid, list] of items) n[cid] = (n[cid] || 0) + list.length;
-  const seen = new Set(cids);
-  for (const r of (t.results || [])) if (seen.has(r.customer_id)) n[r.customer_id] = (n[r.customer_id] || 0) + Number(r.n);
+  //   ★p_popup と同じ関数・同じ条件（宛先 trainer・both・当月の回・済でない）の数
+  for (const t of await trainerTasks(c.env, monthKeyJst(now), cids)) if (!t.done) n[t.customer_id] = (n[t.customer_id] || 0) + 1;
   return { counts: n };   // ★数だけ（額・中身なし）
 }
 
@@ -324,59 +320,126 @@ async function resolveOrphan(c) {
   return { ok: true };
 }
 
-// ---------------------------------------------------------------- やること
+// ---------------------------------------------------------------- 共通のタスク（改訂16）
+//   ★今回扱うのは audience=trainer・recurrence=monthly・author=owner だけ。member・both・once・daily は表だけ
+//   ★読み出しは1つの関数（trainerTasks）。書き込みは全部 task を読み直して確かめる（I-TASK1）
+const TASK_AUD_READ = ['trainer', 'both'];   // トレーナーへの読み出し（member だけの項目は出さない）
+function isRealYmd(s) {
+  if (typeof s !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+function monthFirst(mk) { return mk + '-01'; }
+function monthLast(mk) { const [y, m] = mk.split('-').map(Number); return mk + '-' + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0'); }
+function activeInMonth(t, mk) { return t.valid_from <= monthLast(mk) && (t.valid_to == null || t.valid_to >= monthFirst(mk)); }
+/** その月の回がある、宛先 trainer・both の生きた毎月の task と、その回が済か（cids=null で全員） */
+export async function trainerTasks(env, mk, cids) {
+  const ph = TASK_AUD_READ.map(() => '?').join(',');
+  let q = `SELECT task_id, customer_id, body, rev, valid_from, valid_to, created_at FROM tasks
+            WHERE deleted_at IS NULL AND recurrence = 'monthly' AND audience IN (${ph})`;
+  //   ★D1 の1文の引数は100まで＝会員・task の一覧を IN に並べない（読んでから絞る）
+  const want = cids ? new Set(cids) : null;
+  if (want && !want.size) return [];
+  if (want && want.size === 1) { q += ' AND customer_id = ?'; }
+  const args = [...TASK_AUD_READ, ...(want && want.size === 1 ? [...want] : [])];
+  const r = await env.DB.prepare(q + ' ORDER BY created_at, task_id').bind(...args).all();
+  const list = (r.results || []).filter((t) => (!want || want.has(t.customer_id)) && activeInMonth(t, mk));
+  if (!list.length) return [];
+  const ids = new Set(list.map((t) => t.task_id));
+  const m0 = await env.DB.prepare('SELECT id, task_id, action, target_mark_id FROM task_marks WHERE occ_key = ?').bind(mk).all();
+  const m = { results: (m0.results || []).filter((x) => ids.has(x.task_id)) };
+  const undone = new Set((m.results || []).filter((x) => x.action === 'undo').map((x) => x.target_mark_id));
+  const doneBy = new Set((m.results || []).filter((x) => x.action === 'done' && !undone.has(x.id)).map((x) => x.task_id));
+  return list.map((t) => ({ ...t, done: doneBy.has(t.task_id) }));
+}
+//   書く前の確かめ（全部の書き込みで同じ）
+async function loadWritableTask(env, who, taskId) {
+  const t = await env.DB.prepare('SELECT * FROM tasks WHERE task_id = ?').bind(String(taskId || '')).first();
+  if (!t || t.deleted_at != null) return { e: err('NOT_FOUND', 404) };
+  if (t.audience !== 'trainer' || t.recurrence !== 'monthly' || t.author_role !== 'owner') return { e: err('FORBIDDEN', 403, 'TASK_KIND') };
+  if (!(await canSeeCustomer(env, who, t.customer_id))) return { e: err('FORBIDDEN', 403) };
+  return { t };
+}
 function bodyOf(v) { const s = typeof v === 'string' ? v.trim() : ''; return (s.length >= 1 && s.length <= 200) ? s : null; }
-async function todoSave(c) {
+async function taskSave(c) {
   const b = c.body, who = c.who, now = Date.now();
-  if (!reqOf(b)) return err('BAD_REQUEST', 400, 'REQ');
-  const text = bodyOf(b.body); if (!text) return err('BAD_REQUEST', 400, 'BODY');
-  if (b.todoId) {
-    const r = await c.env.DB.prepare('UPDATE pay_todos SET body = ?, rev = rev + 1, updated_at = ? WHERE todo_id = ? AND rev = ? AND deleted_at IS NULL')
-      .bind(text, now, String(b.todoId), Number(b.rev)).run();
+  const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
+  if (b.taskId) {
+    //   直せるのは本文と期間の終わりだけ（期待の rev が必須）。宛先・くり返し・会員・始まりは変えない
+    const L = await loadWritableTask(c.env, who, b.taskId); if (L.e) return L.e;
+    const text = b.body == null ? L.t.body : bodyOf(b.body); if (!text) return err('BAD_REQUEST', 400, 'BODY');
+    let vto = L.t.valid_to;
+    if (b.validTo !== undefined) { vto = b.validTo === null ? null : String(b.validTo); if (vto != null && (!isRealYmd(vto) || vto < L.t.valid_from)) return err('BAD_REQUEST', 400, 'VALID_TO'); }
+    if (!Number.isSafeInteger(b.rev)) return err('BAD_REQUEST', 400, 'REV');
+    const r = await c.env.DB.prepare('UPDATE tasks SET body = ?, valid_to = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
+      .bind(text, vto, now, L.t.task_id, b.rev).run();
     if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
     return { ok: true };
   }
-  const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
-  const prev = await c.env.DB.prepare('SELECT todo_id FROM pay_todos WHERE created_by = ? AND req_id = ?').bind(byIdOf(who), req).first();
-  if (prev) return { todoId: prev.todo_id, replay: true };   // ★再送で同じやることを2つ作らない
+  for (const k of ['audience', 'recurrence']) if (b[k] != null && b[k] !== { audience: 'trainer', recurrence: 'monthly' }[k]) return err('BAD_REQUEST', 400, 'TASK_KIND');   // ★今回は trainer・monthly だけ
+  const text = bodyOf(b.body); if (!text) return err('BAD_REQUEST', 400, 'BODY');
+  const prev = await c.env.DB.prepare('SELECT task_id FROM tasks WHERE author_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
+  if (prev) return { taskId: prev.task_id, replay: true };   // ★再送で同じタスクを2つ作らない
   const cid = String(b.customerId || ''), mk = String(b.monthKey || '');
-  if (!isMonthKey(mk) || !(await canSeeCustomer(c.env, who, cid))) return err('BAD_REQUEST', 400);
+  if (!isMonthKey(mk) || !['month', 'every'].includes(b.scope)) return err('BAD_REQUEST', 400);
+  if (!(await canSeeCustomer(c.env, who, cid))) return err('FORBIDDEN', 403);
   const ex = await c.env.DB.prepare('SELECT 1 AS x FROM customers WHERE customer_id = ?').bind(cid).first();
   if (!ex) return err('NOT_FOUND', 404);
+  //   ［今月だけ］＝その月の1日〜末日／［毎月］＝作った月（JST）の1日〜終わりなし
+  const from = b.scope === 'month' ? monthFirst(mk) : monthFirst(monthKeyJst(now));
+  const to = b.scope === 'month' ? monthLast(mk) : null;
   const id = newId();
-  await c.env.DB.prepare('INSERT INTO pay_todos (todo_id, customer_id, month_key, body, created_by, created_at, rev, updated_at, req_id) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)')
-    .bind(id, cid, mk, text, byIdOf(who), now, now, req).run();
-  return { todoId: id };
+  await c.env.DB.prepare(`INSERT INTO tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id)
+      VALUES (?, ?, 'trainer', 'monthly', 'owner', ?, ?, ?, ?, 1, ?, ?, ?)`).bind(id, cid, byIdOf(who), text, from, to, now, now, req).run();
+  return { taskId: id };
 }
-async function todoDelete(c) {
-  if (!reqOf(c.body)) return err('BAD_REQUEST', 400, 'REQ');   // ★直す・消す・済は rev で一度だけ効く（再送は 409）
-  const r = await c.env.DB.prepare('UPDATE pay_todos SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE todo_id = ? AND rev = ? AND deleted_at IS NULL')
-    .bind(Date.now(), Date.now(), String(c.body.todoId || ''), Number(c.body.rev)).run();
+async function taskDelete(c) {
+  if (!reqOf(c.body)) return err('BAD_REQUEST', 400, 'REQ');
+  const L = await loadWritableTask(c.env, c.who, c.body.taskId); if (L.e) return L.e;
+  if (!Number.isSafeInteger(c.body.rev)) return err('BAD_REQUEST', 400, 'REV');
+  const now = Date.now();
+  const r = await c.env.DB.prepare('UPDATE tasks SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
+    .bind(now, now, L.t.task_id, c.body.rev).run();
   if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
   return { ok: true };
 }
-async function todoDone(c) {
-  if (!reqOf(c.body)) return err('BAD_REQUEST', 400, 'REQ');
-  const t = await c.env.DB.prepare('SELECT customer_id FROM pay_todos WHERE todo_id = ? AND deleted_at IS NULL').bind(String(c.body.todoId || '')).first();
-  if (!t) return err('NOT_FOUND', 404);
-  if (!(await canSeeCustomer(c.env, c.who, t.customer_id))) return err('FORBIDDEN', 403);
-  const now = Date.now(), done = c.body.done === true;
-  const r = await c.env.DB.prepare(done
-    ? 'UPDATE pay_todos SET done_by = ?, done_at = ?, rev = rev + 1, updated_at = ? WHERE todo_id = ? AND rev = ? AND deleted_at IS NULL'
-    : 'UPDATE pay_todos SET done_by = NULL, done_at = NULL, rev = rev + 1, updated_at = ? WHERE todo_id = ? AND rev = ? AND deleted_at IS NULL')
-    .bind(...(done ? [byIdOf(c.who), now, now] : [now]), String(c.body.todoId), Number(c.body.rev)).run();
-  if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
+async function taskDone(c) {
+  const b = c.body, who = c.who, now = Date.now();
+  const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
+  const dup = await c.env.DB.prepare('SELECT id FROM task_marks WHERE by_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
+  if (dup) return { markId: dup.id, replay: true };
+  const L = await loadWritableTask(c.env, who, b.taskId); if (L.e) return L.e;
+  //   回はいつも JST の当月（トレーナーの画面は今月のやることだけ）
+  const occ = monthKeyJst(now);
+  if (!activeInMonth(L.t, occ)) return err('CONFLICT', 409, 'OUT_OF_PERIOD');
+  const ms = await c.env.DB.prepare('SELECT id, action, target_mark_id, at FROM task_marks WHERE task_id = ? AND occ_key = ? ORDER BY at, id').bind(L.t.task_id, occ).all();
+  const undone = new Set((ms.results || []).filter((x) => x.action === 'undo').map((x) => x.target_mark_id));
+  const live = (ms.results || []).filter((x) => x.action === 'done' && !undone.has(x.id));
+  const role = who.role === 'owner' ? 'owner' : 'trainer';
+  if (b.done === true) {
+    if (live.length) return err('CONFLICT', 409, 'ALREADY_DONE');   // ★1つの回に生きた done は最大1つ
+    const id = newId();
+    await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, by_role, by_id, at, req_id) VALUES (?, ?, ?, 'done', ?, ?, ?, ?)`)
+      .bind(id, L.t.task_id, occ, role, byIdOf(who), now, req).run();
+    return { markId: id };
+  }
+  if (!live.length) return err('CONFLICT', 409, 'NOT_DONE');
+  try {
+    await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id) VALUES (?, ?, ?, 'undo', ?, ?, ?, ?, ?)`)
+      .bind(newId(), L.t.task_id, occ, live[live.length - 1].id, role, byIdOf(who), now, req).run();
+  } catch (e) { if (/UNIQUE/i.test(String(e && e.message))) return err('CONFLICT', 409, 'ALREADY_UNDONE'); throw e; }
   return { ok: true };
 }
 
 export const PAY_HANDLERS = {
   p_ownerList: ownerList, p_markOwner: markOwner, p_undo: undoOwner, p_resolve: resolveOrphan,
-  p_todoSave: todoSave, p_todoDelete: todoDelete,
-  p_popup: popup, p_flags: flags, p_markStore: markStore, p_undoOwn: undoOwn, p_todoDone: todoDone,
+  p_taskSave: taskSave, p_taskDelete: taskDelete,
+  p_popup: popup, p_flags: flags, p_markStore: markStore, p_undoOwn: undoOwn, p_taskDone: taskDone,
 };
 //   トレーナー向け（PAY_TRAINER が 'on' でなければオーナー以外は 503）
-export const PAY_TRAINER_ACTIONS = new Set(['p_popup', 'p_flags', 'p_markStore', 'p_undoOwn', 'p_todoDone']);
-export function isPayWrite(action) { return /^p_(mark|undo|resolve|todoSave|todoDelete|todoDone)/.test(String(action || '')); }
+export const PAY_TRAINER_ACTIONS = new Set(['p_popup', 'p_flags', 'p_markStore', 'p_undoOwn', 'p_taskDone']);
+export function isPayWrite(action) { return /^p_(mark|undo|resolve|taskSave|taskDelete|taskDone)/.test(String(action || '')); }
 
 // ================================================================ GAS からの窓口（合言葉 X-Ingest-Secret）
 function jres(body, status = 200) {

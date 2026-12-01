@@ -69,14 +69,14 @@ ok('PAY 未設定：/pay/snapshot は 503', (await gas('/pay/snapshot', { batchI
 env.PAY = 'on';
 
 // ---------------- T5 許可表 ----------------
-const ALL_P = ['p_ownerList', 'p_markOwner', 'p_undo', 'p_resolve', 'p_todoSave', 'p_todoDelete', 'p_popup', 'p_flags', 'p_markStore', 'p_undoOwn', 'p_todoDone'];
+const ALL_P = ['p_ownerList', 'p_markOwner', 'p_undo', 'p_resolve', 'p_taskSave', 'p_taskDelete', 'p_popup', 'p_flags', 'p_markStore', 'p_undoOwn', 'p_taskDone'];
 for (const a of ALL_P) {
   const r = await call('U_c1', a, { customerId: 'C1', clientReqId: crid() });
   ok('会員は ' + a + ' に届かない（403）', r.status === 403, JSON.stringify(r));
   const g = await call('U_guest0000', a, { clientReqId: crid() });
   ok('未登録は ' + a + ' に届かない（403）', g.status === 403);
 }
-for (const a of ['p_ownerList', 'p_markOwner', 'p_undo', 'p_resolve', 'p_todoSave', 'p_todoDelete'])
+for (const a of ['p_ownerList', 'p_markOwner', 'p_undo', 'p_resolve', 'p_taskSave', 'p_taskDelete'])
   ok('トレーナーは ' + a + ' に届かない', (await call('U_t1', a, { customerId: 'C1', clientReqId: crid() })).status === 403);
 ok('書き込みは Origin が違えば 403', (await call('U_OWN', 'p_markOwner', { clientReqId: crid() }, { origin: 'https://evil.example' })).status === 403);
 
@@ -271,22 +271,66 @@ await snapshot();
   ok('オーナーが付け替え先を選ぶと統合先が済・安全網が外れる', rs.status === 200 && lineOf(await owner(), 'C7').state === 'paid');
 }
 
-// ---------------- やること ----------------
+// ---------------- T-TASK 共通のタスク（改訂16・I-TASK1・I-TASK2） ----------------
 {
-  const ts = await call('U_OWN', 'p_todoSave', { customerId: 'C1', monthKey: CUR, body: '  見本のやること  ', clientReqId: crid() });
-  ok('オーナーがやることを書く（前後の空白を落とす）', ts.status === 200 && q1('SELECT body FROM pay_todos WHERE todo_id = ?', ts.todoId).body === '見本のやること');
-  ok('201字は 400', (await call('U_OWN', 'p_todoSave', { customerId: 'C1', monthKey: CUR, body: 'あ'.repeat(201), clientReqId: crid() })).status === 400);
-  const pp = await call('U_t1', 'p_popup', { customerId: 'C1' });
-  ok('ポップアップにやること', pp.todos.length === 1 && pp.todos[0].todoBody === '見本のやること');
-  ok('ほかの担当のトレーナーは済にできない', (await call('U_t2', 'p_todoDone', { todoId: ts.todoId, done: true, rev: 1, clientReqId: crid() })).status === 403);
-  ok('担当が済にする', (await call('U_t1', 'p_todoDone', { todoId: ts.todoId, done: true, rev: 1, clientReqId: crid() })).status === 200);
-  ok('済にしたら出ない', (await call('U_t1', 'p_popup', { customerId: 'C1' })).todos.length === 0);
-  ok('古い rev は 409', (await call('U_t1', 'p_todoDone', { todoId: ts.todoId, done: false, rev: 1, clientReqId: crid() })).status === 409);
+  const ts = await call('U_OWN', 'p_taskSave', { customerId: 'C1', monthKey: CUR, body: '  見本のやること  ', scope: 'month', clientReqId: crid() });
+  const row0 = q1('SELECT * FROM tasks WHERE task_id = ?', ts.taskId);
+  ok('オーナーが［今月だけ］を書く（前後の空白を落とす・宛先 trainer・毎月・期間はその月）', ts.status === 200 && row0.body === '見本のやること' && row0.audience === 'trainer' && row0.recurrence === 'monthly'
+     && row0.valid_from === CUR + '-01' && row0.valid_to.startsWith(CUR) && row0.valid_to.length === 10, JSON.stringify(row0));
+  const ev = await call('U_OWN', 'p_taskSave', { customerId: 'C1', monthKey: NEXT, body: '見本の毎月', scope: 'every', clientReqId: crid() });
+  ok('［毎月］は作った月（JST）の1日から終わりなし', q1('SELECT valid_from, valid_to FROM tasks WHERE task_id = ?', ev.taskId).valid_from === CUR + '-01' && q1('SELECT valid_to FROM tasks WHERE task_id = ?', ev.taskId).valid_to === null);
+  ok('201字は 400', (await call('U_OWN', 'p_taskSave', { customerId: 'C1', monthKey: CUR, body: 'あ'.repeat(201), scope: 'month', clientReqId: crid() })).status === 400);
+  ok('宛先 member は書けない（400）', (await call('U_OWN', 'p_taskSave', { customerId: 'C1', monthKey: CUR, body: 'x', scope: 'month', audience: 'member', clientReqId: crid() })).status === 400);
+  ok('くり返し daily は書けない（400）', (await call('U_OWN', 'p_taskSave', { customerId: 'C1', monthKey: CUR, body: 'x', scope: 'month', recurrence: 'daily', clientReqId: crid() })).status === 400);
+  let pp = await call('U_t1', 'p_popup', { customerId: 'C1' });
+  ok('ポップアップに当月のタスク（2つ）', pp.tasks.length === 2 && pp.tasks.some((t) => t.todoBody === '見本のやること'), JSON.stringify(pp.tasks));
+  const fl0 = await call('U_t1', 'p_flags', {});
+  ok('p_flags の数は p_popup と同じ（未払い0＋タスク2）', fl0.counts.C1 === pp.items.length + pp.tasks.length, JSON.stringify(fl0.counts));
+  //   宛先 member の行（表に直接）は、トレーナーへの読み出しにも全部の書く窓口にも出ない
+  d.prepare(`INSERT INTO tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id)
+    VALUES ('tm1', 'C1', 'member', 'monthly', 'owner', 'OWN', '会員向けの見本', ?, NULL, 1, 1, 1, 'tm-req-1')`).run(CUR + '-01');
+  pp = await call('U_t1', 'p_popup', { customerId: 'C1' });
+  ok('宛先 member の行はポップアップに出ない', !JSON.stringify(pp).includes('会員向けの見本'));
+  ok('宛先 member の行はオーナーの一覧にも出ない', !JSON.stringify(await owner({ monthKey: CUR })).includes('会員向けの見本'));
+  ok('宛先 member の行は p_flags に数えない', (await call('U_t1', 'p_flags', {})).counts.C1 === fl0.counts.C1);
+  for (const [a, b] of [['p_taskDone', { taskId: 'tm1', done: true }], ['p_taskDelete', { taskId: 'tm1', rev: 1 }], ['p_taskSave', { taskId: 'tm1', rev: 1, body: 'x' }]]) {
+    const who = a === 'p_taskDone' ? 'U_t1' : 'U_OWN';
+    const r = await call(who, a, { ...b, clientReqId: crid() });
+    ok('宛先 member の行は ' + a + ' で触れない（403）', r.status === 403, JSON.stringify(r));
+  }
+  ok('member の行は変わっていない', q1(`SELECT rev, deleted_at FROM tasks WHERE task_id = 'tm1'`).rev === 1 && q1(`SELECT deleted_at FROM tasks WHERE task_id = 'tm1'`).deleted_at === null);
+  //   済・取り消し
+  ok('ほかの担当のトレーナーは済にできない', (await call('U_t2', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() })).status === 403);
+  const dn = await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() });
+  ok('担当が済にする', dn.status === 200 && !!dn.markId);
+  ok('済にしたら出ない', (await call('U_t1', 'p_popup', { customerId: 'C1' })).tasks.length === 1);
+  ok('済にした後の p_flags は1つ減る（ポップアップと同じ結果）', (await call('U_t1', 'p_flags', {})).counts.C1 === fl0.counts.C1 - 1);
+  ok('生きた済がある間の2つ目の済は 409', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() })).status === 409);
+  ok('取り消し', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: false, clientReqId: crid() })).status === 200 && (await call('U_t1', 'p_popup', { customerId: 'C1' })).tasks.length === 2);
+  ok('済でない回の取り消しは 409', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: false, clientReqId: crid() })).status === 409);
+  //   期間の外・消した task
+  d.prepare(`UPDATE tasks SET valid_from = ?, valid_to = ? WHERE task_id = ?`).run(PREV + '-01', PREV + '-28', ev.taskId);
+  ok('期間の外の回には書けない（409）', (await call('U_t1', 'p_taskDone', { taskId: ev.taskId, done: true, clientReqId: crid() })).status === 409);
+  ok('期間の外の task はポップアップに出ない', !(await call('U_t1', 'p_popup', { customerId: 'C1' })).tasks.some((t) => t.taskId === ev.taskId));
+  const rv = q1('SELECT rev FROM tasks WHERE task_id = ?', ts.taskId).rev;
+  ok('直すのは期待の rev が要る（古い rev は 409）', (await call('U_OWN', 'p_taskSave', { taskId: ts.taskId, rev: rv - 1 + 5, body: 'y', clientReqId: crid() })).status === 409);
+  ok('期間の終わりは実在する日だけ', (await call('U_OWN', 'p_taskSave', { taskId: ts.taskId, rev: rv, validTo: '2026-02-31', clientReqId: crid() })).status === 400);
+  ok('直しても宛先は変わらない（audience を送っても無視）', (await call('U_OWN', 'p_taskSave', { taskId: ts.taskId, rev: rv, body: '見本のやること2', audience: 'member', clientReqId: crid() })).status === 200
+     && q1('SELECT audience, body FROM tasks WHERE task_id = ?', ts.taskId).audience === 'trainer');
+  const rv2 = q1('SELECT rev FROM tasks WHERE task_id = ?', ts.taskId).rev;
+  ok('消す', (await call('U_OWN', 'p_taskDelete', { taskId: ts.taskId, rev: rv2, clientReqId: crid() })).status === 200);
+  ok('消した task には済を書けない', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() })).status === 404);
+  ok('消した task は出ない', !(await call('U_t1', 'p_popup', { customerId: 'C1' })).tasks.some((t) => t.taskId === ts.taskId));
   const rq2 = crid();
-  const a1 = await call('U_OWN', 'p_todoSave', { customerId: 'C2', monthKey: CUR, body: '見本二', clientReqId: rq2 });
-  const a2 = await call('U_OWN', 'p_todoSave', { customerId: 'C2', monthKey: CUR, body: '見本二', clientReqId: rq2 });
-  ok('やることの作成の再送で2つ作らない', a2.replay === true && a2.todoId === a1.todoId && qa(`SELECT todo_id FROM pay_todos WHERE customer_id = 'C2'`).length === 1);
-  ok('clientReqId の無いやることの書き込みは 400', (await call('U_OWN', 'p_todoSave', { customerId: 'C2', monthKey: CUR, body: 'x' })).status === 400);
+  const a1 = await call('U_OWN', 'p_taskSave', { customerId: 'C2', monthKey: CUR, body: '見本二', scope: 'month', clientReqId: rq2 });
+  const a2 = await call('U_OWN', 'p_taskSave', { customerId: 'C2', monthKey: CUR, body: '見本二', scope: 'month', clientReqId: rq2 });
+  ok('作成の再送で2つ作らない', a2.replay === true && a2.taskId === a1.taskId && qa(`SELECT task_id FROM tasks WHERE customer_id = 'C2'`).length === 1);
+  ok('clientReqId の無い書き込みは 400', (await call('U_OWN', 'p_taskSave', { customerId: 'C2', monthKey: CUR, body: 'x', scope: 'month' })).status === 400);
+  //   会員向けの窓口のコードは tasks を読まない（I-M3）
+  const { readFileSync } = await import('node:fs');
+  const memberSrc = ['worker/src/lib/member-karte.js', 'worker/src/routes/member-karte.js', 'worker/src/routes/member-consent.js', 'worker/src/routes/compat.js', 'worker/src/routes/boot.js']
+    .map((f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8')).join('\n');
+  ok('会員向けの窓口のコードに tasks・task_marks の SQL が無い', !/\b(FROM|JOIN)\s+(tasks|task_marks)\b/i.test(memberSrc));
 }
 
 // ---------------- T7 CHECK（本物の SQLite） ----------------
@@ -304,21 +348,30 @@ await snapshot();
   ok('同じ記録への2つ目の undo は表で断る', ins({ id: 'z9', action: 'undo', lk: null, t: 'z8', method: null, amount: null }) && !ins({ id: 'z10', action: 'undo', lk: null, t: 'z8', method: null, amount: null }));
   let held = true; try { d.prepare(`INSERT INTO pay_merge_holds (req_id, from_id, to_id, state, at) VALUES ('h-0000001', 'A', 'B', 'cancelled', 1)`).run(); held = false; } catch (_) {}
   ok('CHECK：保留の状態は pending／done だけ', held);
-  let tb = true; try { d.prepare(`INSERT INTO pay_todos (todo_id, customer_id, month_key, body, created_by, created_at, rev, updated_at, req_id) VALUES ('t-1', 'C1', ?, ' x', 'o', 1, 1, 1, 'r1')`).run(PREV); tb = false; } catch (_) {}
-  ok('CHECK：やることの前後の空白', tb);
+  const tIns = (o) => { try { d.prepare(`INSERT INTO tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id) VALUES (?, 'C1', ?, ?, 'owner', 'o', ?, ?, ?, 1, 1, 1, ?)`)
+    .run(o.id, o.aud || 'trainer', o.rec || 'monthly', o.body || 'x', o.from || '2026-11-01', o.to ?? null, o.id); return true; } catch (_) { return false; } };
+  ok('CHECK：タスクの前後の空白', !tIns({ id: 'tc1', body: ' x' }));
+  ok('CHECK：知らない宛先', !tIns({ id: 'tc2', aud: 'all' }));
+  ok('CHECK：知らないくり返し', !tIns({ id: 'tc3', rec: 'weekly' }));
+  ok('CHECK：終わりが始まりより前', !tIns({ id: 'tc4', from: '2026-11-10', to: '2026-11-01' }));
+  ok('CHECK：正しい行は入る（宛先 member も表には入る）', tIns({ id: 'tc5', aud: 'member' }));
+  const mIns = (o) => { try { d.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id) VALUES (?, 'tc5', ?, ?, ?, 'owner', 'o', 1, ?)`).run(o.id, o.occ || '2026-11', o.action || 'done', o.t ?? null, o.id); return true; } catch (_) { return false; } };
+  ok('CHECK：回の鍵の形', !mIns({ id: 'k1', occ: '2026-1' }));
+  ok('CHECK：undo は元が要る', !mIns({ id: 'k2', action: 'undo' }) && !mIns({ id: 'k3', t: 'x' }));
+  ok('CHECK：2つ目の undo は表で断る', mIns({ id: 'k4' }) && mIns({ id: 'k5', action: 'undo', t: 'k4' }) && !mIns({ id: 'k6', action: 'undo', t: 'k4' }));
 }
 
 // ---------------- T9 個人情報 ----------------
 {
   const logs = [];
   const orig = console.error; console.error = (...a) => logs.push(a.map(String).join(' '));
-  env._failRe = /FROM pay_todos/;
+  env._failRe = /FROM tasks/;
   await call('U_t1', 'p_popup', { customerId: 'C1' });
   env._failRe = null;
   console.error = orig;
   ok('失敗のログに中身を出さない（action と INTERNAL だけ）', logs.length >= 1 && logs.every((l) => /^p_popup INTERNAL$/.test(l)), JSON.stringify(logs));
   const pp = await call('U_t1', 'p_popup', { customerId: 'C1' });
-  ok('ポップアップの応答の鍵は許可した形だけ', Object.keys(pp).sort().join(',') === 'items,status,success,todos');
+  ok('ポップアップの応答の鍵は許可した形だけ', Object.keys(pp).sort().join(',') === 'items,status,success,tasks');
 }
 
 _setPayAllowForTest(null);

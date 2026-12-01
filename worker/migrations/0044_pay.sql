@@ -46,24 +46,48 @@ CREATE TABLE IF NOT EXISTS pay_groups (
   at           INTEGER NOT NULL
 );
 
--- オーナーが書く顧客ごとの毎月のやること
-CREATE TABLE IF NOT EXISTS pay_todos (
-  todo_id      TEXT PRIMARY KEY,
+-- 共通のタスク（改訂16・オーナー決定 2026-12-01：会員に結び付くやることを1つの表で）
+--   ★今回使うのはオーナー→トレーナー・毎月だけ。宛先 member・both・くり返し once・daily・書いた人 trainer は表と CHECK だけ
+--   ★宛先 member の行は会員の画面・会員向けの窓口・トレーナーへの読み出しのどこからも読まない（I-TASK1・I-M3）
+--   ★作った後に変えない：customer_id・audience・recurrence・valid_from・author（直せるのは body と valid_to だけ）
+CREATE TABLE IF NOT EXISTS tasks (
+  task_id      TEXT PRIMARY KEY,
   customer_id  TEXT NOT NULL,
-  month_key    TEXT NOT NULL CHECK (length(month_key) = 7 AND month_key GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]'),
+  audience     TEXT NOT NULL CHECK (audience IN ('trainer', 'member', 'both')),
+  recurrence   TEXT NOT NULL CHECK (recurrence IN ('once', 'daily', 'monthly')),
+  author_role  TEXT NOT NULL CHECK (author_role IN ('owner', 'trainer')),
+  author_id    TEXT NOT NULL,
   body         TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 200 AND body = trim(body)),
-  created_by   TEXT NOT NULL,
-  created_at   INTEGER NOT NULL,
+  valid_from   TEXT NOT NULL CHECK (length(valid_from) = 10 AND valid_from GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
+  valid_to     TEXT CHECK (valid_to IS NULL OR (length(valid_to) = 10 AND valid_to GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]' AND valid_to >= valid_from)),
+  source_ref   TEXT,
   rev          INTEGER NOT NULL CHECK (rev >= 1),
+  created_at   INTEGER NOT NULL,
   updated_at   INTEGER NOT NULL,
   deleted_at   INTEGER,
-  done_by      TEXT,
-  done_at      INTEGER,
   req_id       TEXT NOT NULL,
-  UNIQUE (created_by, req_id),
-  CHECK ((done_by IS NULL) = (done_at IS NULL))
+  UNIQUE (author_id, req_id)
 );
-CREATE INDEX IF NOT EXISTS idx_pay_todos_cm ON pay_todos(customer_id, month_key);
+CREATE INDEX IF NOT EXISTS idx_tasks_cust ON tasks(customer_id, audience);
+
+-- 回の済（追記だけ）。1つの回に生きた done は最大1つ（Worker が 409・undo は表で1つ）
+CREATE TABLE IF NOT EXISTS task_marks (
+  id             TEXT PRIMARY KEY,
+  task_id        TEXT NOT NULL,
+  occ_key        TEXT NOT NULL CHECK (occ_key = 'once'
+                   OR (length(occ_key) = 7 AND occ_key GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]')
+                   OR (length(occ_key) = 10 AND occ_key GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]')),
+  action         TEXT NOT NULL CHECK (action IN ('done', 'undo')),
+  target_mark_id TEXT,
+  by_role        TEXT NOT NULL CHECK (by_role IN ('owner', 'trainer')),
+  by_id          TEXT NOT NULL,
+  at             INTEGER NOT NULL,
+  req_id         TEXT NOT NULL,
+  UNIQUE (by_id, req_id),
+  CHECK ((action = 'undo') = (target_mark_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_task_marks_task ON task_marks(task_id, occ_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_task_marks_one_undo ON task_marks(target_mark_id) WHERE action = 'undo';
 
 -- いまのシートにある契約行（回ごとに丸ごと切り替える・設計75 §3-3）
 --   受けた回（batch_id）の期待の件数。final で全部そろったときだけ sync_state.paySnapshot を押す

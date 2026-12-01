@@ -179,12 +179,12 @@
       card.appendChild(row);
     });
     // やること
-    (c.todos || []).forEach(function (t) {
+    (c.tasks || []).forEach(function (t) {
       var row = el('div', 'pay-line');
-      row.appendChild(el('span', 'pay-chip' + (t.done ? ' ok' : ''), t.done ? '済' : 'やること'));
+      row.appendChild(el('span', 'pay-chip' + (t.done ? ' ok' : ''), t.done ? '済' : (t.every ? '毎月' : 'やること')));
       row.appendChild(el('span', 'sp', t.todoBody));
       var del = el('button', 'pay-btn', '消す'); del.type = 'button';
-      del.onclick = function () { write('p_todoDelete', { todoId: t.todoId, rev: t.rev }).then(reloadOwner); };
+      del.onclick = function () { write('p_taskDelete', { taskId: t.taskId, rev: t.rev }).then(reloadOwner); };
       row.appendChild(del);
       card.appendChild(row);
     });
@@ -192,9 +192,13 @@
     add.onclick = function () {
       add.hidden = true;
       var ta = el('textarea', 'pay-ta'); ta.maxLength = 200; ta.setAttribute('aria-label', 'やること');
-      var sv = el('button', 'pay-btn pri', '保存'); sv.type = 'button';
-      sv.onclick = function () { var v = ta.value.trim(); if (!v) return; write('p_todoSave', { customerId: c.customerId, monthKey: O.mk, body: v }).then(reloadOwner); };
-      card.appendChild(ta); card.appendChild(sv); ta.focus();
+      card.appendChild(ta);
+      [['month', '今月だけ'], ['every', '毎月']].forEach(function (sc) {
+        var sv = el('button', 'pay-btn pri', sc[1]); sv.type = 'button'; sv.style.margin = '4px';
+        sv.onclick = function () { var v = ta.value.trim(); if (!v) { ta.focus(); return; } write('p_taskSave', { customerId: c.customerId, monthKey: O.mk, body: v, scope: sc[0] }).then(reloadOwner); };
+        card.appendChild(sv);
+      });
+      ta.focus();
     };
     card.appendChild(add);
     return card;
@@ -254,9 +258,9 @@
     if (!uiOn()) return;
     post('p_popup', { customerId: customerId }).then(function (r) {
       if (!r || r.success !== true) return;   // PAY・PAY_TRAINER が off なら何も出さない
-      var n = (r.items || []).length + (r.todos || []).length;
+      var n = (r.items || []).length + (r.tasks || []).length;
       if (!n) return;
-      var key = customerId + ':' + hash(JSON.stringify([r.items.map(function (x) { return x.lineKey; }), r.todos.map(function (x) { return x.todoId + '.' + x.rev; })]));
+      var key = customerId + ':' + hash(JSON.stringify([r.items.map(function (x) { return x.lineKey; }), r.tasks.map(function (x) { return x.taskId + '.' + x.rev; })]));
       if (headEl) {
         badge(headEl, n);
         var bd = headEl.querySelector('[data-pay-badge]');
@@ -288,12 +292,12 @@
       });
       s.appendChild(row);
     });
-    (r.todos || []).forEach(function (t) {
+    (r.tasks || []).forEach(function (t) {
       var row = el('div', 'pay-row');
       row.appendChild(el('span', 'pay-chip', 'やること'));
       row.appendChild(el('span', '', t.todoBody));
       var b = el('button', 'pay-btn pri', '済'); b.type = 'button';
-      b.onclick = function () { write('p_todoDone', { todoId: t.todoId, done: true, rev: t.rev }).then(function (res) { if (res && res.success) { row.remove(); T.counts = null; } else toast('できませんでした'); }); };
+      b.onclick = function () { write('p_taskDone', { taskId: t.taskId, done: true }).then(function (res) { if (res && res.success) { row.remove(); T.counts = null; } else toast('できませんでした'); }); };
       row.appendChild(b);
       s.appendChild(row);
     });

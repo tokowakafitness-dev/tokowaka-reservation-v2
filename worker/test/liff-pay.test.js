@@ -33,7 +33,7 @@ const OFF = () => ({ success: false, code: 'PAY_OFF' });
 
 // ---- 画面の公開の印が off（既定）なら呼びもしない ----
 {
-  const { w, doc, calls } = win({ owner: true, noFlag: true, reply: () => ({ success: true, items: [{ monthKey: '2026-11', lineKey: 'k', kind: 'monthly', payAmount: 1 }], todos: [], header: {}, customers: [] }) });
+  const { w, doc, calls } = win({ owner: true, noFlag: true, reply: () => ({ success: true, items: [{ monthKey: '2026-11', lineKey: 'k', kind: 'monthly', payAmount: 1 }], tasks: [], header: {}, customers: [] }) });
   w.PayUI.ownerEntry(doc.getElementById('box')); w.PayUI.onCustomerOpen('C1', 'テスト 太郎', doc.getElementById('box')); w.PayUI.flags(() => {});
   await settle();
   ok('画面の公開の印が off なら p_* を1回も呼ばない', calls.length === 0 && !doc.getElementById('paySheet'));
@@ -50,8 +50,8 @@ const OFF = () => ({ success: false, code: 'PAY_OFF' });
 // ---- オーナーの入口 ----
 const LIST = { success: true, monthKey: '2026-11', gate: { ok: true }, header: { unpaid: 1, check: 1, paid: 0, waived: 0, dueCustomers: 2, unlinkedRows: 0, holdsPending: 0, safetyNet: 0, methodUnknown: 1 },
   customers: [
-    { customerId: 'C1', name: '<b>テスト</b> 太郎', lines: [{ lineKey: 'k1', kind: 'monthly', payAmount: 16500, state: 'unpaid', reasons: [], methodRaw: '振込', markId: null }], orphans: [], todos: [], history: [] },
-    { customerId: 'C3', name: 'テスト 次郎', lines: [{ lineKey: 'k3', kind: 'monthly', payAmount: 16500, state: 'check', reasons: ['method_unknown'], methodRaw: '', markId: null }], orphans: [], todos: [], history: [] },
+    { customerId: 'C1', name: '<b>テスト</b> 太郎', lines: [{ lineKey: 'k1', kind: 'monthly', payAmount: 16500, state: 'unpaid', reasons: [], methodRaw: '振込', markId: null }], orphans: [], tasks: [], history: [] },
+    { customerId: 'C3', name: 'テスト 次郎', lines: [{ lineKey: 'k3', kind: 'monthly', payAmount: 16500, state: 'check', reasons: ['method_unknown'], methodRaw: '', markId: null }], orphans: [], tasks: [], history: [] },
   ] };
 {
   const t = win({ owner: false, reply: () => LIST });
@@ -77,7 +77,7 @@ const LIST = { success: true, monthKey: '2026-11', gate: { ok: true }, header: {
   ok('ダイアログなしで［元に戻す］', toast && /元に戻す/.test(toast.textContent));
 }
 // ---- トレーナーのポップアップ ----
-const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind: 'monthly', payAmount: 16500 }], todos: [] };
+const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind: 'monthly', payAmount: 16500 }], tasks: [] };
 {
   let reply = POP1;
   const { w, doc, calls } = win({ owner: false, reply: (b) => (b.action === 'p_markStore' ? { success: true, markId: 'm9' } : reply) });
@@ -91,7 +91,7 @@ const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind
   head.querySelector('[data-pay-badge]').click(); await settle();
   ok('見出しの印から開き直せる', !!doc.getElementById('paySheet'));
   doc.getElementById('paySheet').remove();
-  reply = { ...POP1, todos: [{ todoId: 't1', todoBody: '<i>見本</i>', rev: 1 }] };
+  reply = { ...POP1, tasks: [{ taskId: 't1', todoBody: '<i>見本</i>', rev: 1 }] };
   w.PayUI.onCustomerOpen('C1', 'テスト 太郎', head); await settle();
   const s2 = doc.getElementById('paySheet');
   ok('中身が変わればまた出る', !!s2);
@@ -108,7 +108,7 @@ const POP1 = { success: true, items: [{ monthKey: '2026-11', lineKey: 'k1', kind
   ok('localStorage が投げても出る（安全側）', !!doc.getElementById('paySheet'));
 }
 {
-  const { w, doc } = win({ owner: false, reply: () => ({ success: true, items: [], todos: [] }) });
+  const { w, doc } = win({ owner: false, reply: () => ({ success: true, items: [], tasks: [] }) });
   w.PayUI.onCustomerOpen('C1', 'テスト 太郎', doc.getElementById('box')); await settle();
   ok('出すものが無ければ出さない', !doc.getElementById('paySheet') && !doc.querySelector('[data-pay-badge]'));
 }

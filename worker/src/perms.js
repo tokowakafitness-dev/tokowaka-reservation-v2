@@ -121,18 +121,18 @@ const TABLE = {
 
   // ---- 支払いの記録・毎月のやること（設計75 段A）----
   //   ★customer・guest には何も載せない（I-PAY6）。役割で分けたいものは操作名を分ける（関数の中に役割の if を書かない）
-  //   ★オーナーは trainer を継承する＝p_popup・p_flags・p_markStore・p_undoOwn・p_todoDone も呼べる
+  //   ★オーナーは trainer を継承する＝p_popup・p_flags・p_markStore・p_undoOwn・p_taskDone も呼べる
   'p_ownerList':        ['owner'],     // 月の全員の行・状態・理由・額・見出しの数
   'p_markOwner':        ['owner'],     // 済（5つの方法）・免除・一括（月ごとの paid の束）
   'p_undo':             ['owner'],     // どの記録でも取り消し・束の取り消し
   'p_resolve':          ['owner'],     // 効かなくなった記録の付け替え・解決済み
-  'p_todoSave':         ['owner'],
-  'p_todoDelete':       ['owner'],
+  'p_taskSave':         ['owner'],     // 共通のタスク（改訂16）：今は宛先 trainer・毎月だけ受ける
+  'p_taskDelete':       ['owner'],
   'p_popup':            ['trainer'],   // 1人の会員の未払い（額つき）とやること
   'p_flags':            ['trainer'],   // 見られる会員ごとの数だけ
   'p_markStore':        ['trainer'],   // 店頭（現金・PayPay）で受けたものだけ
   'p_undoOwn':          ['trainer'],   // 自分が付けた記録を10分以内だけ
-  'p_todoDone':         ['trainer'],
+  'p_taskDone':         ['trainer'],   // 今の回の済・取り消し（宛先 trainer の task だけ）
 
   // ---- 顧客マスタ ----
   'customerCreate':   ['trainer'],

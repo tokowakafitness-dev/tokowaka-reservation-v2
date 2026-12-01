@@ -78,7 +78,7 @@ D1                      その写し ＋ D1で作った枠・引当
 | `squad_digest` / `squad_reads` / `squad_report`（保全部隊が読む口・migration 0040・設計68） | kind（digest／beat）／day（JST）／id=1 | `/squad/digest`（GAS・合言葉・許可リストで組み直した本文だけ・snap_at の新しい側だけ・1種類1行）／`/squad/status` の加算（★部隊の鍵が合った後だけ・1日200回を1つの条件付き UPSERT で）／`/squad/report`（部隊の鍵・★SQUAD_REPORT=on のときだけ・1日6件）・心拍の応答で渡す（handed_at・hand_n：ack が無いまま2時間で渡し直し3回まで）・`/squad/report/ack`（GAS） | `/squad/status`（部隊）・`/quota/status?squad=1`（日次点検 squad_quiet） | 履歴を持たない（上書き）。★氏名・会員番号・自由文の列が無い（I-SQ1）。squad_reads は1日1行ずつ増える（消さない・年に365行） |
 | `write_shadow_log` / `write_shadow_stat` / `calendar_arrival_log` / `fresh_delay_log`（設計54 S1a・migration 0036） | n（GAS が作る8桁の乱数）／(day,key)／id | `/writeshadow`（GAS の送る段から・判定して記録）／calsync の差分（M2）／`/quota/rebuild`（M3）。★WRITE_SHADOW が厳密に "on" のときだけ書く | `/writeshadow/status`（日次点検・作業依頼）| 14日／30日で消す（status の呼び出しで1回50行まで）。★顧客ID・予約ID・予定ID・氏名の列が無い（I84） |
 | `line_wh_seen` / `line_wh_alert` / `line_body_testers` / `line_body_state` / `line_wh_stat` / `line_perf_log`（公式 LINE の受け口・migration 0043・設計72） | event_id（nonce UNIQUE）／kind／customer_id／k／(day,key)／id | `/line/webhook`（★署名が通った後・**オーナーの体重のイベントだけ**受付を応答の前に1つの batch。それ以外は何も置かず本文そのまま GAS へ）・体重の処理（`bodyWrite` を通る）・見回り（`scheduled`・5分ごと）・`/line/testers`（GAS・合言葉・丸ごと入れ替え） | `/line/webhook`（名簿×ONLY の解決・待ち）・見回り・`/quota/status?linewh=1` | seen 3日・stat／perf 30日・state は期限（最長300秒）。★LINE ID を置かない・customer_id は `line_body_*` だけ（I-LW8） |
-| `pay_marks` / `pay_groups` / `pay_todos` / `pay_snapshot_*` / `pay_merge_holds`（支払いの記録・migration 0044・設計75 段A） | id（Worker）／group_id／todo_id／(batch_id, …)／req_id | p_*（オーナー・トレーナー・入口で PAY・PAY_TRAINER）・`/pay/snapshot`（GAS・合言葉・回ごとに丸ごと切り替え）・`/pay/merge`（GAS・prepare→commit） | p_ownerList・p_popup・p_flags（★払われるはずは calc_contract_rows から毎回計算・I-PAY3） | 記録は消さない（追記だけ）。スナップショットは今の回と1つ前だけ残す。★氏名・LINE ID を置かない |
+| `pay_marks` / `pay_groups` / `tasks` / `task_marks` / `pay_snapshot_*` / `pay_merge_holds`（支払いの記録・共通のタスク・migration 0044・設計75 段A／改訂16） | id（Worker）／group_id／task_id／id／(batch_id, …)／req_id | p_*（オーナー・トレーナー・入口で PAY・PAY_TRAINER）・`/pay/snapshot`（GAS・合言葉・回ごとに丸ごと切り替え）・`/pay/merge`（GAS・prepare→commit） | p_ownerList・p_popup・p_flags（★払われるはずは calc_contract_rows から毎回計算・I-PAY3。tasks は宛先 trainer・both だけ読む＝会員向けの窓口は読まない・I-TASK1） | 記録は消さない（追記だけ）。スナップショットは今の回と1つ前だけ残す。★氏名・LINE ID を置かない |
 
 ### 2-3b. 顧客カルテ（設計28・★Worker だけが書く・D1 が唯一の正本）
 | 表 | 主キー | 書くのは | 読むのは | 備考 |
@@ -351,6 +351,8 @@ trg_alloc_return_pack       同
 | I-PAY7 | **`calc_meta` に支払いの鍵を足さない。支払いの写しは /pay/snapshot（ingest の種類でない）で、世代を進めない。GAS では独立の段で、計算入力の4つが送れた回だけ同じ batchId で送る・失敗しても既存の入力を止めない** | `gas-pay.test.js` G2・G3・G5・`pay.test.js`（T3c） |
 | I-PAY8 | **ログ・点検・端末の保存に氏名・やることの本文を出さない（p_ の失敗は action と INTERNAL だけ・端末にはハッシュと日付だけ）。GAS が送るのは customer_id・行の鍵・月ごとの数だけ** | `pay.test.js`（T9）・`liff-pay.test.js`・`gas-pay.test.js` G1 |
 | I-PAY9 | **スナップショットは回ごとに丸ごと切り替え、期待の件数が全部そろった回だけを読む（途中のかたまり・件数の違い・古い回の遅れた final では切り替えない）** | `pay.test.js`（T3c）・`gas-pay.test.js` G2 |
+| I-TASK1 | **共通のタスク（設計75 改訂16）：宛先 member の項目は会員の画面・会員向けの窓口・トレーナーへの読み出しのどこにも出ない（今回）。全部の書く窓口（p_taskSave・p_taskDelete・p_taskDone）が task を読み直し、audience=trainer・recurrence=monthly・author=owner・生きている・見られる会員でなければ断る。作った後に customer_id・audience・recurrence・valid_from は変えない** | `pay.test.js` の T-TASK 節（member の行の全窓口拒否・popup／ownerList／flags の除外・会員向けの窓口のコードに tasks の SQL が無い） |
+| I-TASK2 | **task_marks は追記だけ。1つの回に生きた done は最大1つ（二重の done は 409・2つ目の undo は表の部分 UNIQUE で断る）。期間の外・消した task には書けない。回は JST の当月** | `pay.test.js` の T-TASK 節・T7（CHECK） |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
