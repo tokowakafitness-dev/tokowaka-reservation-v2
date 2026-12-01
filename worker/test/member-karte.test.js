@@ -579,7 +579,7 @@ let dayNote, addNote;
   ok('13-1c ★MEMBER_KARTE_NOTES も [vars] に有効な行として書かない（指導の履歴は準備中・2026-12-01 オーナー決定）', !/^MEMBER_KARTE_NOTES\s*=/m.test(vars));
   const DOC = readFileSync(join(ROOT, 'ops/MODEL.md'), 'utf8');
   const rows = DOC.split('\n').filter((l) => /^\| I-M\d+ \|/.test(l));
-  ok('13-2 地図の §3 に I-M1〜I-M10', rows.length === 10 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
+  ok('13-2 地図の §3 に I-M1〜I-M11', rows.length === 11 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
   const have = new Set(readdirSync(HERE));
   const bad = rows.filter((l) => {
     const files = (l.match(/`([a-z0-9-]+\.test\.js)`/g) || []).map((x) => x.replace(/`/g, ''));
@@ -686,6 +686,53 @@ function same38(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   env.MEMBER_KARTE_NOTES = 'on';
   const on = await call('U_C1', 'c_myKarte', {});
   ok('17-4 厳密に "on" のときだけ notes が載る', on.status === 200 && Array.isArray(on.notes) && on.notes.length >= 1);
+}
+
+// ================= 18. 体重の出所：店舗／ご自身（2026-12-01 オーナー決定・線を2本に） =================
+//   規則（body-series.js sourceTag・MealAi.js 1327 と同じ）：測定元に 'inbody' を含めば店舗、それ以外はご自身
+{
+  env.MEMBER_KARTE = 'on';
+  d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, created_at, updated_at) VALUES ('C4', '見本四', 'U_C4', 'T1', 1, 1)`);
+  fresh();
+  const ins = d.prepare(`INSERT INTO body_measurements (customer_id, measured_date, source_raw, origin, origin_key, sheet_order, weight_kg, body_fat_pct, skeletal_muscle_kg, created_at, updated_at)
+    VALUES ('C4', ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`);
+  ins.run(dayOffset(-40), 'inbody570', 'sheet', 'fzV:body_log:40', 1, 75, 30, 27);        // シートの「inbody を含む文字」＝店舗
+  ins.run(dayOffset(-35), 'self', 'sheet', 'fzV:body_log:41', 2, 74.6, null, null);         // シートの自己申告＝ご自身
+  ins.run(dayOffset(-20), '', 'sheet', 'fzV:body_log:42', 3, 74.1, null, null);             // 測定元が空＝ご自身（店舗に倒さない・既存の規則）
+  ins.run(dayOffset(-10), 'trainer:inbody', 'd1', null, null, 73.2, 28.5, 27.4);            // トレーナーの入力＝店舗
+  ins.run(dayOffset(-10), 'self', 'd1', null, null, 73.8, null, null);                      // 同じ日に公式 LINE（後に書かれた＝混ぜた値はこちら）
+  ins.run(dayOffset(-3), 'self', 'd1', null, null, 72.9, null, null);                       // 公式 LINE だけの日
+  ins.run(dayOffset(-3), 'self', 'd1', null, null, 72.7, null, null);                       // 同じ日・同じ出所が2つ＝後勝ち
+  const me = await call('U_C4', 'c_myKarte', {});
+  const b = me.body || {};
+  const at = (dd) => (b.series || []).find((x) => x.date === dd) || {};
+  ok('18-1 ★出所の振り分け：inbody570（シート）・trainer:inbody は店舗、self・空はご自身',
+     at(dayOffset(-40)).weightStore === 75 && at(dayOffset(-40)).weightSelf === null
+     && at(dayOffset(-35)).weightSelf === 74.6 && at(dayOffset(-35)).weightStore === null
+     && at(dayOffset(-20)).weightSelf === 74.1 && at(dayOffset(-20)).weightStore === null, JSON.stringify(b.series));
+  const both = at(dayOffset(-10));
+  ok('18-2 ★同じ日に両方：店舗 73.2・ご自身 73.8 を別々に持つ・混ぜた値（weight）は今までどおり後勝ち＝73.8・その出所は self',
+     both.weightStore === 73.2 && both.weightSelf === 73.8 && both.weight === 73.8 && both.weightSource === 'self' && both.fat === 28.5 && both.muscle === 27.4, JSON.stringify(both));
+  const selfOnly = at(dayOffset(-3));
+  ok('18-3 ★片方だけの日：ご自身だけ（同じ出所が2つなら後勝ち 72.7）・店舗は null', selfOnly.weightSelf === 72.7 && selfOnly.weightStore === null && selfOnly.weight === 72.7 && selfOnly.weightSource === 'self', JSON.stringify(selfOnly));
+  ok('18-4 ★店舗だけの日：weightSource は store・weight と weightStore は同じ', at(dayOffset(-40)).weightSource === 'store' && at(dayOffset(-40)).weight === 75);
+  ok('18-5 ★互換：混ぜた weight の並びは今までと同じ（日ごと1点）', (b.series || []).map((x) => x.weight).join(',') === '75,74.6,74.1,73.8,72.7', JSON.stringify((b.series || []).map((x) => x.weight)));
+  ok('18-6 ★どの点も weight が在れば weightSource が指す側の値と一致する（取り違えの検出）',
+     (b.series || []).every((x) => x.weight == null || (x.weightSource === 'store' ? x.weightStore === x.weight : x.weightSelf === x.weight)));
+  const rc = b.recent || [];
+  ok('18-7 ★最近の記録は日×出所の行（同じ日に両方なら2行・店舗が先）・新しい→古い',
+     JSON.stringify(rc.map((r) => [r.date, r.source, r.weight])) === JSON.stringify([[dayOffset(-3), 'self', 72.7], [dayOffset(-10), 'store', 73.2], [dayOffset(-10), 'self', 73.8], [dayOffset(-20), 'self', 74.1], [dayOffset(-35), 'self', 74.6], [dayOffset(-40), 'store', 75]]), JSON.stringify(rc));
+  ok('18-8 ★体脂肪率・骨格筋量は店舗の行に付く（ご自身の行に店舗の値を混ぜない）', rc[1].fat === 28.5 && rc[1].muscle === 27.4 && rc[2].fat === null && rc[2].muscle === null, JSON.stringify(rc.slice(1, 3)));
+  ok('18-9 最新はご自身の 72.7（weightSource=self）・前回は混ぜた 73.8', b.latest && b.latest.weight === 72.7 && b.latest.weightSource === 'self' && b.prev && b.prev.weight === 73.8);
+  ok('18-10 ★測定元の文字そのものは返さない', !/inbody570|trainer:inbody|source_raw/.test(JSON.stringify(me)));
+  const pv = await call('U_T1', 'k_memberPreview', { customerId: 'C4' });
+  ok('18-11 ★お客様の見え方も同じ体の記録（食い違わない・I-M7）', pv.status === 200 && JSON.stringify(pv.body) === JSON.stringify(b), JSON.stringify(pv.body).slice(0, 200));
+  //   体重の無い店舗の行（体脂肪率だけ）は weightStore を作らない
+  ins.run(dayOffset(-1), 'inbody', 'd1', null, null, null, 27.9, null);
+  const me2 = await call('U_C4', 'c_myKarte', {});
+  const f1 = (me2.body.series || []).find((x) => x.date === dayOffset(-1)) || {};
+  ok('18-12 体脂肪率だけの店舗の日：weight・weightStore・weightSelf・weightSource は null・最近の記録は店舗の行', f1.weight === null && f1.weightStore === null && f1.weightSelf === null && f1.weightSource === null && f1.fat === 27.9
+     && me2.body.recent[0].source === 'store' && me2.body.recent[0].weight === null, JSON.stringify(f1));
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 会員画面 C2（入口から） 検証: ${pass} passed / ${fail} failed`);

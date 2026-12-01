@@ -33,6 +33,15 @@ export function compareRows(a, b) {
 }
 
 /**
+ * 出所の振り分け（1か所だけ）：測定元の文字列に 'inbody' を**含めば** 'i'（店舗）、それ以外は 's'（自己）
+ *   'trainer:inbody'（トレーナーの入力）・シートの 'inbody' を含む文字 → 'i'／'self'（公式 LINE）・空・その他 → 's'
+ *   ★会員のカルテ（member-karte.js）の店舗／ご自身の分け方もこの関数を通る（トレーナーのカルテの s と食い違わない）
+ */
+export function sourceTag(raw) {
+  return String(raw == null ? '' : raw).indexOf('inbody') >= 0 ? 'i' : 's';
+}
+
+/**
  * rows: body_measurements の行（削除済みは呼ぶ側で除く）
  * 返り値：[{ d, w, pbf, lean, tbw, vis, fat, smm, chest, arm, waist, hip, thigh, s:{鍵:'i'|'s'} }]（日付の昇順）
  */
@@ -43,7 +52,7 @@ export function synthesizeBody(rows) {
     const d = String(r.measured_date || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
     const rec = byDate[d] || { d, s: {} };
-    const tag = String(r.source_raw || '').indexOf('inbody') >= 0 ? 'i' : 's';
+    const tag = sourceTag(r.source_raw);
     for (const [col, key] of BODY_FIELDS) {
       const v = Number(r[col]);
       if (v) { rec[key] = v; rec.s[key] = tag; }
