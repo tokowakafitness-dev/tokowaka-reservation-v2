@@ -187,6 +187,14 @@ function mergeMembers(keepId, dropId, apply) {
       Logger.log(log.join('\n')); return;
     }
 
+    // --- 設計75：支払いの記録へ統合の保留を先に伝える（失敗したら統合を中止＝シートを触らない） ---
+    var payReq = _mmPayReqId(keepId, dropId);
+    var pr = _mmPayMerge({ stage: 'prepare', from: dropId, to: keepId, reqId: payReq });
+    if (!pr.ok && !pr.payOff) {
+      say('❌ 支払いの記録に統合の保留を置けませんでした（' + pr.why + '）。統合を中止しました（何も書き換えていません）。');
+      Logger.log(log.join('\n')); return;
+    }
+
     // --- ここから書き換え ---
     for (var u = 0; u < targets.length; u++) {
       rsh.getRange(targets[u].row, 3).setValue(keepId);   // C列＝customer_id
@@ -205,8 +213,46 @@ function mergeMembers(keepId, dropId, apply) {
     say('');
     say('✅ 完了：予約 ' + moved + '件を付け替え、' + dropId + ' を「統合済み」にしました。');
     say('次に pushToEdgeAll を1回実行して、写しにも反映してください。');
+    //   ★設計75：シートを書き換えた後に確定（carry）。失敗したら保留が残る＝両方の会員は「確認が要る」のまま
+    if (!pr.payOff) {
+      var pc = _mmPayMerge({ stage: 'commit', reqId: payReq });
+      if (pc.ok) say('✅ 支払いの記録の統合を確定しました。');
+      else say('⚠️ 支払いの記録の統合を確定できませんでした（' + pc.why + '）。次を実行してください：mergeMembersCommitPay(\'' + keepId + "', '" + dropId + "')");
+    }
   } finally {
     if (apply) { try { lock.releaseLock(); } catch (e) {} }
   }
   Logger.log(log.join('\n'));
 }
+
+// ============================================================
+// 設計75：会員の統合を支払いの記録へ伝える（prepare → シート → commit・取り消しは無い）
+//   ★同じ2人なら同じ番号（再送しても同じ）。氏名を送らない（customer_id だけ）
+// ============================================================
+function _mmPayReqId(keepId, dropId) {
+  var dg = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(dropId) + '|' + String(keepId), Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < dg.length; i++) { var b = (dg[i] + 256) % 256; hex += ('0' + b.toString(16)).slice(-2); }
+  return 'mg-' + hex.slice(0, 40);
+}
+function _mmPayMerge(body) {
+  try {
+    var url = _edgeProp('EDGE_URL'), secret = _edgeProp('EDGE_SECRET');
+    if (!url || !secret) return { ok: false, why: 'EDGE_URL / EDGE_SECRET が未設定' };
+    var res = UrlFetchApp.fetch(url.replace(/\/+$/, '') + '/pay/merge', {
+      method: 'post', contentType: 'application/json', headers: { 'X-Ingest-Secret': secret },
+      payload: JSON.stringify(body), muteHttpExceptions: true
+    });
+    var code = res.getResponseCode(), j = null;
+    try { j = JSON.parse(res.getContentText()); } catch (e) { j = null; }
+    if (code === 503 && j && j.code === 'PAY_OFF') return { ok: false, payOff: true, why: 'PAY_OFF' };
+    if (code === 200 && j && j.success) return { ok: true };
+    return { ok: false, why: 'HTTP ' + code + (j && j.code ? ' ' + j.code : '') };
+  } catch (e) { return { ok: false, why: String(e && e.message).slice(0, 100) }; }
+}
+/** 統合の確定だけをやり直す（mergeMembers の commit が失敗したとき） */
+function mergeMembersCommitPay(keepId, dropId) {
+  var r = _mmPayMerge({ stage: 'commit', reqId: _mmPayReqId(String(keepId || '').trim(), String(dropId || '').trim()) });
+  Logger.log(r.ok ? '✅ 支払いの記録の統合を確定しました。' : '❌ 確定できませんでした（' + r.why + '）');
+}
+

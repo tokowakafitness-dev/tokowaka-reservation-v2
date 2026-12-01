@@ -78,6 +78,7 @@ D1                      その写し ＋ D1で作った枠・引当
 | `squad_digest` / `squad_reads` / `squad_report`（保全部隊が読む口・migration 0040・設計68） | kind（digest／beat）／day（JST）／id=1 | `/squad/digest`（GAS・合言葉・許可リストで組み直した本文だけ・snap_at の新しい側だけ・1種類1行）／`/squad/status` の加算（★部隊の鍵が合った後だけ・1日200回を1つの条件付き UPSERT で）／`/squad/report`（部隊の鍵・★SQUAD_REPORT=on のときだけ・1日6件）・心拍の応答で渡す（handed_at・hand_n：ack が無いまま2時間で渡し直し3回まで）・`/squad/report/ack`（GAS） | `/squad/status`（部隊）・`/quota/status?squad=1`（日次点検 squad_quiet） | 履歴を持たない（上書き）。★氏名・会員番号・自由文の列が無い（I-SQ1）。squad_reads は1日1行ずつ増える（消さない・年に365行） |
 | `write_shadow_log` / `write_shadow_stat` / `calendar_arrival_log` / `fresh_delay_log`（設計54 S1a・migration 0036） | n（GAS が作る8桁の乱数）／(day,key)／id | `/writeshadow`（GAS の送る段から・判定して記録）／calsync の差分（M2）／`/quota/rebuild`（M3）。★WRITE_SHADOW が厳密に "on" のときだけ書く | `/writeshadow/status`（日次点検・作業依頼）| 14日／30日で消す（status の呼び出しで1回50行まで）。★顧客ID・予約ID・予定ID・氏名の列が無い（I84） |
 | `line_wh_seen` / `line_wh_alert` / `line_body_testers` / `line_body_state` / `line_wh_stat` / `line_perf_log`（公式 LINE の受け口・migration 0043・設計72） | event_id（nonce UNIQUE）／kind／customer_id／k／(day,key)／id | `/line/webhook`（★署名が通った後・**オーナーの体重のイベントだけ**受付を応答の前に1つの batch。それ以外は何も置かず本文そのまま GAS へ）・体重の処理（`bodyWrite` を通る）・見回り（`scheduled`・5分ごと）・`/line/testers`（GAS・合言葉・丸ごと入れ替え） | `/line/webhook`（名簿×ONLY の解決・待ち）・見回り・`/quota/status?linewh=1` | seen 3日・stat／perf 30日・state は期限（最長300秒）。★LINE ID を置かない・customer_id は `line_body_*` だけ（I-LW8） |
+| `pay_marks` / `pay_groups` / `pay_todos` / `pay_snapshot_*` / `pay_merge_holds`（支払いの記録・migration 0044・設計75 段A） | id（Worker）／group_id／todo_id／(batch_id, …)／req_id | p_*（オーナー・トレーナー・入口で PAY・PAY_TRAINER）・`/pay/snapshot`（GAS・合言葉・回ごとに丸ごと切り替え）・`/pay/merge`（GAS・prepare→commit） | p_ownerList・p_popup・p_flags（★払われるはずは calc_contract_rows から毎回計算・I-PAY3） | 記録は消さない（追記だけ）。スナップショットは今の回と1つ前だけ残す。★氏名・LINE ID を置かない |
 
 ### 2-3b. 顧客カルテ（設計28・★Worker だけが書く・D1 が唯一の正本）
 | 表 | 主キー | 書くのは | 読むのは | 備考 |
@@ -341,6 +342,15 @@ trg_alloc_return_pack       同
 | I-LW7 | **転送の結果は必ず数える（成功も・往復の ms を perf の 転送 に）** | `line-webhook.test.js` W5 |
 | I-LW8 | **新しい表・console・状態の口・警報の文に LINE ID・氏名・メッセージの本文・体重の値・customer_id（`line_body_*` を除く）・ONLY の値・whToken・鍵を出さない**。テスターは GAS が customer_id だけを送る | `line-webhook.test.js` W7、`gas-line-testers.test.js` G1 |
 | I-LW9 | **警報・開通の知らせの宛先は ONLY に一致する1人（オーナー）の LINE だけ**（0人・2人以上・ONLY なし → 送らない・alert_fail）。種類ごとに6時間に1通・1日4通・送れなければ間引きを消費しない・同時の見回りでも1通。★見回りそのものの停止を GAS の日次点検が見る（`line_webhook`）のは後続（未実装） | `line-webhook.test.js` W9 |
+| I-PAY1 | **支払い（設計75）：額を決められない行・支払い方を決められない行は `unpaid`（未払い）にしない（`check`）。締めの日は支払い方ごと（自動の継続決済＝17日・振込とその他＝25日・JST の翌日 0:00 から）。支払い方の許可の一覧は完全一致だけ（P1 まで空＝全部 check）** | `pay-due.test.js`（T1・T1b・締めの日の境目）・`pay.test.js`（入口から：許可の一覧が空なら unpaid 0） |
+| I-PAY2 | **calcContracts・calcMeta・paySnapshot が同じ batchId で揃い45分以内でない月・列の地図が無い月・スナップショットの月の数が無い月は、未払いを1件も言わない。スナップショットに無い契約行（完全同期まで残る古い idx の行）は数えない・行数が合わない会員は check** | `pay-due.test.js`（門・順1）・`pay.test.js`（T3・T3b・T3c） |
+| I-PAY3 | **`pay_marks` は追記だけ（取り消しは undo を足す・undo の undo はしない・2つ目の undo は表で断る）。払われるはずの額は表に保存せず契約の写しから毎回出す** | `pay.test.js`（T4・T7 CHECK と UNIQUE）・`pay-due.test.js`（還元の規則） |
+| I-PAY4 | **付けた記録は同じ指紋・同じ額のときだけ効く。resolve・carry は系列の根まで有効なときだけ効く。効かなくなった記録はオーナーが resolve か dismiss で解くまで仮の行（check）として出し、その間の同じ種類の新しい行は unpaid にしない。会員の統合（prepare→シート→commit・取り消しなし）で済は外れず、保留の間は両方の会員が check** | `pay-due.test.js`（T4 還元）・`pay.test.js`（契約を直した後・一括・統合・安全網）・`gas-pay.test.js` G6 |
+| I-PAY5 | **トレーナーが付けられるのは店頭（現金・PayPay）で、unpaid か open の行・見られる会員だけ。トレーナーに返すのは unpaid の行（額つき）とやることだけ（check・open・済・他の会員・合計は返さない）。トレーナー向けは PAY_TRAINER が 'on' のときだけ** | `pay.test.js`（ポップアップ・p_flags・p_markStore）・`liff-pay.test.js` |
+| I-PAY6 | **customer・guest から p_* に届く道が無い（許可表に載せない）。応答は役割ごとに組み立て、customer・guest の REDACT にも payAmount・payTotal・todoBody・methodRaw を足す。停止スイッチ PAY は 'on' 以外で 503（/pay/snapshot・/pay/merge も）** | `pay.test.js`（T5・停止スイッチ） |
+| I-PAY7 | **`calc_meta` に支払いの鍵を足さない。支払いの写しは /pay/snapshot（ingest の種類でない）で、世代を進めない。GAS では独立の段で、計算入力の4つが送れた回だけ同じ batchId で送る・失敗しても既存の入力を止めない** | `gas-pay.test.js` G2・G3・G5・`pay.test.js`（T3c） |
+| I-PAY8 | **ログ・点検・端末の保存に氏名・やることの本文を出さない（p_ の失敗は action と INTERNAL だけ・端末にはハッシュと日付だけ）。GAS が送るのは customer_id・行の鍵・月ごとの数だけ** | `pay.test.js`（T9）・`liff-pay.test.js`・`gas-pay.test.js` G1 |
+| I-PAY9 | **スナップショットは回ごとに丸ごと切り替え、期待の件数が全部そろった回だけを読む（途中のかたまり・件数の違い・古い回の遅れた final では切り替えない）** | `pay.test.js`（T3c）・`gas-pay.test.js` G2 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。

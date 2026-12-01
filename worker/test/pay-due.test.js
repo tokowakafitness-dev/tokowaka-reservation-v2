@@ -1,0 +1,192 @@
+// 設計75 段A：払われるはずの行と状態の決め方（純粋な関数）の検査
+//   T1・T1b（規則と値の読み方）・T2（判定できないは unpaid にならない・決め方の表・締めの日の境目）・T4 の還元の規則
+//   実行: node worker/test/pay-due.test.js
+//   ★会員・金額は架空の値だけ
+import {
+  parseAmount, methodClass, payLinesFor, payGate, decideStates, reduceMarks, overdueFromMs, monthStartMs, addMonths,
+  PAY_METHOD_AUTO, PAY_METHOD_MANUAL, _setPayAllowForTest,
+} from '../src/lib/pay-due.js';
+import { HEADERS, COLS, row } from './_pay-fixture.mjs';
+
+let pass = 0, fail = 0;
+function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
+
+const META = { cols: COLS, headers: HEADERS };
+const JST = 9 * 3600000;
+const day = (mk, d) => monthStartMs(mk) + (d - 1) * 86400000;   // その月の d 日 0:00（JST）
+const MK = '2026-11';
+const rowsOf = (list) => list.map((o, i) => ({ row_key: 'C1#' + i, row: row(o), start_ms: o.start ?? day(MK, 1), end_ms: o.end ?? day('2027-04', 30) }));
+const ALLOW = { auto: ['カード継続', '口座振替'], manual: ['振込', '現金'] };
+
+// ---------------- T1b 値の読み方 ----------------
+ok('T1b 数', parseAmount(16500) === 16500);
+ok('T1b 「16,500円」', parseAmount(' 16,500円 ') === 16500 && parseAmount('¥3,300') === 3300);
+for (const bad of ['2026-11-01T00:00:00.000Z', '1929/07/23', 1.5, -1, '1e5', NaN, Infinity, '', null, true, '16500.0', '-300', 2 ** 60])
+  ok('T1b 受けない ' + JSON.stringify(bad), parseAmount(bad) === null);
+
+// ---------------- 支払い方 ----------------
+ok('許可の一覧は空のまま（P1 待ち）', PAY_METHOD_AUTO.length === 0 && PAY_METHOD_MANUAL.length === 0);
+ok('空の一覧では全部判定できない', methodClass('カード継続') === null && methodClass('振込') === null);
+ok('完全一致だけ（全角半角・空白は畳む）', methodClass(' カード継続 ', ALLOW) === 'auto' && methodClass('振込', ALLOW) === 'manual');
+ok('部分一致しない', methodClass('カード継続（旧）', ALLOW) === null && methodClass('振', ALLOW) === null && methodClass('', ALLOW) === null);
+ok('両方にある値は判定できない', methodClass('x', { auto: ['x'], manual: ['x'] }) === null);
+
+// ---------------- T1 規則 ----------------
+async function lines(list, mk = MK, allow = ALLOW, meta = META) { return payLinesFor(rowsOf(list), meta, mk, allow); }
+{
+  const r = await lines([{ freq: 4, price: 16500 }]);
+  ok('R6 月額は毎月の単価・due', r.lines.length === 1 && r.lines[0].kind === 'monthly' && r.lines[0].amount === 16500 && r.lines[0].base === 'due', JSON.stringify(r));
+  const r0 = await lines([{ freq: 4, price: 16500 }], MK, { auto: [], manual: [] });
+  ok('支払い方を判定できない月額は check（method_unknown）', r0.lines[0].base === 'check' && r0.lines[0].reasons.includes('method_unknown'));
+  const rk = await lines([{ freq: 0, price: 3300 }]);
+  ok('休会（頻度0・3,300円）はそのまま出る', rk.lines[0].amount === 3300 && rk.lines[0].base === 'due');
+  const re = await lines([{ freq: 4, price: 16500, method: '' }]);
+  ok('残数方式が空でも月額（残数の計算と同じ）', re.lines[0].kind === 'monthly' && re.lines[0].base === 'due');
+  const rm = await lines([{ freq: 4, price: 16500, start: day(MK, 10) }]);
+  ok('R5 月途中に始まる月額は check（R6 より先）', rm.lines[0].base === 'check' && rm.lines[0].reasons.includes('monthly_mid_start'));
+  const rt = await lines([{ method: 'チケット', ticket: 4, price: 5500, start: day(MK, 3), end: day(MK, 30) }]);
+  ok('R4 チケットは開始日の月に単価×枚数', rt.lines[0].kind === 'ticket' && rt.lines[0].amount === 22000 && rt.lines[0].base === 'due');
+  const rt2 = await lines([{ method: 'チケット', ticket: 4, price: 5500, start: day('2026-10', 3), end: day(MK, 30) }]);
+  ok('R4 開始日の月でなければ行が無い', rt2.lines.length === 0);
+  const rt0 = await lines([{ method: 'チケット', ticket: 4, price: 0, start: day(MK, 3) }]);
+  ok('R4 0円のつなぎ行は none', rt0.lines[0].base === 'none');
+  const rh = await lines([{ type: 'HPB体験', freq: '', price: '' }]);
+  ok('R1 HPB は none（頻度・単価が空でも amount_unreadable にならない）', rh.lines[0].base === 'none' && !rh.lines[0].reasons.length, JSON.stringify(rh.lines));
+  const rr = await lines([{ type: 'レンタル', freq: 4, price: 0 }]);
+  ok('R2 レンタルは check（kind_unknown）', rr.lines[0].base === 'check' && rr.lines[0].reasons.includes('kind_unknown'));
+  const rp = await lines([{ course: 'ペア', freq: 4, price: 9000 }]);
+  ok('R3 ペアは check（pair_unknown）', rp.lines[0].base === 'check' && rp.lines[0].reasons.includes('pair_unknown'));
+  const rd = await lines([{ freq: 4, price: '2026-11-01T00:00:00.000Z' }]);
+  ok('単価が日付の文字列は check（amount_unreadable）', rd.lines[0].base === 'check' && rd.lines[0].reasons.includes('amount_unreadable'));
+  const rov = await lines([{ freq: 4, price: 16500 }, { freq: 6, price: 22000 }]);
+  ok('同じ月に月額が2つ → 両方 check（overlap）', rov.lines.length === 2 && rov.lines.every((l) => l.base === 'check' && l.reasons.includes('overlap')));
+  const rdu = await lines([{ method: 'チケット', ticket: 2, price: 5500, start: day(MK, 3) }, { method: 'チケット', ticket: 2, price: 5500, start: day(MK, 3) }]);
+  ok('同じ指紋の行が2つ → 両方 check（duplicate_row）', rdu.lines.length === 2 && rdu.lines.every((l) => l.reasons.includes('duplicate_row')));
+  const rj = await lines([{ method: 'チケット', ticket: 1, price: 5500, join: 11000, start: day(MK, 3) }]);
+  ok('入会金は開始日の月に1行', rj.lines.some((l) => l.kind === 'join' && l.amount === 11000 && l.base === 'due'));
+  const rj2 = await lines([{ freq: 4, price: 16500, join: 'あり' }]);
+  ok('入会金が読めなければ check', rj2.lines.some((l) => l.kind === 'join' && l.base === 'check'));
+  const meta2 = { cols: COLS, headers: HEADERS.map((h, i) => (i === 14 ? '入会金（旧）' : h)) };
+  const rs = await lines([{ freq: 4, price: 16500 }], MK, ALLOW, meta2);
+  ok('入会金の列が2つ → 月全体に schema', rs.monthReasons.includes('schema'));
+  const rnp = await payLinesFor([{ row_key: 'C1#0', row: row({ freq: 4, price: 16500 }), start_ms: null, end_ms: null }], META, MK, ALLOW);
+  ok('期間が無い行は check（no_period）', rnp.lines[0].base === 'check' && rnp.lines[0].reasons.includes('no_period'));
+  const a = await lines([{ freq: 4, price: 16500 }]);
+  const b = await payLinesFor([{ row_key: 'C1#99', row: row({ freq: 4, price: 16500 }), start_ms: day(MK, 1), end_ms: day('2027-04', 30) }], META, MK, ALLOW);
+  ok('指紋は行の位置（row_key）で変わらない', a.lines[0].lineKey === b.lines[0].lineKey);
+  const c = await payLinesFor([{ row_key: 'C1#0', row: Object.assign(row({ freq: 4, price: 16500 }), { 3: '別の担当' }), start_ms: day(MK, 1), end_ms: day('2027-04', 30) }], META, MK, ALLOW);
+  ok('指紋は担当で変わらない', a.lines[0].lineKey === c.lines[0].lineKey);
+}
+
+{
+  const r = await payLinesFor(rowsOf([{ freq: 4, price: 16500 }]), null, MK, ALLOW);
+  ok('列の地図が無ければ月全体に no_meta', r.monthReasons.includes('no_meta') && r.lines.length === 0);
+}
+// ---------------- 締めの日の境目（JST） ----------------
+ok('自動は18日 0:00 から', overdueFromMs(MK, 17) === day(MK, 18));
+ok('振込は26日 0:00 から', overdueFromMs(MK, 25) === day(MK, 26));
+{
+  const base = await lines([{ freq: 4, price: 16500 }]);              // auto
+  const man = await lines([{ freq: 4, price: 16500, pay: '振込' }]);   // manual
+  const st = (ls, now) => decideStates({ mk: MK, nowMs: now, perCustomer: { C1: { lines: ls.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).rows.C1[0].state;
+  ok('自動：17日 23:59 は open', st(base, day(MK, 18) - 60000) === 'open');
+  ok('自動：18日 0:00 は unpaid', st(base, day(MK, 18)) === 'unpaid');
+  ok('振込：25日 23:59 は open', st(man, day(MK, 26) - 60000) === 'open');
+  ok('振込：26日 0:00 は unpaid', st(man, day(MK, 26)) === 'unpaid');
+  ok('UTC の日付で作らない（26日 0:00 JST の1分前＝UTC では25日 15:59）', st(man, Date.UTC(2026, 10, 25, 14, 59)) === 'open');
+  for (const d0 of [17, 18, 25, 26]) {
+    const t = await lines([{ method: 'チケット', ticket: 1, price: 5500, pay: '振込', start: day(MK, d0), end: day('2026-12', 31) }]);
+    const exp = d0 > 25 ? '2026-12' : MK;
+    ok(`チケットの開始日 ${d0}日（振込）の締めの月は ${exp}`, t.lines[0].anchor === exp);
+    const ta = await lines([{ method: 'チケット', ticket: 1, price: 5500, start: day(MK, d0), end: day('2026-12', 31) }]);
+    ok(`チケットの開始日 ${d0}日（自動）の締めの月は ${d0 > 17 ? '2026-12' : MK}`, ta.lines[0].anchor === (d0 > 17 ? '2026-12' : MK));
+  }
+  const t26 = await lines([{ method: 'チケット', ticket: 1, price: 5500, pay: '振込', start: day(MK, 26), end: day('2026-12', 31) }]);
+  const stt = (now) => decideStates({ mk: MK, nowMs: now, perCustomer: { C1: { lines: t26.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).rows.C1[0].state;
+  ok('26日に始まるチケット（振込）は翌月26日 0:00 まで open', stt(day('2026-12', 26) - 1) === 'open' && stt(day('2026-12', 26)) === 'unpaid');
+}
+
+// ---------------- T2 決め方の表（unpaid は順7だけ） ----------------
+{
+  const L = (await lines([{ freq: 4, price: 16500 }])).lines;
+  const late = day(MK, 28);
+  const paid = { id: 'm1', customer_id: 'C1', month_key: MK, line_key: L[0].lineKey, action: 'paid', method: 'cash', amount: 16500, by_role: 'owner', by_id: 'OWN', at: 1 };
+  const run = (o) => decideStates({ mk: MK, nowMs: late, perCustomer: { C1: { lines: L, rowReasons: o.rowReasons || [] } }, monthReasons: o.monthReasons || [],
+    marks: o.marks || [], holds: o.holds || [], merged: o.merged || new Set() }).rows.C1[0];
+  for (const r of ['stale', 'split', 'no_meta', 'coverage_unknown', 'schema']) {
+    ok('順1 ' + r + '：済の記録があっても check', run({ monthReasons: [r], marks: [paid] }).state === 'check');
+    ok('順1 ' + r + '：記録なしでも unpaid にならない', run({ monthReasons: [r] }).state === 'check');
+  }
+  ok('順2 snapshot_mismatch：済の記録があっても check', run({ rowReasons: ['snapshot_mismatch'], marks: [paid] }).state === 'check');
+  ok('順3 効いている済', run({ marks: [paid] }).state === 'paid');
+  ok('順3 免除', run({ marks: [{ ...paid, action: 'waive', method: null }] }).state === 'waived');
+  ok('順3 額が違う記録は効かない（→ changed_after_mark）', (() => { const x = run({ marks: [{ ...paid, amount: 1 }] }); return x.state === 'check' && x.reasons.includes('changed_after_mark'); })());
+  ok('順4 merge_pending 単独で unpaid にならない', run({ holds: [{ from_id: 'C1', to_id: 'C9', state: 'pending' }] }).state === 'check');
+  ok('順4 merge_pending でも済の行は済', run({ holds: [{ from_id: 'C1', to_id: 'C9', state: 'pending' }], marks: [paid] }).state === 'paid');
+  ok('順4 done の保留は効かない', run({ holds: [{ from_id: 'C1', to_id: 'C9', state: 'done' }] }).state === 'unpaid');
+  // merged_unknown：統合済みの会員 C8 の解けていない記録と同じ鍵
+  const m8 = { ...paid, id: 'm8', customer_id: 'C8' };
+  ok('順4 merged_unknown 単独で unpaid にならない', (() => { const x = run({ marks: [m8], merged: new Set(['C8']) }); return x.state === 'check' && x.reasons.includes('merged_unknown'); })());
+  ok('順4 C8 が統合済みでなければ安全網は効かない', run({ marks: [m8] }).state === 'unpaid');
+  ok('順4 安全網は dismiss で外れる', run({ marks: [m8, { id: 'd1', customer_id: 'C8', month_key: MK, action: 'dismiss', target_mark_id: 'm8', at: 2 }], merged: new Set(['C8']) }).state === 'unpaid');
+  ok('順7 何も無ければ unpaid', run({}).state === 'unpaid');
+}
+
+// ---------------- T4 還元の規則 ----------------
+{
+  const L = (await lines([{ freq: 4, price: 16500 }])).lines;
+  const L2 = (await lines([{ freq: 6, price: 16500 }])).lines;   // 契約を直した後（同じ額・別の指紋）
+  const late = day(MK, 28);
+  const P = { id: 'p1', customer_id: 'C1', month_key: MK, line_key: L[0].lineKey, action: 'paid', method: 'cash', amount: 16500, by_role: 'owner', by_id: 'OWN', at: 1 };
+  const st = (lines0, marks, cid = 'C1', extra = {}) => decideStates({ mk: MK, nowMs: late, perCustomer: { [cid]: { lines: lines0 }, ...(extra.more || {}) }, monthReasons: [], marks, holds: [], merged: extra.merged || new Set() });
+  const s1 = st(L2, [P]);
+  ok('指紋が変わったら孤児が出て、新しい行は check', s1.orphans.length === 1 && s1.rows.C1[0].state === 'check');
+  const RES = { id: 'r1', customer_id: 'C1', month_key: MK, line_key: L2[0].lineKey, action: 'resolve', amount: 16500, target_mark_id: 'p1', target_line_key: L2[0].lineKey, at: 2 };
+  const s2 = st(L2, [P, RES]);
+  ok('resolve で新しい行は済・孤児は消える', s2.rows.C1[0].state === 'paid' && s2.orphans.length === 0);
+  const U = (id, t, at) => ({ id, customer_id: 'C1', month_key: MK, action: 'undo', target_mark_id: t, at });
+  const s3 = st(L2, [P, RES, U('u1', 'p1', 3)]);
+  ok('★元（paid）を取り消すと resolve も効かない（unpaid・孤児にもならない）', s3.rows.C1[0].state === 'unpaid' && s3.orphans.length === 0, JSON.stringify(s3.rows.C1[0]));
+  const s4 = st(L2, [P, RES, U('u2', 'r1', 3)]);
+  ok('resolve を取り消すと孤児が戻る', s4.orphans.length === 1 && s4.rows.C1[0].state === 'check');
+  const R = reduceMarks([P, U('u1', 'p1', 2), U('u3', 'u1', 3)]);
+  ok('undo の undo は数えない（p1 は有効でない）', !R.valid(P));
+  // carry：C1 → C4
+  const L4 = L.map((l) => ({ ...l }));
+  const CAR = { id: 'c1', customer_id: 'C1', month_key: MK, line_key: L[0].lineKey, action: 'carry', amount: 16500, target_mark_id: 'p1', target_customer_id: 'C4', at: 2 };
+  const s5 = st(L4, [P, CAR], 'C4');
+  ok('carry で統合先が済', s5.rows.C4[0].state === 'paid' && s5.orphans.length === 0);
+  const s6 = st(L2, [P, CAR], 'C4');
+  ok('効かない carry（統合先に同じ鍵が無い）→ 統合先の側に孤児・unpaid にならない', s6.orphans.length === 1 && s6.orphans[0].cid === 'C4' && s6.rows.C4[0].state === 'check');
+  // paid → resolve → carry → paid を undo
+  const RES1 = { ...RES, line_key: L2[0].lineKey };
+  const CAR2 = { id: 'c2', customer_id: 'C1', month_key: MK, line_key: L2[0].lineKey, action: 'carry', amount: 16500, target_mark_id: 'r1', target_customer_id: 'C4', at: 3 };
+  const L4b = L2.map((l) => ({ ...l }));
+  ok('paid→resolve→carry で統合先が済', st(L4b, [P, RES1, CAR2], 'C4').rows.C4[0].state === 'paid');
+  ok('★paid→resolve→carry→paid を undo で統合先も済でなくなる', st(L4b, [P, RES1, CAR2, U('u4', 'p1', 4)], 'C4').rows.C4[0].state === 'unpaid');
+  // 循環
+  const X1 = { id: 'x1', customer_id: 'C1', month_key: MK, action: 'resolve', amount: 16500, target_mark_id: 'x2', target_line_key: L[0].lineKey, at: 5 };
+  const X2 = { id: 'x2', customer_id: 'C1', month_key: MK, action: 'resolve', amount: 16500, target_mark_id: 'x1', target_line_key: L[0].lineKey, at: 5 };
+  ok('循環する resolve は有効でない', st(L, [X1, X2]).rows.C1[0].state === 'unpaid');
+  const FUT = { id: 'f1', customer_id: 'C1', month_key: MK, action: 'resolve', amount: 16500, target_mark_id: 'p9', target_line_key: L[0].lineKey, at: 1 };
+  ok('未来の記録を指す resolve は有効でない', st(L, [{ ...P, id: 'p9', at: 9, line_key: MK + '|monthly|zz' }, FUT]).orphans.length === 1);
+  // dismiss は指した記録だけ
+  const P2 = { ...P, id: 'p2', line_key: 'other|monthly|x', at: 1 };
+  const s7 = st(L2, [P, P2, { id: 'd1', customer_id: 'C1', month_key: MK, action: 'dismiss', target_mark_id: 'p1', at: 3 }]);
+  ok('dismiss は指した記録だけを解く（もう1つの孤児は残る）', s7.orphans.length === 1 && s7.orphans[0].mark.id === 'p2');
+}
+
+// ---------------- 門 ----------------
+{
+  const now = 1_800_000_000_000;
+  ok('門：3つが同じ回で新しい', payGate({ calcContracts: now - 1000, calcMeta: now - 1000, paySnapshot: now - 1000 }, now).ok);
+  ok('門：回が違えば split', payGate({ calcContracts: now - 1000, calcMeta: now - 1000, paySnapshot: now - 2000 }, now).reason === 'split');
+  ok('門：45分以上古い', payGate({ calcContracts: now - 45 * 60000, calcMeta: now - 45 * 60000, paySnapshot: now - 45 * 60000 }, now).reason === 'stale');
+  ok('門：未来', payGate({ calcContracts: now + 6 * 60000, calcMeta: now + 6 * 60000, paySnapshot: now + 6 * 60000 }, now).reason === 'stale');
+  ok('門：無い', payGate({ calcContracts: now, calcMeta: now }, now).reason === 'stale');
+}
+ok('addMonths', addMonths('2026-12', 1) === '2027-01' && addMonths('2027-01', -1) === '2026-12');
+_setPayAllowForTest(null);
+
+console.log(`${fail ? '❌' : '✅'} 支払いの行と状態（設計75） 検証: ${pass} passed / ${fail} failed`);
+process.exit(fail ? 1 : 0);

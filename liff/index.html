@@ -1954,8 +1954,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var _cards = [];
       list.forEach(function(c){
         var d = row(custList, String(c.name || ''), c.count ? c.count + '件' : '予約なし', c.count ? '' : 'warn', function(){ renderCustomerDetail(c.customerId, c.name); }, true);
-        _cards.push({ name: _custSearchKey(c.name), kana: _custSearchKey(c.kana), el: d });
+        _cards.push({ name: _custSearchKey(c.name), kana: _custSearchKey(c.kana), el: d, cid: c.customerId });
       });
+      //   支払いの未払い・やることの数（設計75・PAY_TRAINER が off なら何も付かない）。数だけ・額は出さない
+      if (window.PayUI) PayUI.flags(function(n){ _cards.forEach(function(x){ if (n[x.cid]) PayUI.badge(x.el.querySelector('.nm'), n[x.cid]); }); });
       _search.oninput = function(){ var q = _custSearchKey(this.value); _cards.forEach(function(x){ x.el.style.display = (!q || x.name.indexOf(q) >= 0 || (x.kana && x.kana.indexOf(q) >= 0)) ? '' : 'none'; }); };
     }
     sect('枠を作る');
@@ -1988,6 +1990,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       row(ow, 'システム状態', '', '', function(){ loadHealthBoard(); });
       //   間違えた当日キャンセルを無料キャンセルに直す（設計24）。権限はGAS側でも止めている（ここは表示だけ）
       row(ow, '当日キャンセルを取り消す', '', '', function(){ loadSameDayCancels(); });
+      //   支払い（設計75 段A）。Worker の PAY が on のときだけ行が足される
+      if (window.PayUI) PayUI.ownerEntry(ow);
     }
     show('s-tadmin');
   }
@@ -2444,6 +2448,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     back.onclick = function(){ renderCustomerList(); };
     box.appendChild(back);
     staffHead(box, name + ' 様', '顧客一覧 › 顧客の詳細');
+    //   支払いの未払い・オーナーからのやること（設計75）。同じ中身なら1日1回だけ下から出す。見出しの印から開き直せる
+    if (window.PayUI) PayUI.onCustomerOpen(customerId, name, box.querySelector('.shead .stt'));
     function sectD(t0){ var h = document.createElement('div'); h.className = 'sect-h'; h.textContent = t0; box.appendChild(h); }
     //   上に「カルテを開く」「＋ 予約を代行」を並べる（モック P2）
     var top2 = document.createElement('div'); top2.className = 'sgrid2'; box.appendChild(top2);
@@ -4394,5 +4400,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 </script>
 <!-- 顧客カルテ（設計28・トレーナー画面だけ）。全体の変数（idToken・EDGE_URL・state）を使う -->
 <script src="karte.js?v=2026-11-30a"></script>
+<!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
+<script src="pay.js?v=2026-12-01a"></script>
 </body>
 </html>

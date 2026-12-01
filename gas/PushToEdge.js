@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -1635,6 +1635,7 @@ function _pushToEdgeAllImpl(withHome, full) {
   }
 
   var customers = _edgeCustomers();
+  var _payCr = null;   // 設計75：計算入力の段が送った契約行（支払いの写しの段がこの回の分だけ使う）
 
   step('trainers',     function () { return _edgePushRowsF('trainers', _edgeTrainers(), batchId, { scope: 'all', deleteStale: full }); });
   step('customers',    function () { return _edgePushRowsF('customers', _edgeCustomersForPush(customers), batchId, { scope: 'all', deleteStale: full }); });
@@ -1686,8 +1687,14 @@ function _pushToEdgeAllImpl(withHome, full) {
       if (m.length) _edgePushRowsF('calcMeta', m, batchId, { scope: 'all', deleteStale: full });
       var b = _edgePushRowsF('calcReservations', _edgeCalcReservations(), batchId, { scope: 'all', deleteStale: full });
       var o = _edgePushRowsF('opening', _edgeOpening(customers), batchId, { scope: 'all', deleteStale: full });
+      _payCr = cr;   // ★4つとも送れた回だけ（途中で失敗したら支払いの写しは送らない＝Worker は回の不一致で確認が要るに倒す）
       return '契約' + a + ' / 予約' + b + ' / 棚卸し' + o;
     });
+  });
+  //   ★設計75：支払いの写し。独立した段（失敗しても上の4つの入力は止まらない）・同じ batchId
+  step('支払いの写し', function () {
+    if (!_payCr) return '見送り（計算入力が送れなかった）';
+    return _edgePushPaySnapshot(batchId, customers, _payCr);
   });
   if (withHome) {
     step('home',       function () { return _edgePushHome(customers, batchId, t0, log, full); });
@@ -5957,3 +5964,94 @@ function lbWriteShadowStatusText() {
   return out.join('\n');
 }
 // ===== WRITESHADOW:END =====
+
+// ============================================================
+// 設計75：支払いの写し（いまのシートにある契約行と、名簿に無い行の数）
+//   ★Worker の /pay/snapshot へ。最初のかたまりに期待の件数、最後のかたまりだけ final。
+//     Worker は全部そろったときだけ切り替える（途中で止まった回は使われない）
+//   ★送るのは customer_id・行の鍵（cid#idx）・月ごとの数だけ（氏名・行の中身を送らない）
+//   ★Worker の PAY が 'on' でないとき（503 PAY_OFF）は静かに見送る
+// ============================================================
+function _edgePayPost(body) {
+  var url = _edgeProp('EDGE_URL'), secret = _edgeProp('EDGE_SECRET');
+  if (!url || !secret) throw new Error('EDGE_URL / EDGE_SECRET が未設定です');
+  var res = UrlFetchApp.fetch(url.replace(/\/+$/, '') + '/pay/snapshot', {
+    method: 'post', contentType: 'application/json', headers: { 'X-Ingest-Secret': secret },
+    payload: JSON.stringify(body), muteHttpExceptions: true
+  });
+  var code = res.getResponseCode(), text = res.getContentText();
+  var j = null; try { j = JSON.parse(text); } catch (e) { j = null; }
+  if (code === 503 && j && j.code === 'PAY_OFF') return { payOff: true };
+  if (code !== 200) throw new Error('pay/snapshot が失敗（HTTP ' + code + '）: ' + String(text).slice(0, 200));
+  return j || {};
+}
+function _edgePayMonthKeys(nowMs) {
+  var d = new Date(nowMs + 9 * 3600000);
+  var y = d.getUTCFullYear(), m = d.getUTCMonth();
+  function mk(off) { var t = y * 12 + m + off; return Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2); }
+  return [mk(-1), mk(0), mk(1)];
+}
+// 会員ごとの行の鍵（名簿の全員・0行の会員も row_count=0 で明示）
+function _edgePaySnapshotRows(customers, cr) {
+  var count = {}, rows = [], members = [], i;
+  for (i = 0; i < customers.length; i++) { var c0 = customers[i].customer_id; if (c0) count[c0] = 0; }
+  for (i = 0; i < cr.length; i++) {
+    var c = cr[i].customer_id;
+    if (count[c] == null) count[c] = 0;
+    count[c]++;
+    rows.push({ t: 'r', c: c, k: cr[i].row_key });
+  }
+  for (var k in count) if (Object.prototype.hasOwnProperty.call(count, k)) members.push({ t: 'm', c: k, n: count[k] });
+  return { members: members, rows: rows };
+}
+// 月ごとに、期間がかかる契約行の数と、そのうち名簿の誰にも結べない行の数
+function _edgePayCoverage(cr, monthKeys) {
+  var cols, vals;
+  var cached = null;
+  try { cached = CacheService.getScriptCache().get('lb_contract_all'); } catch (e) { cached = null; }
+  if (cached) { var d0 = JSON.parse(cached); cols = d0.cols; vals = d0.vals; }
+  else {
+    var sh = _lbContractSheet(); if (!sh) throw new Error('契約シートが読めません');
+    var last = sh.getLastRow(), lastCol = sh.getLastColumn();
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    cols = _lbContractCols(headers);
+    vals = last >= 2 ? sh.getRange(2, 1, last - 1, lastCol).getValues() : [];
+  }
+  var linked = {};
+  for (var i = 0; i < cr.length; i++) linked[cr[i].idx] = true;
+  var out = [];
+  for (var m = 0; m < monthKeys.length; m++) {
+    var p = monthKeys[m].split('-'), y = Number(p[0]), mo = Number(p[1]);
+    var ms0 = Date.UTC(y, mo - 1, 1) - 9 * 3600000, ms1 = Date.UTC(y, mo, 1) - 9 * 3600000;
+    var tot = 0, un = 0;
+    for (var r = 0; r < vals.length; r++) {
+      var row = vals[r];
+      var blank = true;
+      for (var q = 0; q < row.length; q++) { if (String(row[q] == null ? '' : row[q]).replace(/\s+/g, '') !== '') { blank = false; break; } }
+      if (blank) continue;
+      var st = cols.start >= 0 ? _lbParseResvDate(row[cols.start]) : null;
+      var en = cols.end >= 0 ? _lbParseResvDate(row[cols.end]) : null;
+      //   期間が読めない行はどの月にもかかるとみなす（数を小さく見せない）
+      var hit = (!st || !en) ? true : (st.getTime() < ms1 && en.getTime() + 86400000 - 1 >= ms0);
+      if (!hit) continue;
+      tot++;
+      if (!linked[r]) un++;
+    }
+    out.push({ t: 'x', mk: monthKeys[m], tot: tot, un: un });
+  }
+  return out;
+}
+function _edgePushPaySnapshot(batchId, customers, cr) {
+  var s = _edgePaySnapshotRows(customers, cr);
+  var months = _edgePayMonthKeys(Date.now());
+  var body = s.members.concat(s.rows);
+  var expect = { m: s.members.length, r: s.rows.length, x: months.length };
+  var first = body.slice(0, EDGE.CHUNK);
+  var r0 = _edgePayPost({ batchId: batchId, expect: expect, rows: first, final: false });
+  if (r0 && r0.payOff) return '見送り（PAY off）';
+  for (var i = EDGE.CHUNK; i < body.length; i += EDGE.CHUNK) _edgePayPost({ batchId: batchId, rows: body.slice(i, i + EDGE.CHUNK), final: false });
+  var cov = _edgePayCoverage(cr, months);
+  var fin = _edgePayPost({ batchId: batchId, rows: cov, final: true });
+  return '会員' + expect.m + ' / 行' + expect.r + ' / 名簿に無い行 ' + cov.map(function (x) { return x.mk + ':' + x.un; }).join(',') + (fin && fin.stamped ? '（切り替え）' : '');
+}
+

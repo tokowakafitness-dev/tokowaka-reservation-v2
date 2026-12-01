@@ -27,6 +27,7 @@ import { handleJobs, handleJobRead } from './routes/jobs.js';
 import { handleSquadDigest, handleSquadStatus, handleSquadReport, handleSquadReportAck } from './routes/squad.js';
 import { KARTE_HANDLERS, isKarteWrite, KARTE_LIMITS } from './routes/karte.js';
 import { KARTE_AI_HANDLERS, AI_LIMITS, AI_PATH } from './routes/karte-ai.js';
+import { PAY_HANDLERS, PAY_TRAINER_ACTIONS, isPayWrite, handlePaySnapshot, handlePayMerge } from './routes/pay.js';
 import { handleBodyWrite, handleBodyFreeze, handleBodySeries } from './routes/body.js';
 import { handleLineWebhook, handleLineTesters, runLineCron } from './routes/line-webhook.js';
 import { compatMyKarte, memberKarteOn } from './routes/member-karte.js';
@@ -38,7 +39,7 @@ import { compatMemberStatus, compatTrainers, compatTrainerReservations,
 
 // 版の印（/health に載せる・認証不要・個人情報なし）。★Worker を変えて出すたびに上げる。
 //   無いと「反映したつもりで入っていない」を外から見分けられない（2026-11-07・設計38 の設置で気づいた）
-export const WORKER_BUILD = '2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
+export const WORKER_BUILD = '2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
 
 // このオリジンからだけ受ける。ワイルドカードは使わない。
 const ALLOWED_ORIGINS = [
@@ -81,6 +82,8 @@ const HANDLERS = {
   ...KARTE_HANDLERS,
   // 録音の文字起こしの AI 下書き（設計39）。本文はパス /karte/ai-draft だけ128KB。何も保存しない
   ...KARTE_AI_HANDLERS,
+  // 支払いの記録・毎月のやること（設計75 段A）。入口で PAY・PAY_TRAINER・鮮度・Origin・トークンの新しさを通ってから届く
+  ...PAY_HANDLERS,
   // 会員画面の同意（設計44）。m_＝Worker だけの会員の窓口（GAS に対応が無い・FALLBACK を返さない）
   ...MEMBER_CONSENT_HANDLERS,
 };
@@ -161,6 +164,12 @@ export default {
     if (url.pathname === '/line/webhook') return handleLineWebhook(request, env, ctx);
     //   体重を Worker が処理するテスター（GAS から・合言葉・丸ごと入れ替え）
     if (url.pathname === '/line/testers') return handleLineTesters(request, env);
+    // 設計75：支払いの写し（GAS・合言葉）と会員の統合の保留（GAS・合言葉）。PAY が 'on' でなければ受けない
+    if (url.pathname === '/pay/snapshot' || url.pathname === '/pay/merge') {
+      if (request.method !== 'POST') return json({ success: false, code: 'METHOD_NOT_ALLOWED' }, origin, 405);
+      if (String((env && env.PAY) || '') !== 'on') return json({ success: false, code: 'PAY_OFF' }, origin, 503);
+      return url.pathname === '/pay/snapshot' ? handlePaySnapshot(request, env) : handlePayMerge(request, env);
+    }
 
     // GASからの押し出し。LINEのID Tokenではなく合言葉で確かめる別経路。
     //   お客様のブラウザからは呼ばせないので、CORSも許さない（Originを返さない）。
@@ -282,6 +291,15 @@ export default {
       return json({ success: false, code: 'MEMBER_KARTE_OFF' }, origin, 503);
     }
 
+    //   ★支払いの記録の停止スイッチ（wrangler.toml の PAY・設計75）。**'on' でなければ必ず 503**＝既定で誰にも出ない。認可や D1 より前に止める
+    const isPay = /^p_/.test(action);
+    if (isPay && String((env && env.PAY) || '') !== 'on') {
+      return json({ success: false, code: 'PAY_OFF' }, origin, 503);
+    }
+    if (isPay && isPayWrite(action) && !ALLOWED_ORIGINS.includes(origin)) {
+      return json({ success: false, code: 'FORBIDDEN', detail: 'ORIGIN' }, origin, 403);
+    }
+
     //   ★カルテの停止スイッチ（wrangler.toml の KARTE = "off"）。認可や D1 より前に止める
     const isKarte = /^k_/.test(action);
     if (isKarte && String((env && env.KARTE) || '') === 'off') {
@@ -306,7 +324,7 @@ export default {
     }
     //   ★カルテの書き込みは ID トークンの発行時刻が新しいものだけ（盗まれたトークンの使い回しを狭める・設計28 4-5）
     //     iat がある・未来60秒以内・発行から10分以内。画面は保存の直前に取り直す
-    if ((isKarte && isKarteWrite(action)) || memberWrite) {
+    if ((isKarte && isKarteWrite(action)) || memberWrite || (isPay && isPayWrite(action))) {
       const iat = auth.claims && auth.claims.iat;
       const nowS = Math.floor(Date.now() / 1000);
       if (typeof iat !== 'number' || iat > nowS + 60 || nowS - iat > KARTE_LIMITS.TOKEN_MAX_AGE_S) {
@@ -335,8 +353,8 @@ export default {
     //   ★guest も落とす。「まだ登録していない」も役割の判定だから。
     //   ★カルテ（k_）にも掛ける（設計28 4-1）。k_ には GAS へ落とす道が無いので、古ければ何も返さず403
     //   ★m_（会員の同意・設計44）にも掛ける。GAS に対応が無いので FALLBACK にせず 503（関門① 1周目 重大2）
-    if (/^(c_|k_|m_)/.test(action) && await rolesTooOld(env)) {
-      if (isKarte) return json({ success: false, code: 'FORBIDDEN', detail: 'ROLES_STALE' }, origin, 403);
+    if (/^(c_|k_|m_|p_)/.test(action) && await rolesTooOld(env)) {
+      if (isKarte || isPay) return json({ success: false, code: 'FORBIDDEN', detail: 'ROLES_STALE' }, origin, 403);
       if (isMemberAction(action)) return json({ success: false, code: 'ROLES_STALE' }, origin, 503);
       return json({ success: false, code: 'FALLBACK', detail: 'ROLES_STALE' }, origin, 200,
                   { 'X-Worker-Ms': String(Date.now() - t0) });
@@ -345,6 +363,11 @@ export default {
     // ③ 許可表の照合（表に無い組み合わせはここで終わる）
     if (!isAllowed(action, who.role)) {
       return json({ success: false, code: 'FORBIDDEN' }, origin, 403);
+    }
+
+    //   ★トレーナー向けの支払いの窓口は PAY_TRAINER が 'on' のときだけ（既定オフ＝オーナー先行の1か月・設計75 §10）
+    if (isPay && PAY_TRAINER_ACTIONS.has(action) && who.role !== 'owner' && String((env && env.PAY_TRAINER) || '') !== 'on') {
+      return json({ success: false, code: 'PAY_TRAINER_OFF' }, origin, 503);
     }
 
     // 他人の顧客IDを指定できるのは trainer / owner だけ
@@ -385,7 +408,8 @@ export default {
       result = await handler({ body, env, ctx, who, lineUserId: auth.lineUserId });
     } catch (e) {
       //   ★k_aiDraft は message を出さない（文字起こし・AI の文が乗り得る・設計39 改訂1 重大3）
-      if (action === 'k_aiDraft' || isMemberAction(action)) console.error(action, 'INTERNAL');
+      //   ★p_ も message を出さない（やることの本文が乗り得る・I-PAY8）
+      if (action === 'k_aiDraft' || isMemberAction(action) || /^p_/.test(action)) console.error(action, 'INTERNAL');
       else console.error(action, e && e.message);
       return json({ success: false, code: 'INTERNAL' }, origin, 500);
     }
