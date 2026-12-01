@@ -37,9 +37,17 @@ async function sha256(s) {
 const GUARD_TARGET = (cid) => S(`INSERT INTO karte_guard (target) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM customers WHERE customer_id = ?)`, cid);
 const GUARD_READY = () => S(`INSERT INTO karte_guard (ready) SELECT 1 WHERE NOT EXISTS (
                                SELECT 1 FROM body_freeze WHERE state IN ('frozen', 'copying', 'copied', 'verified'))`);
-//   その日の d1 の行のうち「最後」（サーバー採番の id が最大・削除済みを除く・体重あり）
-const LAST_D1_OF_DAY = `SELECT id FROM body_measurements WHERE customer_id = ? AND measured_date = ? AND origin = 'd1'
-                          AND deleted_at IS NULL AND weight_kg IS NOT NULL ORDER BY id DESC LIMIT 1`;
+//   体脂肪率（addFat）が書き換えてよい行＝その日の d1 の**自己の行**（source_raw = 'self'）のうち最後（id が最大・削除済みを除く）
+//   ★店舗の行（測定元に 'inbody' を含む＝InBody・トレーナーの入力）は**絶対に書き換えない**（2026-12-01 CEO 判断・MODEL.md I-M11）
+//     以前は出所を見ずに「その日の最後の d1 行」を書き換えた＝店舗の InBody の体脂肪率が会員の LINE の送信で上書きされ、「店舗」の印で見えていた
+const SELF_D1_OF_DAY = `SELECT id FROM body_measurements WHERE customer_id = ? AND measured_date = ? AND origin = 'd1'
+                          AND source_raw = 'self' AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`;
+//   その日の d1 の自己の行のうち体重のある最後（返信の体重・「先に体重を」の判定に使う）
+const SELF_W_OF_DAY = `SELECT weight_kg FROM body_measurements WHERE customer_id = ? AND measured_date = ? AND origin = 'd1'
+                          AND source_raw = 'self' AND deleted_at IS NULL AND weight_kg IS NOT NULL ORDER BY id DESC LIMIT 1`;
+//   その日の d1 の店舗の行（体重あり）。出所の振り分けは body-series.js の sourceTag と同じ（'inbody' を含む）
+const STORE_W_OF_DAY = `SELECT weight_kg FROM body_measurements WHERE customer_id = ? AND measured_date = ? AND origin = 'd1'
+                          AND instr(source_raw, 'inbody') > 0 AND deleted_at IS NULL AND weight_kg IS NOT NULL ORDER BY id DESC LIMIT 1`;
 
 // ================================================================ /body/write
 export async function handleBodyWrite(request, env) {
@@ -72,7 +80,7 @@ export async function bodyWrite(env, b) {
   const evKey = typeof b.evKey === 'string' && /^ev:[A-Za-z0-9_-]{1,128}$/.test(b.evKey) ? b.evKey : '';
   const EV_DEL = evKey ? [S(`DELETE FROM line_body_state WHERE k = ?`, evKey)] : [];
 
-  let stmts, resultSql;
+  let stmts, resultSql, resultArgs = [];
   try {
     if (op === 'addWeight') {
       const v = readMeasureValues({ weight_kg: b.weightKg });
@@ -88,25 +96,32 @@ export async function bodyWrite(env, b) {
           cid, date, ...MCOLS.map((k) => v[k]), enteredBy || 'trainer', crid, now, now)];
       resultSql = `json_object('id', last_insert_rowid())`;
     } else {
-      //   体脂肪率（設計28 3-1）：origin='sheet' の行は書き換えない。d1 の行があれば更新、無ければ known_weight_kg で作る
+      //   体脂肪率（設計28 3-1）：origin='sheet' の行・店舗の行は書き換えない。その日の自己の d1 行があれば更新、無ければ自己の行を作る
       const pct = Number(b.fatPct);
       if (!Number.isFinite(pct) || pct < 3 || pct > 60) throw new RangeError('OUT_OF_RANGE');
       const p = Math.round(pct * 10) / 10;
       const known = (b.knownWeightKg == null || b.knownWeightKg === '') ? null : Number(b.knownWeightKg);
       if (known !== null && !(known >= 20 && known <= 250)) throw new RangeError('OUT_OF_RANGE');
       stmts = [GUARD_TARGET(cid), GUARD_READY(),
-        //   どちらも無い＝「先に体重を」（NOT_FOUND で全体を巻き戻す）
-        S(`INSERT INTO karte_guard (target) SELECT 1 WHERE ? IS NULL AND NOT EXISTS (${LAST_D1_OF_DAY})`, known, cid, date),
-        //   1：d1 の行を1文で更新（除脂肪は対象行の体重から同じ文で計算）
+        //   その日の体重がどこにも無い（体重のある自己の行も店舗の行も無く、known も無い）＝「先に体重を」（NOT_FOUND で全体を巻き戻す・今までどおり）
+        //   ★体重の無い自己の行だけが残った日（店舗の行が後で消された等）も、ここで止める＝返信の体重が 0 にならない（関門② Codex）
+        S(`INSERT INTO karte_guard (target) SELECT 1 WHERE ? IS NULL AND NOT EXISTS (${SELF_W_OF_DAY}) AND NOT EXISTS (${STORE_W_OF_DAY})`, known, cid, date, cid, date),
+        //   1：その日の自己の行を1文で更新（除脂肪は対象行の体重から同じ文で計算・体重の無い行は NULL）。店舗の行は対象にならない
         S(`UPDATE body_measurements SET body_fat_pct = ?, lean_kg = ROUND(weight_kg * (1 - ? / 100.0), 1), rev = rev + 1, updated_at = ?
-            WHERE id = (${LAST_D1_OF_DAY})`, p, p, now, cid, date),
-        //   2：d1 の行が無いときだけ、体重つきで作る（1が更新していれば NOT EXISTS が偽）
+            WHERE id = (${SELF_D1_OF_DAY})`, p, p, now, cid, date),
+        //   2：自己の行が無いときだけ、自己の行を1つ作る（1が更新していれば NOT EXISTS が偽＝同じ日に二重に作らない・同じ batch の中で判定）
+        //     ・店舗の行（体重あり）がある日：体脂肪率だけの行（体重・除脂肪は NULL）＝店舗の体重をご自身の体重として写さない
+        //     ・店舗の行が無い日：今までどおり known_weight_kg の体重と除脂肪つき
         S(`INSERT INTO body_measurements (customer_id, measured_date, source_raw, origin, weight_kg, body_fat_pct, lean_kg, entered_by, client_req_id, created_at, updated_at, rev)
-           SELECT ?, ?, 'self', 'd1', ?, ?, ROUND(? * (1 - ? / 100.0), 1), ?, ?, ?, ?, 1
-            WHERE ? IS NOT NULL AND NOT EXISTS (${LAST_D1_OF_DAY})`,
-          cid, date, known, p, known, p, enteredBy || 'line', crid, now, now, known, cid, date)];
-      resultSql = `(SELECT json_object('id', id, 'weightKg', weight_kg, 'fatPct', body_fat_pct, 'leanKg', lean_kg)
-                      FROM body_measurements WHERE id = (${LAST_D1_OF_DAY.replace(/\?/g, () => '?')}))`;
+           SELECT ?, ?, 'self', 'd1', w, ?, ROUND(w * (1 - ? / 100.0), 1), ?, ?, ?, ?, 1
+             FROM (SELECT CASE WHEN EXISTS (${STORE_W_OF_DAY}) THEN NULL ELSE ? END AS w)
+            WHERE (? IS NOT NULL OR EXISTS (${STORE_W_OF_DAY})) AND NOT EXISTS (${SELF_D1_OF_DAY})`,
+          cid, date, p, p, enteredBy || 'line', crid, now, now, cid, date, known, known, cid, date, cid, date)];
+      //   返す値：自己の行。体重が無い行（店舗の日に作った行）は、返信の数字が今までと同じになるよう店舗の体重→known で補う（記録には書かない）
+      resultSql = `(SELECT json_object('id', id, 'weightKg', COALESCE(weight_kg, (${SELF_W_OF_DAY}), (${STORE_W_OF_DAY}), ?), 'fatPct', body_fat_pct,
+                                        'leanKg', COALESCE(lean_kg, ROUND(COALESCE((${SELF_W_OF_DAY}), (${STORE_W_OF_DAY}), ?) * (1 - body_fat_pct / 100.0), 1)))
+                      FROM body_measurements WHERE id = (${SELF_D1_OF_DAY}))`;
+      resultArgs = [cid, date, cid, date, known, cid, date, cid, date, known, cid, date];
     }
   } catch (e) { return out({ ok: false, code: 'BAD_VALUE', detail: e && e.message }, 400); }
 
@@ -125,7 +140,7 @@ export async function bodyWrite(env, b) {
          VALUES (?, ?, ?, 200, 'OK', NULL, ?)`, ...reqArgs);
   //   結果は本体の後で同じ batch の中で書き込む（作った id は本体の後でしか分からない）
   const fillStmt = op === 'addFat'
-    ? S(`UPDATE body_requests SET result_json = ${resultSql} WHERE channel = ? AND client_req_id = ?`, cid, date, channel, crid)
+    ? S(`UPDATE body_requests SET result_json = ${resultSql} WHERE channel = ? AND client_req_id = ?`, ...resultArgs, channel, crid)
     : S(`UPDATE body_requests SET result_json = ${resultSql} WHERE channel = ? AND client_req_id = ?`, channel, crid);
   try {
     await env.DB.batch([reqStmt, ...LINE_GUARD, ...stmts, fillStmt, ...EV_DEL].map((x) => env.DB.prepare(x.sql).bind(...x.args)));
