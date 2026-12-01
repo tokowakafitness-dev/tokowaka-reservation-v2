@@ -305,6 +305,22 @@ await snapshot();
   ok('担当が済にする', dn.status === 200 && !!dn.markId);
   ok('済にしたら出ない', (await call('U_t1', 'p_popup', { customerId: 'C1' })).tasks.length === 1);
   ok('済にした後の p_flags は1つ減る（ポップアップと同じ結果）', (await call('U_t1', 'p_flags', {})).counts.C1 === fl0.counts.C1 - 1);
+  ok('done の値が真偽値でなければ 400', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: 'true', clientReqId: crid() })).status === 400 && (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, clientReqId: crid() })).status === 400);
+  {
+    //   同時に来た2つ目の済：読んだ後に別の済が入った状態を作る（1つの文の条件で断る）
+    const hookOld = env._hook;
+    let injected = false;
+    env._hook = (q, args) => { if (!injected && /INSERT INTO task_marks/.test(q) && /'done'/.test(q)) { injected = true;
+      return [[`INSERT INTO task_marks (id, task_id, occ_key, action, by_role, by_id, at, req_id) VALUES ('race1', ?, ?, 'done', 'trainer', 't9', 1, 'race-1')`, [ts.taskId, CUR]], [q, args]]; } return null; };
+    await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: false, clientReqId: crid() });   // まず取り消して空にする
+    const rr = await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() });
+    env._hook = hookOld;
+    const liveN = qa(`SELECT d.id FROM task_marks d WHERE d.task_id = ? AND d.occ_key = ? AND d.action = 'done' AND NOT EXISTS (SELECT 1 FROM task_marks u WHERE u.action = 'undo' AND u.target_mark_id = d.id)`, ts.taskId, CUR).length;
+    ok('同時に来た2つ目の済は入らない（生きた done は1つ）', injected && rr.status === 409 && liveN === 1, JSON.stringify({ rr, liveN }));
+    const lv = q1(`SELECT id FROM task_marks WHERE id = 'race1'`);
+    d.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id) VALUES ('race1u', ?, ?, 'undo', 'race1', 'owner', 'o', 2, 'race-1u')`).run(ts.taskId, CUR);
+    await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() });
+  }
   ok('生きた済がある間の2つ目の済は 409', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: true, clientReqId: crid() })).status === 409);
   ok('取り消し', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: false, clientReqId: crid() })).status === 200 && (await call('U_t1', 'p_popup', { customerId: 'C1' })).tasks.length === 2);
   ok('済でない回の取り消しは 409', (await call('U_t1', 'p_taskDone', { taskId: ts.taskId, done: false, clientReqId: crid() })).status === 409);

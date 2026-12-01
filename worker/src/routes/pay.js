@@ -409,6 +409,7 @@ async function taskDone(c) {
   const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
   const dup = await c.env.DB.prepare('SELECT id FROM task_marks WHERE by_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
   if (dup) return { markId: dup.id, replay: true };
+  if (b.done !== true && b.done !== false) return err('BAD_REQUEST', 400, 'DONE');
   const L = await loadWritableTask(c.env, who, b.taskId); if (L.e) return L.e;
   //   回はいつも JST の当月（トレーナーの画面は今月のやることだけ）
   const occ = monthKeyJst(now);
@@ -420,14 +421,23 @@ async function taskDone(c) {
   if (b.done === true) {
     if (live.length) return err('CONFLICT', 409, 'ALREADY_DONE');   // ★1つの回に生きた done は最大1つ
     const id = newId();
-    await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, by_role, by_id, at, req_id) VALUES (?, ?, ?, 'done', ?, ?, ?, ?)`)
-      .bind(id, L.t.task_id, occ, role, byIdOf(who), now, req).run();
+    //   ★同時に来ても2つ目が入らないよう、確かめと書き込みを1つの文で（task が生きていて期間の中・生きた done が無いときだけ入る）
+    const r = await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, by_role, by_id, at, req_id)
+        SELECT ?, ?, ?, 'done', ?, ?, ?, ?
+         WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer' AND t.recurrence = 'monthly'
+                         AND t.valid_from <= ? AND (t.valid_to IS NULL OR t.valid_to >= ?))
+           AND NOT EXISTS (SELECT 1 FROM task_marks d WHERE d.task_id = ? AND d.occ_key = ? AND d.action = 'done'
+                             AND NOT EXISTS (SELECT 1 FROM task_marks u WHERE u.action = 'undo' AND u.target_mark_id = d.id))`)
+      .bind(id, L.t.task_id, occ, role, byIdOf(who), now, req, L.t.task_id, monthLast(occ), monthFirst(occ), L.t.task_id, occ).run();
+    if (!r.meta || !r.meta.changes) return err('CONFLICT', 409, 'ALREADY_DONE');
     return { markId: id };
   }
   if (!live.length) return err('CONFLICT', 409, 'NOT_DONE');
   try {
-    await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id) VALUES (?, ?, ?, 'undo', ?, ?, ?, ?, ?)`)
-      .bind(newId(), L.t.task_id, occ, live[live.length - 1].id, role, byIdOf(who), now, req).run();
+    const r = await c.env.DB.prepare(`INSERT INTO task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id)
+        SELECT ?, ?, ?, 'undo', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer')`)
+      .bind(newId(), L.t.task_id, occ, live[live.length - 1].id, role, byIdOf(who), now, req, L.t.task_id).run();
+    if (!r.meta || !r.meta.changes) return err('NOT_FOUND', 404);
   } catch (e) { if (/UNIQUE/i.test(String(e && e.message))) return err('CONFLICT', 409, 'ALREADY_UNDONE'); throw e; }
   return { ok: true };
 }
