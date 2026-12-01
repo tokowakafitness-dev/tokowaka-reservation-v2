@@ -17,6 +17,7 @@ const TRAINER_UNDO_MS = 10 * 60 * 1000;
 const STORE_METHODS = ['cash', 'paypay'];
 const OWNER_METHODS = ['card', 'transfer', 'cash', 'paypay', 'other'];
 const MERGED_STATUS = '統合済み';
+const WITHDRAWN_STATUS = '退会';
 const REQ_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 function newId() { return crypto.randomUUID().replace(/-/g, ''); }
@@ -92,7 +93,9 @@ export async function computeMonth(env, mk, nowMs, opts = {}) {
       if (!Array.isArray(row)) { rowReasons.push('snapshot_mismatch'); continue; }
       rows.push({ row_key: r.row_key, row, start_ms: r.start_ms, end_ms: r.end_ms });
     }
-    const res = meta && meta.cols ? await payLinesFor(rows, meta, mk) : { lines: [], monthReasons: [] };
+    const cu0 = custMap.get(cid);
+    const withdrawn = !!cu0 && String(cu0.contract_status || '') === WITHDRAWN_STATUS;   // 退会（終わりの無い行は確認が要る）
+    const res = meta && meta.cols ? await payLinesFor(rows, meta, mk, undefined, { withdrawn }) : { lines: [], monthReasons: [] };
     extraMonthReasons = extraMonthReasons.concat(res.monthReasons);
     //   ★写しが合わない会員に行が1つも無いと、一覧から消えて「払うものが無い」と読める＝確認の行を1つ置く
     if (rowReasons.length && !res.lines.length) res.lines.push({ kind: 'unknown', fp: 'none', lineKey: mk + '|unknown|none', amount: null, base: 'check', reasons: [], method: null, methodRaw: '', anchor: mk });

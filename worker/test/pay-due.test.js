@@ -96,6 +96,8 @@ async function lines(list, mk = MK, allow = ALLOW, meta = META) { return payLine
   // ---- 終わりの無い行（終了日が空＝続いている契約・改訂19・2026-12-01 本番で「期間が無い」が大半だった不具合） ----
   const R = (o, s, e, k = 'C1#0') => ({ row_key: k, row: row(o), start_ms: s, end_ms: e });
   const pl = (rs, mk = MK) => payLinesFor(rs, META, mk, ALLOW);
+  //   状態まで通す（締めをとうに過ぎた時刻＝何も付いていなければ unpaid になるはずの時刻）
+  const stAll = (res, mk, marks = []) => decideStates({ mk, nowMs: monthStartMs(addMonths(mk, 2)), perCustomer: { C1: { lines: res.lines } }, monthReasons: [], marks, holds: [], merged: new Set() }).rows.C1;
   const oe = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null)]);
   ok('終了日が空の月額は月額・due（no_period にならない）', oe.lines.length === 1 && oe.lines[0].kind === 'monthly' && oe.lines[0].amount === 16500 && oe.lines[0].base === 'due' && oe.lines[0].anchor === '2026-10', JSON.stringify(oe.lines));
   const oeSt = decideStates({ mk: MK, nowMs: day('2026-10', 10), perCustomer: { C1: { lines: oe.lines } }, monthReasons: [], marks: [], holds: [], merged: new Set() }).rows.C1[0].state;
@@ -114,9 +116,11 @@ async function lines(list, mk = MK, allow = ALLOW, meta = META) { return payLine
   ok('更新（新しい行に終了日あり）も新しい行だけ', updE.lines.length === 1 && updE.lines[0].amount === 22000, JSON.stringify(updE.lines));
   const updRows = [R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ freq: 6, price: 22000 }, day('2026-11', 1), day('2026-12', 31), 'C1#1')];
   const back = await pl(updRows, '2027-01');
-  ok('★新しい行が終わった月は終わりの無い古い行へ戻る（Allocate と同じ・Codex 関門②）', back.lines.length === 1 && back.lines[0].amount === 16500 && back.lines[0].base === 'due', JSON.stringify(back.lines));
+  ok('★新しい行が終わって古い行（終了日が空）へ戻る月は「確認が要る」（reverted・未払いと言わない）', back.lines.length === 1 && back.lines[0].amount === 16500 && stAll(back, '2027-01')[0].state === 'check' && stAll(back, '2027-01')[0].reasons.includes('reverted'), JSON.stringify(back.lines));
+  ok('新しい行が覆っている月は reverted を付けない', (await pl(updRows, '2026-12')).lines.every((l) => l.amount === 22000 && !l.reasons.includes('reverted')));
+  ok('新しい行が始まる前の月は reverted を付けない', (await pl(updRows, '2026-10')).lines.every((l) => l.amount === 16500 && l.base === 'due'));
   const rent = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ type: 'レンタル', freq: 4, price: 0 }, day('2026-10', 1), day('2026-10', 31), 'C1#1')], MK);
-  ok('期間限定のレンタルが終わった月は月額が出る', rent.lines.length === 1 && rent.lines[0].kind === 'monthly' && rent.lines[0].amount === 16500, JSON.stringify(rent.lines));
+  ok('期間限定のレンタルが終わった月は月額が出る（戻った月＝reverted で check）', rent.lines.length === 1 && rent.lines[0].kind === 'monthly' && rent.lines[0].amount === 16500 && stAll(rent, MK)[0].state === 'check' && stAll(rent, MK)[0].reasons.includes('reverted'), JSON.stringify(rent.lines));
   const inv = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ freq: 6, price: 22000 }, day('2026-11', 1), day('2026-10', 31), 'C1#1')], MK);
   ok('★終了日が開始日より前の行がある会員は月額を check（古い行を due にしない・関門② 2周目）', inv.lines.length === 2 && inv.lines.every((l) => l.base === 'check' && l.reasons.includes('no_period')), JSON.stringify(inv.lines));
   const nos = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ freq: 6, price: 22000 }, null, null, 'C1#1')], MK);
@@ -124,7 +128,7 @@ async function lines(list, mk = MK, allow = ALLOW, meta = META) { return payLine
   const tkBad = await pl([R({ method: 'チケット', ticket: 2, price: 5500 }, day(MK, 3), day(MK, 30), 'C1#0'), R({ method: 'チケット', ticket: 2, price: 5500, join: 11000 }, null, null, 'C1#1'), R({ freq: 4, price: 16500, join: 11000 }, day(MK, 1), null, 'C1#2')], MK);
   ok('★期間が読めない行（チケットでも）がある会員は払う行が全部 check（チケット・入会金も・関門② 3周目）', tkBad.lines.length >= 3 && tkBad.lines.every((l) => l.base === 'check'), JSON.stringify(tkBad.lines));
   const hpbL = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ type: 'HPB体験', freq: '', price: '' }, day('2026-10', 1), null, 'C1#1')], MK);
-  ok('★後の行が HPB なら古い月額を隠さず check（関門② 3周目）', hpbL.lines.some((l) => l.kind === 'monthly' && l.amount === 16500 && l.base === 'check' && l.reasons.includes('overlap')), JSON.stringify(hpbL.lines));
+  ok('★後の行が HPB なら古い月額を隠さず check（関門② 3周目）', hpbL.lines.some((l) => l.kind === 'monthly' && l.amount === 16500 && l.base === 'check' && l.reasons.includes('overlap') && !l.soft.includes('reverted')), JSON.stringify(hpbL.lines));
   const sameH = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ type: 'HPB体験', freq: '', price: '' }, day('2026-05', 1), null, 'C1#1')], MK);
   ok('★開始が同じ HPB 行があれば古い月額は check（関門② 4周目）', sameH.lines.some((l) => l.amount === 16500 && l.base === 'check' && l.reasons.includes('overlap')), JSON.stringify(sameH.lines));
   const sameZ = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ freq: 4, price: 0 }, day('2026-05', 1), null, 'C1#1')], MK);
@@ -142,7 +146,18 @@ async function lines(list, mk = MK, allow = ALLOW, meta = META) { return payLine
   const tk = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ method: 'チケット', ticket: 2, price: 5500 }, day('2026-10', 3), day(MK, 30), 'C1#1')]);
   ok('前の月に始まったチケット行では月額を打ち切らない', tk.lines.length === 1 && tk.lines[0].kind === 'monthly' && tk.lines[0].amount === 16500, JSON.stringify(tk.lines));
   const tkn = await pl([R({ method: 'チケット', ticket: 2, price: 5500 }, day(MK, 3), null)]);
-  ok('終了日が空のチケットも開始日の月に単価×枚数', tkn.lines.length === 1 && tkn.lines[0].kind === 'ticket' && tkn.lines[0].amount === 11000, JSON.stringify(tkn.lines));
+  ok('★終了日が空のチケットは開始日の月に「確認が要る」（残数の計算は TICKET_NO_EXPIRY で載せない）', tkn.lines.length === 1 && tkn.lines[0].kind === 'ticket' && tkn.lines[0].base === 'check' && tkn.lines[0].reasons.includes('no_period'), JSON.stringify(tkn.lines));
+  ok('終了日が空のチケットは開始日の月の外では出ない', (await pl([R({ method: 'チケット', ticket: 2, price: 5500 }, day(MK, 3), null)], '2026-12')).lines.length === 0);
+  const wd = await payLinesFor([R({ freq: 4, price: 16500 }, day('2026-05', 1), null, 'C1#0'), R({ method: 'チケット', ticket: 2, price: 5500 }, day(MK, 3), day(MK, 30), 'C1#1')], META, MK, ALLOW, { withdrawn: true });
+  const wdS = stAll(wd, MK);
+  ok('★退会の会員：終了日が空の行は withdrawn で check・終了日のある行は付けない', wdS.find((l) => l.kind === 'monthly').state === 'check' && wdS.find((l) => l.kind === 'monthly').reasons.includes('withdrawn') && wdS.find((l) => l.kind === 'ticket').state === 'unpaid' && !wdS.find((l) => l.kind === 'ticket').reasons.includes('withdrawn'), JSON.stringify(wdS));
+  ok('退会でない会員には withdrawn を付けない（unpaid のまま＝ふつうの判定）', stAll(await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), null)]), MK)[0].state === 'unpaid');
+  //   戻った月・退会は「付けた記録があれば済」が勝つ（オーナーが確かめて済にできる・順4）
+  const wl = wdS.find((l) => l.kind === 'monthly');
+  const paidMark = { id: 'm1', customer_id: 'C1', month_key: MK, line_key: wl.lineKey, action: 'paid', method: 'card', amount: 16500, at: 1, by_role: 'owner' };
+  ok('退会の行も済を付ければ paid', stAll(wd, MK, [paidMark]).find((l) => l.kind === 'monthly').state === 'paid');
+  const bl = stAll(back, '2027-01')[0];
+  ok('戻った月も済を付ければ paid', stAll(back, '2027-01', [{ ...paidMark, month_key: '2027-01', line_key: bl.lineKey }])[0].state === 'paid');
   const old = await pl([R({ freq: 4, price: 16500 }, day('2026-05', 1), day('2026-08', 31), 'C1#0'), R({ freq: 6, price: 22000 }, day('2026-09', 1), null, 'C1#1')]);
   ok('終わった行は出ず、続いている行だけ1行', old.lines.length === 1 && old.lines[0].amount === 22000);
   //   指紋（記録の鍵）は終了日が空のまま＝今までの鍵と同じ材料（終了日を補って変えない）
