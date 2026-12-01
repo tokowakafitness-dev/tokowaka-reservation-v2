@@ -171,6 +171,12 @@ LINE_BODY_WORKER = "on"
 #     テスター名簿（line_body_testers）とこの1つの両方に一致した人だけ Worker が処理する（二重の絞り・2026-11-29 オーナー指示）。
 #     未設定・形が違う → 誰も処理しない（全員を本文そのまま GAS へ）・警報も送らない。★customer_id そのものは書かない
 LINE_BODY_WORKER_ONLY = "d85d2d0c22b65ca9f321a48a179a604e083b1ec4fdf10ad497d6be8e8679f425"
+#   LINE_BODY_WORKER_SCOPE = "members" … 設計72 段C：会員全員（customers の LINE ID が1行・contract_status が active。ONLY のオーナーは問わない）の体重を Worker が処理
+#     書かない（既定）… 段A（上の ONLY の1人だけ）。★厳密に "members" のときだけ。打ち間違いは段A に倒れる
+#     ★GAS の反映（handleLineWebhook の edge=members・統合の関数の付け替え）の後に入れる（GAS が古いと、混ざった要求でオーナーの体重が GAS でも処理される）
+#     戻すときはこの行を消して push（段A に戻る）。急ぐときは LINE Developers の URL を GAS へ（§14）
+#   2026-12-01 オーナー決定：体重の記録を会員に公開（Cloudflare の経路で・決定0230）
+LINE_BODY_WORKER_SCOPE = "members"
 
 # 5分ごとの見回り（設計72 §7-4）：止まった受付の数え・掃除・オーナーへの警報
 [triggers]
