@@ -25,8 +25,30 @@ for (const bad of ['2026-11-01T00:00:00.000Z', '1929/07/23', 1.5, -1, '1e5', NaN
   ok('T1b 受けない ' + JSON.stringify(bad), parseAmount(bad) === null);
 
 // ---------------- 支払い方 ----------------
-ok('許可の一覧は空のまま（P1 待ち）', PAY_METHOD_AUTO.length === 0 && PAY_METHOD_MANUAL.length === 0);
-ok('空の一覧では全部判定できない', methodClass('カード継続') === null && methodClass('振込') === null);
+// ---- 本番の許可の一覧（P1 の実際の値・オーナーの決定 2026-12-01）。引数を渡さない＝定数で判定 ----
+ok('一覧は定数そのもの（17日の組）', JSON.stringify(PAY_METHOD_AUTO) === JSON.stringify(['クレジット継続', '口座振替']));
+ok('一覧は定数そのもの（25日の組）', JSON.stringify(PAY_METHOD_MANUAL) === JSON.stringify(['クレジット単発', 'クレジット単発（次回）', 'ペイペイ', '現金', '振込']));
+for (const v of ['クレジット継続', '口座振替']) ok('17日 ' + v, methodClass(v) === 'auto');
+for (const v of ['クレジット単発', 'クレジット単発（次回）', 'ペイペイ', '現金', '振込']) ok('25日 ' + v, methodClass(v) === 'manual');
+//   確認が要る：シートにあるが一覧に入れないと決めた値・空欄・似た語（部分一致・言い換えをしない）
+for (const v of ['支払い済み', '初回支払い済', '', '   ', null, undefined, 'クレジット', 'カード継続', 'クレジット継続（旧）', 'クレジット単発（前回）',
+  'PayPay', 'paypay', '振り込み', '口座引落', 'チケット'])
+  ok('確認が要る ' + JSON.stringify(v), methodClass(v) === null);
+//   表記ゆれ（設計75 §4-3b「前後の空白を落とし全角・半角をそろえて完全一致」）
+ok('前後の空白（半角・全角・改行）は落とす', methodClass(' クレジット継続 ') === 'auto' && methodClass('\u3000現金\u3000') === 'manual' && methodClass('振込\n') === 'manual');
+ok('全角・半角の括弧はそろえる', methodClass('クレジット単発(次回)') === 'manual');
+ok('半角カナはそろえる', methodClass('ﾍﾟｲﾍﾟｲ') === 'manual');
+ok('★途中の空白は落とさない（別の値＝確認が要る）', methodClass('クレジット 継続') === null && methodClass('クレジット単発 （次回）') === null && methodClass('ペイ\u3000ペイ') === null);
+//   配線：定数の一覧で行の締めの日が決まる（payLinesFor に allow を渡さない）
+{
+  const mk = (pay) => payLinesFor([{ row_key: 'C9#1', row: row({ freq: 4, price: 16500, pay }), start_ms: day(MK, 1), end_ms: day('2027-04', 30) }], META, MK);
+  const a = (await mk('クレジット継続')).lines[0], m = (await mk('ペイペイ')).lines[0], x = (await mk('支払い済み')).lines[0], e = (await mk('')).lines[0];
+  ok('配線 クレジット継続＝auto・due', a.method === 'auto' && a.base === 'due', JSON.stringify(a));
+  ok('配線 ペイペイ＝manual・due', m.method === 'manual' && m.base === 'due', JSON.stringify(m));
+  ok('配線 支払い済み＝check（method_unknown）', x.method === null && x.base === 'check' && x.reasons.includes('method_unknown'), JSON.stringify(x));
+  ok('配線 空欄＝check（method_unknown）', e.method === null && e.base === 'check' && e.reasons.includes('method_unknown'), JSON.stringify(e));
+}
+ok('空の一覧では全部判定できない', methodClass('カード継続', { auto: [], manual: [] }) === null && methodClass('振込', { auto: [], manual: [] }) === null);
 ok('完全一致だけ（全角半角・空白は畳む）', methodClass(' カード継続 ', ALLOW) === 'auto' && methodClass('振込', ALLOW) === 'manual');
 ok('部分一致しない', methodClass('カード継続（旧）', ALLOW) === null && methodClass('振', ALLOW) === null && methodClass('', ALLOW) === null);
 ok('両方にある値は判定できない', methodClass('x', { auto: ['x'], manual: ['x'] }) === null);

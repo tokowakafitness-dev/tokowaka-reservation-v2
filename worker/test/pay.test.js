@@ -133,6 +133,11 @@ ok('そのとき C1 は unpaid に数えない', L.header.unpaid === 3, JSON.str
 putRow('C1#1', 'C1', { freq: 4, price: 16500 });
 
 // ---------------- トレーナーのポップアップ（PAY_TRAINER） ----------------
+//   ★PAY だけ on・PAY_TRAINER 未設定（2026-12-01 の本番の形）：トレーナー向けの5つは全部 503（オーナー以外に何も出ない）
+for (const a of ['p_popup', 'p_flags', 'p_markStore', 'p_undoOwn', 'p_taskDone']) {
+  const r = await call('U_t1', a, { customerId: 'C1', clientReqId: crid() });
+  ok('PAY_TRAINER 未設定：トレーナーの ' + a + ' は 503', r.status === 503 && r.code === 'PAY_TRAINER_OFF', JSON.stringify(r));
+}
 let p = await call('U_t1', 'p_popup', { customerId: 'C1' });
 ok('PAY_TRAINER 未設定：トレーナーは 503', p.status === 503 && p.code === 'PAY_TRAINER_OFF');
 ok('PAY_TRAINER 未設定でもオーナーは p_popup を呼べる', (await call('U_OWN', 'p_popup', { customerId: 'C1' })).status === 200);
@@ -388,6 +393,17 @@ await snapshot();
   ok('失敗のログに中身を出さない（action と INTERNAL だけ）', logs.length >= 1 && logs.every((l) => /^p_popup INTERNAL$/.test(l)), JSON.stringify(logs));
   const pp = await call('U_t1', 'p_popup', { customerId: 'C1' });
   ok('ポップアップの応答の鍵は許可した形だけ', Object.keys(pp).sort().join(',') === 'items,status,success,tasks');
+}
+
+// ---------------- 本番の設定（2026-12-01：サーバーだけ on・トレーナーと画面は off） ----------------
+{
+  const { readFileSync } = await import('node:fs');
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../../liff/pay.js', import.meta.url), 'utf8');
+  const live = (re) => toml.split('\n').filter((l) => !/^\s*#/.test(l) && re.test(l));
+  ok('wrangler.toml：PAY = "on" がちょうど1行', live(/^\s*PAY\s*=/).length === 1 && live(/^PAY = "on"$/).length === 1, JSON.stringify(live(/^\s*PAY\s*=/)));
+  ok('wrangler.toml：PAY_TRAINER は書かない（オーナー以外は 503）', live(/^\s*PAY_TRAINER\s*=/).length === 0);
+  ok('liff/pay.js：PAY_UI_ON は false のまま（?pay=1 の端末だけ）', /^\s*var PAY_UI_ON = false;\s*$/m.test(ui) && !/PAY_UI_ON\s*=\s*true/.test(ui));
 }
 
 _setPayAllowForTest(null);

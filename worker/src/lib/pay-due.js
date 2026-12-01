@@ -6,9 +6,11 @@
 //   ★氏名・自由文をここで扱わない（customer_id と数と固定の語だけ）
 
 // ---------------------------------------------------------------- 支払い方の許可の一覧（P1 で COO が決める）
-//   ★空のまま＝全部の行が method_unknown（確認が要る）。実際の値を数えてから、完全一致の語だけを足す（設計75 §4-3b）
-export const PAY_METHOD_AUTO = Object.freeze([]);     // 自動の継続決済（口座振替・カードの継続）＝毎月17日
-export const PAY_METHOD_MANUAL = Object.freeze([]);   // 振込・その他（現金・PayPay・都度のカード 等）＝毎月25日
+//   ★P1（2026-12-01 作業依頼で実際の値を数えた）とオーナーの決定。完全一致の語だけ（設計75 §4-3b）
+//     「支払い済み」「初回支払い済」・空欄は入れない＝確認が要る（オーナーが確かめて一括を付ける）
+//     「口座振替」「振込」は今0件。オーナーが空欄を埋めるときに使う値として先に入れる
+export const PAY_METHOD_AUTO = Object.freeze(['クレジット継続', '口座振替']);   // 自動の継続決済＝毎月17日
+export const PAY_METHOD_MANUAL = Object.freeze(['クレジット単発', 'クレジット単発（次回）', 'ペイペイ', '現金', '振込']);   // 振込・その他＝毎月25日
 export const DUE_DAY = Object.freeze({ auto: 17, manual: 25 });
 //   検査だけが差し替える（本番のコードからは呼ばない・wrangler の値では変えられない）
 let ALLOW = { auto: PAY_METHOD_AUTO, manual: PAY_METHOD_MANUAL };
@@ -64,7 +66,8 @@ export function parseAmount(v) {
   return Number.isSafeInteger(n) ? n : null;
 }
 function str(v) { return v == null ? '' : String(v); }
-function normMethod(v) { return str(v).normalize('NFKC').replace(/\s+/g, ''); }
+//   前後の空白を落とし全角・半角をそろえる（NFKC）。★途中の空白は残す＝別の値（設計75 §4-3b・推測で畳まない）
+function normMethod(v) { return str(v).normalize('NFKC').trim(); }
 
 /** 支払い方の分類：'auto'／'manual'／null（判定できない）。完全一致だけ（部分一致・推測をしない） */
 export function methodClass(raw, allow) {
