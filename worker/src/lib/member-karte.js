@@ -17,7 +17,7 @@ import { synthesizeBody, compareRows } from './body-series.js';
 import { readCalcInputStatus } from './remain-read-on.js';
 
 export const MEMBER_LIMITS = {
-  SERIES: 24,       // 推移（古い→新しい）
+  SERIES: 500,      // 推移（古い→新しい）。会員の画面の期間の切替（1か月／3か月／全期間）に全期間を渡す（2026-12-01 オーナー決定・1日1点）
   RECENT: 10,       // 最近の記録（新しい→古い）
   SESSIONS: 20,     // トレーニング（新しい→古い）
   BEST: 50,         // 自己ベストの種目数
@@ -36,6 +36,15 @@ function numOrNull(v) {
   if (v == null || v === '') return null;
   const n = typeof v === 'number' ? v : Number(String(v).trim());
   return Number.isFinite(n) ? n : null;
+}
+/**
+ * 契約の種別・コースはオーナーが手で書く自由な文字。値段が混ざっていたら丸ごと伏せる（null）（2026-12-01 決定0230「金額は見せない」）
+ *   値段に見えるもの：円・¥・$・税込／税抜・数字（半角・全角・漢数字）の後の万・千・k・3桁区切りの数字・4桁以上の数字（「2026年」の年は除く）。迷うものは伏せる側（関門③ Codex）
+ */
+const PRICE_LIKE = /[円¥￥$＄]|税込|税抜|[\d０-９一二三四五六七八九十百千][.．]?\s*[万千kKｋＫ]|[\d０-９]{1,3}(?:[,，][\d０-９]{3})+|(?<![\d０-９])[\d０-９]{4,}(?![\d０-９]|年)/;
+function noPriceOrNull(v) {
+  const t = strOrNull(v);
+  return t != null && PRICE_LIKE.test(t) ? null : t;
 }
 function strOrNull(v) {
   if (v == null) return null;
@@ -277,8 +286,8 @@ async function readContract(env, cid, nowMs) {
   }
   const freqRaw = pick('freq');
   return {
-    type: strOrNull(pick('type')),
-    course: strOrNull(pick('course')),
+    type: noPriceOrNull(pick('type')),
+    course: noPriceOrNull(pick('course')),
     freq: numOrNull(freqRaw) != null ? numOrNull(freqRaw) : strOrNull(freqRaw),
     trainerName,
     //   ★期間の列が契約表に無ければ推定しない（改訂1-5）。値は GAS が解釈したミリ秒から日本時間の日付へ
@@ -286,6 +295,25 @@ async function readContract(env, cid, nowMs) {
     endDate: idx('end') >= 0 && row.end_ms != null ? jstDate(row.end_ms) : null,
     tickets: numOrNull(pick('ticket')),
   };
+}
+
+/**
+ * トレーニングの記録を会員に見せるか（wrangler.toml の MEMBER_KARTE_TRAINING・2026-12-01 オーナー決定「会員には見せない」）
+ *   ★厳密に "on" のときだけ見せる。書かない・打ち間違い＝見せない側に倒れる
+ *   ★見せないときは training を null にし、トレーニングの表に SQL を1本も出さない（応答に載らない＝画面を覗いても無い）
+ *   ★会員本人（c_myKarte）とトレーナーの「お客様の見え方」（k_memberPreview）の両方がここを通る＝見え方が食い違わない（I-M7）
+ */
+export function memberTrainingOn(env) {
+  return String((env && env.MEMBER_KARTE_TRAINING) || '') === 'on';
+}
+
+/**
+ * 「お客様へ」（指導の履歴）を会員に見せるか（wrangler.toml の MEMBER_KARTE_NOTES・2026-12-01 オーナー決定「準備中」）
+ *   ★厳密に "on" のときだけ。それ以外は notes を null にし、karte_member_notes に SQL を出さない（応答に載らない）
+ *   ★会員本人とトレーナーの「お客様の見え方」の両方がここを通る（I-M7）
+ */
+export function memberNotesOn(env) {
+  return String((env && env.MEMBER_KARTE_NOTES) || '') === 'on';
 }
 
 /**
@@ -302,8 +330,8 @@ export async function buildMemberKarte(env, customerId, opts) {
   const [goal, body, training, notes, contract] = await Promise.all([
     readGoal(db, cid),
     readBody(db, cid),
-    readTraining(db, cid),
-    readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId }),
+    memberTrainingOn(env) ? readTraining(db, cid) : Promise.resolve(null),
+    memberNotesOn(env) ? readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId }) : Promise.resolve(null),
     o.includeContract === true ? readContract(env, cid, now) : Promise.resolve(null),
   ]);
   return { goal, body, training, notes, contract };
