@@ -344,14 +344,16 @@ const W4_ALL = [];   // W4 で Worker が返した全部（W4f で形を見る�
   //     記録の返事は Worker ではカード＝altText が GAS の文と同じであること
   const walkCard = (root) => { const acts = [], texts = []; (function w(x) { if (!x || typeof x !== 'object') return; if (x.action) acts.push(x.action); if (x.type === 'text') texts.push(x.text);
     for (const k of ['contents', 'body', 'header']) { const v = x[k]; if (Array.isArray(v)) v.forEach(w); else if (v && typeof v === 'object') w(v); } })(root); return { acts, texts }; };
-  const semantic = (m) => {
-    if (m.type === 'text') return ['T', m.text];
+  //   記録の返事：GAS は文・Worker はカード。両方を REC に寄せる（Worker が文に戻ったら T と REC で食い違う＝関門② Codex 再指摘）
+  const REC_RE = /^(記録しました。[\d.]+kg|体脂肪率 [\d.]+% を記録しました)/;
+  const semantic = (m, side) => {
+    if (m.type === 'text') return [side === 'gas' && REC_RE.test(m.text) ? 'REC' : 'T', m.text];
     const { acts, texts } = walkCard(m.contents);
     if (m.altText === '体重の入力' || m.altText === '体脂肪率の入力') return ['IN', m.altText, texts[0], String(texts[1]).replace(/（(\d{4})-(\d{2})-(\d{2})）/, (_, y, mo, d) => '（' + Number(mo) + '/' + Number(d) + '）'), acts];
     if (m.altText === '体脂肪率の確認') return ['ASK', acts];
-    return ['T', m.altText];
+    return ['REC', m.altText];
   };
-  const proj = (out) => JSON.stringify(out.map((p) => ({ t: p.replyToken, m: p.messages.map(semantic) })));
+  const proj = (out, side) => JSON.stringify(out.map((p) => ({ t: p.replyToken, m: p.messages.map((mm) => semantic(mm, side)) })));
   let mism = 0, firstBad = '', textRec = 0;
   for (const { ms, ev } of sc) {
     clock.t = ms;
@@ -360,7 +362,7 @@ const W4_ALL = [];   // W4 で Worker が返した全部（W4f で形を見る�
     net.reply.length = 0;
     const isWorker = classify(ev, { on: true, who: (u) => (u === T ? { cid: 'C1', aw: (awaitMap[T] && awaitMap[T].exp > clock.t) ? 'x' : null } : null) }) === 'worker';
     await send(env, [ev]);
-    const a = proj(gasOut), b = proj(net.reply);
+    const a = proj(gasOut, 'gas'), b = proj(net.reply, 'worker');
     W4_ALL.push(...net.reply);
     net.reply.forEach((p) => p.messages.forEach(checkRecordCard));
     textRec += gasOut.filter((p) => p.messages.some((mm) => mm.type === 'text' && /^(記録しました。|体脂肪率 )/.test(mm.text))).length;
