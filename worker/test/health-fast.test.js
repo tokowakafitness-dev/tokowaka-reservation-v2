@@ -85,6 +85,7 @@ function makeSheet(name, rows, counter) {
 // カレンダーの身代わり：題・開始・説明の取り出しを1回ずつ数える
 function makeEvent(title, startMs, desc, cnt) {
   return {
+    _s: startMs,   // 本物の getEvents と同じく期間で絞るため（数えない）
     getTitle() { cnt.getTitle++; return title; },
     getStartTime() { cnt.getStartTime++; return new Date(startMs); },
     getEndTime() { cnt.getEndTime++; return new Date(startMs + 3600000); },
@@ -104,7 +105,7 @@ function makeCtx(opts = {}) {
   const contractSheet = makeSheet('contract', data.contract.slice(), reads);
   const cacheStore = {};
   const calls = { buildHome: 0 };
-  const evCnt = { getTitle: 0, getStartTime: 0, getEndTime: 0, getDescription: 0, getEvents: 0 };
+  const evCnt = { getTitle: 0, getStartTime: 0, getEndTime: 0, getDescription: 0, getEvents: 0, returned: 0 };
   const ctx = {
     String, Number, JSON, Object, Array, Math, Date, isFinite, isNaN, parseInt, parseFloat, RegExp, Error, Proxy,
     Logger: { log: () => {} },
@@ -152,7 +153,8 @@ function makeCtx(opts = {}) {
   }
   ctx.CALENDAR_IDS = { CAPACITY_B1: 'B1', CAPACITY_1F: '1F',
     TRAINERS: [{ id: 'T0', name: '担当0 x', email: 't0@x' }, { id: 'T1', name: '担当1 x', email: 't1@x' }, { id: 'T2', name: '担当2 x', email: 't2@x' }] };
-  ctx.CalendarApp = { getCalendarById: (id) => (cals[id] ? { getEvents: (a, b) => { evCnt.getEvents++; return cals[id].filter((e) => true); } } : null) };
+  // 本物の Calendar と同じく [a, b) に重なる予定だけ返す（2026-12-02：受付期間の末日を越える予約がある日に誤報で落ちていた）
+  ctx.CalendarApp = { getCalendarById: (id) => (cals[id] ? { getEvents: (a, b) => { evCnt.getEvents++; const r = cals[id].filter((e) => e._s < b.getTime() && e._s + 3600000 > a.getTime()); evCnt.returned += r.length; return r; } } : null) };
   const nEvents = Object.values(cals).reduce((s, a) => s + a.length, 0);
   return { ctx, reads, calls, evCnt, nEvents, sheets };
 }
@@ -209,12 +211,12 @@ console.log('=== F3 カレンダー（debugOrphanEvents）：題と開始は1件
   const w = makeCtx();
   const oe = w.ctx.debugOrphanEvents();
   ok('F3-1 予定は全部見ている（getEvents は施設2＋担当3）', w.evCnt.getEvents === 5, String(w.evCnt.getEvents));
-  ok('F3-2 ★getStartTime は1件につき1回以下', w.evCnt.getStartTime <= w.nEvents, w.evCnt.getStartTime + ' / ' + w.nEvents);
-  ok('F3-3 ★getTitle は1件につき1回', w.evCnt.getTitle === w.nEvents, w.evCnt.getTitle + ' / ' + w.nEvents);
+  ok('F3-2 ★getStartTime は1件につき1回以下', w.evCnt.getStartTime <= w.evCnt.returned, w.evCnt.getStartTime + ' / ' + w.evCnt.returned);
+  ok('F3-3 ★getTitle は1件につき1回', w.evCnt.getTitle === w.evCnt.returned, w.evCnt.getTitle + ' / ' + w.evCnt.returned);
   ok('F3-4 説明欄は台帳に無いものだけ（この身代わりでは0回）', w.evCnt.getDescription === 0, String(w.evCnt.getDescription));
   ok('F3-5 身代わりの予定が台帳と一致している（誤報0）', oe.orphanB1.length === 0 && oe.missingB1.length === 0 && oe.orphanTrainer.length === 0 && oe.missingTrainer.length === 0,
      JSON.stringify({ o: oe.orphanB1.length, m: oe.missingB1.length, ot: oe.orphanTrainer.length, mt: oe.missingTrainer.length }));
-  ok('F3-6 身代わりが本番に近い（予定300件以上）', w.nEvents >= 300, String(w.nEvents));
+  ok('F3-6 身代わりが本番に近い（期間内の予定150件以上・受付期間が最短の24日でも）', w.evCnt.returned >= 150, String(w.evCnt.returned));
 }
 
 console.log('');
