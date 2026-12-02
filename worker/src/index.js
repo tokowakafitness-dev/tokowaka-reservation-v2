@@ -40,7 +40,7 @@ import { compatMemberStatus, compatTrainers, compatTrainerReservations,
 
 // 版の印（/health に載せる・認証不要・個人情報なし）。★Worker を変えて出すたびに上げる。
 //   無いと「反映したつもりで入っていない」を外から見分けられない（2026-11-07・設計38 の設置で気づいた）
-export const WORKER_BUILD = '2026-12-01c 設計72 段C 公式 LINE の体重を会員全員へ（LINE_BODY_WORKER_SCOPE=members・/body/reassign・書く瞬間の見張り）／2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
+export const WORKER_BUILD = '2026-12-02a 公式 LINE の体重・体脂肪率のカードを会員ページの配色に（入力カード・確認カード・記録の返事をカードに＝altText は今の文・前回比の色は目標体重で・最後のカードからカルテへ）／2026-12-01e 体脂肪率（addFat）は店舗の行を書き換えない（その日の自己の行だけを更新・無ければ自己の行を作る・店舗の日は体脂肪率だけ）／2026-12-01d 会員のカルテの体重を店舗／ご自身に分ける（body.series に weightStore・weightSelf・weightSource・body.recent は日×出所の行で source・出所の振り分けは sourceTag だけ）／2026-12-01c 設計72 段C 公式 LINE の体重を会員全員へ（LINE_BODY_WORKER_SCOPE=members・/body/reassign・書く瞬間の見張り）／2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
 
 // このオリジンからだけ受ける。ワイルドカードは使わない。
 const ALLOWED_ORIGINS = [
@@ -202,7 +202,7 @@ export default {
     //   時計のずれや既定値の違いが「実装の差」に見えてしまう。
     // 作業の受け渡し。結果を読むには読み取りの鍵（ヘッダ X-Job-Read-Key）が要る（2026-10-16）。
     //   request_id は公開リポジトリの ops/job.json に載る＝秘密ではない。
-    //   設計76：Worker が自分で実行する作業（体重の取り込み）。読み取りの鍵＋本文のハッシュ。CORS は返さない
+    //   設計77：Worker が自分で実行する作業（体重の取り込み）。読み取りの鍵＋本文のハッシュ。CORS は返さない
     const jobRun = /^\/jobs\/([^/]+)\/run$/.exec(url.pathname);
     if (jobRun) {
       if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });

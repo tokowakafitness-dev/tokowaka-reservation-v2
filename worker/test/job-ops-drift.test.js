@@ -50,7 +50,7 @@ const wfOps = mWf ? mWf[1].split('|').map((s) => s.trim()).filter(Boolean) : [];
 // ---------- ★3つが揃っているか ----------
 const sortU = (a) => [...new Set(a)].sort();
 const W = sortU(workerOps), G = sortU(gasOps), F = sortU(wfOps);
-//   設計76：Worker が自分で実行する作業（WORKER_OPS）は GAS に渡らない＝GAS の一覧には無いのが正しい
+//   設計77：Worker が自分で実行する作業（WORKER_OPS）は GAS に渡らない＝GAS の一覧には無いのが正しい
 const mWk = JOBS.match(/const WORKER_OPS = new Set\(\[([^\]]+)\]\)/);
 ok('Worker が自分で実行する作業の一覧が読める', !!mWk);
 const workerOnly = mWk ? mWk[1].split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean) : [];

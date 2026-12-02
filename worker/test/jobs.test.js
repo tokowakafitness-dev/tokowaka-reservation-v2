@@ -117,7 +117,7 @@ eq('正しければ登録できる',
   //   quotaBuild は args.write を付けたときだけ書くが、「書くかもしれない」ものは
   //   ここに入れておく（安全側）。
   eq('書き換え扱いの作業がこの表と一致する', [..._forTest.WRITE_OPS].sort(), ['pushAll', 'quotaBuild', 'bodyImport', 'bodyImportUndo'].sort());
-  //   設計76：Worker が自分で実行する作業は書き込み扱い（GAS には渡さない）
+  //   設計77：Worker が自分で実行する作業は書き込み扱い（GAS には渡さない）
   eq('Worker が自分で実行する作業はこの表と一致する', [..._forTest.WORKER_OPS].sort(), ['bodyImport', 'bodyImportUndo']);
 }
 

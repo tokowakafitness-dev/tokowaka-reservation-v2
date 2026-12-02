@@ -14,7 +14,7 @@ import { runBodyImport, runBodyImportUndo, parseImportFile, IMPORT_LIMITS } from
 
 const OPS = new Set(['audit', 'verify', 'previewMerge', 'testConnection', 'pushAll', 'remaining', 'remainingAt', 'nudgePreview', 'quotaBuild',
                      'bodyImport', 'bodyImportUndo']);
-//   Worker が自分で実行する作業（設計76）。GAS の claim には渡さない（GAS は知らない作業＝失敗で閉じてしまう）。
+//   Worker が自分で実行する作業（設計77）。GAS の claim には渡さない（GAS は知らない作業＝失敗で閉じてしまう）。
 //   実行は POST /jobs/<id>/run（読み取りの鍵＋本文のハッシュ）だけ
 const WORKER_OPS = new Set(['bodyImport', 'bodyImportUndo']);
 const WORKER_OPS_SQL = [...WORKER_OPS].map((o) => `'${o}'`).join(', ');
@@ -179,7 +179,7 @@ export async function handleJobs(request, env) {
   }
 }
 
-/** POST /jobs/<request_id>/run（設計76）… Worker が自分で実行する作業（bodyImport・bodyImportUndo）
+/** POST /jobs/<request_id>/run（設計77）… Worker が自分で実行する作業（bodyImport・bodyImportUndo）
  *   ヘッダ X-Job-Read-Key（登録した _rk の元の鍵）。本文＝表のファイル（bodyImport）・空（Undo）。?commit=1 のときだけ書く
  *   ★順序：ID の形 → 本文の大きさ → 鍵の形 → ここで初めて D1 → 鍵のハッシュ（定数時間）→ 本文のハッシュ */
 export async function handleJobRun(request, env, requestId) {

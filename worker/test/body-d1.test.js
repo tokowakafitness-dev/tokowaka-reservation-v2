@@ -180,6 +180,42 @@ async function post(path, body, secret = SECRET) {
   const oor = await post('/body/write', { op: 'addWeight', channel: 'line', clientReqId: 'evt-00000007:w', customerId: 'C1', date: '2026-11-03', weightKg: 900 });
   ok('2-9 範囲外は書かない', oor.status === 400);
 
+  //   ★店舗の行は addFat で絶対に書き換えない（2026-12-01 CEO 判断・MODEL.md I-M11）。自己の行だけを更新し、無ければ自己の行を作る
+  const row = (id) => q1(`SELECT source_raw, weight_kg, body_fat_pct, lean_kg, rev FROM body_measurements WHERE id = ?`, id);
+  const selfRows = (dd) => env._db.prepare(`SELECT id, weight_kg, body_fat_pct, lean_kg FROM body_measurements WHERE customer_id = 'C1' AND measured_date = ? AND origin = 'd1' AND source_raw = 'self' AND deleted_at IS NULL ORDER BY id`).all(dd).map((r) => Object.assign({}, r));
+  //   (a) 同じ日に自己の行（体重 71）があり、その後に店舗の行（71.2・24%）が書かれた日（11/3）：以前は後の店舗の行を書き換えていた
+  const st3 = JSON.stringify(row(ib.result.id));
+  const fa = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000101:f', customerId: 'C1', date: '2026-11-03', fatPct: 23, knownWeightKg: 71.2 });
+  ok('2-10 ★自己の行がある日は自己の行を更新（店舗の行のほうが新しくても店舗は触らない）', fa.ok && JSON.stringify(row(ib.result.id)) === st3 && selfRows('2026-11-03').length === 1
+     && selfRows('2026-11-03')[0].body_fat_pct === 23 && selfRows('2026-11-03')[0].weight_kg === 71 && fa.result.weightKg === 71 && fa.result.leanKg === 54.7, JSON.stringify([fa, row(ib.result.id), selfRows('2026-11-03')]));
+  //   (b) 店舗の行だけの日（11/5・GAS の InBody）：自己の行を作る（体脂肪率だけ・店舗の体重を写さない）
+  const ib5 = await post('/body/write', { op: 'addInBody', channel: 'gas_inbody', clientReqId: 'liff-0000000105', customerId: 'C1', date: '2026-11-05', values: { weight_kg: 72, body_fat_pct: 24 }, enteredBy: '一郎' });
+  const st5 = JSON.stringify(row(ib5.result.id));
+  const fb = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000106:f', customerId: 'C1', date: '2026-11-05', fatPct: 22, knownWeightKg: 72 });
+  ok('2-11 ★店舗の行だけの日：店舗の行は不変（体脂肪率 24・rev 1）・自己の行が1つ増える（体脂肪率 22・体重と除脂肪は空）', fb.ok && JSON.stringify(row(ib5.result.id)) === st5 && row(ib5.result.id).body_fat_pct === 24 && row(ib5.result.id).rev === 1
+     && JSON.stringify(selfRows('2026-11-05').map((r) => [r.weight_kg, r.body_fat_pct, r.lean_kg])) === '[[null,22,null]]', JSON.stringify([row(ib5.result.id), selfRows('2026-11-05')]));
+  ok('2-12 ★返信の数字は今までと同じ（体重＝店舗の 72・除脂肪＝72×0.78）・「先に体重を」と返さない', fb.result.weightKg === 72 && fb.result.leanKg === 56.2 && fb.result.fatPct === 22, JSON.stringify(fb));
+  const fb2 = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000107:f', customerId: 'C1', date: '2026-11-05', fatPct: 21.5, knownWeightKg: 72 });
+  ok('2-13 ★同じ日の2回目は作った自己の行を更新（二重に作らない）・店舗は不変', fb2.ok && selfRows('2026-11-05').length === 1 && selfRows('2026-11-05')[0].body_fat_pct === 21.5 && JSON.stringify(row(ib5.result.id)) === st5);
+  const fb3 = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000106:f', customerId: 'C1', date: '2026-11-05', fatPct: 22, knownWeightKg: 72 });
+  ok('2-14 ★同じ要求の再送は冪等（replayed・最初の答え・行も値も増えない／変わらない）', fb3.ok && fb3.replayed && fb3.result.fatPct === 22 && selfRows('2026-11-05').length === 1 && selfRows('2026-11-05')[0].body_fat_pct === 21.5 && JSON.stringify(row(ib5.result.id)) === st5, JSON.stringify(fb3));
+  const fb4 = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000106:f', customerId: 'C1', date: '2026-11-05', fatPct: 30, knownWeightKg: 72 });
+  ok('2-15 同じ要求 ID で中身が違えば 409（今までどおり）', fb4.status === 409 && fb4.code === 'REQ_REUSED');
+  //   (c) トレーナーの入力（trainer:inbody）だけの日・体重が分からない（known なし）：自己の行を作る・店舗は不変
+  env._db.prepare(`INSERT INTO body_measurements (customer_id, measured_date, source_raw, origin, weight_kg, body_fat_pct, skeletal_muscle_kg, entered_by, created_at, updated_at, rev)
+    VALUES ('C1', '2026-11-07', 'trainer:inbody', 'd1', 68, 26, 25, 'T1', 1, 1, 1)`).run();
+  const tid = q1(`SELECT id FROM body_measurements WHERE measured_date = '2026-11-07' AND source_raw = 'trainer:inbody'`).id;
+  const st7 = JSON.stringify(row(tid));
+  const fc = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000108:f', customerId: 'C1', date: '2026-11-07', fatPct: 25 });
+  ok('2-16 ★トレーナーの入力だけの日（体重の指定なし）：店舗の行は不変・自己の行を作る・返信の体重は店舗の 68', fc.ok && JSON.stringify(row(tid)) === st7 && selfRows('2026-11-07').length === 1 && selfRows('2026-11-07')[0].weight_kg === null && fc.result.weightKg === 68 && fc.result.leanKg === 51, JSON.stringify([fc, selfRows('2026-11-07')]));
+  //   体重の無い自己の行だけが残った日（店舗の行が後で消された）・体重の指定なし：「先に体重を」（返信が 0.0kg にならない・何も書かない）
+  env._db.prepare(`UPDATE body_measurements SET deleted_at = 1 WHERE id = ?`).run(tid);
+  const fd = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000109:f', customerId: 'C1', date: '2026-11-07', fatPct: 24 });
+  ok('2-16b ★体重の無い自己の行だけの日（体重の指定なし）は「先に体重を」・自己の行は変わらない', fd.status === 404 && fd.code === 'NEED_WEIGHT_FIRST' && selfRows('2026-11-07')[0].body_fat_pct === 25, JSON.stringify(fd));
+  const fe = await post('/body/write', { op: 'addFat', channel: 'line', clientReqId: 'evt-00000110:f', customerId: 'C1', date: '2026-11-07', fatPct: 24, knownWeightKg: 67 });
+  ok('2-16c 同じ日に体重の指定があれば自己の行を更新し、返信の体重は指定の 67（行の体重は空のまま）', fe.ok && fe.result.weightKg === 67 && fe.result.leanKg === 50.9 && selfRows('2026-11-07').length === 1 && selfRows('2026-11-07')[0].body_fat_pct === 24, JSON.stringify(fe));
+  ok('2-17 ★どの addFat の後も、店舗の行（inbody を含む）の体脂肪率は書かれた時のまま', q1(`SELECT COUNT(*) n FROM body_measurements WHERE origin = 'd1' AND instr(source_raw, 'inbody') > 0 AND rev <> 1`).n === 0);
+
   //   ハッシュが変わったら failed
   const env2 = env; // 同じ環境で別の freeze を試す
   await post('/body/freeze', { op: 'begin', freezeId: 'fzbroken01', counts: { body_log: 1, meal_goals: 0, goal_phases: 0 }, hashes: { body_log: 'A', meal_goals: 'B', goal_phases: 'C' } });

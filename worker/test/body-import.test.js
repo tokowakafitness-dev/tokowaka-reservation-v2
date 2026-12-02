@@ -1,4 +1,4 @@
-// 設計76 過去の体重の取り込み（作業依頼 bodyImport / bodyImportUndo）を入口から通す。
+// 設計77 過去の体重の取り込み（作業依頼 bodyImport / bodyImportUndo）を入口から通す。
 //   本物の SQLite（node:sqlite）に schema＋migrations を流し、worker.fetch で
 //   POST /jobs（登録・Actions の役）→ POST /jobs/<id>/run（CEO の役）を通す。表は tools/body-import.mjs で作る。
 //   ★値はすべて架空（会員 C0001〜・体重は作り物）
@@ -308,5 +308,5 @@ const FUTURE = new Date(Date.now() + 9 * 3600000 + 3 * 86400000).toISOString().s
   ok('6-1 ops/workflows/edge-job.yml の許可一覧に bodyImport・bodyImportUndo がある', /\|bodyImport\|bodyImportUndo\) : ;;/.test(wf));
 }
 
-console.log(`\n体重の取り込み（設計76）：${pass} 通過 / ${fail} 失敗`);
+console.log(`\n体重の取り込み（設計77）：${pass} 通過 / ${fail} 失敗`);
 if (fail) process.exit(1);

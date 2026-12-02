@@ -40,7 +40,7 @@ function makeEnv() {
     const r = st.run(...args);
     return { meta: { changes: Number(r.changes) } };
   };
-  const env = { LINE_CHANNEL_ID: CHANNEL, SHARED_SECRET: SECRET, _db: db, _kv: {} };
+  const env = { LINE_CHANNEL_ID: CHANNEL, MEMBER_KARTE_TRAINING: 'on', MEMBER_KARTE_NOTES: 'on', SHARED_SECRET: SECRET, _db: db, _kv: {} };
   env.KV = { async get(k, t) { const v = env._kv[k]; return v == null ? null : (t === 'json' ? JSON.parse(v) : v); }, async put(k, v) { env._kv[k] = v; } };
   env.DB = {
     prepare(q) {
