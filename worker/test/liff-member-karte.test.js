@@ -729,7 +729,7 @@ const PREV = Object.assign({}, KARTE, { notes: [
   }
   ok('16b-15 ★値の文字どうしが重ならない（重なる位置にしか置けない値は出さない）', overlaps.length === 0, JSON.stringify(overlaps));
   ok('16b-12 ★4言語の辞書が出所の言葉を持つ', Object.keys(w.__g.I18N).every((l) => ['mk_src_store', 'mk_src_self', 'mk_tag_store', 'mk_tag_self'].every((k) => typeof w.__g.I18N[l][k] === 'string' && w.__g.I18N[l][k])) && Object.keys(w.__g.I18N).length >= 4, Object.keys(w.__g.I18N).join(','));
-  ok('16b-13 版の印を上げた', /var LIFF_BUILD = '2026-12-01[e-z] /.test(HTML));
+  ok('16b-13 版の印を上げた', /var LIFF_BUILD = '2026-12-(01[e-z]|0[2-9][a-z]|[1-3]\d[a-z]) /.test(HTML));
 }
 {
   const ymd = (k) => new Date(Date.UTC(2026, 10, 30) + k * 86400000).toISOString().slice(0, 10);
@@ -739,6 +739,54 @@ const PREV = Object.assign({}, KARTE, { notes: [
   [...root.querySelectorAll('[role="tab"].k-pill')].find((b) => b.textContent === '体組成').click(); await settle();
   ok('16b-14 ★お客様の見え方も同じ2本の線・凡例・印（同じ部品）', !!root.querySelector('.k-mpreview svg.mk-bchart polyline.mk-line-store') && !!root.querySelector('.k-mpreview svg.mk-bchart polyline.mk-line-self')
      && root.querySelectorAll('.k-mpreview .mk-legend > span').length === 2 && root.querySelector('.k-mpreview .mk-stag').textContent === 'ご自身');
+}
+
+// ================= 16d. 体組成のグラフの文字の大きさ（2026-12-02 不具合2：iPad・PC の「お客様の見え方」で大きすぎた） =================
+//   jsdom は幅を持たない＝カード（.mk-card）の clientWidth を身代わりで与え、「画面に出る文字の px」＝font-size × 出る幅 ÷ viewBox の幅 を計算して確かめる
+//   出る幅＝カードの中身の幅（padding を引く）と max-width の小さい方（svg は width:100%）
+{
+  const ymd = (k) => new Date(Date.UTC(2026, 10, 30) + k * 86400000).toISOString().slice(0, 10);
+  const stubW = (w, px) => { w.__cw = px; Object.defineProperty(w.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.classList && this.classList.contains('mk-card') ? w.__cw : 0; } }); };
+  const measure = (w, scope) => {
+    const svg = scope.querySelector('svg.mk-bchart'); if (!svg) return null;
+    const card = svg.parentElement, cs = w.getComputedStyle(card);
+    const inner = w.__cw - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const vbW = Number(svg.getAttribute('viewBox').split(/\s+/)[2]), mx = parseFloat(svg.style.maxWidth) || Infinity;
+    const shown = Math.min(inner, mx), k = shown / vbW;
+    const texts = [...svg.querySelectorAll('text')];
+    return { vbW, mx: svg.style.maxWidth, px: texts.map((x) => Math.round(Number(x.getAttribute('font-size')) * k * 100) / 100),
+      inside: texts.every((x) => { const xx = Number(x.getAttribute('x')); return xx >= 0 && xx <= vbW; }),
+      pv: [...svg.querySelectorAll('text.mk-pv')].map((x) => [Number(x.getAttribute('x')), Number(x.getAttribute('y'))]) };
+  };
+  const noOverlap = (pv) => pv.every((a, i) => pv.every((b, j) => i === j || Math.abs(a[0] - b[0]) >= 44 || Math.abs(a[1] - b[1]) >= 13));
+  const SER3 = [{ date: ymd(-60), weight: 71.0, fat: 28.4, muscle: 24.0 }, { date: ymd(-5), weight: 69.4, fat: 27.6, muscle: 24.3 }, { date: ymd(0), weight: 68.6, fat: 27.2, muscle: 24.4 }];
+  const SER1 = [{ date: ymd(0), weight: 68.6, fat: 27.2, muscle: 24.4 }];
+  const SER2L = [{ date: ymd(-20), weight: 70.2, fat: 28, muscle: null, weightSource: 'store', weightStore: 70.2, weightSelf: null }, { date: ymd(-10), weight: 69.9, fat: null, muscle: null, weightSource: 'self', weightStore: null, weightSelf: 69.9 }, { date: ymd(-1), weight: 69.1, fat: 27.5, muscle: null, weightSource: 'store', weightStore: 69.1, weightSelf: 69.3 }];
+  const KB = (series) => Object.assign({}, KARTE, { training: null, body: { latest: series[series.length - 1], prev: series[series.length - 2] || null, series, recent: [], goalLine: { startDate: series[0].date, endDate: '2027-03-31', startWeight: 72, targetWeight: 66 } } });
+  const cases = [['3点', SER3], ['1点だけ', SER1], ['2本の線', SER2L]];
+  //   会員の画面：スマホ（中身 343・398）と #app の上限（480px 幅のカード）＝今までどおり viewBox 330・max-width なし（見た目を変えない）
+  for (const [label, ser] of cases) {
+    for (const cw of [343 + 28, 398 + 28, 480]) {
+      const w = boot({ bootRes: KON, fetch: () => KB(ser) }); await settle();
+      stubW(w, cw); tab(w, 'body').click(); await settle();
+      const m = measure(w, $(w, 'mkBody'));
+      ok('16d-1 ★会員の画面（カード ' + cw + 'px・' + label + '）は今までどおり 330 で描く（スマホの見た目を変えない）', m && m.vbW === 330 && m.mx === '', JSON.stringify(m));
+    }
+  }
+  //   お客様の見え方：iPad（中身 680 前後）・PC（広い）で、グラフの文字が 10〜11px・大きい数字（.mk-statv・.mk-gbig）は 19px
+  for (const [label, ser] of cases) {
+    for (const cw of [680, 1100]) {
+      const { w, root } = await previewEnv(false, (b) => (b.action === 'k_memberPreview' ? Object.assign({}, PREV, KB(ser), { notes: PREV.notes }) : (b.action === 'k_summary' ? { success: true, customer: { customerId: 'C1', name: '会員' }, consent: { state: 'none' }, profile: null } : { success: true, ready: true, rows: [] })));
+      stubW(w, cw);
+      [...root.querySelectorAll('[role="tab"].k-pill')].find((b) => b.textContent === '体組成').click(); await settle();
+      const m = measure(w, root.querySelector('.k-mpreview'));
+      ok('16d-2 ★お客様の見え方（カード ' + cw + 'px・' + label + '）のグラフの文字は 10〜11px', m && m.px.length > 0 && m.px.every((x) => x >= 10 && x <= 11), JSON.stringify(m && m.px));
+      ok('16d-3 ★同じ（' + cw + 'px・' + label + '）：文字は描く範囲の中・値の文字どうしが重ならない', m && m.inside && noOverlap(m.pv), JSON.stringify(m && m.pv));
+      if (cw === 680) { w.__cw = 1400; const m2 = measure(w, root.querySelector('.k-mpreview')); ok('16d-3b ★描いた後に置く場所が広がっても（680→1400・' + label + '）文字は 11px を越えない（max-width）', m2 && m2.px.every((x) => x <= 11), JSON.stringify(m2 && m2.px)); }
+      if (ser === SER2L) ok('16d-4 2本の線も（' + cw + 'px）実線と破線の両方を描く', !!root.querySelector('.k-mpreview svg.mk-bchart polyline.mk-line-store') && !!root.querySelector('.k-mpreview svg.mk-bchart polyline.mk-line-self'));
+    }
+  }
+  ok('16d-5 ★大きい数字は 19px（体組成の3つの数字・目標までの数字）', /\.mk-statv \{[^}]*font-size:19px/.test(STYLE) && /\.mk-gbig \{[^}]*font-size:19px/.test(STYLE));
 }
 
 // ================= 16c. 会員ホームの並びと間隔（2026-12-01 オーナー指示） =================

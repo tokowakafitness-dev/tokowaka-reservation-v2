@@ -442,7 +442,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -3136,8 +3136,17 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   店舗（store）と出所を分けない線（main）＝紺の実線と面・ご自身（self）＝薄い紺（--field）の細い破線・面なし（2026-12-01 オーナー決定・線を2本に）
   //   値の文字は先頭の線の最初と最新・2本目の線は最新だけ（重なるときは点の下に置く）
   var MK_SELF_C = '#8692a6';
-  function _mkBodyChart(lines, goalV, unit, name){
-    var W = 330, H = 176, pl = 38, pr = 12, pt = 20, pb = 24;
+  //   描く幅（2026-12-02 不具合2）：グラフは viewBox の幅 330 を画面の幅まで引き伸ばす＝広い画面では文字も伸びる（iPad・PC の「お客様の見え方」で 20px 前後になっていた）。
+  //   ★置く場所の中身の幅が会員の画面（#app 最大 480px）より広いときだけ、描く幅をその幅にそろえる＝1単位が1px＝文字は書いたとおりの 10〜11px。
+  //     480px 以下（会員の画面はスマホでも iPad でも必ずここ）は今までどおり 330 で描く＝会員の見た目は変えない。測れない（未接続・非表示＝0）も 330
+  var MK_CHART_W = 330, MK_WIDE_PX = 480;
+  function _mkChartW(host){
+    var w = 0;
+    try { if (host && host.isConnected) { var cs = getComputedStyle(host); w = host.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0); } } catch (e) { w = 0; }
+    return (isFinite(w) && w > MK_WIDE_PX) ? Math.floor(w) : MK_CHART_W;
+  }
+  function _mkBodyChart(lines, goalV, unit, name, cw){
+    var W = (cw > MK_CHART_W && isFinite(cw)) ? cw : MK_CHART_W, H = 176, pl = 38, pr = 12, pt = 20, pb = 24;
     var dates = [], di = {}, vs = [];
     lines.forEach(function(l){ l.pts.forEach(function(p){ vs.push(p.v); if (!di.hasOwnProperty(p.d)) { di[p.d] = 1; dates.push(p.d); } }); });
     dates.sort(); dates.forEach(function(d, i){ di[d] = i; });
@@ -3152,6 +3161,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     var points = lines[0].pts;
     var a = _mk1(points[0].v) + unit, b = _mk1(points[points.length - 1].v) + unit;
     var s = _mkSv('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': t('mk_trend_aria', { name: name, a: a, b: b }), 'class': 'mk-chart mk-bchart' });
+    if (W > MK_CHART_W) s.style.maxWidth = W + 'px';   // 広げて描いたときは、それ以上は伸ばさない（置く場所が後で広がっても文字は大きくならない）
     s.appendChild(_mkSv('text', { x: pl - 6, y: pt - 8, 'font-size': 10, fill: '#6b7486', 'text-anchor': 'end', 'class': 'mk-unit' }, unit));
     for (var v = Math.ceil(lo / step) * step, nTick = 0; v <= hi + 1e-9 && nTick < 8; v += step, nTick++) {   // 上限8回（どんな値でも止まる）
       var gy = y(v).toFixed(1);
@@ -3296,8 +3306,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     var split = sel[0] === 'weight' && series.some(function(r){ return r.hasOwnProperty('weightStore') || r.hasOwnProperty('weightSelf'); });
     var lines = (split ? [{ kind: 'store', pts: ptsOf('weightStore') }, { kind: 'self', pts: ptsOf('weightSelf') }] : [{ kind: 'main', pts: ptsOf(sel[0]) }]).filter(function(l){ return l.pts.length; });
     if (split && lines.length) trend.appendChild(_mkLegend(lines));
-    trend.appendChild(lines.length ? _mkBodyChart(lines, sel[0] === 'weight' ? g.target : null, sel[2], t(sel[1])) : _mkMuted(t('mk_no_body')));
-    box.appendChild(trend);
+    box.appendChild(trend);   // 先に置いてから幅を測る（_mkChartW）
+    trend.appendChild(lines.length ? _mkBodyChart(lines, sel[0] === 'weight' ? g.target : null, sel[2], t(sel[1]), _mkChartW(trend)) : _mkMuted(t('mk_no_body')));
     //   最近の記録（測っていない値は「未測定」）
     var rec = _mkCard([_mkEl('div', 'mk-h', t('mk_recent'))]); rec.style.gap = '0';
     var head = _mkEl('div', 'mk-trow head'); [t('mk_mdate'), t('mk_weight'), t('mk_fat'), t('mk_muscle')].forEach(function(x){ head.appendChild(_mkEl('span', '', x)); }); rec.appendChild(head);
