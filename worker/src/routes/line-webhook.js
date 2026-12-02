@@ -17,6 +17,7 @@ import { bodyWrite, bodyLive } from './body.js';
 import { requireSecret } from './quota.js';
 import { CUSTOMER_ID_RE } from '../lib/write-covers.js';
 import * as LB from '../lib/line-body.js';
+import { readTargetWeight } from '../lib/member-karte.js';
 import { lineMac } from '../lib/line-mac.js';
 import { runReassignCron } from './body-reassign.js';
 
@@ -471,7 +472,11 @@ async function logWeight(env, cid, kg, eventId, today, perf, m) {
   const w = await bodyWrite(env, { ...payload, ...memberExtra(m) });
   if (!w.body || !w.body.ok) throw new Error('BODY_WRITE_FAILED');
   perf.mark('保存');
-  return LB.maWeightReplyFromLive_(before, today, kg, wasToday);
+  const res = LB.maWeightReplyFromLive_(before, today, kg, wasToday);
+  //   前回比の色だけに使う目標体重（会員カルテと同じ選び方）。読めなければ中立の色＝返事は止めない
+  res.target = null;
+  if (res.last) { try { res.target = await readTargetWeight(env.DB, String(cid)); } catch (_) { err('target_read_fail'); } }
+  return res;
 }
 
 async function logFat(env, cid, pct, eventId, today, perf, m) {
@@ -485,10 +490,10 @@ async function logFat(env, cid, pct, eventId, today, perf, m) {
     clientReqId: String(eventId ? eventId + ':f' : ('f:' + cid + ':' + today + ':' + pct)).slice(0, 128) }));
   const w = await bodyWrite(env, { ...payload, ...memberExtra(m) });
   perf.mark('保存');
-  if (!w.body.ok && w.body.code === 'NEED_WEIGHT_FIRST') return LB.TXT.needWeight;
+  if (!w.body.ok && w.body.code === 'NEED_WEIGHT_FIRST') return LB.textMsg(LB.TXT.needWeight);
   if (!w.body.ok) throw new Error('BODY_WRITE_FAILED');
   const kg = Number(w.body.result && w.body.result.weightKg) || known, lean = Number(w.body.result && w.body.result.leanKg);
-  return LB.fatReplyText(pct, kg, lean, prevLeanRow);
+  return LB.fatReplyMsg(pct, kg, lean, prevLeanRow);
 }
 
 //   二度押し（§6-3）：1文の条件つき UPSERT。changes === 1 のときだけ処理する
@@ -534,19 +539,19 @@ async function onMessage(env, ev, cid, perf, o, m) {
     if (awaiting === 'f') {
       const pct = LB.maParsePercent_(text);
       if (pct === null) return m ? undefined : send(env, ev, txt(LB.TXT.badF), perf, o);   // 段C：読めない文は返事をしない（振り分けで fwd になる）
-      return send(env, ev, txt(await logFat(env, cid, pct, eid, today, perf, m)), perf, o);
+      return send(env, ev, [await logFat(env, cid, pct, eid, today, perf, m)], perf, o);
     }
     if (awaiting === 'w') {
       const kgm = LB.maParseWeight_(text);
       if (kgm === null) return m ? undefined : send(env, ev, txt(LB.TXT.badW), perf, o);
       const rm = await logWeight(env, cid, kgm, eid, today, perf, m);
-      return send(env, ev, [LB.textMsg(LB.maBuildWeightReply_(kgm, rm)), LB.askFatMsg()], perf, o);
+      return send(env, ev, [LB.weightReplyMsg(kgm, rm, rm.target), LB.askFatMsg()], perf, o);
     }
     const kg = LB.maParseWeight_(text);
     if (kg === null) return;                          // 体重に見えない（待ちが切れた等）＝返信しない（GAS も false を返す）
     if (m && !looksIntentional(text)) return;         // 段C：待ちなしの「30」は取らない（振り分けで fwd になる・二重の守り）
     const res = await logWeight(env, cid, kg, eid, today, perf, m);
-    return send(env, ev, txt(LB.maBuildWeightReply_(kg, res)), perf, o);
+    return send(env, ev, [LB.weightReplyMsg(kg, res, res.target)], perf, o);
   } catch (_) {
     o.write = true;
     return send(env, ev, txt(LB.TXT.msgError), perf, o);
@@ -566,7 +571,7 @@ async function onPostback(env, ev, cid, perf, o, m) {
       let res;
       try { res = await logWeight(env, cid, kg, eid, today, perf, m); } catch (e) { await releaseOnce(env, cid, 'w' + today + kg); throw e; }
       if (m) await clearAwait(env, cid);              // 段C：カードで記録したら待ちを消す（§23-4）
-      return send(env, ev, [LB.textMsg(LB.maBuildWeightReply_(kg, res)), LB.askFatMsg()], perf, o);
+      return send(env, ev, [LB.weightReplyMsg(kg, res, res.target), LB.askFatMsg()], perf, o);
     }
     if (q.ma === 'askfat') {
       if (!(await claimOnce(env, cid, 'askfat' + today, ONCE_ASKFAT_SEC))) return;
@@ -579,7 +584,7 @@ async function onPostback(env, ev, cid, perf, o, m) {
       let fr;
       try { fr = await logFat(env, cid, pct, eid, today, perf, m); } catch (e) { await releaseOnce(env, cid, 'f' + today + pct); throw e; }
       if (m) await clearAwait(env, cid);
-      return send(env, ev, txt(fr), perf, o);
+      return send(env, ev, [fr], perf, o);
     }
     if (q.ma === 'done') { if (m) await clearAwait(env, cid); return send(env, ev, txt(LB.TXT.done), perf, o); }
     if (q.ma === 'manual') {

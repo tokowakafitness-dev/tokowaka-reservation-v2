@@ -7,6 +7,7 @@
 //     それ以外は本文を1バイトも変えず応答の前に GAS へ・GAS の結果で応答・Worker は LINE を呼ばない（W3・W5）
 //   W1 署名／W2 受付の確定と重複／W2b D1 が使えない／W2c 途中で落ちた／W3 振り分け表（二重の絞り）／W4 GAS と文面の突き合わせ（GAS の元のコードを vm で）／
 //   W4b 前回値の出所／W4c 同時の二度押し・待ちの境界／W4d 書き込みと返信の失敗／W5 転送／W6 計測／W7 機密の目印／
+//   W4e 記録のカードの中身＝altText の値／W4f Flex の形（LINE の上限）／W4g 前回比の色（目標体重）／
 //   W8 スイッチ／W9 警報（宛先はオーナーだけ）／W10 /line/testers
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -43,7 +44,9 @@ const qa = (env, sql, ...a) => env._db.prepare(sql).all(...a).map((r) => Object.
 const qn = (env, sql, ...a) => Number(Object.values(q1(env, sql, ...a))[0]);
 const stat = (env, key) => qn(env, `SELECT COALESCE(SUM(n), 0) AS n FROM line_wh_stat WHERE key = ?`, key);
 async function send(env, events, opt) { const r = await postWebhook(worker, env, { destination: 'Udest', events }, opt); await r.done; return r; }
-const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 'text' ? m.text : '[flex:' + m.altText + ']')).join(' / '));
+//   記録の返事はカード（altText が今の文）。入力・確認のカードは [flex:…] で示す
+const CARD_ALTS = ['体重の入力', '体脂肪率の入力', '体脂肪率の確認'];
+const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 'text' ? m.text : (CARD_ALTS.includes(m.altText) ? '[flex:' + m.altText + ']' : m.altText))).join(' / '));
 
 // ============================================================ W1 署名
 {
@@ -233,6 +236,7 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
 }
 
 // ============================================================ W4 GAS と文面の突き合わせ（GAS の元のコードを vm で）
+const W4_ALL = [];   // W4 で Worker が返した全部（W4f で形を見る）
 {
   const MA = readFileSync(join(ROOT, 'gas/MealAi.js'), 'utf8');
   const pluck = (name) => { const m = MA.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}')); if (!m) throw new Error('見つからない ' + name); return m[0]; };
@@ -310,7 +314,19 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
   at(d9 + 1000, tap(T, 'ma=askfat'));
   at(d9 + 2000, msg(T, '記録'));
 
-  let mism = 0, firstBad = '';
+  //   ★値で突き合わせる（I-LW5・2026-12-02 見た目は Worker だけ新しい版）：送る文の数・文・タップの postback・入力カードの見出しと前回（日付は M/D に直して）。
+  //     記録の返事は Worker ではカード＝altText が GAS の文と同じであること
+  const walkCard = (root) => { const acts = [], texts = []; (function w(x) { if (!x || typeof x !== 'object') return; if (x.action) acts.push(x.action); if (x.type === 'text') texts.push(x.text);
+    for (const k of ['contents', 'body', 'header']) { const v = x[k]; if (Array.isArray(v)) v.forEach(w); else if (v && typeof v === 'object') w(v); } })(root); return { acts, texts }; };
+  const semantic = (m) => {
+    if (m.type === 'text') return ['T', m.text];
+    const { acts, texts } = walkCard(m.contents);
+    if (m.altText === '体重の入力' || m.altText === '体脂肪率の入力') return ['IN', m.altText, texts[0], String(texts[1]).replace(/（(\d{4})-(\d{2})-(\d{2})）/, (_, y, mo, d) => '（' + Number(mo) + '/' + Number(d) + '）'), acts];
+    if (m.altText === '体脂肪率の確認') return ['ASK', acts];
+    return ['T', m.altText];
+  };
+  const proj = (out) => JSON.stringify(out.map((p) => ({ t: p.replyToken, m: p.messages.map(semantic) })));
+  let mism = 0, firstBad = '', textRec = 0;
   for (const { ms, ev } of sc) {
     clock.t = ms;
     gasOut.length = 0;
@@ -318,10 +334,13 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
     net.reply.length = 0;
     const isWorker = classify(ev, { on: true, who: (u) => (u === T ? { cid: 'C1', aw: (awaitMap[T] && awaitMap[T].exp > clock.t) ? 'x' : null } : null) }) === 'worker';
     await send(env, [ev]);
-    const a = JSON.stringify(gasOut), b = JSON.stringify(net.reply);
+    const a = proj(gasOut), b = proj(net.reply);
+    W4_ALL.push(...net.reply);
+    textRec += gasOut.filter((p) => p.messages.some((mm) => mm.type === 'text' && /^(記録しました。|体脂肪率 )/.test(mm.text))).length;
     if (a !== b) { mism++; if (!firstBad) firstBad = `${ev.type} ${ev.message ? ev.message.text : ev.postback.data} worker=${isWorker}\n   GAS   : ${a.slice(0, 400)}\n   Worker: ${b.slice(0, 400)}`; }
   }
-  ok(`W4-1 ★GAS の元のコードと Worker の返信が JSON で完全一致（${sc.length} 場面）`, mism === 0, firstBad);
+  ok(`W4-1 ★GAS の元のコードと Worker の返信が値で一致（送る文の数・文・postback・前回／${sc.length} 場面）`, mism === 0, firstBad);
+  ok('W4-1b 記録の返事の場面が十分にある（突き合わせが空回りしない）', textRec >= 10, String(textRec));
   const gasRows = (() => { const d = new DatabaseSync(gasFile); const r = d.prepare(`SELECT measured_date, weight_kg, body_fat_pct FROM body_measurements ORDER BY id`).all().map((x) => JSON.stringify(x)); d.close(); return r; })();
   const wRows = qa(env, `SELECT measured_date, weight_kg, body_fat_pct FROM body_measurements ORDER BY id`).map((x) => JSON.stringify(x));
   ok('W4-2 ★記録された行も同じ（日付・体重・体脂肪率）', JSON.stringify(gasRows) === JSON.stringify(wRows) && wRows.length > 5, `gas=${gasRows.length} worker=${wRows.length}`);
@@ -335,12 +354,158 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
   env._db.exec(`INSERT INTO body_measurements (customer_id, measured_date, source_raw, origin, weight_kg, created_at, updated_at, rev) VALUES ('C1', '2026-11-30', 'self', 'd1', 72.3, 1, 1, 1)`);
   clock.t = jstMs('2026-12-01', 9);
   await send(env, [msg(T, '体重')]);
-  const sub = net.reply[0].messages[0].contents.body.contents[1].text;
-  ok('W4b-1 入力カードの前回は D1 のいちばん新しい日の値', sub === '前回 72.3kg（2026-11-30）', sub);
+  const subOf = (m) => m.contents.body.contents[0].contents[1].text;
+  const sub = subOf(net.reply[0].messages[0]);
+  ok('W4b-1 入力カードの前回は D1 のいちばん新しい日の値（日付は M/D）', sub === '前回 72.3kg（11/30）', sub);
   await send(env, [msg(T, '71.9')]);
   net.reply.length = 0;
   await send(env, [msg(T, '体重')]);
-  ok('W4b-2 今日の値も前回に入る（lastW と同じく日付で除かない）', net.reply[0].messages[0].contents.body.contents[1].text === '前回 71.9kg（2026-12-01）');
+  ok('W4b-2 今日の値も前回に入る（lastW と同じく日付で除かない）', subOf(net.reply[0].messages[0]) === '前回 71.9kg（12/1）', subOf(net.reply[0].messages[0]));
+}
+
+// ============================================================ W4e 記録のカードの中身＝altText の値（2026-12-02 見た目の新しい版）
+const cardOf = (m) => { const acts = [], texts = [], nodes = []; (function w(x) { if (!x || typeof x !== 'object') return; nodes.push(x); if (x.action) acts.push(x.action); if (x.type === 'text') texts.push(x.text);
+  for (const k of ['contents', 'body', 'header']) { const v = x[k]; if (Array.isArray(v)) v.forEach(w); else if (v && typeof v === 'object') w(v); } })(m.contents); return { acts, texts, nodes }; };
+const KARTE_URI = 'https://liff.line.me/2010827953-QgBQFzh9?tab=body';
+const addW = (env, d, kg, lean) => env._db.prepare(`INSERT INTO body_measurements (customer_id, measured_date, source_raw, origin, weight_kg, lean_kg, created_at, updated_at, rev) VALUES ('C1', ?, 'self', 'd1', ?, ?, 1, 1, 1)`).run(d, kg, lean == null ? null : lean);
+{
+  //   前回の記録が無い：入力カードは「前回の記録がありません」・65.0 を紺で塗る／記録のカードに前回の行が無い・平均は「あと3回で表示」
+  let env = fresh();
+  clock.t = jstMs('2026-12-03', 9);
+  await send(env, [msg(T, '体重')]);
+  let m = net.reply[0].messages[0], c = cardOf(m);
+  const navyCells = c.nodes.filter((x) => x.backgroundColor === '#243b66' && x.action && x.action.type === 'postback');
+  ok('W4e-1 前回なしの入力カード：前回の記録がありません・65.0 だけ紺・数値は12個', c.texts[1] === '前回の記録がありません' && navyCells.length === 1 && navyCells[0].action.data === 'ma=w&v=65'
+    && c.acts.filter((a) => /^ma=w&v=/.test(a.data)).length === 12, JSON.stringify(c.texts.slice(0, 3)));
+  net.reply.length = 0;
+  await send(env, [tap(T, 'ma=w&v=70.1')]);
+  W4_ALL.push(...net.reply);
+  m = net.reply[0].messages[0]; c = cardOf(m);
+  ok('W4e-2 前回なしの記録のカード：送るのは2通（記録・確認）・altText は今の文・前回の行なし', net.reply[0].messages.length === 2 && m.type === 'flex'
+    && m.altText === '記録しました。70.1kg（2026-12-03）\nあと3回記録すると、平均の線が出ます。'
+    && c.texts.join('|') === '記録しました（12/3）|70.1|kg|直近7回の平均|あと3回で表示' && c.acts.length === 0, c.texts.join('|'));
+  //   前回あり・平均あり・本日2回目
+  env = fresh();
+  ['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'].forEach((d, i) => addW(env, d, 70 + i * 0.1, 55));
+  clock.t = jstMs('2026-12-02', 9);
+  net.reply.length = 0;
+  await send(env, [msg(T, '69.8')]);
+  W4_ALL.push(...net.reply);
+  m = net.reply[0].messages[0]; c = cardOf(m);
+  const alt = m.altText.split('\n');
+  ok('W4e-3 前回・平均ありの記録のカード：1通・altText と同じ値（前回 11/29 から ▼ 0.6kg・平均 70.2kg）', net.reply[0].messages.length === 1
+    && alt[0] === '記録しました。69.8kg（2026-12-02）' && alt[1] === '前回（2026-11-29）から −0.6kg' && alt[2] === '直近7回の平均 70.2kg'
+    && c.texts.slice(0, 7).join('|') === '記録しました（12/2）|69.8|kg|前回 11/29 から|▼ 0.6kg|直近7回の平均|70.2kg' && /水分で1〜2kg/.test(c.texts[7] || ''), c.texts.join('|'));
+  net.reply.length = 0;
+  await send(env, [msg(T, '69.9')]);
+  W4_ALL.push(...net.reply);
+  c = cardOf(net.reply[0].messages[0]);
+  ok('W4e-4 本日2回目の注記・前回比は前の日と（▼ 0.5kg）', /本日2回目/.test(net.reply[0].messages[0].altText) && c.texts.includes('※本日2回目です。最新の値で見ます') && c.texts.includes('▼ 0.5kg'), c.texts.join('|'));
+  //   体脂肪率：最後のカード（体脂肪量・除脂肪量（前回）・カルテへのボタン）
+  net.reply.length = 0;
+  await send(env, [tap(T, 'ma=askfat')]);
+  W4_ALL.push(...net.reply);
+  const fc = cardOf(net.reply[0].messages[0]);
+  ok('W4e-5 体脂肪率の入力カード：前回が無ければ「前回の記録がありません」・22.0 を紺', fc.texts[1] === '前回の記録がありません' && fc.nodes.some((x) => x.backgroundColor === '#243b66' && x.action && x.action.data === 'ma=f&v=22'));
+  net.reply.length = 0;
+  await send(env, [tap(T, 'ma=f&v=20.0')]);
+  W4_ALL.push(...net.reply);
+  m = net.reply[0].messages[0]; c = cardOf(m);
+  const fa = m.altText.split('\n');
+  const val = (label) => c.texts[c.texts.indexOf(label) + 1];
+  ok('W4e-6 体脂肪率の記録のカード：1通・altText は今の文・体脂肪量と除脂肪量（前回）が altText と同じ値', net.reply[0].messages.length === 1 && m.type === 'flex'
+    && fa[0] === '体脂肪率 20.0% を記録しました' && fa[1] === '体脂肪量 ' + val('体脂肪量') && fa[2] === '除脂肪量 ' + val('除脂肪量') && /（前回 55\.0kg）$/.test(fa[2])
+    && c.texts.slice(0, 3).join('|') === '体脂肪率を記録しました|20.0|%', m.altText + ' / ' + c.texts.join('|'));
+  ok('W4e-7 最後のカードに「カルテで推移を見る」（uri＝会員カルテの体組成）だけ', c.acts.length === 1 && c.acts[0].type === 'uri' && c.acts[0].uri === KARTE_URI && c.texts.includes('カルテで推移を見る'));
+  //   今日はここまで・先に体重を・失敗の文は今までどおり文
+  net.reply.length = 0;
+  await send(env, [tap(T, 'ma=done')]);
+  ok('W4e-8 今日はここまでは文のまま', net.reply[0].messages.length === 1 && net.reply[0].messages[0].type === 'text');
+}
+
+// ============================================================ W4f Flex の形（LINE の上限に当たると返信ごと 400＝会員に届かない）
+{
+  const PX = /^\d+(\.\d+)?px$/, SP = ['none', 'xs', 'sm', 'md', 'lg', 'xl', 'xxl'], COLOR = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
+  const TSIZE = ['xxs', 'xs', 'sm', 'md', 'lg', 'xl', 'xxl', '3xl', '4xl', '5xl'], BW = ['none', 'light', 'normal', 'medium', 'semi-bold', 'bold'];
+  const KEYS = {
+    bubble: ['type', 'size', 'body', 'header', 'hero', 'footer', 'styles', 'action', 'direction'],
+    box: ['type', 'layout', 'contents', 'flex', 'spacing', 'margin', 'paddingAll', 'paddingTop', 'paddingBottom', 'paddingStart', 'paddingEnd', 'backgroundColor',
+      'borderColor', 'borderWidth', 'cornerRadius', 'width', 'height', 'maxWidth', 'maxHeight', 'justifyContent', 'alignItems', 'action'],
+    text: ['type', 'text', 'size', 'weight', 'color', 'align', 'gravity', 'wrap', 'margin', 'flex', 'action', 'maxLines'],
+    separator: ['type', 'margin', 'color'],
+  };
+  const bad = [];
+  const chk = (x, path, parentLayout) => {
+    const k = KEYS[x.type]; if (!k) { bad.push(path + ' 種類 ' + x.type); return; }
+    for (const key of Object.keys(x)) if (!k.includes(key)) bad.push(path + ' 知らない項目 ' + key);
+    for (const key of ['color', 'backgroundColor', 'borderColor']) if (key in x && !COLOR.test(x[key])) bad.push(path + ' 色 ' + x[key]);
+    for (const key of ['margin', 'spacing', 'paddingAll', 'paddingTop', 'paddingBottom', 'paddingStart', 'paddingEnd']) if (key in x && !(SP.includes(x[key]) || PX.test(x[key]))) bad.push(path + ' ' + key + ' ' + x[key]);
+    if ('cornerRadius' in x && !(SP.includes(x.cornerRadius) || PX.test(x.cornerRadius))) bad.push(path + ' cornerRadius');
+    if ('borderWidth' in x && !(BW.includes(x.borderWidth) || PX.test(x.borderWidth))) bad.push(path + ' borderWidth');
+    if ('height' in x && !PX.test(x.height)) bad.push(path + ' height');
+    if (x.type === 'text') {
+      if (typeof x.text !== 'string' || x.text === '' || /undefined|null|NaN/.test(x.text)) bad.push(path + ' 文 ' + JSON.stringify(x.text));
+      if ('size' in x && !TSIZE.includes(x.size)) bad.push(path + ' size');
+    }
+    if (parentLayout === 'baseline' && !['text'].includes(x.type)) bad.push(path + ' baseline の子');
+    if (x.action) {
+      const a = x.action;
+      if (a.type === 'postback') { if (!(a.data && a.data.length <= 300) || (a.label && a.label.length > 20) || (a.displayText && a.displayText.length > 300)) bad.push(path + ' postback'); }
+      else if (a.type === 'uri') { if (!/^https:\/\//.test(a.uri) || a.uri.length > 1000 || !a.label || a.label.length > 20) bad.push(path + ' uri'); }
+      else bad.push(path + ' action ' + a.type);
+    }
+    if (x.type === 'box') {
+      if (!['horizontal', 'vertical', 'baseline'].includes(x.layout)) bad.push(path + ' layout');
+      if (!Array.isArray(x.contents) || !x.contents.length) bad.push(path + ' 空の箱');
+      (x.contents || []).forEach((y, i) => chk(y, path + '.' + i, x.layout));
+    }
+  };
+  let flex = 0, maxBytes = 0, maxAlt = 0;
+  for (const p of W4_ALL) {
+    if (!(p.messages.length >= 1 && p.messages.length <= 5)) bad.push('通数 ' + p.messages.length);
+    for (const m of p.messages) {
+      if (m.type === 'text') { if (!m.text || m.text.length > 5000) bad.push('文'); continue; }
+      flex++;
+      if (m.type !== 'flex' || typeof m.altText !== 'string' || !m.altText.length || m.altText.length > 400) bad.push('altText ' + (m.altText || '').length);
+      maxAlt = Math.max(maxAlt, (m.altText || '').length);
+      const b = m.contents;
+      if (!b || b.type !== 'bubble' || !['nano', 'micro', 'deca', 'hecto', 'kilo', 'mega', 'giga'].includes(b.size)) bad.push('bubble');
+      for (const key of Object.keys(b)) if (!KEYS.bubble.includes(key)) bad.push('bubble 知らない項目 ' + key);
+      const bytes = Buffer.byteLength(JSON.stringify(b)); maxBytes = Math.max(maxBytes, bytes);
+      if (bytes > 10000) bad.push('bubble ' + bytes + 'B');
+      chk(b.body, m.altText.slice(0, 8), null);
+    }
+  }
+  ok(`W4f ★Worker が返す Flex は全部 LINE の形と上限の内（${flex} 枚・最大 ${maxBytes}B・altText 最大 ${maxAlt}字）`, bad.length === 0 && flex >= 30, bad.slice(0, 5).join(' / ') + ` flex=${flex}`);
+}
+
+// ============================================================ W4g 前回比の色（会員カルテと同じ：目標体重に近づいた＝緑・離れた＝落ち着いた色・判定できない＝中立）
+{
+  const deltaNode = () => cardOf(net.reply[net.reply.length - 1].messages[0]).nodes.find((x) => x.type === 'text' && /^[▲▼±]/.test(x.text));
+  const run = async (env, day, kg) => { clock.t = jstMs(day, 9); net.reply.length = 0; await send(env, [msg(T, String(kg))]); return deltaNode(); };
+  let env = fresh();
+  env._db.prepare(`INSERT INTO karte_profile (customer_id, hearing_json, updated_by, updated_at) VALUES ('C1', '{"targetWeight":65}', 't', 1)`).run();
+  addW(env, '2026-11-30', 72.0);
+  let d = await run(env, '2026-12-01', '71.0');
+  ok('W4g-1 目標 65・72.0→71.0 は近づいた＝緑', d && d.text === '▼ 1.0kg' && d.color === '#2f7d5b', JSON.stringify(d));
+  d = await run(env, '2026-12-02', '71.5');
+  ok('W4g-2 71.0→71.5 は離れた＝落ち着いた色（#8a6f5c）', d && d.text === '▲ 0.5kg' && d.color === '#8a6f5c', JSON.stringify(d));
+  d = await run(env, '2026-12-03', '71.5');
+  ok('W4g-3 差が 0.0 は中立（±0.0kg）', d && d.text === '±0.0kg' && d.color === '#1c2321', JSON.stringify(d));
+  //   目標なし → 中立
+  env = fresh(); addW(env, '2026-11-30', 72.0);
+  d = await run(env, '2026-12-01', '71.0');
+  ok('W4g-4 目標が無い＝中立の色', d && d.color === '#1c2321', JSON.stringify(d));
+  //   目標線（ヒアリングが無いとき・確かめ済みの凍結の meal_goal の最後の行）
+  env._db.prepare(`INSERT INTO body_goals (customer_id, kind, start_date, end_date, start_weight, target_weight, origin, origin_key, sheet_order, updated_at) VALUES ('C1', 'meal_goal', '2026-11-01', '2027-01-31', 75, 80, 'd1', NULL, NULL, 1)`).run();
+  d = await run(env, '2026-12-02', '71.5');
+  ok('W4g-5 目標線の目標体重 80 で判定（71.0→71.5 は近づいた＝緑）', d && d.color === '#2f7d5b', JSON.stringify(d));
+  //   目標の読み取りが落ちても返事は届く（中立）
+  env = fresh(); addW(env, '2026-11-30', 72.0);
+  env._failRe = /karte_profile/;
+  d = await run(env, '2026-12-01', '71.0');
+  ok('W4g-6 目標が読めない → 返事は届く・中立・target_read_fail を記録', d && d.color === '#1c2321' && net.reply[0].messages[0].altText.startsWith('記録しました。71.0kg') && logs.some((l) => /target_read_fail/.test(l)), JSON.stringify(d));
+  env._failRe = null;
 }
 
 // ============================================================ W4c 同時の二度押し・待ちの境界

@@ -138,6 +138,27 @@ async function readBody(db, cid) {
   };
 }
 
+/**
+ * 目標体重（会員カルテの体組成と同じ選び方・liff の target）：ヒアリングの目標体重 → 無ければ目標線（meal_goal の最後の行・4つ揃うときだけ）の目標体重。
+ *   公式 LINE の記録のカードが前回比の色（近づいた・離れた）にだけ使う。読めなければ null（＝中立の色・返事は止めない）
+ */
+export async function readTargetWeight(db, cid) {
+  const g = await readGoal(db, cid);
+  if (g.targetWeight != null) return g.targetWeight;
+  const fz = await db.prepare(`SELECT freeze_id FROM body_freeze WHERE state = 'verified' ORDER BY started_at DESC LIMIT 1`).first();
+  if (!fz) return null;
+  const r = await db.prepare(
+    `SELECT id, origin, sheet_order, kind, start_date, end_date, start_weight, target_weight
+       FROM body_goals
+      WHERE customer_id = ? AND deleted_at IS NULL AND kind = 'meal_goal'
+        AND (origin = 'd1' OR (origin = 'sheet' AND origin_key LIKE ?))`
+  ).bind(cid, String(fz.freeze_id) + ':%').all();
+  const gl = ((r && r.results) || []).slice().sort(compareRows);
+  const x = gl.length ? gl[gl.length - 1] : null;
+  if (x && isYmd(x.start_date) && isYmd(x.end_date) && numOrNull(x.start_weight) != null && numOrNull(x.target_weight) != null) return numOrNull(x.target_weight);
+  return null;
+}
+
 // ---------------------------------------------------------------- トレーニング
 /**
  * 自己ベスト（生きた記録すべて・種目ごと）を読む文。★会員の画面（c_myKarte・k_memberPreview）と
