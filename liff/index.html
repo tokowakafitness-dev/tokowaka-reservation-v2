@@ -32,6 +32,8 @@
   .btn.btn-danger { background:#fff; color:var(--warn); border:1px solid #e09a86; font-weight:500; }
   .btn-main { min-height:52px; font-size:16px; }
   #homeReserve::before { content:'＋ '; }
+  /* 「予約する」と「次回のご予約」の間を空ける（ほかのカードと同じ間隔・2026-12-01 オーナー指示） */
+  #homeNext { margin-top:12px; }
   .card { background:#fff; border:1px solid var(--card-line); border-radius:14px; box-shadow:0 1px 3px rgba(28,35,33,.07); padding:12px 14px; margin-bottom:10px; }
   .trainer { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:#fff; border:1px solid var(--card-line); border-radius:14px; box-shadow:0 1px 3px rgba(28,35,33,.07); margin-bottom:8px; cursor:pointer; }
   .trainer:active { background:var(--pri-l); }
@@ -130,10 +132,14 @@
   .lang-on { background:#fff; color:var(--navy); }
   .lang-off { background:transparent; color:rgba(255,255,255,.85); }
   /* 会員のカルテ（設計35 C2・確定版モック F1〜F5）。下のタブは56px・14px。押す場所は44px以上。★会員の既定なので important は使わない */
-  .mk-tabs { position:fixed; left:0; right:0; bottom:0; z-index:20; max-width:480px; margin:0 auto; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
-  .mk-tab { min-height:56px; padding:4px 2px; border:0; border-top:3px solid transparent; background:transparent; color:var(--sub); font-size:14px; line-height:1.2; font-family:inherit; cursor:pointer; overflow-wrap:anywhere; }
+  /* 下のタブはトレーナーのカルテの下のタブ（karte.js の .k-tab）と同じ見た目・同じアイコン（2026-12-01 オーナー決定・liff-member-karte 17-5〜17-7 で揃っていることを検査） */
+  .mk-tabs { position:fixed; left:0; right:0; bottom:0; z-index:20; max-width:480px; margin:0 auto; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); background:#fff; border-top:1px solid var(--line); padding:4px 4px calc(8px + env(safe-area-inset-bottom)); }
+  .mk-tab { min-height:56px; padding:6px 2px 4px; border:none; background:transparent; font-size:11px; line-height:1.2; white-space:nowrap; color:var(--sub); border-top:3px solid transparent; font-family:inherit; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-width:0; cursor:pointer; }
+  .mk-tab svg { display:block; width:24px; height:24px; flex:none; }
+  .mk-tab-l { display:block; white-space:nowrap; }
   .mk-tab.on { color:var(--pri); font-weight:700; border-top-color:var(--pri); }
-  body.mk-on #app { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
+  body.mk-on #app { padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+  @media (max-width:360px){ .mk-tab { letter-spacing:-.06em; white-space:normal; } .mk-tab-l { white-space:normal; overflow-wrap:anywhere; text-align:center; } body.mk-on #app { padding-bottom:calc(92px + env(safe-area-inset-bottom)); } }   /* 320px 級ではラベルを折り返す（隣へはみ出さない・関門③） */
   .mk-card { display:flex; flex-direction:column; gap:8px; }
   /* 会員画面の同意（設計44）。下から出る1枚。本文は読みやすさ優先（14px・行間1.8）。チェックは行全体を押せる（48px） */
   .mc-sheet { position:fixed; inset:0; z-index:50; background:rgba(28,35,33,.45); display:flex; align-items:flex-end; justify-content:center; }
@@ -165,6 +171,15 @@
   .mk-stat { background:#fff; border:1px solid var(--card-line); border-radius:14px; box-shadow:0 1px 3px rgba(28,35,33,.07); padding:12px 10px; }
   .mk-statv { font-size:19px; font-weight:700; }
   .mk-good { color:#3f5b8f; } .mk-bad { color:var(--warn); }
+  /* 体組成の前回比：目標に近づいた＝緑・離れた＝落ち着いた色・目標が無い＝中立（2026-12-01 オーナー決定） */
+  .mk-near { color:#2f7d5b; } .mk-away { color:#8a6f5c; }
+  .mk-um { font-size:13px; font-weight:500; color:var(--sub); }
+  .mk-gbar { display:flex; flex-direction:column; gap:6px; }
+  .mk-grow { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .mk-gbig { font-size:19px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .mk-gbig small { font-size:12px; font-weight:700; margin-left:1px; }
+  .mk-gtrack { height:8px; border-radius:99px; background:#d9dfeb; overflow:hidden; }
+  .mk-gfill { height:100%; background:var(--pri); border-radius:99px; }
   .mk-pills { display:flex; gap:6px; flex-wrap:wrap; }
   .mk-pill { min-height:44px; border:1px solid var(--card-line); border-radius:999px; padding:0 14px; background:#fff; color:var(--ink); font-size:13px; font-family:inherit; cursor:pointer; }
   .mk-pill.on { background:var(--pri); border-color:var(--pri); color:#fff; font-weight:700; }
@@ -183,6 +198,13 @@
   .mk-rule { background:#f0f3f7; border-radius:14px; padding:14px; font-size:13px; line-height:1.8; color:#3f4a46; }
   .mk-remain > .home-row:first-child, .mk-remain > :first-child .home-row:first-child { margin-top:0; padding-top:0; border-top:0; }
   .mk-chart { display:block; width:100%; height:auto; }
+  /* 体重の出所（店舗＝紺の実線／ご自身＝薄い紺の破線・2026-12-01 オーナー決定） */
+  .mk-legend { display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--sub); }
+  .mk-legend > span { display:inline-flex; align-items:center; gap:5px; }
+  .mk-src { margin-top:2px; font-size:11px; color:var(--sub); }
+  .mk-stag { display:block; width:max-content; margin-top:3px; font-size:10px; line-height:1.5; border-radius:999px; padding:0 6px; }
+  .mk-stag.store { background:var(--pri-l); color:var(--pri); }
+  .mk-stag.self { border:1px solid var(--card-line); color:var(--sub); }
   /* トレーナーが代行で会員の画面を使うときは進み具合を出さない（staffHead と同じ見え方に寄せる） */
   body.staff .msteps { display:none; }
   body.staff .mhead, body.staff .mtop { margin-top:-12px; }
@@ -296,7 +318,6 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     <button id="homeMyRes" class="mrow" type="button"><span data-i18n="home_myres">予約の確認・変更</span><span class="go">›</span></button>
     <!-- 会員画面の同意の入口（設計44・memberConsent が true／'unknown' で、同意の状態が読めたときだけ） -->
     <button id="homeConsent" class="mrow" type="button" hidden><span data-i18n="mc_entry">同意の内容（カルテ・録音）</span><span class="go">›</span></button>
-    <div id="homeKarte" hidden></div>
     <div class="sect-h" data-i18n="home_balance">ご利用状況</div>
     <div class="card" id="homeInfo"></div>
   </div>
@@ -407,11 +428,11 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   <!-- 会員のカルテの下のタブ（memberKarte:true のときだけ・ホームとタブの画面で出す）。タブの切り替えは戻るの履歴に積まない -->
   <nav id="mkTabs" class="mk-tabs" hidden data-i18n-aria="mk_tabs_aria" aria-label="会員メニュー">
-    <button type="button" class="mk-tab" data-mk="home" data-i18n="mk_tab_home">概要</button>
-    <button type="button" class="mk-tab" data-mk="body" data-i18n="mk_tab_body">体組成</button>
-    <button type="button" class="mk-tab" data-mk="training" data-i18n="mk_tab_training">トレーニング</button>
-    <button type="button" class="mk-tab" data-mk="notes" data-i18n="mk_tab_notes">指導の履歴</button>
-    <button type="button" class="mk-tab" data-mk="contract" data-i18n="mk_tab_contract">契約</button>
+    <button type="button" class="mk-tab" data-mk="home"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="4" width="14" height="17" rx="2"></rect><rect x="9" y="2" width="6" height="4" rx="1"></rect><path d="M9 11h6M9 15h6"></path></svg><span class="mk-tab-l" data-i18n="mk_tab_home">概要</span></button>
+    <button type="button" class="mk-tab" data-mk="body"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="M7.5 10a4.5 4.5 0 0 1 9 0"></path><path d="M12 10l1.8-2.6"></path></svg><span class="mk-tab-l" data-i18n="mk_tab_body">体組成</span></button>
+    <button type="button" class="mk-tab" data-mk="training"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="7" width="3.5" height="10" rx="1"></rect><rect x="16.5" y="7" width="3.5" height="10" rx="1"></rect><path d="M2 12h2M20 12h2M7.5 12h9"></path></svg><span class="mk-tab-l" data-i18n="mk_tab_training">トレーニング</span></button>
+    <button type="button" class="mk-tab" data-mk="notes"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h10M3 11h6M3 16h5"></path><circle cx="16" cy="15" r="5"></circle><path d="M16 12.5V15l1.8 1.2"></path></svg><span class="mk-tab-l" data-i18n="mk_tab_notes">指導の履歴</span></button>
+    <button type="button" class="mk-tab" data-mk="contract"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="14" rx="2"></rect><circle cx="8" cy="11" r="2"></circle><path d="M5 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M14 10h5M14 14h4"></path></svg><span class="mk-tab-l" data-i18n="mk_tab_contract">契約</span></button>
   </nav>
 </div>
 
@@ -421,7 +442,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -520,10 +541,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mc_health_revoke_c2:'本当に撤回しますか？\n削除した情報は、もう一度同意しても戻りません（改めてお聞きします）。', mc_err_send:'送れませんでした。もう一度押してください。', mc_err_reopen:'ログインの有効期限が切れました。画面を開き直してから、もう一度お試しください。',
       mk_goal_title:'目標と進み具合', mk_to_body:'体組成へ ›', mk_now:'いま', mk_target:'目標', mk_deadline:'期日', mk_days_left:'あと{n}日', mk_days_over:'期日を過ぎました', mk_goal_unset:'目標はまだ決まっていません。担当トレーナーと決めましょう。', mk_ring_aria:'目標まで{p}',
       mk_last_note:'直近の指導（{date}）', mk_to_notes:'指導の履歴へ ›', mk_todo_n:'次回までに {n}つ',
-      mk_progress_title:'目標までの進み具合', mk_weight_goal:'体重 {w}kg（{d}まで）', mk_weight_goal_nodl:'体重 {w}kg', mk_now_rest:'いま {now}kg ／ あと {rest}kg', mk_since_join:'入会から {v}kg',
+      mk_progress_title:'目標までの進み具合', mk_weight_goal:'体重 {w}kg（{d}まで）', mk_weight_goal_nodl:'体重 {w}kg', mk_now_rest:'いま {now}kg ／ あと {rest}kg', mk_since_join:'入会から {v}kg', mk_goal_to:'目標 {w}kg まで', mk_rest:'あと {v}', mk_achieved:'{p}% 達成', mk_goal_done:'目標達成', mk_unmeasured:'未測定', mk_r1m:'1か月', mk_r3m:'3か月', mk_rall:'全期間', mk_period_aria:'表示する期間',
       mk_weight:'体重', mk_fat:'体脂肪率', mk_muscle:'骨格筋量', mk_vs_prev:'前回比', mk_trend:'推移', mk_since:'入会 {d} から', mk_goal_line:'目標 {v}', mk_trend_aria:'{name}の推移 {a}から{b}',
-      mk_recent:'最近の記録', mk_mdate:'測定日', mk_no_body:'体組成の記録はまだありません。',
-      mk_last:'前回（{date}）', mk_counts:'{e}種目・{s}セット', mk_by_ex:'種目ごとの推移', mk_best:'自己ベスト', mk_bw:'自重', mk_assist:'+補助{n}回', mk_drop:'ドロップ', mk_done:'実施', mk_days:'日別の記録', mk_ex_n:'{n}種目', mk_no_training:'トレーニングの記録はまだありません。',
+      mk_recent:'最近の記録', mk_mdate:'測定日', mk_no_body:'体組成の記録はまだありません。', mk_src_store:'店舗で測定', mk_src_self:'ご自身で記録', mk_tag_store:'店舗', mk_tag_self:'ご自身',
+      mk_last:'前回（{date}）', mk_counts:'{e}種目・{s}セット', mk_by_ex:'種目ごとの推移', mk_best:'自己ベスト', mk_bw:'自重', mk_assist:'+補助{n}回', mk_drop:'ドロップ', mk_done:'実施', mk_days:'日別の記録', mk_ex_n:'{n}種目', mk_no_training:'トレーニングの記録はまだありません。', mk_training_soon:'現在準備中です',
       mk_todo_title:'次回までに', mk_todo_none:'次回までのことは、まだありません。', mk_pain:'痛みが出たら無理をせず、次回トレーナーにお伝えください', mk_notes_title:'指導の履歴', mk_no_notes:'指導の記録はまだありません。', mk_by:'担当 {name}',
       mk_remain:'残り回数', mk_contract_h:'契約', mk_contract_ask:'契約の内容は担当トレーナーにお尋ねください。', mk_live:'いま有効', mk_freq:'月{n}回', mk_tickets:'チケット{n}枚',
       mk_rules_h:'キャンセルと振替', mk_rules:'前日17時まで無料でキャンセルできます。それ以降のキャンセルは1回分の消化になります。', mk_consult:'契約の内容についてのご相談は担当トレーナーへ。',
@@ -620,10 +641,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mc_health_revoke_c2:'Are you sure you want to withdraw?\nDeleted information will not come back even if you agree again (we will ask you again).', mc_err_send:'Could not send. Please tap again.', mc_err_reopen:'Your login has expired. Please reopen this page and try again.',
       mk_goal_title:'Goal & progress', mk_to_body:'Body ›', mk_now:'Now', mk_target:'Goal', mk_deadline:'By', mk_days_left:'{n} days left', mk_days_over:'Past the date', mk_goal_unset:'No goal set yet. Decide one with your trainer.', mk_ring_aria:'{p} of the way to your goal',
       mk_last_note:'Latest coaching ({date})', mk_to_notes:'Coaching ›', mk_todo_n:'{n} to do before next time',
-      mk_progress_title:'Progress to your goal', mk_weight_goal:'Weight {w}kg (by {d})', mk_weight_goal_nodl:'Weight {w}kg', mk_now_rest:'Now {now}kg / {rest}kg to go', mk_since_join:'{v}kg since joining',
+      mk_progress_title:'Progress to your goal', mk_weight_goal:'Weight {w}kg (by {d})', mk_weight_goal_nodl:'Weight {w}kg', mk_now_rest:'Now {now}kg / {rest}kg to go', mk_since_join:'{v}kg since joining', mk_goal_to:'To goal {w}kg', mk_rest:'{v} to go', mk_achieved:'{p}% there', mk_goal_done:'Goal reached', mk_unmeasured:'Not measured', mk_r1m:'1 month', mk_r3m:'3 months', mk_rall:'All', mk_period_aria:'Period',
       mk_weight:'Weight', mk_fat:'Body fat', mk_muscle:'Muscle', mk_vs_prev:'vs last', mk_trend:'Trend', mk_since:'Since {d}', mk_goal_line:'Goal {v}', mk_trend_aria:'{name} trend from {a} to {b}',
-      mk_recent:'Recent records', mk_mdate:'Date', mk_no_body:'No body records yet.',
-      mk_last:'Last session ({date})', mk_counts:'{e} exercises · {s} sets', mk_by_ex:'By exercise', mk_best:'Personal best', mk_bw:'Bodyweight', mk_assist:'+{n} assisted', mk_drop:'Drop set', mk_done:'Done', mk_days:'By day', mk_ex_n:'{n} exercises', mk_no_training:'No training records yet.',
+      mk_recent:'Recent records', mk_mdate:'Date', mk_no_body:'No body records yet.', mk_src_store:'Measured at the gym', mk_src_self:'Your own record', mk_tag_store:'Gym', mk_tag_self:'You',
+      mk_last:'Last session ({date})', mk_counts:'{e} exercises · {s} sets', mk_by_ex:'By exercise', mk_best:'Personal best', mk_bw:'Bodyweight', mk_assist:'+{n} assisted', mk_drop:'Drop set', mk_done:'Done', mk_days:'By day', mk_ex_n:'{n} exercises', mk_no_training:'No training records yet.', mk_training_soon:'Coming soon',
       mk_todo_title:'Before next time', mk_todo_none:'Nothing yet.', mk_pain:"If you feel pain, don't push yourself. Please tell your trainer next time.", mk_notes_title:'Coaching history', mk_no_notes:'No coaching notes yet.', mk_by:'with {name}',
       mk_remain:'Sessions left', mk_contract_h:'Plan', mk_contract_ask:'Please ask your trainer about your plan.', mk_live:'Active', mk_freq:'{n}/month', mk_tickets:'{n} tickets',
       mk_rules_h:'Cancellations & transfers', mk_rules:'You can cancel free of charge until 5 pm the day before. Later cancellations use one session.', mk_consult:'For questions about your plan, please ask your trainer.',
@@ -720,10 +741,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mc_health_revoke_c2:'确定要撤回吗？\n即使再次同意，已删除的信息也不会恢复（我们会重新询问）。', mc_err_send:'发送失败，请再点一次。', mc_err_reopen:'登录已过期，请重新打开页面后再试。',
       mk_goal_title:'目标与进度', mk_to_body:'体成分 ›', mk_now:'现在', mk_target:'目标', mk_deadline:'期限', mk_days_left:'还有{n}天', mk_days_over:'已过期限', mk_goal_unset:'尚未设定目标，请与教练商量。', mk_ring_aria:'已完成目标的{p}',
       mk_last_note:'最近的指导（{date}）', mk_to_notes:'指导记录 ›', mk_todo_n:'下次之前 {n} 项',
-      mk_progress_title:'目标进度', mk_weight_goal:'体重 {w}kg（{d}前）', mk_weight_goal_nodl:'体重 {w}kg', mk_now_rest:'现在 {now}kg ／ 还差 {rest}kg', mk_since_join:'入会以来 {v}kg',
+      mk_progress_title:'目标进度', mk_weight_goal:'体重 {w}kg（{d}前）', mk_weight_goal_nodl:'体重 {w}kg', mk_now_rest:'现在 {now}kg ／ 还差 {rest}kg', mk_since_join:'入会以来 {v}kg', mk_goal_to:'距目标 {w}kg', mk_rest:'还差 {v}', mk_achieved:'已完成 {p}%', mk_goal_done:'已达成目标', mk_unmeasured:'未测量', mk_r1m:'1个月', mk_r3m:'3个月', mk_rall:'全部', mk_period_aria:'显示期间',
       mk_weight:'体重', mk_fat:'体脂肪率', mk_muscle:'骨骼肌量', mk_vs_prev:'比上次', mk_trend:'变化', mk_since:'自入会 {d}', mk_goal_line:'目标 {v}', mk_trend_aria:'{name}的变化 {a}到{b}',
-      mk_recent:'最近记录', mk_mdate:'测量日', mk_no_body:'暂无体成分记录。',
-      mk_last:'上次（{date}）', mk_counts:'{e}个动作・{s}组', mk_by_ex:'各动作的变化', mk_best:'个人最佳', mk_bw:'自重', mk_assist:'+辅助{n}次', mk_drop:'递减组', mk_done:'已完成', mk_days:'每日记录', mk_ex_n:'{n}个动作', mk_no_training:'暂无训练记录。',
+      mk_recent:'最近记录', mk_mdate:'测量日', mk_no_body:'暂无体成分记录。', mk_src_store:'店内测量', mk_src_self:'自己记录', mk_tag_store:'店内', mk_tag_self:'自己',
+      mk_last:'上次（{date}）', mk_counts:'{e}个动作・{s}组', mk_by_ex:'各动作的变化', mk_best:'个人最佳', mk_bw:'自重', mk_assist:'+辅助{n}次', mk_drop:'递减组', mk_done:'已完成', mk_days:'每日记录', mk_ex_n:'{n}个动作', mk_no_training:'暂无训练记录。', mk_training_soon:'正在准备中',
       mk_todo_title:'下次之前', mk_todo_none:'暂时没有。', mk_pain:'如果感到疼痛请不要勉强，下次请告诉教练', mk_notes_title:'指导记录', mk_no_notes:'暂无指导记录。', mk_by:'教练 {name}',
       mk_remain:'剩余次数', mk_contract_h:'合同', mk_contract_ask:'合同内容请咨询您的教练。', mk_live:'有效中', mk_freq:'每月{n}次', mk_tickets:'课券{n}张',
       mk_rules_h:'取消与改期', mk_rules:'前一天17点前可免费取消。之后取消将消耗一次。', mk_consult:'关于合同内容的咨询，请联系您的教练。',
@@ -820,10 +841,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mc_health_revoke_c2:'確定要撤回嗎？\n即使再次同意，已刪除的資訊也不會復原（我們會重新詢問）。', mc_err_send:'傳送失敗，請再點一次。', mc_err_reopen:'登入已過期，請重新開啟頁面後再試。',
       mk_goal_title:'目標與進度', mk_to_body:'體組成 ›', mk_now:'現在', mk_target:'目標', mk_deadline:'期限', mk_days_left:'還有{n}天', mk_days_over:'已過期限', mk_goal_unset:'尚未設定目標，請與教練討論。', mk_ring_aria:'已完成目標的{p}',
       mk_last_note:'最近的指導（{date}）', mk_to_notes:'指導記錄 ›', mk_todo_n:'下次之前 {n} 項',
-      mk_progress_title:'目標進度', mk_weight_goal:'體重 {w}kg（{d}前）', mk_weight_goal_nodl:'體重 {w}kg', mk_now_rest:'現在 {now}kg ／ 還差 {rest}kg', mk_since_join:'入會以來 {v}kg',
+      mk_progress_title:'目標進度', mk_weight_goal:'體重 {w}kg（{d}前）', mk_weight_goal_nodl:'體重 {w}kg', mk_now_rest:'現在 {now}kg ／ 還差 {rest}kg', mk_since_join:'入會以來 {v}kg', mk_goal_to:'距目標 {w}kg', mk_rest:'還差 {v}', mk_achieved:'已完成 {p}%', mk_goal_done:'已達成目標', mk_unmeasured:'未測量', mk_r1m:'1個月', mk_r3m:'3個月', mk_rall:'全部', mk_period_aria:'顯示期間',
       mk_weight:'體重', mk_fat:'體脂肪率', mk_muscle:'骨骼肌量', mk_vs_prev:'比上次', mk_trend:'變化', mk_since:'自入會 {d}', mk_goal_line:'目標 {v}', mk_trend_aria:'{name}的變化 {a}到{b}',
-      mk_recent:'最近記錄', mk_mdate:'測量日', mk_no_body:'尚無體組成記錄。',
-      mk_last:'上次（{date}）', mk_counts:'{e}個動作・{s}組', mk_by_ex:'各動作的變化', mk_best:'個人最佳', mk_bw:'自重', mk_assist:'+輔助{n}次', mk_drop:'遞減組', mk_done:'已完成', mk_days:'每日記錄', mk_ex_n:'{n}個動作', mk_no_training:'尚無訓練記錄。',
+      mk_recent:'最近記錄', mk_mdate:'測量日', mk_no_body:'尚無體組成記錄。', mk_src_store:'店內測量', mk_src_self:'自行記錄', mk_tag_store:'店內', mk_tag_self:'自行',
+      mk_last:'上次（{date}）', mk_counts:'{e}個動作・{s}組', mk_by_ex:'各動作的變化', mk_best:'個人最佳', mk_bw:'自重', mk_assist:'+輔助{n}次', mk_drop:'遞減組', mk_done:'已完成', mk_days:'每日記錄', mk_ex_n:'{n}個動作', mk_no_training:'尚無訓練記錄。', mk_training_soon:'正在準備中',
       mk_todo_title:'下次之前', mk_todo_none:'暫時沒有。', mk_pain:'如果感到疼痛請不要勉強，下次請告訴教練', mk_notes_title:'指導記錄', mk_no_notes:'尚無指導記錄。', mk_by:'教練 {name}',
       mk_remain:'剩餘次數', mk_contract_h:'合約', mk_contract_ask:'合約內容請詢問您的教練。', mk_live:'有效中', mk_freq:'每月{n}次', mk_tickets:'課券{n}張',
       mk_rules_h:'取消與改期', mk_rules:'前一天17點前可免費取消。之後取消將消耗一次。', mk_consult:'關於合約內容的諮詢，請聯絡您的教練。',
@@ -2798,8 +2819,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       if (reserveBtn) reserveBtn.style.display = '';
     }
     _mkHomeNext();    // 次回のご予約（起動のまとめの予約一覧から・memberKarte に関係なく出す）
-    _mkHomeKarte();   // 目標と進み具合・直近の指導（memberKarte のときだけ）
+    _mkHomeKarte();   // 会員カルテを先に取りにいく（memberKarte のときだけ・ホームには描かない）
     show('s-home');
+    //   リッチメニューから ?tab=body 等で開いたら、最初の1回だけそのタブへ（2026-12-01 オーナー決定）。会員カルテが閉じていれば無視
+    if (!state._mkStartDone) { state._mkStartDone = true; var _st0 = state.mkOn ? _mkStartTab() : 'home'; if (_st0 !== 'home') mkGo(_st0); }
     //   会員画面の同意（設計44）：true か 'unknown' のときだけ聞く（起動ごとに1回）。無い（GAS の応答）・false・文字の 'true' は聞かない
     state.mcFlagOn = _mcFlagOn(res && res.memberConsent);
     if (state.mcFlagOn) _mcFetch();
@@ -3003,7 +3026,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   ★描く部品（MemberKarteView）はトレーナーのカルテの「お客様の見え方」でも使う＝見え方が食い違わない（karte.js）
   var MK_TABS = [['home', 'mk_tab_home'], ['body', 'mk_tab_body'], ['training', 'mk_tab_training'], ['notes', 'mk_tab_notes'], ['contract', 'mk_tab_contract']];
   var MK_TIMEOUT_MS = 8000;
-  var _mkUi = { metric: 'weight', ex: '', openDay: '' };   // 選んだグラフ・種目・開いた日（言語を切り替えても保つ）
+  var _mkUi = { metric: 'weight', range: '3m', ex: '', openDay: '' };   // 選んだグラフ・種目・開いた日（言語を切り替えても保つ）
   function _mkEl(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
   function _mkBtn(cls, text, fn){ var b = _mkEl('button', cls, text); b.type = 'button'; b.onclick = fn; return b; }
   function _mkNum(v){ if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null; var n = Number(v); return isFinite(n) ? n : null; }
@@ -3100,79 +3123,193 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _mkTagChips(tags){ var c = _mkEl('div', 'mk-chips'); _mkArr(tags).forEach(function(tg){ if (tg != null && tg !== '') c.appendChild(_mkEl('span', 'mk-chip', _mkStr(tg))); }); return c; }
 
   // ---- 概要（ホーム）に足す2枚：目標と進み具合・直近の指導
+  //   概要：お客様のホームには会員カルテの欄を出さない（目標と進み具合は体組成のタブだけ・直近の指導も出さない・2026-12-01 オーナー決定）
+  //   ★お客様の画面からは呼ばれない。トレーナーの「お客様の見え方」の「概要」だけが通る＝見え方が渡す注記の1行だけ（お客様の概要と食い違わない）
   function _mkViewHome(box, data, opts){
-    var go = (opts && opts.goTab) || function(){};
-    var g = _mkGoal(data);
-    var row = _mkEl('div'); row.style.cssText = 'display:flex;gap:14px;align-items:center;';
-    if (g.pct != null) row.appendChild(_mkRing(g.pct, 72));
-    var grid = _mkEl('div', 'mk-grid3'); grid.style.cssText = 'flex:1;font-size:12px;';
-    function col(k, v, sub, strong){ var d = _mkEl('div'); d.appendChild(_mkEl('div', 'mk-sub', k)); var b = _mkEl('div', '', v); b.style.cssText = 'font-size:17px;font-weight:700;' + (strong ? 'color:var(--pri);' : ''); d.appendChild(b); d.appendChild(_mkEl('div', 'mk-sub', sub)); return d; }
-    grid.appendChild(col(t('mk_now'), g.now != null ? _mk1(g.now) : '—', 'kg'));
-    grid.appendChild(col(t('mk_target'), g.target != null ? _mk1(g.target) : '—', 'kg', true));
-    grid.appendChild(col(t('mk_deadline'), g.deadline ? _mkMd(g.deadline) : '—', g.daysLeft == null ? '' : (g.daysLeft >= 0 ? t('mk_days_left', { n: g.daysLeft }) : t('mk_days_over'))));
-    row.appendChild(grid);
-    var goalKids = [_mkHrow(t('mk_goal_title'), t('mk_to_body'), function(){ go('body'); }), row];
-    if (g.target == null) goalKids.push(_mkMuted(t('mk_goal_unset')));
-    box.appendChild(_mkCard(goalKids));
-    var notes = _mkShownNotes(data, false);   // ★直近の指導はタグだけの枚を飛ばす（お客様の画面と見え方の画面で同じ）
-    if (!notes.length) { box.appendChild(_mkCard([_mkHrow(t('mk_notes_title'), t('mk_to_notes'), function(){ go('notes'); }), _mkMuted(t('mk_no_notes'))])); return; }
-    var n = notes[0], todo = _mkTodo(n);
-    var chips = _mkEl('div', 'mk-chips');
-    if (n.trainerName) chips.appendChild(_mkEl('span', 'mk-chip gold', t('mk_by', { name: _mkStr(n.trainerName) })));
-    if (todo.length) chips.appendChild(_mkEl('span', 'mk-chip gold', t('mk_todo_n', { n: todo.length })));
-    box.appendChild(_mkCard([_mkHrow(t('mk_last_note', { date: _mkMd(n.date) }), t('mk_to_notes'), function(){ go('notes'); }),
-      n.message ? _mkEl('div', 'mk-text', _mkStr(n.message)) : null, chips.children.length ? chips : null]));
+    if (opts && opts.homeNote) box.appendChild(_mkMuted(String(opts.homeNote)));
   }
 
   // ---- タブ：体組成（F2）
+  //   体組成のグラフ（案B・2026-12-01 オーナー決定）：面＋線・目標の破線（目標があるときだけ）・最初と最新の点に値（単位つき）・目盛りの上に単位・日付は左/中/右
+  //   ★値は小数1桁でそろえる（_mk1）。グラフの文字は10〜11px
+  //   lines：[{ kind:'main'|'store'|'self', pts:[{d, v}] }]（日付の昇順）。横軸は全部の線の日付を合わせた並び（1日1目盛り）
+  //   店舗（store）と出所を分けない線（main）＝紺の実線と面・ご自身（self）＝薄い紺（--field）の細い破線・面なし（2026-12-01 オーナー決定・線を2本に）
+  //   値の文字は先頭の線の最初と最新・2本目の線は最新だけ（重なるときは点の下に置く）
+  var MK_SELF_C = '#8692a6';
+  function _mkBodyChart(lines, goalV, unit, name){
+    var W = 330, H = 176, pl = 38, pr = 12, pt = 20, pb = 24;
+    var dates = [], di = {}, vs = [];
+    lines.forEach(function(l){ l.pts.forEach(function(p){ vs.push(p.v); if (!di.hasOwnProperty(p.d)) { di[p.d] = 1; dates.push(p.d); } }); });
+    dates.sort(); dates.forEach(function(d, i){ di[d] = i; });
+    if (goalV != null) vs.push(goalV);
+    var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+    lo = Math.floor((lo - 0.3) * 2) / 2; hi = Math.ceil((hi + 0.3) * 2) / 2; if (hi - lo < 1) { hi = lo + 1; }
+    //   目盛りは多くて7本（極端な値が1つあっても要素を作りすぎない・関門③）
+    var raw = Math.max((hi - lo) / 6, 0.5), mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map(function(k){ return k * mag; }).filter(function(c){ return c >= raw; })[0];
+    if (!(step > 0) || !isFinite(step)) step = hi - lo;
+    function x(i){ return dates.length === 1 ? (pl + (W - pr)) / 2 : pl + i * (W - pl - pr) / (dates.length - 1); }
+    function y(v){ return pt + (hi - v) * (H - pt - pb) / (hi - lo); }
+    var points = lines[0].pts;
+    var a = _mk1(points[0].v) + unit, b = _mk1(points[points.length - 1].v) + unit;
+    var s = _mkSv('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': t('mk_trend_aria', { name: name, a: a, b: b }), 'class': 'mk-chart mk-bchart' });
+    s.appendChild(_mkSv('text', { x: pl - 6, y: pt - 8, 'font-size': 10, fill: '#6b7486', 'text-anchor': 'end', 'class': 'mk-unit' }, unit));
+    for (var v = Math.ceil(lo / step) * step, nTick = 0; v <= hi + 1e-9 && nTick < 8; v += step, nTick++) {   // 上限8回（どんな値でも止まる）
+      var gy = y(v).toFixed(1);
+      s.appendChild(_mkSv('line', { x1: pl, x2: W - pr, y1: gy, y2: gy, stroke: '#e7ebf0' }));
+      s.appendChild(_mkSv('text', { x: pl - 6, y: (Number(gy) + 3.5).toFixed(1), 'font-size': 10, fill: '#6b7486', 'text-anchor': 'end' }, _mk1(v)));
+    }
+    var idx = dates.length >= 3 ? [0, Math.floor((dates.length - 1) / 2), dates.length - 1] : (dates.length === 2 ? [0, 1] : [0]);
+    idx.forEach(function(i){
+      var anc = dates.length === 1 ? 'middle' : (i === 0 ? 'start' : (i === dates.length - 1 ? 'end' : 'middle'));
+      s.appendChild(_mkSv('text', { x: x(i).toFixed(1), y: H - 6, 'font-size': 10, fill: '#6b7486', 'text-anchor': anc, 'class': 'mk-xd' }, _mkMd(dates[i])));
+    });
+    var xy = lines.map(function(l){ return l.pts.map(function(p){ return [x(di[p.d]).toFixed(1), y(p.v).toFixed(1)]; }); });
+    if (goalV != null) {
+      var gy2 = y(goalV).toFixed(1);
+      s.appendChild(_mkSv('line', { x1: pl, x2: W - pr, y1: gy2, y2: gy2, stroke: '#b8860b', 'stroke-dasharray': '5 4', 'stroke-width': 1.5, 'class': 'mk-goalline' }));
+      //   どの線でも最初・最新の点の値と重なるときは線の下に置く（関門③）
+      var near = xy.some(function(q){ return [0, q.length - 1].some(function(i){ return Math.abs(Number(q[i][1]) - Number(gy2)) < 16; }); });
+      s.appendChild(_mkSv('text', { x: W - pr, y: (Number(gy2) + (near ? 13 : -5)).toFixed(1), 'font-size': 10, fill: '#8a6a12', 'text-anchor': 'end' }, t('mk_goal_line', { v: _mk1(goalV) + unit })));
+    }
+    //   面は実線（店舗／分けない線）だけ・先に描く（破線の下に敷く）
+    lines.forEach(function(l, k){
+      var pts = xy[k];
+      if (l.kind !== 'self' && pts.length > 1) s.appendChild(_mkSv('path', { d: 'M' + pts.map(function(q){ return q.join(','); }).join(' L') + ' L' + pts[pts.length - 1][0] + ',' + (H - pb) + ' L' + pts[0][0] + ',' + (H - pb) + ' Z', fill: '#d9dfeb', opacity: 0.7, 'class': 'mk-area' }));
+    });
+    lines.forEach(function(l, k){
+      var pts = xy[k], self = l.kind === 'self', c = self ? MK_SELF_C : '#243b66', li = pts.length - 1;
+      var pa = { points: pts.map(function(q){ return q.join(','); }).join(' '), fill: 'none', stroke: c, 'stroke-width': self ? 1.75 : 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'class': 'mk-line mk-line-' + l.kind };
+      if (self) pa['stroke-dasharray'] = '4 3';
+      s.appendChild(_mkSv('polyline', pa));
+      pts.forEach(function(q, i){ s.appendChild(_mkSv('circle', { cx: q[0], cy: q[1], r: i === li ? (self ? 3.5 : 4.5) : (self ? 2 : 2.5), fill: i === li ? c : '#fff', stroke: c, 'stroke-width': self ? 1.5 : 2 })); });
+    });
+    var placed = [];
+    function lab(k, i, last){
+      var q = xy[k][i], lx = Math.min(Math.max(Number(q[0]), pl + 18), W - pr - 18);
+      //   点の上→点の下の順に、置いた文字と重ならない位置を選ぶ。どちらも重なるなら出さない（先に置いた先頭の線の値を優先・関門②）
+      var hit = function(yy){ return placed.some(function(p){ return Math.abs(p[0] - lx) < 44 && Math.abs(p[1] - yy) < 13; }); };
+      var ly = [Math.max(11, Number(q[1]) - 8), Math.min(H - pb - 2, Number(q[1]) + 15)].filter(function(yy){ return !hit(yy); })[0];
+      if (ly == null) return;
+      placed.push([lx, ly]);
+      s.appendChild(_mkSv('text', { x: lx.toFixed(1), y: ly.toFixed(1), 'font-size': last ? 11 : 10, 'font-weight': last ? 700 : 500, fill: last ? (lines[k].kind === 'self' ? '#5b6661' : '#1c2321') : '#6b7486', 'text-anchor': 'middle', 'class': 'mk-pv' }, _mk1(lines[k].pts[i].v) + unit));
+    }
+    if (points.length > 1) lab(0, 0, false);
+    lab(0, points.length - 1, true);
+    for (var k2 = 1; k2 < lines.length; k2++) lab(k2, lines[k2].pts.length - 1, true);
+    return s;
+  }
+  //   凡例（出所を分けて描くときだけ・点のある線だけ）
+  function _mkLegend(lines){
+    var lg = _mkEl('div', 'mk-legend');
+    lines.forEach(function(l){
+      var self = l.kind === 'self', it = _mkEl('span', 'mk-lg-' + l.kind);
+      var sw = _mkSv('svg', { width: 22, height: 8, viewBox: '0 0 22 8', 'aria-hidden': 'true', focusable: 'false' });
+      var la = { x1: 1, x2: 21, y1: 4, y2: 4, stroke: self ? MK_SELF_C : '#243b66', 'stroke-width': self ? 1.75 : 2.5, 'stroke-linecap': 'round' };
+      if (self) la['stroke-dasharray'] = '4 3';
+      sw.appendChild(_mkSv('line', la));
+      it.appendChild(sw); it.appendChild(_mkEl('span', '', t(self ? 'mk_src_self' : 'mk_src_store')));
+      lg.appendChild(it);
+    });
+    return lg;
+  }
+  //   期間の切替（最新の測定日から数える＝測るのが止まっても空にならない）
+  var MK_RANGES = [['1m', 'mk_r1m', 31], ['3m', 'mk_r3m', 92], ['all', 'mk_rall', 0]];
+  //   実在する日付か（2026-02-30 等は捨てる・関門③）
+  function _mkRealYmd(d){ var p = _mkYmd(d); if (!p) return false; var dt = new Date(Date.UTC(p[0], p[1] - 1, p[2])); return dt.getUTCFullYear() === p[0] && dt.getUTCMonth() === p[1] - 1 && dt.getUTCDate() === p[2]; }
+  //   last＝起点（どの項目でも最新の測定日。選んだ項目の最後の値の日ではない・関門③）
+  function _mkInRange(pts, key, last){
+    var r = MK_RANGES.filter(function(x){ return x[0] === key; })[0] || MK_RANGES[1];
+    if (!r[2] || !pts.length) return pts;
+    last = last || pts[pts.length - 1].d;
+    return pts.filter(function(p){ var dd = _mkDayDiff(last, p.d); return dd != null && dd < r[2]; });
+  }
   function _mkViewBody(box, data, ui){
     var body = (data && data.body) || {}, g = _mkGoal(data);
+    //   ① 目標まで（目標が無ければ今の文のまま・バーは出さない）
     var prog = [_mkEl('div', 'mk-h', t('mk_progress_title'))];
     if (g.target != null) {
-      var row = _mkEl('div'); row.style.cssText = 'display:flex;gap:14px;align-items:center;';
-      if (g.pct != null) row.appendChild(_mkRing(g.pct, 84));
-      var col = _mkEl('div'); col.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;';
-      col.appendChild(_mkEl('div', '', g.deadline ? t('mk_weight_goal', { w: _mk1(g.target), d: _mkMd(g.deadline) }) : t('mk_weight_goal_nodl', { w: _mk1(g.target) })));
-      if (g.now != null) col.appendChild(_mkEl('div', 'mk-sub', t('mk_now_rest', { now: _mk1(g.now), rest: _mk1(Math.abs(g.now - g.target)) })));
-      if (g.now != null && g.first != null) { var dv = Math.round((g.now - g.first) * 10) / 10; var cw = _mkEl('div'); cw.appendChild(_mkEl('span', 'mk-chip gold', t('mk_since_join', { v: (dv > 0 ? '+' : (dv < 0 ? '−' : '±')) + Math.abs(dv).toFixed(1) }))); col.appendChild(cw); }
-      row.appendChild(col); prog.push(row);
+      //   ホームにあった欄をここへ（リング・いま・目標・期日・あと何日・2026-12-01 オーナー決定＝情報は減らさない）
+      var grow0 = _mkEl('div', 'mk-goalrow'); grow0.style.cssText = 'display:flex;gap:14px;align-items:center;';
+      if (g.pct != null) grow0.appendChild(_mkRing(g.pct, 72));
+      var ggrid = _mkEl('div', 'mk-grid3'); ggrid.style.cssText = 'flex:1;font-size:12px;';
+      var gcol = function(k, v, sub, strong){ var d0 = _mkEl('div'); d0.appendChild(_mkEl('div', 'mk-sub', k)); var b0 = _mkEl('div', '', v); b0.style.cssText = 'font-size:17px;font-weight:700;' + (strong ? 'color:var(--pri);' : ''); d0.appendChild(b0); d0.appendChild(_mkEl('div', 'mk-sub', sub)); return d0; };
+      if (g.now != null) ggrid.appendChild(gcol(t('mk_now'), _mk1(g.now), 'kg')); else { var um0 = _mkEl('div'); um0.appendChild(_mkEl('div', 'mk-sub', t('mk_now'))); um0.appendChild(_mkEl('div', 'mk-um', t('mk_unmeasured'))); ggrid.appendChild(um0); }   // 測っていない値は「未測定」（「—」を出さない）
+      ggrid.appendChild(gcol(t('mk_target'), _mk1(g.target), 'kg', true));
+      if (g.deadline) ggrid.appendChild(gcol(t('mk_deadline'), _mkMd(g.deadline), g.daysLeft == null ? '' : (g.daysLeft >= 0 ? t('mk_days_left', { n: g.daysLeft }) : t('mk_days_over'))));   // 期日が無ければ欄を出さない
+      grow0.appendChild(ggrid);
+      prog.push(grow0);
+      var gb = _mkEl('div', 'mk-gbar');
+      var r1 = _mkEl('div', 'mk-grow'); r1.appendChild(_mkEl('span', 'mk-sub', t('mk_goal_to', { w: _mk1(g.target) })));
+      if (g.now != null && g.first != null) { var dv = Math.round((g.now - g.first) * 10) / 10; r1.appendChild(_mkEl('span', 'mk-chip', t('mk_since_join', { v: (dv > 0 ? '+' : (dv < 0 ? '−' : '±')) + Math.abs(dv).toFixed(1) }))); }
+      gb.appendChild(r1);
+      var r2 = _mkEl('div', 'mk-grow'), big = _mkEl('span', 'mk-gbig');
+      if (g.now == null) { big.className = 'mk-um'; big.textContent = t('mk_unmeasured'); }
+      else {
+        var st = _mkNum((data && data.body && data.body.goalLine && data.body.goalLine.startWeight)); if (st == null) st = g.first;
+        var dir = (st != null && st !== g.target) ? (g.target > st ? 1 : -1) : (g.target >= g.now ? 1 : -1);
+        var rest = Math.round((g.target - g.now) * dir * 10) / 10;
+        if (rest <= 0) big.textContent = t('mk_goal_done');
+        else { big.textContent = t('mk_rest', { v: rest.toFixed(1) }); big.appendChild(_mkEl('small', '', 'kg')); }
+      }
+      r2.appendChild(big);
+      if (g.pct != null) r2.appendChild(_mkEl('span', 'mk-sub', t('mk_achieved', { p: Math.round(g.pct * 100) })));
+      gb.appendChild(r2);
+      if (g.pct != null) { var tr0 = _mkEl('div', 'mk-gtrack'), fill = _mkEl('div', 'mk-gfill'); fill.style.width = Math.round(g.pct * 100) + '%'; tr0.appendChild(fill); gb.appendChild(tr0); }
+      prog.push(gb);
     } else prog.push(_mkMuted(t('mk_goal_unset')));
     box.appendChild(_mkCard(prog));
     var latest = body.latest && typeof body.latest === 'object' ? body.latest : null, prev = body.prev && typeof body.prev === 'object' ? body.prev : null;
     if (!latest) { box.appendChild(_mkCard([_mkMuted(t('mk_no_body'))])); return; }
-    //   最新と前回比。良い向き：体重＝目標に近づく（目標が無ければ下がる）・体脂肪率＝下がる・骨格筋量＝上がる
+    //   最新と前回比。色：目標に近づいた＝緑（mk-near）・離れた＝落ち着いた色（mk-away）・目標が無い（体脂肪率・骨格筋量を含む）＝中立
     var grid = _mkEl('div', 'mk-grid3'); grid.style.marginBottom = '10px';
     [['weight', 'mk_weight', 'kg'], ['fat', 'mk_fat', '%'], ['muscle', 'mk_muscle', 'kg']].forEach(function(m){
       var cur = _mkNum(latest[m[0]]), pv = prev ? _mkNum(prev[m[0]]) : null;
       var c = _mkEl('div', 'mk-stat');
       c.appendChild(_mkEl('div', 'mk-sub', t(m[1])));
-      var v = _mkEl('div', 'mk-statv', _mk1(cur)); v.appendChild(_mkEl('span', 'mk-sub', m[2])); c.appendChild(v);
+      if (cur == null) c.appendChild(_mkEl('div', 'mk-statv mk-um', t('mk_unmeasured')));
+      else { var v = _mkEl('div', 'mk-statv', _mk1(cur)); v.appendChild(_mkEl('span', 'mk-sub', m[2])); c.appendChild(v); }
+      //   体重の数字の下に、どちらで測ったか（Worker の weightSource が store／self のときだけ）
+      if (cur != null && m[0] === 'weight' && (latest.weightSource === 'store' || latest.weightSource === 'self')) c.appendChild(_mkEl('div', 'mk-src', t(latest.weightSource === 'store' ? 'mk_src_store' : 'mk_src_self')));
       if (cur != null && pv != null) {
-        var d = Math.round((cur - pv) * 10) / 10, good;
-        if (m[0] === 'weight') good = (g.target != null) ? Math.abs(cur - g.target) <= Math.abs(pv - g.target) : d <= 0;
-        else good = (m[0] === 'fat') ? d <= 0 : d >= 0;
-        c.appendChild(_mkEl('div', d === 0 ? 'mk-sub' : (good ? 'mk-sub mk-good' : 'mk-sub mk-bad'), (d < 0 ? '▼ ' : (d > 0 ? '▲ ' : '± ')) + Math.abs(d).toFixed(1) + ' ' + t('mk_vs_prev')));
+        var d = Math.round((cur - pv) * 10) / 10, cls = 'mk-sub';
+        if (d !== 0 && m[0] === 'weight' && g.target != null) { var dn = Math.abs(cur - g.target), dp = Math.abs(pv - g.target); if (Math.abs(dn - dp) > 1e-9) cls += dn < dp ? ' mk-near' : ' mk-away'; }   // 距離が同じなら中立
+        c.appendChild(_mkEl('div', cls, (d < 0 ? '▼ ' : (d > 0 ? '▲ ' : '± ')) + Math.abs(d).toFixed(1) + ' ' + t('mk_vs_prev')));
       }
       grid.appendChild(c);
     });
     box.appendChild(grid);
-    //   推移
-    var series = _mkArr(body.series).filter(function(r){ return r && typeof r === 'object'; });
+    //   推移（体重・体脂肪率・骨格筋量の切替・期間の切替）
+    var series = _mkArr(body.series).filter(function(r){ return r && typeof r === 'object' && _mkRealYmd(r.date); });
     var mets = [['weight', 'mk_weight', 'kg'], ['fat', 'mk_fat', '%'], ['muscle', 'mk_muscle', 'kg']];
     var sel = mets.filter(function(m){ return m[0] === ui.metric; })[0] || mets[0];
+    var anchor = series.reduce(function(a, r){ return _mkStr(r.date) > a ? _mkStr(r.date) : a; }, '');
+    if (!MK_RANGES.some(function(r){ return r[0] === ui.range; })) ui.range = '3m';
     var hr = _mkEl('div', 'mk-hrow'); hr.appendChild(_mkEl('div', 'mk-h', t('mk_trend'))); if (g.firstDate) hr.appendChild(_mkEl('div', 'mk-sub', t('mk_since', { d: _mkMd(g.firstDate) })));
     var pills = _mkEl('div', 'mk-pills');
-    var trend = _mkCard([hr, pills]);
-    mets.forEach(function(m){ var b = _mkBtn('mk-pill' + (m === sel ? ' on' : ''), t(m[1]), function(){ ui.metric = m[0]; box.innerHTML = ''; _mkViewBody(box, data, ui); }); b.setAttribute('aria-pressed', m === sel ? 'true' : 'false'); pills.appendChild(b); });
-    var pts = series.map(function(r){ return { d: r.date, v: _mkNum(r[sel[0]]) }; }).filter(function(p){ return p.v != null; });
-    trend.appendChild(pts.length ? _mkChart(pts, sel[0] === 'weight' ? g.target : null, sel[2], t(sel[1])) : _mkMuted(t('mk_no_body')));
+    var rng = _mkEl('div', 'mk-pills mk-range'); rng.setAttribute('role', 'group'); rng.setAttribute('aria-label', t('mk_period_aria'));
+    var trend = _mkCard([hr, pills, rng]);
+    function redraw(){ box.innerHTML = ''; _mkViewBody(box, data, ui); }
+    mets.forEach(function(m){ var b = _mkBtn('mk-pill' + (m === sel ? ' on' : ''), t(m[1]), function(){ ui.metric = m[0]; redraw(); }); b.setAttribute('aria-pressed', m === sel ? 'true' : 'false'); pills.appendChild(b); });
+    MK_RANGES.forEach(function(r){ var b = _mkBtn('mk-pill' + (r[0] === ui.range ? ' on' : ''), t(r[1]), function(){ ui.range = r[0]; redraw(); }); b.setAttribute('aria-pressed', r[0] === ui.range ? 'true' : 'false'); rng.appendChild(b); });
+    function ptsOf(key){ return _mkInRange(series.map(function(r){ return { d: r.date, v: _mkNum(r[key]) }; }).filter(function(p){ return p.v != null; }), ui.range, anchor); }
+    //   体重は店舗／ご自身の2本（Worker が weightStore／weightSelf を返すときだけ。古い応答は今までどおり1本）。点の無い線と凡例は出さない
+    var split = sel[0] === 'weight' && series.some(function(r){ return r.hasOwnProperty('weightStore') || r.hasOwnProperty('weightSelf'); });
+    var lines = (split ? [{ kind: 'store', pts: ptsOf('weightStore') }, { kind: 'self', pts: ptsOf('weightSelf') }] : [{ kind: 'main', pts: ptsOf(sel[0]) }]).filter(function(l){ return l.pts.length; });
+    if (split && lines.length) trend.appendChild(_mkLegend(lines));
+    trend.appendChild(lines.length ? _mkBodyChart(lines, sel[0] === 'weight' ? g.target : null, sel[2], t(sel[1])) : _mkMuted(t('mk_no_body')));
     box.appendChild(trend);
-    //   最近の記録
+    //   最近の記録（測っていない値は「未測定」）
     var rec = _mkCard([_mkEl('div', 'mk-h', t('mk_recent'))]); rec.style.gap = '0';
     var head = _mkEl('div', 'mk-trow head'); [t('mk_mdate'), t('mk_weight'), t('mk_fat'), t('mk_muscle')].forEach(function(x){ head.appendChild(_mkEl('span', '', x)); }); rec.appendChild(head);
     _mkArr(body.recent).filter(function(r){ return r && typeof r === 'object'; }).forEach(function(r){
-      var tr = _mkEl('div', 'mk-trow'); tr.appendChild(_mkEl('span', '', _mkMd(r.date)));
-      [['weight', 'kg'], ['fat', '%'], ['muscle', 'kg']].forEach(function(m){ var sp = _mkEl('span', '', _mk1(r[m[0]])); if (_mkNum(r[m[0]]) != null) sp.appendChild(_mkEl('span', 'mk-sub', m[1])); tr.appendChild(sp); });
+      var tr = _mkEl('div', 'mk-trow'), dc = _mkEl('span', '', _mkMd(r.date));
+      //   出所の小さな印（同じ日に両方あれば Worker が2行で返す）
+      if (r.source === 'store' || r.source === 'self') dc.appendChild(_mkEl('span', 'mk-stag ' + r.source, t(r.source === 'store' ? 'mk_tag_store' : 'mk_tag_self')));
+      tr.appendChild(dc);
+      [['weight', 'kg'], ['fat', '%'], ['muscle', 'kg']].forEach(function(m){
+        if (_mkNum(r[m[0]]) == null) { tr.appendChild(_mkEl('span', 'mk-um', t('mk_unmeasured'))); return; }
+        var sp = _mkEl('span', '', _mk1(r[m[0]])); sp.appendChild(_mkEl('span', 'mk-sub', m[1])); tr.appendChild(sp);
+      });
       rec.appendChild(tr);
     });
     box.appendChild(rec);
@@ -3180,6 +3317,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   // ---- タブ：トレーニング（F3）
   function _mkViewTraining(box, data, ui){
+    //   training が載らない（MEMBER_KARTE_TRAINING が "on" でない＝中身は応答に無い）ときは準備中の1行だけ（2026-12-01 オーナー決定）
+    if (!(data && data.training && typeof data.training === 'object')) { box.appendChild(_mkCard([_mkMuted(t('mk_training_soon'))])); return; }
     var sessions = _mkByDateDesc(data && data.training && data.training.sessions);
     if (!sessions.length) { box.appendChild(_mkCard([_mkMuted(t('mk_no_training'))])); return; }
     var last = sessions[0];
@@ -3227,6 +3366,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   // ---- タブ：指導の履歴（F4）。★✓は付けない（C3）
   function _mkViewNotes(box, data, opts){
+    //   notes が載らない（MEMBER_KARTE_NOTES が "on" でない＝中身は応答に無い）ときは準備中の1行だけ（2026-12-01 オーナー決定）
+    if (!Array.isArray(data && data.notes)) { box.appendChild(_mkCard([_mkMuted(t('mk_training_soon'))])); return; }
     var shown = _mkShownNotes(data, false), notes = _mkShownNotes(data, !!(opts && opts.showTagOnly));
     var todo = shown.length ? _mkTodo(shown[0]) : [];
     var tc = _mkCard([_mkEl('div', 'mk-h', t('mk_todo_title'))]); tc.style.gap = '0';
@@ -3324,8 +3465,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   }
   function _mkVisible(id){ var e = document.getElementById(id); return !!(e && !e.hidden); }
   function _mkRefresh(){
-    if (_mkVisible('s-home')) _mkHomeKarte();
-    else if (_mkVisible('s-mk')) renderMk(state.mkTab);
+    if (_mkVisible('s-mk')) renderMk(state.mkTab);
   }
   //   読み込み中・失敗・中身（ホームとタブで同じ扱い）
   function _mkState(box){
@@ -3334,14 +3474,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     box.appendChild(_mkCard([_mkMuted(mk.st === 'fail' ? t('mk_unavail') : t('loading'))]));
     return false;
   }
-  function _mkHomeKarte(){
-    var box = document.getElementById('homeKarte'); if (!box) return;
-    box.innerHTML = '';
-    if (!state.mkOn) { box.hidden = true; return; }
-    box.hidden = false;
-    _mkFetch();
-    if (_mkState(box)) _mkViewHome(box, state.mk.data, { goTab: mkGo });
-  }
+  //   ホームには会員カルテの欄を出さない（目標と進み具合は体組成のタブだけ・2026-12-01 オーナー決定）。
+  //   ★ただし起動の時機は今までどおり＝ホームを開いたら c_myKarte を先に取りにいく（体組成のタブを開いたときに待たない）
+  function _mkHomeKarte(){ if (state.mkOn) _mkFetch(); }
   function _mkRemainEl(){
     var res = state._homeRes || {};
     var d = _mkEl('div');
@@ -3357,6 +3492,22 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     _mkFetch();
     if (_mkState(box)) _mkViewTab(box, state.mk.data, tab, { ui: _mkUi, goTab: mkGo, remain: _mkRemainEl });
     show('s-mk');
+  }
+  //   最初に開くタブ：?tab=body（LIFF が liff.state から戻した後の URL）→ まだ liff.state に包まれていれば中の ?tab= → #body。
+  //   ★5つのタブの名前に完全一致したときだけ。それ以外・読めないときは概要
+  function _mkStartTab(){
+    var v = '';
+    try {
+      var q = new URLSearchParams(location.search || '');
+      v = q.get('tab') || '';
+      if (!v && q.get('liff.state')) {
+        var st = String(q.get('liff.state')), qi = st.indexOf('?'), hi = st.indexOf('#');
+        if (qi >= 0) v = new URLSearchParams(st.slice(qi + 1, hi > qi ? hi : undefined)).get('tab') || '';
+        if (!v && hi >= 0) v = st.slice(hi + 1);
+      }
+      if (!v && location.hash) v = String(location.hash).replace(/^#/, '');
+    } catch (e) { v = ''; }
+    return MK_TABS.some(function(x){ return x[0] === v; }) ? v : 'home';
   }
   //   タブの切り替え（履歴に積まない）
   function mkGo(tab){
@@ -4399,7 +4550,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   boot();
 </script>
 <!-- 顧客カルテ（設計28・トレーナー画面だけ）。全体の変数（idToken・EDGE_URL・state）を使う -->
-<script src="karte.js?v=2026-11-30a"></script>
+<script src="karte.js?v=2026-12-01c"></script>
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 </body>

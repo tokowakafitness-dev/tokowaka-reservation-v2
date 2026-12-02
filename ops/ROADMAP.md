@@ -31,7 +31,7 @@
   キャンセル理由を会員画面に（CXL_DEFAULT_ON=false）＝取消が13〜18秒で上限20秒に近い  ⬜
   書き込みの後の読み取りを即 Worker（WL_DEFAULT_ON=false）                      ⬜
   LINE 通知を応答の後ろへ（lbNotifyDeferSetOn）＝入れたかは未確認                ⬜
-  会員が自分のカルテを見る（MEMBER_KARTE=off）                                  ⬜
+  会員が自分のカルテを見る（MEMBER_KARTE=on・トレーニングは出さない・契約の値段は伏せる） 🔄 12/1 claude/member-open（オーナーのマージ）／体重の記録の会員公開は Worker の経路（設計72 段C）で ⬜
   自己修理 P1（練習モード）＝★初回から台帳の保存に失敗して黙っていた（空の incidents タブ）
     → 直し（GAS 版 2026-11-24b・claude/roadmap-1124・未 push）✅ 11/24／関門② → GAS 反映 ⬜ ★オーナー 🔄
   止めたもの：連続ルール（10/26 オーナー判断で off・コードは残す）

@@ -13,11 +13,11 @@
 //
 //   customerId は呼ぶ側が確定させたもの（会員なら who.customerId、トレーナーなら共有の範囲を通した顧客）。
 
-import { synthesizeBody, compareRows } from './body-series.js';
+import { synthesizeBody, compareRows, sourceTag } from './body-series.js';
 import { readCalcInputStatus } from './remain-read-on.js';
 
 export const MEMBER_LIMITS = {
-  SERIES: 24,       // 推移（古い→新しい）
+  SERIES: 500,      // 推移（古い→新しい）。会員の画面の期間の切替（1か月／3か月／全期間）に全期間を渡す（2026-12-01 オーナー決定・1日1点）
   RECENT: 10,       // 最近の記録（新しい→古い）
   SESSIONS: 20,     // トレーニング（新しい→古い）
   BEST: 50,         // 自己ベストの種目数
@@ -36,6 +36,15 @@ function numOrNull(v) {
   if (v == null || v === '') return null;
   const n = typeof v === 'number' ? v : Number(String(v).trim());
   return Number.isFinite(n) ? n : null;
+}
+/**
+ * 契約の種別・コースはオーナーが手で書く自由な文字。値段が混ざっていたら丸ごと伏せる（null）（2026-12-01 決定0230「金額は見せない」）
+ *   値段に見えるもの：円・¥・$・税込／税抜・数字（半角・全角・漢数字）の後の万・千・k・3桁区切りの数字・4桁以上の数字（「2026年」の年は除く）。迷うものは伏せる側（関門③ Codex）
+ */
+const PRICE_LIKE = /[円¥￥$＄]|税込|税抜|[\d０-９一二三四五六七八九十百千][.．]?\s*[万千kKｋＫ]|[\d０-９]{1,3}(?:[,，][\d０-９]{3})+|(?<![\d０-９])[\d０-９]{4,}(?![\d０-９]|年)/;
+function noPriceOrNull(v) {
+  const t = strOrNull(v);
+  return t != null && PRICE_LIKE.test(t) ? null : t;
 }
 function strOrNull(v) {
   if (v == null) return null;
@@ -73,9 +82,9 @@ async function readBody(db, cid) {
   if (!fz) return empty;   // ★切り替えが確かめられていない＝何も見せない
   const like = String(fz.freeze_id) + ':%';
   const [rows, goals] = await Promise.all([
-    //   並べ替え（後勝ち）に要る id・origin・sheet_order と、見せる3項目だけ
+    //   並べ替え（後勝ち）に要る id・origin・sheet_order、店舗／ご自身を分ける source_raw（値そのものは返さない）と、見せる3項目だけ
     db.prepare(
-      `SELECT id, origin, sheet_order, measured_date, weight_kg, body_fat_pct, skeletal_muscle_kg
+      `SELECT id, origin, sheet_order, source_raw, measured_date, weight_kg, body_fat_pct, skeletal_muscle_kg
          FROM body_measurements
         WHERE customer_id = ? AND deleted_at IS NULL
           AND (origin = 'd1' OR (origin = 'sheet' AND origin_key LIKE ?))`
@@ -88,11 +97,33 @@ async function readBody(db, cid) {
     ).bind(cid, like).all(),
   ]);
   //   1日1点（同じ日は項目ごとに後勝ち・空欄で上書きしない＝k_body と同じ合成）
-  const days = synthesizeBody((rows && rows.results) || [])
-    .map((r) => ({ date: r.d, weight: numOrNull(r.w), fat: numOrNull(r.pbf), muscle: numOrNull(r.smm) }))
-    .filter((p) => p.weight != null || p.fat != null || p.muscle != null);
+  //   ★店舗／ご自身（2026-12-01 オーナー決定・線を2本に）：出所の振り分けは body-series.js の sourceTag だけ（'inbody' を含めば店舗）
+  //     混ぜた値（weight）は今までどおり。それとは別に、出所ごとに同じ合成をかけた体重を weightStore／weightSelf に載せる
+  //     weightSource＝混ぜた体重がどちらの行から来たか（合成の s.w をそのまま使う＝weight と必ず一致する）
+  const all = (rows && rows.results) || [];
+  const has = (p) => p.weight != null || p.fat != null || p.muscle != null;
+  const point = (r) => ({ date: r.d, weight: numOrNull(r.w), fat: numOrNull(r.pbf), muscle: numOrNull(r.smm) });
+  const bySrc = { store: synthesizeBody(all.filter((r) => sourceTag(r.source_raw) === 'i')),
+                  self: synthesizeBody(all.filter((r) => sourceTag(r.source_raw) !== 'i')) };
+  const wOf = {};
+  for (const k of ['store', 'self']) { wOf[k] = {}; for (const r of bySrc[k]) wOf[k][r.d] = numOrNull(r.w); }
+  const days = synthesizeBody(all)
+    .map((r) => {
+      const p = point(r);
+      p.weightSource = p.weight == null ? null : (r.s && r.s.w === 'i' ? 'store' : 'self');
+      p.weightStore = wOf.store[r.d] == null ? null : wOf.store[r.d];
+      p.weightSelf = wOf.self[r.d] == null ? null : wOf.self[r.d];
+      return p;
+    })
+    .filter(has);
   const series = days.slice(-MEMBER_LIMITS.SERIES);
-  const recent = days.slice().reverse().slice(0, MEMBER_LIMITS.RECENT);
+  //   最近の記録：日×出所の行（同じ日に両方あれば2行・店舗を先に）。体脂肪率・骨格筋量はその出所の行に付いた値だけ
+  const recent = [];
+  for (const k of ['store', 'self']) {
+    for (const r of bySrc[k]) { const p = point(r); if (has(p)) { p.source = k; recent.push(p); } }
+  }
+  recent.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.source === b.source ? 0 : (a.source === 'store' ? -1 : 1))));
+  recent.length = Math.min(recent.length, MEMBER_LIMITS.RECENT);
   //   目標線：meal_goal の最後の行。4つ揃わなければ出さない（期の線は会員画面では使わない）
   const gl = ((goals && goals.results) || []).slice().sort(compareRows);
   const g = gl.length ? gl[gl.length - 1] : null;
@@ -105,6 +136,27 @@ async function readBody(db, cid) {
     prev: days.length > 1 ? days[days.length - 2] : null,
     series, recent, goalLine,
   };
+}
+
+/**
+ * 目標体重（会員カルテの体組成と同じ選び方・liff の target）：ヒアリングの目標体重 → 無ければ目標線（meal_goal の最後の行・4つ揃うときだけ）の目標体重。
+ *   公式 LINE の記録のカードが前回比の色（近づいた・離れた）にだけ使う。読めなければ null（＝中立の色・返事は止めない）
+ */
+export async function readTargetWeight(db, cid) {
+  const g = await readGoal(db, cid);
+  if (g.targetWeight != null) return g.targetWeight;
+  const fz = await db.prepare(`SELECT freeze_id FROM body_freeze WHERE state = 'verified' ORDER BY started_at DESC LIMIT 1`).first();
+  if (!fz) return null;
+  const r = await db.prepare(
+    `SELECT id, origin, sheet_order, kind, start_date, end_date, start_weight, target_weight
+       FROM body_goals
+      WHERE customer_id = ? AND deleted_at IS NULL AND kind = 'meal_goal'
+        AND (origin = 'd1' OR (origin = 'sheet' AND origin_key LIKE ?))`
+  ).bind(cid, String(fz.freeze_id) + ':%').all();
+  const gl = ((r && r.results) || []).slice().sort(compareRows);
+  const x = gl.length ? gl[gl.length - 1] : null;
+  if (x && isYmd(x.start_date) && isYmd(x.end_date) && numOrNull(x.start_weight) != null && numOrNull(x.target_weight) != null) return numOrNull(x.target_weight);
+  return null;
 }
 
 // ---------------------------------------------------------------- トレーニング
@@ -277,8 +329,8 @@ async function readContract(env, cid, nowMs) {
   }
   const freqRaw = pick('freq');
   return {
-    type: strOrNull(pick('type')),
-    course: strOrNull(pick('course')),
+    type: noPriceOrNull(pick('type')),
+    course: noPriceOrNull(pick('course')),
     freq: numOrNull(freqRaw) != null ? numOrNull(freqRaw) : strOrNull(freqRaw),
     trainerName,
     //   ★期間の列が契約表に無ければ推定しない（改訂1-5）。値は GAS が解釈したミリ秒から日本時間の日付へ
@@ -286,6 +338,25 @@ async function readContract(env, cid, nowMs) {
     endDate: idx('end') >= 0 && row.end_ms != null ? jstDate(row.end_ms) : null,
     tickets: numOrNull(pick('ticket')),
   };
+}
+
+/**
+ * トレーニングの記録を会員に見せるか（wrangler.toml の MEMBER_KARTE_TRAINING・2026-12-01 オーナー決定「会員には見せない」）
+ *   ★厳密に "on" のときだけ見せる。書かない・打ち間違い＝見せない側に倒れる
+ *   ★見せないときは training を null にし、トレーニングの表に SQL を1本も出さない（応答に載らない＝画面を覗いても無い）
+ *   ★会員本人（c_myKarte）とトレーナーの「お客様の見え方」（k_memberPreview）の両方がここを通る＝見え方が食い違わない（I-M7）
+ */
+export function memberTrainingOn(env) {
+  return String((env && env.MEMBER_KARTE_TRAINING) || '') === 'on';
+}
+
+/**
+ * 「お客様へ」（指導の履歴）を会員に見せるか（wrangler.toml の MEMBER_KARTE_NOTES・2026-12-01 オーナー決定「準備中」）
+ *   ★厳密に "on" のときだけ。それ以外は notes を null にし、karte_member_notes に SQL を出さない（応答に載らない）
+ *   ★会員本人とトレーナーの「お客様の見え方」の両方がここを通る（I-M7）
+ */
+export function memberNotesOn(env) {
+  return String((env && env.MEMBER_KARTE_NOTES) || '') === 'on';
 }
 
 /**
@@ -302,8 +373,8 @@ export async function buildMemberKarte(env, customerId, opts) {
   const [goal, body, training, notes, contract] = await Promise.all([
     readGoal(db, cid),
     readBody(db, cid),
-    readTraining(db, cid),
-    readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId }),
+    memberTrainingOn(env) ? readTraining(db, cid) : Promise.resolve(null),
+    memberNotesOn(env) ? readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId }) : Promise.resolve(null),
     o.includeContract === true ? readContract(env, cid, now) : Promise.resolve(null),
   ]);
   return { goal, body, training, notes, contract };

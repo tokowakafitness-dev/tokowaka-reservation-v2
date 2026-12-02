@@ -37,7 +37,7 @@ function makeDb(upto) {
 //   env._hook(q, args) → null（そのまま）／[[q, args], …]（その文の代わりに流す。空配列＝落とす）
 function makeEnv() {
   const db = makeDb();
-  const env = { LINE_CHANNEL_ID: CHANNEL, _db: db, _kv: {}, _hook: null };
+  const env = { LINE_CHANNEL_ID: CHANNEL, MEMBER_KARTE_TRAINING: 'on', MEMBER_KARTE_NOTES: 'on', _db: db, _kv: {}, _hook: null };
   const run1 = (q, args, how) => {
     const st = db.prepare(q);
     if (how === 'first') { const r = st.get(...args); return r === undefined ? null : Object.assign({}, r); }

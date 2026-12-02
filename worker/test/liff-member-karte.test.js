@@ -70,7 +70,7 @@ const KARTE = {
 
 function boot(opts) {
   const o = opts || {};
-  const dom = new JSDOM('<!doctype html><html><head><style>' + STYLE + '</style></head>' + BODY + '</html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  const dom = new JSDOM('<!doctype html><html><head><style>' + STYLE + '</style></head>' + BODY + '</html>', { runScripts: 'outside-only', url: o.url || 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
   const w = dom.window;
   w.sent = []; w.fetched = []; w.gasScripts = []; w.alerts = [];
   w.Element.prototype.getClientRects = function () { for (let n = this; n; n = n.parentElement) { if (n.hidden || (n.style && n.style.display === 'none')) return []; } return [{}]; };
@@ -103,15 +103,14 @@ const KON = Object.assign({}, HOME, { memberKarte: true });
 // ================= 1. 出す条件 =================
 for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, { memberKarte: false })], ['"true"（文字）', Object.assign({}, HOME, { memberKarte: 'true' })]]) {
   const w = boot({ bootRes: res }); await settle();
-  ok('1-1 ★memberKarte が' + label + 'ならタブも追加部分も出さず、c_myKarte も呼ばない', cur(w) === 's-home' && $(w, 'mkTabs').hidden && $(w, 'homeKarte').hidden && myKarteCalls(w) === 0 && !w.document.body.classList.contains('mk-on'), cur(w) + ' calls=' + myKarteCalls(w));
+  ok('1-1 ★memberKarte が' + label + 'ならタブも追加部分も出さず、c_myKarte も呼ばない', cur(w) === 's-home' && $(w, 'mkTabs').hidden && !w.document.getElementById('homeKarte') && myKarteCalls(w) === 0 && !w.document.body.classList.contains('mk-on'), cur(w) + ' calls=' + myKarteCalls(w));
   ok('1-2 次回のご予約は memberKarte に関係なく出る（' + label + '）', !$(w, 'homeNext').hidden && $(w, 'homeNext').textContent.includes('次回のご予約'));
 }
 {
   const w = boot({ bootRes: KON }); await settle();
-  ok('1-3 ★memberKarte:true でタブとホームの追加部分が出る', !$(w, 'mkTabs').hidden && !$(w, 'homeKarte').hidden && w.document.body.classList.contains('mk-on'));
-  const hk = $(w, 'homeKarte').textContent;
-  ok('1-4 目標と進み具合（いま・目標・期日・％）', hk.includes('目標と進み具合') && hk.includes('70.3') && hk.includes('66.0') && hk.includes('3/31') && hk.includes('体組成へ ›') && !!$(w, 'homeKarte').querySelector('svg[aria-label^="目標まで"]'), hk.slice(0, 200));
-  ok('1-5 ★直近の指導はタグだけの枚を飛ばし、お客様へのある最新の枚（11/1）・次回までに 2つ', hk.includes('直近の指導（11/1）') && hk.includes(EVIL + 'しゃがめていました') && hk.includes('次回までに 2つ') && !hk.includes('直近の指導（11/2）'), hk);
+  ok('1-3 ★memberKarte:true でタブが出る', !$(w, 'mkTabs').hidden && w.document.body.classList.contains('mk-on'));
+  ok('1-4 ★ホームに会員カルテの欄（目標と進み具合・直近の指導）を出さない（2026-12-01 オーナー決定・目標は体組成のタブだけ）', !$(w, 's-home').querySelector('.mk-card:not(#homeNext), .mk-ring, svg[aria-label^="目標まで"]') && !$(w, 's-home').textContent.includes('目標と進み具合') && !$(w, 's-home').textContent.includes('直近の指導') && !w.document.getElementById('homeKarte'), $(w, 's-home').textContent.slice(0, 300));
+  ok('1-5 ★それでもホームを開いた時点で c_myKarte を取りにいく（体組成のタブを開いたときに待たない）', myKarteCalls(w) === 1 && w.__g.state.mk && w.__g.state.mk.st === 'ok');
   ok('1-6 ★ホームの値は文字として（img が作られない）', !$(w, 's-home').querySelector('img') && !w.pwned);
   const nx = $(w, 'homeNext').textContent;
   ok('1-7 次回のご予約：先頭の日時・担当・このあとの2日', nx.includes('担当 ' + EVIL + '一郎') && nx.includes('このあと') && nx.includes('にもご予約があります') && /\d+\/\d+\(.\) 10:00/.test(nx), nx);
@@ -124,8 +123,8 @@ for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, 
   const len0 = w.history.length;
   ok('2-1 体組成のタブ', cur(w) === 's-mk' && $(w, 'mkTitle').textContent === '体組成' && tab(w, 'body').classList.contains('on'), cur(w));
   const bt = $(w, 'mkBody').textContent;
-  ok('2-2 体組成：目標体重と期日・いま・あと・入会から・前回比・推移・最近の記録', ['目標までの進み具合', '体重 66.0kg（3/31まで）', 'いま 70.3kg ／ あと 4.3kg', '入会から −2.1kg', '▼ 0.6 前回比', '▲ 0.1 前回比', '推移', '入会 9/15 から', '最近の記録', '測定日', '10/18'].every((x) => bt.includes(x)), bt);
-  ok('2-3 骨格筋量が増えたら良い向きの色（体重・体脂肪率は下がって良い向き）', [...$(w, 'mkBody').querySelectorAll('.mk-stat .mk-good')].length === 3);
+  ok('2-2 体組成：目標まで・あと・達成・入会から・前回比・推移・最近の記録（案B）', ['目標までの進み具合', '目標 66.0kg まで', 'あと 4.3kg', '33% 達成', '入会から −2.1kg', '▼ 0.6 前回比', '▲ 0.1 前回比', '推移', '入会 9/15 から', '最近の記録', '測定日', '10/18'].every((x) => bt.includes(x)), bt);
+  ok('2-3 ★前回比の色：体重が目標に近づいた＝緑（mk-near）・体脂肪率と骨格筋量は目標が無い＝中立', [...$(w, 'mkBody').querySelectorAll('.mk-stat .mk-near')].length === 1 && $(w, 'mkBody').querySelectorAll('.mk-stat .mk-away, .mk-stat .mk-good, .mk-stat .mk-bad').length === 0);
   ok('2-4 推移の線は SVG（目標の線つき）', !!$(w, 'mkBody').querySelector('svg.mk-chart polyline') && $(w, 'mkBody').querySelector('svg.mk-chart').textContent.includes('目標 66'));
   [...$(w, 'mkBody').querySelectorAll('.mk-pill')].find((b) => b.textContent === '体脂肪率').click(); await settle();
   ok('2-5 推移を体脂肪率に切り替え（目標の線は出さない）', $(w, 'mkBody').querySelector('.mk-pill.on').textContent === '体脂肪率' && !$(w, 'mkBody').querySelector('svg.mk-chart').textContent.includes('目標'));
@@ -162,7 +161,7 @@ for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, 
   w.rsvBack(); await settle();
   ok('5-3 概要では何もしない（LIFF を閉じない・C1 のまま）', cur(w) === 's-home');
   w.__g.setLang('en'); await settle();
-  ok('5-4 ★概要に戻った後の言語切替は概要を描き直す（別の画面へ飛ばない）', cur(w) === 's-home' && $(w, 'homeKarte').textContent.includes('Goal & progress') && myKarteCalls(w) === 1);
+  ok('5-4 ★概要に戻った後の言語切替は概要を描き直す（別の画面へ飛ばない）', cur(w) === 's-home' && $(w, 's-home').textContent.includes('Book') && !$(w, 's-home').textContent.includes('Goal') && myKarteCalls(w) === 1, $(w, 's-home').textContent.slice(0, 200));
   ok('5-5 予約の流れに入るとタブは隠れる', (() => { w.__g.state._repaint = null; w.show('s-trainer'); return $(w, 'mkTabs').hidden; })());
 }
 {
@@ -170,14 +169,14 @@ for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, 
   let res2 = HOME;
   const w = boot({ bootRes: KON, handlers: { line_getMemberStatus: () => res2 } }); await settle();
   w.__g.loadHome(); await settle();
-  ok('1-11 ★後から memberKarte の無い応答が来たら出さない（無い＝false）', $(w, 'mkTabs').hidden && $(w, 'homeKarte').hidden);
+  ok('1-11 ★後から memberKarte の無い応答が来たら出さない（無い＝false）', $(w, 'mkTabs').hidden && !w.document.getElementById('homeKarte'));
   ok('1-12 予約の後のホームでは次回のご予約を取り直す', w.sent.filter((p) => p.action === 'line_getMyReservations').length === 2);
 }
 
 // ================= 3. 失敗・503 =================
 for (const [label, f] of [['503（MEMBER_KARTE_OFF）', () => ({ success: false, code: 'MEMBER_KARTE_OFF' })], ['通信できない', () => new Error('net')], ['FALLBACK', () => ({ success: false, code: 'FALLBACK' })]]) {
   const w = boot({ bootRes: KON, fetch: f }); await settle();
-  ok('3-1 ★' + label + '：ホームに「いまは表示できません」', $(w, 'homeKarte').textContent.includes('いまは表示できません'), $(w, 'homeKarte').textContent);
+  ok('3-1 ★' + label + '：ホームには何も足さない（失敗の文もホームに出さない）', !$(w, 's-home').textContent.includes('いまは表示できません') && cur(w) === 's-home');
   tab(w, 'notes').click(); await settle();
   tab(w, 'body').click(); await settle();
   ok('3-2 ★' + label + '：タブも「いまは表示できません」で空のまま', $(w, 'mkBody').textContent.includes('いまは表示できません') && !$(w, 'mkBody').querySelector('svg'));
@@ -189,9 +188,9 @@ for (const [label, f] of [['503（MEMBER_KARTE_OFF）', () => ({ success: false,
   const EMPTY = { success: true, goal: { targetWeight: null, deadline: null }, body: { latest: null, prev: null, series: [], recent: [], goalLine: null }, training: { sessions: [], best: [] }, notes: [{ date: '2026-11-02', message: null, todo: [], trainerName: 'x' }], contract: null };
   const w = boot({ bootRes: KON, fetch: () => EMPTY, handlers: { line_getMyReservations: { success: true, reservations: [], history: [] } } }); await settle();
   ok('2b-1 予約が無ければ次回のご予約は出さない', $(w, 'homeNext').hidden);
-  ok('2b-2 ホーム：目標は未設定・指導の記録はまだ（タグだけの枚は数えない）', $(w, 'homeKarte').textContent.includes('目標はまだ決まっていません') && $(w, 'homeKarte').textContent.includes('指導の記録はまだありません'));
+  ok('2b-2 ホームには目標の欄を出さない（目標が無くても）', !$(w, 's-home').textContent.includes('目標はまだ決まっていません'));
   tab(w, 'body').click(); await settle();
-  ok('2b-3 体組成：記録なし', $(w, 'mkBody').textContent.includes('体組成の記録はまだありません'));
+  ok('2b-3 体組成：記録なし・目標は未設定の文のまま（リング・期日は出さない）', $(w, 'mkBody').textContent.includes('体組成の記録はまだありません') && $(w, 'mkBody').textContent.includes('目標はまだ決まっていません') && !$(w, 'mkBody').querySelector('svg[aria-label^="目標まで"], .mk-goalrow'));
   tab(w, 'training').click(); await settle();
   ok('2b-4 トレーニング：記録なし', $(w, 'mkBody').textContent.includes('トレーニングの記録はまだありません'));
   tab(w, 'notes').click(); await settle();
@@ -211,12 +210,12 @@ for (const [label, f] of [['503（MEMBER_KARTE_OFF）', () => ({ success: false,
   const usedT = [...new Set([...HTML.matchAll(/t\('(mk_[a-z_]+)'[,)]/g)].map((m) => m[1]))];
   const missT = usedT.filter((k) => !keys.includes(k));
   ok('4b-2 画面で使う mk_ の鍵はすべて辞書にある', missT.length === 0, missT.join(' '));
-  ok('4b-3 下のタブは56px・14px', /\.mk-tab \{[^}]*min-height:56px;[^}]*font-size:14px;/.test(STYLE));
+  ok('4b-3 下のタブは56px・11px（2026-12-01 トレーナーのタブと同じに・17-5）', /\.mk-tab \{[^}]*min-height:56px;[^}]*font-size:11px;/.test(STYLE));
   ok('4b-4 選ぶボタン・見出しのリンクは44px以上', /\.mk-pill \{[^}]*min-height:44px/.test(STYLE) && /\.mk-link \{[^}]*min-height:44px/.test(STYLE));
   ok('4b-5 会員の既定に important を足していない', !/\.mk-[^{]*\{[^}]*!important/.test(STYLE));
   ok('4b-6 予約ページの viewport は変えていない', HTML.includes('<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">'));
   //   ★画面の版は後の変更でも上がる（設計36 で 2026-11-06g）。設計35 の版以降であることだけを見る
-  ok('4b-7 版の印を上げた', /var LIFF_BUILD = '2026-11-(06[f-z]|0[7-9]|[1-3]\d)/.test(HTML) && /karte\.js\?v=2026-11-(06[b-z]|0[7-9]|[1-3]\d)/.test(HTML) && /KARTE_BUILD = '2026-11-(06[b-z]|0[7-9]|[1-3]\d)/.test(KSRC));
+  ok('4b-7 版の印を上げた', /var LIFF_BUILD = '2026-(11-(06[f-z]|0[7-9]|[1-3]\d)|1[2-9]-\d\d)/.test(HTML) && /karte\.js\?v=2026-(11-(06[b-z]|0[7-9]|[1-3]\d)|1[2-9]-\d\d)/.test(HTML) && /KARTE_BUILD = '2026-(11-(06[b-z]|0[7-9]|[1-3]\d)|1[2-9]-\d\d)/.test(KSRC));
 }
 
 // ================= 6. トレーナー：お客様に見える欄（karte.js だけで動かす） =================
@@ -382,7 +381,7 @@ const PREV = Object.assign({}, KARTE, { notes: [
   const { w, root } = await previewEnv(false, kfetch);
   const pv = w.fetched.filter((b) => b.action === 'k_memberPreview');
   ok('7-1 ★「お客様の見え方」で k_memberPreview を顧客を指定して読む', pv.length === 1 && pv[0].customerId === 'C1' && root.querySelector('.k-entrytitle').textContent === 'お客様の見え方');
-  ok('7-2 ★会員の画面と同じ部品で描く（概要の2枚・同じ class）', !!root.querySelector('.k-mpreview .card.mk-card') && root.textContent.includes('目標と進み具合') && root.textContent.includes('直近の指導（11/1）'));
+  ok('7-2 ★お客様の見え方の概要もお客様のホームと同じ＝会員カルテの欄を出さず、注記の1行だけ', root.querySelector('.k-mpreview').textContent.trim() === 'お客様の概要には、予約とご利用状況だけが出ます（目標と進み具合は体組成のタブに出ます）。' && !root.querySelector('.k-mpreview .card'), root.querySelector('.k-mpreview').textContent);
   kbtn(root, '指導の履歴').click(); await settle();
   const cards = [...root.querySelectorAll('.k-mpreview .card')];
   const mine = cards.find((c) => c.textContent.includes('わたしの枚')), other = cards.find((c) => c.textContent.includes('ほかの人の枚'));
@@ -572,6 +571,243 @@ const PREV = Object.assign({}, KARTE, { notes: [
   [...body.querySelectorAll('.mk-pill')].find((b) => b.textContent === 'スクワット').click(); await settle();
   const svg = body.querySelector('svg.mk-chart');
   ok('14-7 ★日別・自己ベスト・推移が一致（推移の最後＝60kg・自己ベスト 60kg × 10・日別の最大 60kg）', !!svg && /60kg/.test(svg.getAttribute('aria-label')) && /55kg/.test(svg.getAttribute('aria-label')) && body.textContent.includes('60kg × 10（11/3）') && body.textContent.includes('60kg × 10'), svg && svg.getAttribute('aria-label'));
+}
+
+// ================= 15. トレーニングのタブは出し、中身は「現在準備中です」（MEMBER_KARTE_TRAINING・2026-12-01 オーナー決定） =================
+//   Worker は切替が "on" でなければ training: null を返す（中身は応答に無い）。画面はタブを出し、押すと準備中の1行だけ
+{
+  const NOTR = Object.assign({}, KARTE, { training: null });
+  const w = boot({ bootRes: KON, fetch: () => NOTR }); await settle();
+  ok('15-1 ★トレーニングのタブは出る（5つ）', !$(w, 'mkTabs').hidden && ['home', 'body', 'training', 'notes', 'contract'].every((k) => !tab(w, k).hidden));
+  tab(w, 'training').click(); await settle();
+  const tb = $(w, 'mkBody').textContent.trim();
+  ok('15-2 ★training が null なら押すと「現在準備中です」の1行だけ（種目名・説明は出ない）', cur(w) === 's-mk' && tb === '現在準備中です' && !w.document.body.textContent.includes('スクワット') && tab(w, 'training').classList.contains('on'), JSON.stringify(tb));
+  ok('15-3 下のタブは列の数を決め打ちしない', /\.mk-tabs \{[^}]*grid-auto-flow:column/.test(STYLE) && !/\.mk-tabs \{[^}]*repeat\(5/.test(STYLE));
+  for (const lang of ['en', 'zh', 'tw']) {
+    if (!w.__g.I18N[lang]) continue;
+    ok('15-4 準備中の文は4言語の辞書が自分で持つ（' + lang + '）', typeof w.__g.I18N[lang].mk_training_soon === 'string' && w.__g.I18N[lang].mk_training_soon !== '');
+  }
+  ok('15-4b 日本語は「現在準備中です」', w.__g.I18N.ja.mk_training_soon === '現在準備中です');
+  tab(w, 'body').click(); await settle();
+  ok('15-5 体組成のタブはいつもどおり', cur(w) === 's-mk' && $(w, 'mkBody').textContent.includes('推移'));
+  ok('15-6 ★送った要求に training を求める値が無い（中身はサーバーが返さない＝画面からは取れない）', w.fetched.filter((b) => b.action === 'c_myKarte').every((b) => JSON.stringify(Object.keys(b).sort()) === JSON.stringify(['action', 'idToken', 'lang'])));
+}
+{
+  const w = boot({ bootRes: KON }); await settle();
+  tab(w, 'training').click(); await settle();
+  ok('15-7 training が載っていれば中身を出す（切替が "on" のとき）', $(w, 'mkBody').textContent.includes('前回（11/1）') && !$(w, 'mkBody').textContent.includes('現在準備中です'));
+}
+{
+  const { root } = await previewEnv(false, (b) => (b.action === 'k_memberPreview' ? Object.assign({}, PREV, { training: null }) : (b.action === 'k_summary' ? { success: true, customer: { customerId: 'C1', name: '会員' }, consent: { state: 'none' }, profile: null } : { success: true, ready: true, rows: [] })));
+  const labels = [...root.querySelectorAll('[role="tab"].k-pill')].map((b) => b.textContent);
+  ok('15-8 ★お客様の見え方もトレーニングのタブを出す', JSON.stringify(labels) === JSON.stringify(['概要', '体組成', 'トレーニング', '指導の履歴', '契約']), JSON.stringify(labels));
+  [...root.querySelectorAll('[role="tab"].k-pill')].find((b) => b.textContent === 'トレーニング').click(); await settle();
+  const area = root.querySelector('.k-mpreview').textContent.trim();
+  ok('15-9 ★お客様の見え方も「現在準備中です」の1行だけ（お客様の画面と同じ）', area === '現在準備中です', JSON.stringify(area));
+}
+
+// ================= 16. 体組成のグラフ（案B・2026-12-01 オーナー決定） =================
+{
+  const ymd = (base, k) => { const d = new Date(Date.UTC(2026, 10, 30) + k * 86400000); return d.toISOString().slice(0, 10); };
+  const SER = [[-120, 72.4, 29.5, null], [-60, 71.0, 28.4, 24.0], [-20, 69, 27.9, null], [-5, 69.4, 27.6, 24.3], [0, 68.6, 27.2, null]].map(([k, w, f, m]) => ({ date: ymd(0, k), weight: w, fat: f, muscle: m }));
+  const mk = (over) => Object.assign({}, KARTE, { training: null, body: Object.assign({ latest: { date: ymd(0, 0), weight: 68.6, fat: 27.2, muscle: null }, prev: { date: ymd(0, -5), weight: 69.4, fat: 27.6, muscle: 24.3 },
+    series: SER, recent: SER.slice().reverse(), goalLine: { startDate: ymd(0, -120), endDate: '2027-03-31', startWeight: 72.4, targetWeight: 66 } }, over || {}) });
+  const open = async (karte) => { const w = boot({ bootRes: KON, fetch: () => karte }); await settle(); tab(w, 'body').click(); await settle(); return w; };
+  const svgPts = (w) => { const p = $(w, 'mkBody').querySelector('svg.mk-bchart polyline'); return p ? p.getAttribute('points').trim().split(/\s+/).length : 0; };
+  const pill = (w, label) => [...$(w, 'mkBody').querySelectorAll('.mk-pill')].find((b) => b.textContent === label);
+
+  let w = await open(mk());
+  let bt = $(w, 'mkBody').textContent;
+  ok('16-1 ★目標あり：「目標 66.0kg まで」「あと 2.6kg」・達成%・進み具合のバー・入会から', bt.includes('目標 66.0kg まで') && bt.includes('あと 2.6kg') && bt.includes('59% 達成') && bt.includes('入会から −3.8kg')
+     && $(w, 'mkBody').querySelector('.mk-gfill').style.width === '59%', bt.slice(0, 200));
+  ok('16-2 ★測っていない値は「未測定」（「—」を出さない・単位を付けない）', bt.includes('未測定') && !bt.includes('—') && [...$(w, 'mkBody').querySelectorAll('.mk-stat')][2].textContent === '骨格筋量未測定▼ 0.0 前回比'.replace('▼ 0.0 前回比', ''), [...$(w, 'mkBody').querySelectorAll('.mk-stat')][2].textContent);
+  ok('16-3 ★体重は小数1桁でそろえる（69 を 69.0 と出す・69 と 69.0 を混ぜない）', bt.includes('69.0') && !/(^|[^0-9.])69kg/.test(bt) && [...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text.mk-pv')].every((x) => /^\d+\.\d(kg|%)$/.test(x.textContent)));
+  ok('16-4 ★期間の切替：既定は3か月（最新の測定日から92日＝120日前の点は入らない）', pill(w, '3か月').classList.contains('on') && svgPts(w) === 4, String(svgPts(w)));
+  pill(w, '1か月').click(); await settle();
+  ok('16-5 1か月＝最新から31日（3点）', pill(w, '1か月').classList.contains('on') && svgPts(w) === 3, String(svgPts(w)));
+  pill(w, '全期間').click(); await settle();
+  ok('16-6 全期間＝5点・最初と最新の点に値（kg 付き）・目盛りの上に kg・日付は左/中/右', svgPts(w) === 5
+     && JSON.stringify([...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text.mk-pv')].map((x) => x.textContent)) === JSON.stringify(['72.4kg', '68.6kg'])
+     && $(w, 'mkBody').querySelector('svg.mk-bchart text.mk-unit').textContent === 'kg'
+     && JSON.stringify([...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text.mk-xd')].map((x) => x.getAttribute('text-anchor'))) === JSON.stringify(['start', 'middle', 'end']));
+  ok('16-7 面＋線・目標の破線（体重で目標があるとき）', !!$(w, 'mkBody').querySelector('svg.mk-bchart path.mk-area') && !!$(w, 'mkBody').querySelector('svg.mk-bchart line.mk-goalline'));
+  pill(w, '体脂肪率').click(); await settle();
+  ok('16-8 体脂肪率に切り替えると目標の線は出さない・単位は %・期間はそのまま', !$(w, 'mkBody').querySelector('line.mk-goalline') && $(w, 'mkBody').querySelector('text.mk-unit').textContent === '%' && pill(w, '全期間').classList.contains('on'));
+  ok('16-9 ★グラフの文字は10〜11px・大きい数字は18〜20px', [...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text')].every((x) => ['10', '11'].includes(x.getAttribute('font-size')))
+     && /\.mk-gbig \{[^}]*font-size:(18|19|20)px/.test(STYLE) && /\.mk-statv \{[^}]*font-size:(18|19|20)px/.test(STYLE));
+
+  ok('16-1b ★目標までの進み具合の1枚に、ホームにあったリング（%）・いま・目標・期日・あと何日', (() => { const c = $(w, 'mkBody').querySelector('.mk-card'); const tx = c.textContent;
+    return !!c.querySelector('svg[aria-label="目標まで59%"]') && !!c.querySelector('.mk-goalrow') && tx.includes('いま68.6kg') && tx.includes('目標66.0kg') && tx.includes('期日3/31') && /あと\d+日/.test(tx) && tx.includes('あと 2.6kg') && tx.includes('59% 達成'); })(), $(w, 'mkBody').querySelector('.mk-card').textContent);
+  w = await open(mk({ prev: { date: ymd(0, -5), weight: 67.9, fat: 27.6, muscle: 24.3 } }));
+  ok('16-10 ★体重が目標から離れたら落ち着いた色（mk-away・赤ではない）', $(w, 'mkBody').querySelectorAll('.mk-stat .mk-away').length === 1 && $(w, 'mkBody').querySelectorAll('.mk-stat .mk-near, .mk-stat .mk-bad').length === 0 && /\.mk-away \{[^}]*color:#8a6f5c/.test(STYLE));
+
+  //   関門③：期間の起点は「どの項目でも最新の測定日」・壊れた日付は捨てる・極端な値でも目盛りは7本まで・距離が同じなら中立
+  const fatOld = mk({ series: [{ date: ymd(0, -120), weight: 72.4, fat: 29.5, muscle: null }, { date: ymd(0, -40), weight: 70, fat: 28, muscle: null }, { date: ymd(0, -35), weight: 69.8, fat: 27.8, muscle: null }, { date: ymd(0, 0), weight: 68.6, fat: null, muscle: null }, { date: '2026-02-30', weight: 99, fat: 10, muscle: null }] });
+  w = await open(fatOld);
+  pill(w, '体脂肪率').click(); await settle(); pill(w, '1か月').click(); await settle();
+  ok('16-15 ★期間の起点は最新の測定日（体脂肪率の最後の日ではない）＝1か月に体脂肪率の点は無い', !$(w, 'mkBody').querySelector('svg.mk-bchart') && $(w, 'mkBody').textContent.includes('体組成の記録はまだありません'));
+  pill(w, '全期間').click(); await settle();
+  ok('16-16 ★実在しない日付（2026-02-30）の点は捨てる', svgPts(w) === 3 && !$(w, 'mkBody').textContent.includes('2/30'), String(svgPts(w)));
+  const wild = mk({ series: [{ date: ymd(0, -10), weight: 68, fat: null, muscle: null }, { date: ymd(0, 0), weight: 250, fat: null, muscle: null }], latest: { date: ymd(0, 0), weight: 250, fat: null, muscle: null } });
+  w = await open(wild);
+  ok('16-17 ★極端な値でも目盛りは7本まで', $(w, 'mkBody').querySelectorAll('svg.mk-bchart line:not(.mk-goalline)').length <= 7, String($(w, 'mkBody').querySelectorAll('svg.mk-bchart line').length));
+  const huge = mk({ series: [{ date: ymd(0, -10), weight: 1, fat: null, muscle: null }, { date: ymd(0, 0), weight: 1e15, fat: null, muscle: null }], latest: { date: ymd(0, 0), weight: 1e15, fat: null, muscle: null } });
+  w = await open(huge);
+  ok('16-17b ★ありえない大きな値でも目盛りは8本まで・固まらない', $(w, 'mkBody').querySelectorAll('svg.mk-bchart line:not(.mk-goalline)').length <= 8);
+  w = await open(mk({ latest: { date: ymd(0, 0), weight: 67.0, fat: 27.2, muscle: null }, prev: { date: ymd(0, -5), weight: 65.0, fat: 27.6, muscle: 24.3 } }));
+  ok('16-18 目標からの距離が同じなら中立（66→ 67.0 と 65.0）', $(w, 'mkBody').querySelectorAll('.mk-stat .mk-near, .mk-stat .mk-away').length === 0);
+
+  const noGoal = mk({ goalLine: null }); noGoal.goal = { targetWeight: null, deadline: null };
+  w = await open(noGoal);
+  bt = $(w, 'mkBody').textContent;
+  ok('16-11 ★目標なし：今の文のまま・バー・あと・達成%・目標の線は出さない・前回比は中立', bt.includes('目標はまだ決まっていません') && !$(w, 'mkBody').querySelector('.mk-gbar, .mk-gtrack') && !bt.includes('あと') && !bt.includes('% 達成')
+     && !$(w, 'mkBody').querySelector('line.mk-goalline') && $(w, 'mkBody').querySelectorAll('.mk-stat .mk-near, .mk-stat .mk-away').length === 0);
+
+  const gain = mk({ latest: { date: ymd(0, 0), weight: 61.2, fat: 20, muscle: 26 }, prev: { date: ymd(0, -5), weight: 60.8, fat: 20, muscle: 26 }, goalLine: { startDate: ymd(0, -120), endDate: '2027-03-31', startWeight: 58.0, targetWeight: 62.0 },
+    series: [{ date: ymd(0, -120), weight: 58.0, fat: 21, muscle: 25 }, { date: ymd(0, 0), weight: 61.2, fat: 20, muscle: 26 }] }); gain.goal = { targetWeight: 62, deadline: null };
+  w = await open(gain);
+  bt = $(w, 'mkBody').textContent;
+  ok('16-12 増量が目標：増えて近づいたら緑・「あと 0.8kg」', bt.includes('あと 0.8kg') && $(w, 'mkBody').querySelectorAll('.mk-stat .mk-near').length === 1);
+  const done = mk({ latest: { date: ymd(0, 0), weight: 65.8, fat: 20, muscle: 26 } });
+  w = await open(done);
+  ok('16-13 目標を越えたら「目標達成」（あと −0.2kg と出さない）', $(w, 'mkBody').textContent.includes('目標達成') && !$(w, 'mkBody').textContent.includes('あと -') && !$(w, 'mkBody').textContent.includes('あと −'));
+}
+{
+  const { root } = await previewEnv(false, (b) => (b.action === 'k_memberPreview' ? PREV : (b.action === 'k_summary' ? { success: true, customer: { customerId: 'C1', name: '会員' }, consent: { state: 'none' }, profile: null } : { success: true, ready: true, rows: [] })));
+  [...root.querySelectorAll('[role="tab"].k-pill')].find((b) => b.textContent === '体組成').click(); await settle();
+  ok('16-14 ★お客様の見え方も同じ部品（目標まで・期間の切替・案B のグラフ）', root.textContent.includes('目標 66.0kg まで') && [...root.querySelectorAll('.k-mpreview .mk-pill')].some((b) => b.textContent === '3か月') && !!root.querySelector('.k-mpreview svg.mk-bchart'));
+}
+
+// ================= 16b. 体重の出所：店舗／ご自身の2本の線（2026-12-01 オーナー決定） =================
+{
+  const ymd = (k) => new Date(Date.UTC(2026, 10, 30) + k * 86400000).toISOString().slice(0, 10);
+  const P = (k, w, st, se, src, f) => ({ date: ymd(k), weight: w, fat: f == null ? null : f, muscle: null, weightSource: src, weightStore: st, weightSelf: se });
+  //   店舗の日・ご自身の日・同じ日に両方（-10）
+  const SER = [P(-40, 75, 75, null, 'store', 30), P(-35, 74.6, null, 74.6, 'self'), P(-10, 73.8, 73.2, 73.8, 'self', 28.5), P(-3, 72.7, null, 72.7, 'self')];
+  const REC = [{ date: ymd(-3), weight: 72.7, fat: null, muscle: null, source: 'self' }, { date: ymd(-10), weight: 73.2, fat: 28.5, muscle: 27.4, source: 'store' },
+               { date: ymd(-10), weight: 73.8, fat: null, muscle: null, source: 'self' }, { date: ymd(-35), weight: 74.6, fat: null, muscle: null, source: 'self' }, { date: ymd(-40), weight: 75, fat: 30, muscle: 27, source: 'store' }];
+  const mk = (series, recent, latest) => Object.assign({}, KARTE, { training: null, body: { latest: latest || series[series.length - 1], prev: series[series.length - 2] || null, series, recent: recent || [], goalLine: { startDate: ymd(-40), endDate: '2027-03-31', startWeight: 75, targetWeight: 70 } }, goal: { targetWeight: 70, deadline: null } });
+  const open = async (karte) => { const w = boot({ bootRes: KON, fetch: () => karte }); await settle(); tab(w, 'body').click(); await settle(); return w; };
+  const ln = (w, k) => $(w, 'mkBody').querySelector('svg.mk-bchart polyline.mk-line-' + k);
+  const npts = (p) => (p ? p.getAttribute('points').trim().split(/\s+/).length : 0);
+  const legend = (w) => [...$(w, 'mkBody').querySelectorAll('.mk-legend > span')].map((x) => x.textContent);
+  const pill = (w, label) => [...$(w, 'mkBody').querySelectorAll('.mk-pill')].find((b) => b.textContent === label);
+
+  let w = await open(mk(SER, REC));
+  ok('16b-1 ★体重は2本：店舗＝紺の実線（2点）・ご自身＝薄い紺の破線（3点・同じ日の両方は別々の点）', npts(ln(w, 'store')) === 2 && npts(ln(w, 'self')) === 3
+     && ln(w, 'store').getAttribute('stroke') === '#243b66' && !ln(w, 'store').getAttribute('stroke-dasharray')
+     && ln(w, 'self').getAttribute('stroke') === '#8692a6' && !!ln(w, 'self').getAttribute('stroke-dasharray') && !ln(w, 'main'), [npts(ln(w, 'store')), npts(ln(w, 'self'))].join(','));
+  ok('16b-2 ★同じ日の店舗とご自身は同じ横位置（横軸は日付を合わせた並び）', (() => { const a = ln(w, 'store').getAttribute('points').split(/\s+/)[1].split(',')[0]; const b = ln(w, 'self').getAttribute('points').split(/\s+/)[1].split(',')[0]; return a === b; })());
+  ok('16b-3 ★凡例「店舗で測定」「ご自身で記録」・面は店舗の線だけ・目標の線はそのまま', JSON.stringify(legend(w)) === JSON.stringify(['店舗で測定', 'ご自身で記録'])
+     && $(w, 'mkBody').querySelectorAll('svg.mk-bchart path.mk-area').length === 1 && !!$(w, 'mkBody').querySelector('svg.mk-bchart line.mk-goalline'), JSON.stringify(legend(w)));
+  ok('16b-4 横の日付は4日分の並び（左/中/右）', JSON.stringify([...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text.mk-xd')].map((x) => x.textContent)) === JSON.stringify(['10/21', '10/26', '11/27']));
+  const bt = $(w, 'mkBody').textContent;
+  ok('16b-5 ★体重の数字は混ぜた最新（72.7）のまま・その下に「ご自身で記録」', [...$(w, 'mkBody').querySelectorAll('.mk-stat')][0].textContent.startsWith('体重72.7kgご自身で記録') && $(w, 'mkBody').querySelectorAll('.mk-stat .mk-src').length === 1, [...$(w, 'mkBody').querySelectorAll('.mk-stat')][0].textContent);
+  const rows = [...$(w, 'mkBody').querySelectorAll('.mk-trow:not(.head)')];
+  ok('16b-6 ★最近の記録：行ごとに「店舗」「ご自身」の印・同じ日（11/20）は2行', rows.length === 5 && JSON.stringify(rows.map((r) => r.querySelector('.mk-stag') && r.querySelector('.mk-stag').textContent)) === JSON.stringify(['ご自身', '店舗', 'ご自身', 'ご自身', '店舗'])
+     && rows.filter((r) => r.firstChild.textContent.startsWith('11/20')).length === 2, rows.map((r) => r.textContent).join(' | '));
+  ok('16b-7 体脂肪率に切り替えると1本・凡例なし（今のまま）', (pill(w, '体脂肪率').click(), true) && (await settle(), true) && !!ln(w, 'main') && !ln(w, 'self') && legend(w).length === 0);
+
+  w = await open(mk(SER.filter((p) => p.weightStore == null).map((p) => Object.assign({}, p, { weightStore: null })), REC.filter((r) => r.source === 'self')));
+  ok('16b-8 ★ご自身だけ：破線1本・凡例は「ご自身で記録」だけ・面なし', !ln(w, 'store') && npts(ln(w, 'self')) === 2 && JSON.stringify(legend(w)) === JSON.stringify(['ご自身で記録']) && !$(w, 'mkBody').querySelector('path.mk-area'), JSON.stringify(legend(w)));
+  const storeOnly = [P(-40, 75, 75, null, 'store', 30), P(-10, 73.2, 73.2, null, 'store', 28.5)];
+  w = await open(mk(storeOnly, [], storeOnly[1]));
+  ok('16b-9 ★店舗だけ：実線1本・凡例は「店舗で測定」だけ・体重の下は「店舗で測定」', npts(ln(w, 'store')) === 2 && !ln(w, 'self') && JSON.stringify(legend(w)) === JSON.stringify(['店舗で測定']) && $(w, 'mkBody').querySelector('.mk-stat .mk-src').textContent === '店舗で測定');
+  //   期間で片方が消える：1か月にすると店舗の点（-40）が外れる→ご自身だけ
+  w = await open(mk([P(-40, 75, 75, null, 'store', 30), P(-20, 74, null, 74, 'self'), P(-3, 72.7, null, 72.7, 'self')], []));
+  const before = legend(w).length;
+  pill(w, '1か月').click(); await settle();
+  ok('16b-10 ★期間で片方の点が無くなれば（1か月で店舗の -40 日が外れる）、その線と凡例も出さない', before === 2 && !ln(w, 'store') && npts(ln(w, 'self')) === 2 && JSON.stringify(legend(w)) === JSON.stringify(['ご自身で記録']), before + ' ' + JSON.stringify(legend(w)));
+  ok('16b-11 古い応答（weightStore／weightSelf が無い）は今までどおり1本・凡例なし・印なし', await (async () => { const old = mk(SER.map((p) => ({ date: p.date, weight: p.weight, fat: p.fat, muscle: null })), REC.map((r) => ({ date: r.date, weight: r.weight, fat: r.fat, muscle: r.muscle }))); const w2 = await open(old); return !!ln(w2, 'main') && !ln(w2, 'store') && legend(w2).length === 0 && !w2.document.querySelector('.mk-stag') && !w2.document.querySelector('.mk-src'); })());
+  //   ご自身の最新の値が店舗の最新より少し上（差をずらして試す）：点の上も下も店舗の文字に当たる位置がある＝重ねずに出さない
+  const overlaps = [];
+  for (let k = 1; k <= 30; k++) {
+    const dlt = Math.round(k * 0.05 * 100) / 100;
+    w = await open(mk([P(-1, 71, 71, null, 'store'), P(0, 69, 69, Math.round((69 + dlt) * 100) / 100, 'store')], []));
+    const pv = [...$(w, 'mkBody').querySelectorAll('svg.mk-bchart text.mk-pv')].map((x) => [Number(x.getAttribute('x')), Number(x.getAttribute('y'))]);
+    if (!pv.every((a, i) => pv.every((b, j) => i === j || Math.abs(a[0] - b[0]) >= 44 || Math.abs(a[1] - b[1]) >= 13))) overlaps.push(dlt);
+  }
+  ok('16b-15 ★値の文字どうしが重ならない（重なる位置にしか置けない値は出さない）', overlaps.length === 0, JSON.stringify(overlaps));
+  ok('16b-12 ★4言語の辞書が出所の言葉を持つ', Object.keys(w.__g.I18N).every((l) => ['mk_src_store', 'mk_src_self', 'mk_tag_store', 'mk_tag_self'].every((k) => typeof w.__g.I18N[l][k] === 'string' && w.__g.I18N[l][k])) && Object.keys(w.__g.I18N).length >= 4, Object.keys(w.__g.I18N).join(','));
+  ok('16b-13 版の印を上げた', /var LIFF_BUILD = '2026-12-01[e-z] /.test(HTML));
+}
+{
+  const ymd = (k) => new Date(Date.UTC(2026, 10, 30) + k * 86400000).toISOString().slice(0, 10);
+  const SER = [{ date: ymd(-10), weight: 73.8, fat: 28.5, muscle: null, weightSource: 'self', weightStore: 73.2, weightSelf: 73.8 }, { date: ymd(-3), weight: 72.7, fat: null, muscle: null, weightSource: 'self', weightStore: null, weightSelf: 72.7 }];
+  const P2 = Object.assign({}, PREV, { body: Object.assign({}, PREV.body, { series: SER, latest: SER[1], prev: SER[0], recent: [{ date: ymd(-3), weight: 72.7, fat: null, muscle: null, source: 'self' }] }) });
+  const { root } = await previewEnv(false, (b) => (b.action === 'k_memberPreview' ? P2 : (b.action === 'k_summary' ? { success: true, customer: { customerId: 'C1', name: '会員' }, consent: { state: 'none' }, profile: null } : { success: true, ready: true, rows: [] })));
+  [...root.querySelectorAll('[role="tab"].k-pill')].find((b) => b.textContent === '体組成').click(); await settle();
+  ok('16b-14 ★お客様の見え方も同じ2本の線・凡例・印（同じ部品）', !!root.querySelector('.k-mpreview svg.mk-bchart polyline.mk-line-store') && !!root.querySelector('.k-mpreview svg.mk-bchart polyline.mk-line-self')
+     && root.querySelectorAll('.k-mpreview .mk-legend > span').length === 2 && root.querySelector('.k-mpreview .mk-stag').textContent === 'ご自身');
+}
+
+// ================= 16c. 会員ホームの並びと間隔（2026-12-01 オーナー指示） =================
+for (const [label, res] of [['カルテあり', KON], ['カルテなし', HOME]]) {
+  const w = boot({ bootRes: res }); await settle();
+  const ids = [...$(w, 's-home').children].map((e) => e.id || (e.classList.contains('sect-h') ? 'sect-h' : '')).filter((x) => x);
+  eq('16c-1 ★ホームの並び：予約する→次回のご予約→予約の確認・変更→同意→ご利用状況だけ（目標と進み具合は出さない・' + label + '）', ids, ['homeReserve', 'homeNext', 'homeMyRes', 'homeConsent', 'sect-h', 'homeInfo']);
+  ok('16c-1b ★ホームに目標と進み具合の欄が無い（' + label + '）', !$(w, 's-home').querySelector('.mk-card:not(#homeNext), .mk-ring, svg[aria-label^="目標まで"]') && !$(w, 's-home').textContent.includes('目標と進み具合'));
+  const mt = w.getComputedStyle($(w, 'homeNext')).marginTop;
+  ok('16c-2 ★「予約する」と「次回のご予約」の間を空ける（margin-top 12px・' + label + '）', mt === '12px' && !$(w, 'homeNext').hidden, mt);
+}
+
+// ================= 17. 指導の履歴も準備中・下のタブの見た目・?tab= で開く（2026-12-01 オーナー決定） =================
+{
+  const NON = Object.assign({}, KARTE, { training: null, notes: null });
+  const w = boot({ bootRes: KON, fetch: () => NON }); await settle();
+  const hk = $(w, 's-home').textContent;
+  ok('17-1 ★notes が null でも概要に「直近の指導」「目標」の欄は出さない', !hk.includes('目標と進み具合') && !hk.includes('直近の指導') && !hk.includes('指導の履歴へ'), hk);
+  tab(w, 'notes').click(); await settle();
+  ok('17-2 ★指導の履歴のタブは「現在準備中です」の1行だけ', cur(w) === 's-mk' && $(w, 'mkBody').textContent.trim() === '現在準備中です', $(w, 'mkBody').textContent);
+}
+{
+  const { root } = await previewEnv(false, (b) => (b.action === 'k_memberPreview' ? Object.assign({}, PREV, { training: null, notes: null }) : (b.action === 'k_summary' ? { success: true, customer: { customerId: 'C1', name: '会員' }, consent: { state: 'none' }, profile: null } : { success: true, ready: true, rows: [] })));
+  ok('17-3 お客様の見え方の概要にも直近の指導を出さない', !root.querySelector('.k-mpreview').textContent.includes('直近の指導'));
+  [...root.querySelectorAll('[role="tab"].k-pill')].find((b) => b.textContent === '指導の履歴').click(); await settle();
+  ok('17-4 ★お客様の見え方の指導の履歴も「現在準備中です」の1行だけ', root.querySelector('.k-mpreview').textContent.trim() === '現在準備中です');
+}
+{
+  //   下のタブ：トレーナーのカルテの下のタブ（karte.js の .k-tab）と同じ見た目・同じアイコン
+  const rule = (src, sel) => { const m = src.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}')); return m ? m[1].replace(/\s/g, '') : ''; };
+  const K = (sel) => { const m = KSRC.match(new RegExp("'#karteRoot " + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "\\{([^}]*)\\}")); return m ? m[1].replace(/\s/g, '') : ''; };
+  const decl = (r, k) => { const m = r.match(new RegExp('(?:^|;)' + k + ':([^;]+)')); return m ? m[1] : null; };
+  const mt = rule(STYLE, '.mk-tab '), kt = K('.k-tab');
+  ok('17-5 ★下のタブの大きさ・文字・並びがトレーナーのタブと同じ', ['min-height', 'padding', 'font-size', 'line-height', 'border-top', 'display', 'flex-direction', 'align-items', 'justify-content', 'gap'].every((k) => decl(mt, k) && decl(mt, k) === decl(kt, k)), mt + ' / ' + kt);
+  ok('17-6 ★選択中の表示（色・太さ・上の線）とアイコンの大きさも同じ', decl(rule(STYLE, '.mk-tab.on'), 'font-weight') === decl(K('.k-tab.on'), 'font-weight') && /border-top-color:(var\(--pri\)|#243b66)/.test(rule(STYLE, '.mk-tab.on')) && decl(rule(STYLE, '.mk-tab svg'), 'width') === decl(K('.k-tab svg'), 'width'));
+  ok('17-6b ★320px 級ではラベルを折り返す（「トレーニング」が隣へはみ出さない）', /@media \(max-width:360px\)\{[^@]*\.mk-tab-l \{[^}]*white-space:normal;[^}]*overflow-wrap:anywhere/.test(STYLE) && /@media \(max-width:360px\)\{[^@]*body\.mk-on #app \{ padding-bottom:calc\((9\d|1\d\d)px/.test(STYLE)
+     && STYLE.indexOf('@media (max-width:360px){ .mk-tab') > STYLE.indexOf('body.mk-on #app { padding-bottom:calc(76px'));   // 後に書く＝狭い端末で勝つ
+  const TI = KSRC.match(/var TAB_ICON = (\{[\s\S]*?\n  \});/)[1];
+  const icons = (0, eval)('(' + TI + ')');
+  const w = boot({ bootRes: KON }); await settle();
+  const map = { home: 'summary', body: 'body', training: 'training', notes: 'notes', contract: 'contract' };
+  const same = Object.keys(map).every((k) => {
+    const svg = tab(w, k).querySelector('svg'); if (!svg) return false;
+    const got = [...svg.children].map((c) => [c.tagName.toLowerCase(), Object.fromEntries([...c.attributes].map((x) => [x.name, x.value]))]);
+    const want = icons[map[k]].map(([tg, at]) => [tg, Object.fromEntries(Object.entries(at).map(([a, v]) => [a, String(v)]))]);
+    return JSON.stringify(got) === JSON.stringify(want);
+  });
+  ok('17-7 ★アイコンはトレーナーのタブと同じ形（karte.js の TAB_ICON と一致）・ラベルは今の言葉', same && tab(w, 'contract').textContent.trim() === '契約' && tab(w, 'home').textContent.trim() === '概要');
+}
+for (const [url, want, label] of [
+  ['https://reservation.tokowaka-gym.com/liff/?tab=body', 'body', '?tab=body'],
+  ['https://reservation.tokowaka-gym.com/liff/?tab=contract', 'contract', '?tab=contract'],
+  ['https://reservation.tokowaka-gym.com/liff/?liff.state=%3Ftab%3Dbody', 'body', 'liff.state に包まれたまま（init が戻さなかったとき）'],
+  ['https://reservation.tokowaka-gym.com/liff/#body', 'body', '#body（代わり）'],
+  ['https://reservation.tokowaka-gym.com/liff/?tab=home', 'home', '?tab=home'],
+  ['https://reservation.tokowaka-gym.com/liff/?tab=evil%3Cimg%3E', 'home', '不正な値'],
+  ['https://reservation.tokowaka-gym.com/liff/?tab=__proto__', 'home', '__proto__'],
+]) {
+  const w = boot({ bootRes: KON, url }); await settle();
+  const at = cur(w) === 's-home' ? 'home' : (cur(w) === 's-mk' ? w.__g.state.mkTab : cur(w));
+  ok('17-8 ★' + label + ' で開くと最初から「' + want + '」', at === want, cur(w) + ' ' + w.__g.state.mkTab);
+}
+{
+  const w = boot({ bootRes: HOME, url: 'https://reservation.tokowaka-gym.com/liff/?tab=body' }); await settle();
+  ok('17-9 会員カルテが閉じている（memberKarte が無い）ときは ?tab= を無視して概要', cur(w) === 's-home' && $(w, 'mkTabs').hidden);
+  const w2 = boot({ bootRes: KON, url: 'https://reservation.tokowaka-gym.com/liff/?tab=body' }); await settle();
+  tab(w2, 'home').click(); await settle();
+  w2.__g.loadHome && w2.__g.loadHome(); await settle();
+  ok('17-10 ★最初の1回だけ：概要に戻った後・読み直した後はタブへ飛ばない', cur(w2) === 's-home');
 }
 
 console.log('');
