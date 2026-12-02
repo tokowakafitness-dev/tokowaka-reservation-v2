@@ -7,7 +7,7 @@
 //     それ以外は本文を1バイトも変えず応答の前に GAS へ・GAS の結果で応答・Worker は LINE を呼ばない（W3・W5）
 //   W1 署名／W2 受付の確定と重複／W2b D1 が使えない／W2c 途中で落ちた／W3 振り分け表（二重の絞り）／W4 GAS と文面の突き合わせ（GAS の元のコードを vm で）／
 //   W4b 前回値の出所／W4c 同時の二度押し・待ちの境界／W4d 書き込みと返信の失敗／W5 転送／W6 計測／W7 機密の目印／
-//   W4e 記録のカードの中身＝altText の値／W4f Flex の形（LINE の上限）／W4g 前回比の色（目標体重）／
+//   W4e 記録のカードの中身＝altText の値／W4f Flex の形（LINE の上限）／W4h カードの値＝altText（全場面・0.0 の境界）／W4g 前回比の色（目標体重）／
 //   W8 スイッチ／W9 警報（宛先はオーナーだけ）／W10 /line/testers
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -236,6 +236,32 @@ const replyTexts = () => net.reply.map((p) => p.messages.map((m) => (m.type === 
 }
 
 // ============================================================ W4 GAS と文面の突き合わせ（GAS の元のコードを vm で）
+//   記録のカードの中の値が altText（従来の文）と同じかを、文から期待するカードの文字の列を作って比べる（関門② Codex 指摘）
+//   対応：+X → ▲ X／−X → ▼ X／絶対値が 0.0 なら ±0.0（値は同じ 0.0・符号は丸める前の誤差なので見せない）／日付は M/D
+const mdT = (d) => { const x = /^\d{4}-(\d{2})-(\d{2})$/.exec(d); return x ? Number(x[1]) + '/' + Number(x[2]) : d; };
+function expectCardTexts(alt) {
+  const L = alt.split('\n'); let x;
+  if ((x = /^記録しました。([\d.]+)kg（(\d{4}-\d{2}-\d{2})）$/.exec(L[0]))) {
+    const out = ['記録しました（' + mdT(x[2]) + '）', x[1], 'kg']; let i = 1;
+    if (L[i] === '※本日2回目です。最新の値で見ます') { out.push(L[i]); i++; }
+    if ((x = /^前回（(\d{4}-\d{2}-\d{2})）から ([+−])([\d.]+)kg$/.exec(L[i] || ''))) { out.push('前回 ' + mdT(x[1]) + ' から', x[3] === '0.0' ? '±0.0kg' : (x[2] === '+' ? '▲ ' : '▼ ') + x[3] + 'kg'); i++; }
+    if ((x = /^直近7回の平均 ([\d.]+)kg$/.exec(L[i] || ''))) { out.push('直近7回の平均', x[1] + 'kg', L[i + 1]); i += 2; }
+    else if ((x = /^あと(\d+)回記録すると、平均の線が出ます。$/.exec(L[i] || ''))) { out.push('直近7回の平均', 'あと' + x[1] + '回で表示'); i++; }
+    return i === L.length ? out : null;
+  }
+  if ((x = /^体脂肪率 ([\d.]+)% を記録しました$/.exec(L[0])) && L.length === 3) {
+    const f = /^体脂肪量 (.+)$/.exec(L[1]), l = /^除脂肪量 (.+)$/.exec(L[2]);
+    return f && l ? ['体脂肪率を記録しました', x[1], '%', '体脂肪量', f[1], '除脂肪量', l[1], 'カルテで推移を見る'] : null;
+  }
+  return null;
+}
+const RECORD_BAD = [];
+function checkRecordCard(m) {
+  if (m.type !== 'flex' || ['体重の入力', '体脂肪率の入力', '体脂肪率の確認'].includes(m.altText)) return;
+  const texts = []; (function w(x) { if (!x || typeof x !== 'object') return; if (x.type === 'text') texts.push(x.text); for (const k of ['contents', 'body']) { const v = x[k]; if (Array.isArray(v)) v.forEach(w); else if (v && typeof v === 'object') w(v); } })(m.contents);
+  const exp = expectCardTexts(m.altText);
+  if (!exp || JSON.stringify(exp) !== JSON.stringify(texts)) RECORD_BAD.push(m.altText.replace(/\n/g, '⏎') + ' ≠ ' + texts.join('|'));
+}
 const W4_ALL = [];   // W4 で Worker が返した全部（W4f で形を見る）
 {
   const MA = readFileSync(join(ROOT, 'gas/MealAi.js'), 'utf8');
@@ -336,6 +362,7 @@ const W4_ALL = [];   // W4 で Worker が返した全部（W4f で形を見る�
     await send(env, [ev]);
     const a = proj(gasOut), b = proj(net.reply);
     W4_ALL.push(...net.reply);
+    net.reply.forEach((p) => p.messages.forEach(checkRecordCard));
     textRec += gasOut.filter((p) => p.messages.some((mm) => mm.type === 'text' && /^(記録しました。|体脂肪率 )/.test(mm.text))).length;
     if (a !== b) { mism++; if (!firstBad) firstBad = `${ev.type} ${ev.message ? ev.message.text : ev.postback.data} worker=${isWorker}\n   GAS   : ${a.slice(0, 400)}\n   Worker: ${b.slice(0, 400)}`; }
   }
@@ -477,6 +504,24 @@ const addW = (env, d, kg, lean) => env._db.prepare(`INSERT INTO body_measurement
     }
   }
   ok(`W4f ★Worker が返す Flex は全部 LINE の形と上限の内（${flex} 枚・最大 ${maxBytes}B・altText 最大 ${maxAlt}字）`, bad.length === 0 && flex >= 30, bad.slice(0, 5).join(' / ') + ` flex=${flex}`);
+}
+
+// ============================================================ W4h 記録のカードの値＝altText（全場面）と 0.0 の境界（関門② Codex 指摘）
+{
+  let env = fresh(); addW(env, '2026-11-30', 70.04);
+  clock.t = jstMs('2026-12-01', 9); net.reply.length = 0;
+  await send(env, [msg(T, '70.0')]);
+  W4_ALL.push(...net.reply);
+  const m = net.reply[0].messages[0];
+  ok('W4h-1 前回 70.04→70.0：文は −0.0kg・カードは ±0.0kg（同じ 0.0・色は中立）', /から −0\.0kg/.test(m.altText) && cardOf(m).texts.includes('±0.0kg'), m.altText);
+  env = fresh(); addW(env, '2026-11-30', 69.96);
+  net.reply.length = 0;
+  await send(env, [msg(T, '70.0')]);
+  W4_ALL.push(...net.reply);
+  ok('W4h-2 前回 69.96→70.0：文は +0.0kg・カードは ±0.0kg', /から \+0\.0kg/.test(net.reply[0].messages[0].altText) && cardOf(net.reply[0].messages[0]).texts.includes('±0.0kg'));
+  W4_ALL.forEach((p) => p.messages.forEach(checkRecordCard));
+  const n = W4_ALL.reduce((a, p) => a + p.messages.filter((mm) => mm.type === 'flex' && !CARD_ALTS.includes(mm.altText)).length, 0);
+  ok(`W4h-3 ★記録のカードの中の文字の列は、altText（従来の文）から作った期待と全部同じ（${n} 枚）`, RECORD_BAD.length === 0 && n >= 15, RECORD_BAD.slice(0, 3).join('\n   '));
 }
 
 // ============================================================ W4g 前回比の色（会員カルテと同じ：目標体重に近づいた＝緑・離れた＝落ち着いた色・判定できない＝中立）

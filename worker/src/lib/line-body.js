@@ -175,6 +175,7 @@ export function weightReplyMsg(kg, res, target) {
   const c = [note('記録しました（' + md(res.today) + '）'), bigNum(kg.toFixed(1), 'kg')];
   if (res.isRepeat) c.push(note('※本日2回目です。最新の値で見ます', 'xs'));
   if (res.last) {
+    //   値は文と同じ（絶対値の小数1桁）。符号だけ ▲／▼ に置き換え、絶対値が 0.0 なら ±0.0（文は丸める前の符号で +0.0／−0.0）
     const d = kg - res.last.kg, a = Math.abs(d).toFixed(1);
     const v = a === '0.0' ? '±0.0kg' : (d > 0 ? '▲ ' : '▼ ') + a + 'kg';
     c.push(...kv('前回 ' + md(res.last.date) + ' から', v, deltaColor(kg, res.last.kg, target)));
