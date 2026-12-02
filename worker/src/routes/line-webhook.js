@@ -21,7 +21,7 @@ import { readTargetWeight } from '../lib/member-karte.js';
 import { lineMac } from '../lib/line-mac.js';
 import { runReassignCron } from './body-reassign.js';
 
-export const LINE_WH_BUILD = '2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
+export const LINE_WH_BUILD = '2026-12-02b 体脂肪率のカード・問いの間の数字を体重にしない（askfat で待ち f・体重の記録の後は待ち a）／2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
 
 const MAX_BYTES = 1024 * 1024;
 const LINE_API = 'https://api.line.me/v2/bot/message';
@@ -206,6 +206,8 @@ export function classifyMember(ev, w) {
     if (LB.MA_TRIGGER.test(text)) return { route: 'worker', writes: false };
     if (w.aw === 'w') return LB.maParseWeight_(text) !== null ? { route: 'worker', writes: true } : { route: 'fwd', writes: false };
     if (w.aw === 'f') return LB.maParsePercent_(text) !== null ? { route: 'worker', writes: true } : { route: 'fwd', writes: false };
+    //   待ち a（体重を記録し「体脂肪率も記録しますか？」を出した後）：体脂肪率にも読める数字は体重にしない（判定できない＝書かない・2026-12-02）
+    if (w.aw === 'a' && LB.maParsePercent_(text) !== null) return { route: 'fwd', writes: false };
     if (LB.maParseWeight_(text) !== null && looksIntentional(text)) return { route: 'worker', writes: true };
   }
   return { route: 'fwd', writes: false };
@@ -348,11 +350,24 @@ async function handleMembers(env, ctx, request, buf, events, who, now) {
              nonce: id ? crypto.randomUUID() : '', isNew: false };
   });
   const work = items.filter((x) => x.route === 'worker');
+  //   この要求で会員ごとに最初の Worker のイベントだけ、振り分けで読んだ待ちと処理のときの待ちを比べる（後のイベントは同じ要求の前のイベントが順に待ちを変える）
+  const seenCid = new Set();
+  for (const x of work) { x.chk = !!x.cid && !seenCid.has(x.cid); if (x.cid) seenCid.add(x.cid); }
   const fwdN = items.length - work.length;
   //   待ち中に体重に読めない文（fwd になった会員の text）：待ちを転送の前に消す（失敗しても転送は続ける＝5分で切れる）
-  const clear = [...new Set(items.filter((x) => x.route === 'fwd' && x.aw && x.cid && x.ev.type === 'message').map((x) => x.cid))];
-  if (clear.length) {
-    try { await batch(env, clear.map((c) => S(`DELETE FROM line_body_state WHERE k = ?`, 'await:' + c))); } catch (_) { err('await_clear_fail'); }
+  //   ★待ち f・a の間に書かなかった数字（体重か体脂肪率に読める文）は待ちを消さない＝転送が失敗して LINE が再送しても、待ちなしの小数（体重）に落ちない（関門② 2026-12-02）
+  const isNumHold = (x) => {
+    if (x.route !== 'fwd' || (x.aw !== 'a' && x.aw !== 'f') || !x.cid || x.ev.type !== 'message' || !x.ev.message || x.ev.message.type !== 'text') return false;
+    const t = String(x.ev.message.text || '').trim();
+    return LB.maParsePercent_(t) !== null || LB.maParseWeight_(t) !== null;
+  };
+  const clear = [...new Set(items.filter((x) => x.route === 'fwd' && x.aw && x.cid && x.ev.type === 'message' && !isNumHold(x)).map((x) => x.cid))];
+  //   書かなかった回数（倒れた回数を数える・母数は recv）
+  const askSkip = items.filter(isNumHold).length;
+  if (clear.length || askSkip) {
+    const st = clear.map((c) => S(`DELETE FROM line_body_state WHERE k = ?`, 'await:' + c));
+    if (askSkip) st.push(S(`INSERT INTO line_wh_stat (day, key, n) VALUES (?, 'num_hold', ?) ON CONFLICT(day, key) DO UPDATE SET n = line_wh_stat.n + excluded.n`, LB.jstToday(now), askSkip));
+    try { await batch(env, st); } catch (_) { err('await_clear_fail'); }
   }
   if (!work.length) return passThrough(env, ctx, request, buf, events.length, now, 'pass', { edge: true });
   const stmts = [];
@@ -512,6 +527,16 @@ async function setAwait(env, cid, kind) {
   await env.DB.prepare(`INSERT INTO line_body_state (k, v, expires_at) VALUES (?, ?, ?)
       ON CONFLICT(k) DO UPDATE SET v = excluded.v, expires_at = excluded.expires_at`).bind('await:' + cid, kind, _deps.now() + AWAIT_SEC * 1000).run();
 }
+//   記録の後の待ち a：失敗しても記録の返事は止めない（立たなければ今までと同じ扱い）
+async function setAwaitSoft(env, cid, kind) {
+  try { await setAwait(env, cid, kind); return true; } catch (_) { err('await_set_fail'); return false; }
+}
+//   段C：問いの待ち a を立てられたときだけ「体脂肪率も記録しますか？」を出す（立たないまま問いを出すと、次の数字が体重に落ちる・関門② 2026-12-02）
+async function weightReplyWithAsk(env, cid, kg, res, m) {
+  const out = [LB.weightReplyMsg(kg, res, res.target)];
+  if (!m || (await setAwaitSoft(env, cid, 'a'))) out.push(LB.askFatMsg());
+  return out;
+}
 async function clearAwait(env, cid) {
   try { await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ?`).bind('await:' + cid).run(); } catch (_) { err('await_clear_fail'); }
 }
@@ -536,6 +561,14 @@ async function onMessage(env, ev, cid, perf, o, m) {
       return send(env, ev, [LB.weightCard(prev)], perf, o);
     }
     const awaiting = await takeAwait(env, cid);
+    //   ★段C：振り分け（応答の前）で読んだ待ちと、いま取った待ちが違う＝別の要求が間に入った。どちらとも判定できない＝書かない（関門② 2026-12-02）
+    //     取った待ちは戻す（体脂肪率のカードが出ているのに待ちが消えると、次の数字が体重に落ちる）。失敗の文で送り直してもらう
+    //     同じ要求の後のイベントは、振り分けで待ちがあったのに前のイベントが消した（数字の2件目・done／f の後の数字）ときだけ書かない
+    if (m && (m.chk ? (m.aw || null) !== awaiting : (!!m.aw && !awaiting))) {
+      if (awaiting) await setAwaitSoft(env, cid, awaiting);
+      o.write = true;
+      return send(env, ev, txt(LB.TXT.msgError), perf, o);
+    }
     if (awaiting === 'f') {
       const pct = LB.maParsePercent_(text);
       if (pct === null) return m ? undefined : send(env, ev, txt(LB.TXT.badF), perf, o);   // 段C：読めない文は返事をしない（振り分けで fwd になる）
@@ -545,8 +578,10 @@ async function onMessage(env, ev, cid, perf, o, m) {
       const kgm = LB.maParseWeight_(text);
       if (kgm === null) return m ? undefined : send(env, ev, txt(LB.TXT.badW), perf, o);
       const rm = await logWeight(env, cid, kgm, eid, today, perf, m);
-      return send(env, ev, [LB.weightReplyMsg(kgm, rm, rm.target), LB.askFatMsg()], perf, o);
+      return send(env, ev, await weightReplyWithAsk(env, cid, kgm, rm, m), perf, o);   // 「体脂肪率も記録しますか？」＝待ち a（2026-12-02）
     }
+    //   待ち a の間の体脂肪率にも読める数字は書かない（振り分けで fwd になる・二重の守り）
+    if (awaiting === 'a' && LB.maParsePercent_(text) !== null) return;
     const kg = LB.maParseWeight_(text);
     if (kg === null) return;                          // 体重に見えない（待ちが切れた等）＝返信しない（GAS も false を返す）
     if (m && !looksIntentional(text)) return;         // 段C：待ちなしの「30」は取らない（振り分けで fwd になる・二重の守り）
@@ -570,10 +605,13 @@ async function onPostback(env, ev, cid, perf, o, m) {
       if (!(await claimOnce(env, cid, 'w' + today + kg, ONCE_W_SEC))) return;
       let res;
       try { res = await logWeight(env, cid, kg, eid, today, perf, m); } catch (e) { await releaseOnce(env, cid, 'w' + today + kg); throw e; }
-      if (m) await clearAwait(env, cid);              // 段C：カードで記録したら待ちを消す（§23-4）
-      return send(env, ev, [LB.weightReplyMsg(kg, res, res.target), LB.askFatMsg()], perf, o);
+      //   段C：カードで記録したら待ち w を消し、問いの待ち a に替える（§23-4・2026-12-02）
+      return send(env, ev, await weightReplyWithAsk(env, cid, kg, res, m), perf, o);
     }
     if (q.ma === 'askfat') {
+      //   ★段C：体脂肪率のカードを出す＝待ち f（この後5分の数字は体脂肪率・体重にしない・2026-12-02 本番の不具合）。二度押しの印より先に立てる
+      //     段A（オーナーだけ）は GAS と同じ文面の突き合わせ（W4）を保つため今のまま（段A は ma=f・done で待ちを消さない）
+      if (m) await setAwait(env, cid, 'f');
       if (!(await claimOnce(env, cid, 'askfat' + today, ONCE_ASKFAT_SEC))) return;
       const prevFat = LB.lastOf(await bodyLive(env, cid, 0), 'pbf');
       return send(env, ev, [LB.fatCard(prevFat)], perf, o);
