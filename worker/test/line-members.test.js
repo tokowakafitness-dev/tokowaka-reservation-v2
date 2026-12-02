@@ -73,7 +73,7 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   ok('M2-1 ★「体重」でカードを返し、待ち w を立てる', net.reply.length === 1 && awaitOf(env, 'C2') === 'w' && net.gas.length === 0);
   net.reply.length = 0;
   await send(env, [msg(M, '30')]);
-  ok('M2-2 ★待ちの間の「30」は 30kg として記録・待ちは消える', JSON.stringify(rows(env, 'C2')) === '[{"w":30,"f":null}]' && awaitOf(env, 'C2') === null && net.reply.length === 1);
+  ok('M2-2 ★待ちの間の「30」は 30kg として記録・待ち w は消える（問いの待ち a に替わる）', JSON.stringify(rows(env, 'C2')) === '[{"w":30,"f":null}]' && awaitOf(env, 'C2') === 'a' && net.reply.length === 1);
   net.reply.length = 0;
   await send(env, [msg(M, '30')]);
   ok('M2-3 記録の後の「30」は待ちなし＝取らない', rows(env, 'C2').length === 1 && net.reply.length === 0 && net.gas.length === 1);
@@ -88,7 +88,7 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   net.gas.length = 0; net.gasUrls.length = 0;
   await send(env, [msg(M, '体重')]);
   await send(env, [tap(M, 'ma=w&v=68.4')]);
-  ok('M2-6 ★カードのタップで記録したら待ちを消す', rows(env, 'C2').length === 2 && awaitOf(env, 'C2') === null);
+  ok('M2-6 ★カードのタップで記録したら待ち w を消す（問いの待ち a に替わる）', rows(env, 'C2').length === 2 && awaitOf(env, 'C2') === 'a');
   net.reply.length = 0;
   await send(env, [msg(M, '30')]);
   ok('M2-7 タップで記録した後の「30」は取らない', rows(env, 'C2').length === 2 && net.reply.length === 0);
@@ -107,6 +107,189 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   await send(env, [msg(M, '体重')]);
   await send(env, [tap(M, 'ma=done')]);
   ok('M2-10 「完了」で待ちを消す', awaitOf(env, 'C2') === null);
+}
+
+// ---------------- M8 体脂肪率のカード・問いの間の数字（2026-12-02 本番の不具合：体脂肪率のつもりの 21.4 が体重 72.2 を上書きした）
+{
+  const env = fresh();
+  //   本番の手順そのまま：「体重」→「別の数値を入力する」→「72.2」→［記録する］→ カードを押さず「21.4」
+  await send(env, [msg(M, '体重')]);
+  await send(env, [tap(M, 'ma=manual&kind=w')]);
+  await send(env, [msg(M, '72.2')]);
+  ok('M8-0 72.2kg を記録・問いの待ち a', JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && awaitOf(env, 'C2') === 'a', JSON.stringify([rows(env, 'C2'), awaitOf(env, 'C2')]));
+  await send(env, [tap(M, 'ma=askfat')]);
+  ok('M8-1 ★［記録する］で体脂肪率のカードを返し、待ち f を立てる', awaitOf(env, 'C2') === 'f' && /体脂肪率/.test(lastText()), lastText());
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg(M, '21.4')]);
+  ok('M8-2 ★★カードを押さずに打った「21.4」は体脂肪率 21.4%・体重 72.2 は残る（GAS へ送らない）',
+    JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":21.4}]' && net.gas.length === 0 && net.reply.length === 1 && awaitOf(env, 'C2') === null,
+    JSON.stringify([rows(env, 'C2'), net.gas.length, lastText()]));
+}
+{
+  //   ボタンで押した場合は今と同じ
+  const env = fresh();
+  await send(env, [msg(M, '体重')]);
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  await send(env, [tap(M, 'ma=askfat')]);
+  net.reply.length = 0;
+  await send(env, [tap(M, 'ma=f&v=21.4')]);
+  ok('M8-3 カードのボタンで 21.4% を押した場合は今と同じ（体重 72.2・体脂肪率 21.4・待ちは消える）',
+    JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":21.4}]' && net.reply.length === 1 && awaitOf(env, 'C2') === null, JSON.stringify(rows(env, 'C2')));
+  net.reply.length = 0; net.gas.length = 0;
+  await send(env, [msg(M, '30')]);
+  ok('M8-4 その後の「30」は取らない（今と同じ）', rows(env, 'C2').length === 1 && net.reply.length === 0 && net.gas.length === 1);
+}
+{
+  //   体脂肪率のカードの間に範囲外（3〜60 の外）を打った＝体脂肪率の待ちの今の扱い（書かない・GAS へ・待ちは消える）
+  const env = fresh();
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  await send(env, [tap(M, 'ma=askfat')]);
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg(M, '72.5')]);
+  ok('M8-5 体脂肪率のカードの間の「72.5」（範囲外）は体重にも体脂肪率にもしない・GAS へ edge 付き・待ち f は残す（再送で体重に落ちない）',
+    JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && net.reply.length === 0 && edgeFwd() && awaitOf(env, 'C2') === 'f', JSON.stringify(rows(env, 'C2')));
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg(M, 'ありがとう')]);
+  ok('M8-5b その後の数字でない文は今と同じく GAS へ・待ちは消える', awaitOf(env, 'C2') === null && edgeFwd() && rows(env, 'C2').length === 1);
+}
+{
+  //   待ち f が5分で切れた後：待ちなしの規則（決定0230）に戻る＝小数は体重（今と同じ）。整数は取らない
+  const env = fresh();
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  await send(env, [tap(M, 'ma=askfat')]);
+  clock.t += 301 * 1000;
+  net.reply.length = 0; net.gas.length = 0;
+  await send(env, [msg(M, '21')]);
+  ok('M8-6 待ち f が切れた後の「21」は取らない', JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && net.reply.length === 0 && net.gas.length === 1);
+  net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg(M, '体重')]);   // 同じ日の2回目の記録（手での上書き）が今と同じく通ること
+  await send(env, [msg(M, '72.0')]);
+  ok('M8-7 待ちが切れた後でも「体重」からの記録は今と同じ', rows(env, 'C2').some((r) => r.w === 72), JSON.stringify(rows(env, 'C2')));
+}
+{
+  //   「体脂肪率も記録しますか？」の問いの間（待ち a）：体脂肪率にも読める数字は体重にしない。体重にしか読めない数字・kg 付きは体重
+  const env = fresh();
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg(M, '21.4')]);
+  const sk = env._db.prepare(`SELECT SUM(n) AS n FROM line_wh_stat WHERE key = 'num_hold'`).get();
+  ok('M8-8 ★問いの間に打った「21.4」は体重にしない（GAS へ edge 付き・書かない・数える）・待ち a は残す（再送で体重に落ちない）',
+    JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && net.reply.length === 0 && edgeFwd() && Number(sk.n) === 1 && awaitOf(env, 'C2') === 'a',
+    JSON.stringify([rows(env, 'C2'), sk, awaitOf(env, 'C2')]));
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  net.reply.length = 0;
+  await send(env, [msg(M, '72.6')]);
+  ok('M8-9 問いの間の「72.6」（体脂肪率には読めない）は体重の打ち直しとして記録（今と同じ）', rows(env, 'C2').some((r) => r.w === 72.6) && net.reply.length === 1, JSON.stringify(rows(env, 'C2')));
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  await send(env, [msg(M, '45.5kg')]);
+  ok('M8-10 問いの間でも kg 付きは体重', rows(env, 'C2').some((r) => r.w === 45.5), JSON.stringify(rows(env, 'C2')));
+  await send(env, [msg(M, '体重')]);
+  await send(env, [msg(M, '72.3')]);
+  ok('M8-11 手で入れた体重の後も待ち a', awaitOf(env, 'C2') === 'a');
+  await send(env, [tap(M, 'ma=done')]);
+  ok('M8-12 「今日はここまで」で待ち a を消す', awaitOf(env, 'C2') === null);
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  clock.t += 301 * 1000;
+  net.reply.length = 0;
+  await send(env, [msg(M, '45.5')]);
+  ok('M8-13 待ち a が切れた後の小数は待ちなしの規則（体重・決定0230＝今と同じ）', rows(env, 'C2').some((r) => r.w === 45.5) && net.reply.length === 1);
+}
+
+{
+  //   関門② 重大1：問いの間の「21.4」を GAS へ転送して失敗（500）→ LINE が同じイベントを再送しても体重にしない
+  const env = fresh();
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  net.gasFn = () => ({ status: 500, body: '' });
+  const e = msg(M, '21.4');
+  const r1 = await send(env, [e]);
+  net.gasFn = () => ({ status: 200, body: '{"success":true}' });
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  const r2 = await send(env, [e]);
+  ok('M8-14 ★転送が失敗（500）して再送されても「21.4」は体重にしない（再送も GAS へ）',
+    r1.status === 500 && r2.status === 200 && JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && net.reply.length === 0 && edgeFwd(),
+    JSON.stringify([r1.status, r2.status, rows(env, 'C2')]));
+}
+{
+  //   関門② 重大2：振り分けの後・処理の前に待ちが消えた（別の要求が先に取った）＝待ち f のつもりの「21.4」を体重にしない
+  const env = fresh();
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  await send(env, [tap(M, 'ma=askfat')]);
+  env._blockRe = /SET state = 'processing'/;
+  const p = await postWebhook(worker, env, { destination: 'x', events: [msg(M, '21.4')] });
+  for (let i = 0; i < 200 && !env._blocked.length; i++) await new Promise((x) => setImmediate(x));
+  env._db.exec(`DELETE FROM line_body_state WHERE k = 'await:C2'`);   // 別の要求の処理が待ちを取った
+  net.reply.length = 0;
+  env._unblock();
+  await p.done;
+  ok('M8-15 ★振り分けで待ち f・処理のときは待ちなし＝書かない・失敗の文（送り直してもらう）',
+    JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && /記録できませんでした/.test(lastText()), JSON.stringify([rows(env, 'C2'), lastText()]));
+  //   逆向き：振り分けは待ちなし（体重の小数）・処理の前に［記録する］が待ち f を立てた＝体脂肪率にもしない・待ち f は戻す
+  env._db.exec(`DELETE FROM line_body_state WHERE k = 'await:C2'`);
+  env._blockRe = /SET state = 'processing'/;
+  const p2 = await postWebhook(worker, env, { destination: 'x', events: [msg(M, '45.5')] });
+  for (let i = 0; i < 200 && !env._blocked.length; i++) await new Promise((x) => setImmediate(x));
+  env._db.prepare(`INSERT INTO line_body_state (k, v, expires_at) VALUES ('await:C2', 'f', ?)`).run(clock.t + 300000);
+  net.reply.length = 0;
+  env._unblock();
+  await p2.done;
+  ok('M8-16 ★振り分けで待ちなし・処理のときは待ち f＝体重にも体脂肪率にもしない・待ち f は戻す',
+    JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]' && /記録できませんでした/.test(lastText()) && awaitOf(env, 'C2') === 'f', JSON.stringify([rows(env, 'C2'), awaitOf(env, 'C2')]));
+}
+{
+  //   関門② 中：問いの待ち a を立てられなければ「体脂肪率も記録しますか？」を出さない（体重の記録の返事は出す）
+  const env = fresh();
+  env._failRe = /INSERT INTO line_body_state \(k, v, expires_at\) VALUES \(\?, \?, \?\)/;
+  net.reply.length = 0;
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  env._failRe = null;
+  const ms = (net.reply[0] && net.reply[0].messages) || [];
+  ok('M8-17 待ち a を立てられないときは問いを出さない・記録の返事は出す', rows(env, 'C2').length === 1 && ms.length === 1 && ms[0].altText !== '体脂肪率の確認' && awaitOf(env, 'C2') === null,
+    JSON.stringify(ms.map((m) => m.altText || m.text)));
+  net.reply.length = 0;
+  await send(env, [msg(M, '体重')]);
+  await send(env, [tap(M, 'ma=w&v=72.3')]);
+  ok('M8-18 立てられたときは問いを出す（2通目が体脂肪率の確認）', ((net.reply[1] && net.reply[1].messages) || []).some((m) => m.altText === '体脂肪率の確認'));
+}
+
+{
+  //   関門② 再：同じ要求に同じ会員の続いたイベント（「体重」→「72.5」・［記録する］→「21.4」）は、前のイベントが立てた待ちで正しく扱う（失敗にしない）
+  const env = fresh();
+  net.reply.length = 0;
+  await send(env, [msg(M, '体重'), msg(M, '72.5')]);
+  ok('M8-19 同じ要求の「体重」→「72.5」は 72.5kg（失敗の文を出さない）', JSON.stringify(rows(env, 'C2')) === '[{"w":72.5,"f":null}]' && !/記録できませんでした/.test(JSON.stringify(net.reply)), JSON.stringify(rows(env, 'C2')));
+  //   問いの待ち a の間に同じ要求で［記録する］→「21.4」：振り分けは応答の前の待ち a で見る＝書かない側（体重にはしない）
+  await send(env, [tap(M, 'ma=askfat'), msg(M, '21.4')]);
+  ok('M8-20a 待ち a の間の同じ要求の［記録する］→「21.4」は体重にしない（書かない側）', JSON.stringify(rows(env, 'C2')) === '[{"w":72.5,"f":null}]', JSON.stringify(rows(env, 'C2')));
+  await send(env, [tap(M, 'ma=done')]);
+  net.reply.length = 0;
+  await send(env, [tap(M, 'ma=askfat'), msg(M, '21.4')]);
+  ok('M8-20 待ちなしで同じ要求の［記録する］→「21.4」は体脂肪率', JSON.stringify(rows(env, 'C2')) === '[{"w":72.5,"f":21.4}]' && !/記録できませんでした/.test(JSON.stringify(net.reply)), JSON.stringify(rows(env, 'C2')));
+}
+{
+  //   関門② 3周目：待ち f の間に同じ要求で数字が2件／タップの後に数字＝2件目を体重にしない
+  const env2 = fresh();
+  await send(env2, [tap(M, 'ma=w&v=72.2')]);
+  await send(env2, [tap(M, 'ma=askfat')]);
+  net.reply.length = 0;
+  await send(env2, [msg(M, '21.4'), msg(M, '22.1')]);
+  ok('M8-22 ★待ち f の同じ要求の「21.4」「22.1」：1件目は体脂肪率・2件目は体重にしない', JSON.stringify(rows(env2, 'C2')) === '[{"w":72.2,"f":21.4}]', JSON.stringify(rows(env2, 'C2')));
+  await send(env2, [tap(M, 'ma=askfat')]);
+  clock.t += 30 * 1000;
+  await send(env2, [tap(M, 'ma=askfat')]);
+  await send(env2, [tap(M, 'ma=done'), msg(M, '23.4')]);
+  ok('M8-23 ★待ち f の同じ要求の「今日はここまで」→「23.4」は体重にしない', JSON.stringify(rows(env2, 'C2')) === '[{"w":72.2,"f":21.4}]', JSON.stringify(rows(env2, 'C2')));
+}
+{
+  //   転送が失敗した後の再送（待ち f の範囲外）も体重にしない
+  const env = fresh();
+  await send(env, [tap(M, 'ma=w&v=72.2')]);
+  await send(env, [tap(M, 'ma=askfat')]);
+  net.gasFn = () => ({ status: 500, body: '' });
+  const e = msg(M, '72.5');
+  await send(env, [e]);
+  net.gasFn = () => ({ status: 200, body: '{"success":true}' });
+  await send(env, [e]);
+  ok('M8-21 ★待ち f の範囲外「72.5」を転送失敗の後に再送されても体重にしない', JSON.stringify(rows(env, 'C2')) === '[{"w":72.2,"f":null}]', JSON.stringify(rows(env, 'C2')));
 }
 
 // ---------------- M3 混ざった要求（§23-3）
