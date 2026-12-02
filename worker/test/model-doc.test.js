@@ -276,7 +276,7 @@ function ok(name, cond, extra) { cond ? pass++ : (fail++, console.log(`❌ ${nam
      /var EDGE_URL = 'https:\/\/[a-z0-9.-]+workers\.dev';/.test(rd('liff/index.html')));
   //   ★許可されている op の一覧と、地図の記述がそろっているか
   const WF = rd('.github/workflows/edge-job.yml');
-  ok('⑧-b quotaBuild が許可されている', /quotaBuild\) : ;;/.test(WF));
+  ok('⑧-b quotaBuild が許可されている', /\|quotaBuild(\|[A-Za-z]+)*\) : ;;/.test(WF));
   ok('⑧-b 地図が「登録するだけ」と書いている', /★登録するだけ。結果は読まない/.test(DOC));
   ok('⑧-b★地図が alloc 必須と書いている',
      /\{"write":true,"alloc":true\} の\*\*両方\*\*が必須/.test(DOC)

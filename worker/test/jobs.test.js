@@ -116,7 +116,9 @@ eq('正しければ登録できる',
   //   新しく足したら必ずこの表も直す（足し忘れると、書く作業が読み取り扱いになる）。
   //   quotaBuild は args.write を付けたときだけ書くが、「書くかもしれない」ものは
   //   ここに入れておく（安全側）。
-  eq('書き換え扱いの作業がこの表と一致する', [..._forTest.WRITE_OPS].sort(), ['pushAll', 'quotaBuild'].sort());
+  eq('書き換え扱いの作業がこの表と一致する', [..._forTest.WRITE_OPS].sort(), ['pushAll', 'quotaBuild', 'bodyImport', 'bodyImportUndo'].sort());
+  //   設計77：Worker が自分で実行する作業は書き込み扱い（GAS には渡さない）
+  eq('Worker が自分で実行する作業はこの表と一致する', [..._forTest.WORKER_OPS].sort(), ['bodyImport', 'bodyImportUndo']);
 }
 
 // ---------- 7. 結果は長すぎれば切る ----------

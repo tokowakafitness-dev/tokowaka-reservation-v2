@@ -102,7 +102,7 @@ D1                      その写し ＋ D1で作った枠・引当
 | `karte_access_log` | id | best effort | 監査 | 中身を書かない・7種類の結果 |
 | `karte_membership_events` | id | `k_recordMembership`（追記だけ・cancel は最後の1行） | 退会後3年の起算日 | 在籍の判定には使わない |
 | `karte_guard` | （行は入らない） | 見張りの INSERT | — | 名前つき CHECK で batch 全体を巻き戻す |
-| `body_measurements` / `body_goals` | id | `k_addMeasurement` / `/body/write`（d1）／`/body/freeze`（sheet・凍結から一度だけ） | `k_body` / `k_board` / `/body/series` | sheet の行は書き換えない |
+| `body_measurements` / `body_goals` | id | `k_addMeasurement` / `/body/write`（d1）／`/body/freeze`（sheet・凍結から一度だけ）／`/jobs/<id>/run` の bodyImport（d1・entered_by='import'・設計77） | `k_body` / `k_board` / `/body/series` | sheet の行は書き換えない |
 | `body_freeze` | freeze_id | `/body/freeze`（frozen→copying→copied→verified／failed） | 読むのは verified だけ | — |
 ★`body_records`（2-1）は使わない（列が足りない・設計28で `body_measurements` に置き換え）。
 
@@ -361,6 +361,11 @@ trg_alloc_return_pack       同
 | I-PAY9 | **スナップショットは回ごとに丸ごと切り替え、期待の件数が全部そろった回だけを読む（途中のかたまり・件数の違い・古い回の遅れた final では切り替えない）** | `pay.test.js`（T3c）・`gas-pay.test.js` G2 |
 | I-TASK1 | **共通のタスク（設計75 改訂16）：宛先 member の項目は会員の画面・会員向けの窓口・トレーナーへの読み出しのどこにも出ない（今回）。全部の書く窓口（p_taskSave・p_taskDelete・p_taskDone）が task を読み直し、audience=trainer・recurrence=monthly・author=owner・生きている・見られる会員でなければ断る。作った後に customer_id・audience・recurrence・valid_from は変えない** | `pay.test.js` の T-TASK 節（member の行の全窓口拒否・popup／ownerList／flags の除外・会員向けの窓口のコードに shared_tasks の SQL が無い） |
 | I-TASK2 | **shared_task_marks は追記だけ。1つの回に生きた done は最大1つ（二重の done は 409・2つ目の undo は表の部分 UNIQUE で断る）。期間の外・消した task には書けない。回は JST の当月** | `pay.test.js` の T-TASK 節・T7（CHECK） |
+| I-BI1 | **過去の体重の取り込み（設計77・作業依頼 bodyImport）は、会員ID＋体重の表を公開リポジトリ・job.json の args に載せない**。job.json には表のファイルのバイト列の SHA-256（args.dh）と読み取りの鍵のハッシュだけ。表は CEO が `POST /jobs/<id>/run` で直接送り、Worker は鍵の SHA-256＝_rk かつ本文の SHA-256＝dh のときだけ動く（鍵の形は D1 より前・比較は safeEqual）。本文の外側は {v,salt,rows}・塩は16進32桁以上（短い塩は公開のハッシュから総当たりで戻せる）。書く（?commit=1）のは args.write===true の依頼だけ・既定は dry-run（write の無い依頼は dry-run で閉じる）。本文は上限つきで読む（Content-Length が無い・偽りでも64KB超で読むのをやめる）。手元の道具は作業フォルダが git の作業ツリーの中なら止める | `body-import.test.js` 1-1〜1-18・2-1〜2-6・5c-1〜5c-3 |
+| I-BI2 | **取り込みの commit は D1 の batch 1つ＝全部か無か（I49）**：誤りが1件でもあれば1行も書かない（422）。batch の中で「依頼をまだ自分が持っている（running・claimed_at が自分）」「いちばん新しい verified の凍結が判定と同じ」「全会員が在り統合済みでない」「入れる日に生きている行が無い」を見張り、どれかが崩れたら全部巻き戻して依頼を pending に戻す。verified の凍結が無ければ取り込まない | `body-import.test.js` 3-6・4-1〜4-7 |
+| I-BI3 | **取り込みは既存の日を書き換えない**：その日に生きている行（いちばん新しい verified の凍結の sheet 行＋d1 の行＝読み手 `bodyRows` と同じ範囲）が1つでもあれば飛ばす（同じ値は DUP・違う値は SAME_DAY）。同じ表・別の依頼で何度流しても増えない。入れる行は origin='d1'・source_raw='import:self'/'import:inbody'・entered_by='import'・client_req_id='imp:<依頼>:<行>'。body_requests は使わない（channel の CHECK を変えない） | `body-import.test.js` 3-2・3-5・3-8〜3-13 |
+| I-BI4 | **取り消し（bodyImportUndo）は entered_by='import' かつ client_req_id が 'imp:<その依頼>:' で始まる生きている d1 の行だけを deleted_at で消す**（LIKE を使わない＝_ が当たらない）。GAS の claim は bodyImport・bodyImportUndo を受け取らない | `body-import.test.js` 5-1〜5-6・1-10・1-11 |
+| I-BI5 | **取り込みの結果に氏名・フルの会員ID・体重の値・日付を出さない**（件数・理由・行番号・会員の下4桁だけ・4字以下の ID は * だけ）。例外の文も固定の語だけ | `body-import.test.js` 3-7・5b-1 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
@@ -733,6 +738,19 @@ quotaBuild で書くなら {"write":true,"alloc":true} の**両方**が必須
   （alloc なしは 400 で弾かれる。枠だけ作ると used が古いまま）
 範囲は {"from":"2026-09","to":"2026-12"}
   ★狭いと枠が0行になる（2026-01〜08 を指定すると枠0行・引当1件）
+```
+
+### ★過去の体重の取り込み（設計77・Worker が自分で実行する作業）
+```
+bodyImport / bodyImportUndo は GAS に渡らない。登録（Actions）の後、CEO が自分で実行する：
+  node tools/body-import.mjs prepare <表.tsv> <リポジトリの外の作業フォルダ> --write   → ops/job.json（dh と _rk だけ）
+  オーナーが PR をマージ → Actions が登録
+  node tools/body-import.mjs run <作業フォルダ>            … dry-run（入れずに結果だけ）
+  node tools/body-import.mjs run <作業フォルダ> --commit   … 書く（全部か無か）
+  取り消し：node tools/body-import.mjs undo <取り込みの requestId> <作業フォルダ> --write → マージ → run --commit
+★dry-run から commit までは登録から24時間以内（片付けで jobs の行が消える）
+★同じ作業の待機（pending）は2つまで。write の無い依頼は dry-run で閉じる。write つきで commit しなかった依頼は24時間で片付く
+★作業フォルダ（表と鍵）は使い終わったら消す
 ```
 
 ### 合言葉が要る窓口（CEOは叩けない）

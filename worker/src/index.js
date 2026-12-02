@@ -23,7 +23,7 @@ import { quotaRebuild } from './routes/quota-rebuild.js';
 import { remainAllow, remainProbe } from './routes/remain-allow.js';
 import { verifyQuota } from './routes/quota-verify.js';
 import { handleCalc } from './routes/verify.js';
-import { handleJobs, handleJobRead } from './routes/jobs.js';
+import { handleJobs, handleJobRead, handleJobRun } from './routes/jobs.js';
 import { handleSquadDigest, handleSquadStatus, handleSquadReport, handleSquadReportAck } from './routes/squad.js';
 import { KARTE_HANDLERS, isKarteWrite, KARTE_LIMITS } from './routes/karte.js';
 import { KARTE_AI_HANDLERS, AI_LIMITS, AI_PATH } from './routes/karte-ai.js';
@@ -202,6 +202,12 @@ export default {
     //   時計のずれや既定値の違いが「実装の差」に見えてしまう。
     // 作業の受け渡し。結果を読むには読み取りの鍵（ヘッダ X-Job-Read-Key）が要る（2026-10-16）。
     //   request_id は公開リポジトリの ops/job.json に載る＝秘密ではない。
+    //   設計77：Worker が自分で実行する作業（体重の取り込み）。読み取りの鍵＋本文のハッシュ。CORS は返さない
+    const jobRun = /^\/jobs\/([^/]+)\/run$/.exec(url.pathname);
+    if (jobRun) {
+      if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+      return handleJobRun(request, env, jobRun[1]);
+    }
     if (url.pathname.startsWith('/jobs/')) {
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 });
       return handleJobRead(request, env, url.pathname.slice('/jobs/'.length));
