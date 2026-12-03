@@ -17,6 +17,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { openAdd } from './_addex.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -88,27 +89,30 @@ const itemsOf = (w) => JSON.stringify((draftOf(w) || { items: [] }).items, (k, v
 
 const HIST_R = [{ session_id: 'P1', session_date: '2026-10-25', created_at: 100, author_trainer_id: 'T1', rev: 1, sets: [
   { exercise: 'レッグプレス', set_no: 1, weight_kg: 100, reps: 10 }, { exercise: 'ケーブルフライ改', set_no: 2, weight_kg: 10, reps: 12 }] }];
-const Q = (w) => R(w).querySelector('input[aria-label="種目を探す"]');
-const rows = (w) => [...R(w).querySelectorAll('.k-suggest button.k-sugrow')];
+//   設計80：種目を足すは全画面のシート。検索欄を押したときだけ候補の一覧（押したら足す）
+const SH = (w) => R(w).querySelector('.k-addsheet');
+const Q = (w) => SH(w).querySelector('input[aria-label="種目を探す"]');
+const rows = (w) => [...SH(w).querySelectorAll('.k-sugline button.k-sugrow')];
 const nameOf = (b) => (b.querySelector('.k-sugname') || {}).textContent || '';
-async function typeQ(w, v) { const q = Q(w); q.value = v; q.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(); }
-async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足す').click(); await settle(); }
+async function typeQ(w, v) { const q = Q(w); q.dispatchEvent(new w.Event('focus')); q.value = v; q.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(); }
+async function openPicker(w) { await openRecord(w); await openAdd(R(w), settle); }
+async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb.checked = true; cb.dispatchEvent(new w.Event('change')); await settle(); }
 
-// ---- G1 空欄：今までどおり「この方の最近の種目」のチップ・候補の列は出さない ----
+// ---- G1 空欄：最近のタブの大きなボタン・候補の列は出さない（検索欄を押すまで） ----
 {
   const { w } = boot({ sessions: HIST_R });
   await openPicker(w);
-  const sg = R(w).querySelector('.k-suggest');
-  ok('G1 ★空欄では候補の列を出さない・「この方の最近の種目」のチップのまま', (!sg || !shown(w, sg)) && R(w).querySelector('.k-picker').textContent.includes('この方の最近の種目') && [...R(w).querySelectorAll('.k-picker button.k-pill')].some((b) => b.textContent === 'レッグプレス'));
+  ok('G1 ★検索欄を押すまで候補の列を出さない・最近のタブの大きなボタン（この方の最近の種目）', !SH(w).querySelector('.k-suggest') && SH(w).querySelector('button.k-addtab.on').textContent === '最近' && !!SH(w).querySelector('button.k-addbig[data-name="レッグプレス"]'));
+  Q(w).dispatchEvent(new w.Event('focus')); await settle();
+  ok('G1 検索欄を押す（空）と最近の種目を行で', !!SH(w).querySelector('.k-suggest') && rows(w).some((b) => nameOf(b) === 'レッグプレス') && SH(w).textContent.includes('この方の最近の種目'));
 }
-// ---- G2 入れると検索欄の直後が候補の列・前方一致が先・最大件数・44px・太字 ----
+// ---- G2 入れると候補の列・前方一致が先・最大件数・44px・太字・行の「…」 ----
 {
   const { w } = boot({ sessions: HIST_R });
   await openPicker(w);
   await typeQ(w, 'ベンチ');
-  const sg = Q(w).nextElementSibling;
-  ok('G2 ★検索欄の直後の要素が候補の列（予測変換のような縦1列）', !!sg && sg.classList.contains('k-suggest') && shown(w, sg) && rows(w).length >= 2, sg && sg.className);
-  ok('G2 「部位を直す」は候補の列より後ろ', !!btn(R(w), '部位を直す') && !!(sg.compareDocumentPosition(btn(R(w), '部位を直す')) & w.Node.DOCUMENT_POSITION_FOLLOWING));
+  ok('G2 ★候補の列（予測変換のような縦1列）・部位のタブは隠す', rows(w).length >= 2 && SH(w).querySelector('.k-addtabs').style.display === 'none');
+  ok('G2 「部位を直す」は各行の右の「…」', rows(w).filter((b) => !b.classList.contains('k-sugnew')).every((b) => b.nextElementSibling && b.nextElementSibling.classList.contains('k-sugmore')));
   const tiers = rows(w).map((b) => b.dataset.tier), names = rows(w).map(nameOf);
   const firstNonPrefix = tiers.findIndex((t) => t !== 'prefix');
   ok('G2 ★前方一致（ベンチ…）が先・その後に部分一致（…ベンチ…）', tiers[0] === 'prefix' && names[0].indexOf('ベンチ') === 0 && (firstNonPrefix < 0 || tiers.slice(firstNonPrefix).every((t) => t !== 'prefix')) && names.some((n) => n.indexOf('ベンチ') > 0), JSON.stringify(names));
@@ -116,39 +120,44 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   ok('G2 部位は右に小さく', rows(w)[0].querySelector('.k-sugpart').textContent.indexOf('胸') === 0);
   ok('G2 ★1行44px以上', rows(w).every((b) => w.getComputedStyle(b).minHeight === '44px'), w.getComputedStyle(rows(w)[0]).minHeight);
   await typeQ(w, 'プレス');
-  ok('G2 ★候補は最大8件（一覧外の「新しい種目として足す」行は別に最後）', rows(w).filter((b) => !b.classList.contains('k-sugnew')).length === 8 && rows(w).slice(0, 8).every((b) => !b.classList.contains('k-sugnew')), String(rows(w).length));
+  ok('G2 ★候補は最大8件（一覧外の「新しい種目にする」行は別に最後）', rows(w).filter((b) => !b.classList.contains('k-sugnew')).length === 8 && rows(w).slice(0, 8).every((b) => !b.classList.contains('k-sugnew')), String(rows(w).length));
   ok('G2 ★同じ段の中は「この方の最近の種目」（レッグプレス）が先', nameOf(rows(w).find((b) => b.dataset.tier === 'part')) === 'レッグプレス', JSON.stringify(rows(w).map(nameOf)));
   await typeQ(w, 'チンニング');
   ok('G2 別名で正式名（懸垂）が出る・別名の印', rows(w).some((b) => nameOf(b) === '懸垂' && b.dataset.tier === 'alias' && b.textContent.includes('別名')), JSON.stringify(rows(w).map((b) => nameOf(b) + ':' + b.dataset.tier)));
 }
-// ---- G3 タップで選ぶ → 入力欄は空・フォーカスは検索欄のまま → もう一度探すと ✓ ----
+// ---- G3 タップで足す（続けて足す OFF＝閉じる／ON＝開いたまま・入力欄は空・✓） ----
 {
   const { w } = boot({ sessions: HIST_R });
   await openPicker(w);
   await typeQ(w, 'ベンチ');
-  const r0 = rows(w)[0], nm = nameOf(r0);
-  r0.click(); await settle();
-  ok('G3 ★タップで選ぶ（選んだ数が増える）・入力欄は空・キーパッドは出したまま（検索欄にフォーカス）', btn(R(w), '選んだ 1 種目を足す') != null && Q(w).value === '' && w.document.activeElement === Q(w));
-  ok('G3 空にしたので候補の列は閉じる・最近の種目のチップに戻る', !shown(w, R(w).querySelector('.k-suggest')) && R(w).querySelector('.k-picker').textContent.includes('この方の最近の種目'));
-  await typeQ(w, 'ベンチ');
-  const r1 = rows(w).find((b) => nameOf(b) === nm);
-  ok('G3 ★選んだ候補には ✓（選択済み）', !!r1 && r1.querySelector('.k-sugchk').textContent === '✓' && r1.getAttribute('aria-pressed') === 'true' && r1.classList.contains('on'));
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
-  ok('G3 ★選んだ種目が今日の記録に入る（今までの足し方のまま）', names(w).includes(nm), JSON.stringify(names(w)));
+  const nm = nameOf(rows(w)[0]);
+  rows(w)[0].click(); await settle();
+  ok('G3 ★タップで足して閉じる（続けて足す OFF）', names(w).includes(nm) && !SH(w), JSON.stringify(names(w)));
+  await openAdd(R(w), settle); await contOn(w);
+  await typeQ(w, 'スクワット');
+  const sq = rows(w).find((b) => nameOf(b) === 'スクワット');
+  sq.click(); await settle();
+  ok('G3 ★続けて足す ON：開いたまま・入力欄は空・キーボードを閉じる（検索欄からフォーカスを外す）', !!SH(w) && names(w).includes('スクワット') && Q(w).value === '' && w.document.activeElement !== Q(w));
+  await typeQ(w, 'スクワット');
+  const r1 = rows(w).find((b) => nameOf(b) === 'スクワット');
+  ok('G3 ★足した候補には ✓', !!r1 && r1.querySelector('.k-sugchk').textContent === '✓' && r1.getAttribute('aria-pressed') === 'true' && r1.classList.contains('on'));
 }
-// ---- G4 一覧外の名前：最後の行で新しい種目として足す ----
+// ---- G4 一覧外の名前：最後の行「新しい種目にする」→ 部位 → 足して登録 ----
 {
   const { w, sent } = boot();
   await openPicker(w);
   await typeQ(w, 'ケーブルクロス');
   const last = rows(w)[rows(w).length - 1];
-  ok('G4 ★一覧に無い名前は、列の最後に「『〇〇』を新しい種目として足す」', !!last && last.classList.contains('k-sugnew') && nameOf(last) === '「ケーブルクロス」を新しい種目として足す' && /min-height/.test('min-height') && w.getComputedStyle(last).minHeight === '44px');
-  ok('G4 部位を選ぶ欄（設計52 の登録の欄）も今までどおり', !!R(w).querySelector('.k-exnew'));
+  ok('G4 ★一覧に無い名前は、列の最後に「「〇〇」を新しい種目にする」', !!last && last.classList.contains('k-sugnew') && nameOf(last) === '「ケーブルクロス」を新しい種目にする' && w.getComputedStyle(last).minHeight === '44px');
+  ok('G4 押すまで部位の欄は出さない', !SH(w).querySelector('.k-exnew'));
   last.click(); await settle();
+  ok('G4 押すと部位を選ぶ欄（まだ送らない・足さない）', !!SH(w).querySelector('.k-exnew') && !sent.some((x) => x.action === 'k_saveExercise') && !names(w).includes('ケーブルクロス'));
+  SH(w).querySelector('.k-exnew button[data-part="chest"]').click(); await settle();
   const sv = sent.filter((x) => x.action === 'k_saveExercise');
-  ok('G4 ★押すと名前と推定の部位で登録して選ぶ・入力欄は空', sv.length === 1 && sv[0].name === 'ケーブルクロス' && btn(R(w), '選んだ 1 種目を足す') != null && Q(w).value === '', JSON.stringify(sv));
+  ok('G4 ★部位を押すと足して、名前と部位で登録', sv.length === 1 && sv[0].name === 'ケーブルクロス' && sv[0].part === 'chest' && names(w).includes('ケーブルクロス'), JSON.stringify(sv));
+  await openAdd(R(w), settle);
   await typeQ(w, 'ベンチプレス');
-  ok('G4 一覧にある名前（完全一致）には新しい種目の行を出さない', !R(w).querySelector('.k-sugnew'));
+  ok('G4 一覧にある名前（完全一致）には新しい種目の行を出さない', !SH(w).querySelector('.k-sugnew'));
 }
 // ---- G4b ひらがなで打っても候補を出す（2026-11-29 オーナー：べんち→インクラインベンチプレス等）----
 {
@@ -163,18 +172,17 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   const part = rows(w).find((b) => b.dataset.tier === 'part');
   ok('G4b 部分一致の太字も途中の「ベンチ」', !!part && part.querySelector('.k-sugname b').textContent === 'ベンチ', part && part.innerHTML);
   await typeQ(w, 'べんちぷれす');
-  ok('G4b ★同じ名前のひらがな（べんちぷれす）では「新しい種目として足す」を出さない', !R(w).querySelector('.k-sugnew') && !R(w).querySelector('.k-exnew') && rows(w).some((b) => nameOf(b) === 'ベンチプレス'));
+  ok('G4b ★同じ名前のひらがな（べんちぷれす）では「新しい種目にする」を出さない', !SH(w).querySelector('.k-sugnew') && !SH(w).querySelector('.k-exnew') && rows(w).some((b) => nameOf(b) === 'ベンチプレス'));
   await typeQ(w, 'れっぐ');
   ok('G4b 小さい「っ」もそのまま当たる（れっぐ→レッグプレス）', rows(w).some((b) => nameOf(b) === 'レッグプレス'), JSON.stringify(rows(w).map(nameOf)));
 }
-// ---- G5 部位を直すモード：候補を押すと部位を直す欄 ----
+// ---- G5 部位を直す：候補の行の「…」 ----
 {
   const { w } = boot();
   await openPicker(w);
-  btn(R(w), '部位を直す').click(); await settle();
   await typeQ(w, 'ベンチ');
-  rows(w)[0].click(); await settle();
-  ok('G5 部位を直すときは、候補を押すとその種目の部位を直す欄（選ばない）', !!R(w).querySelector('.k-exeditor') && !btn(R(w), '選んだ 1 種目を足す'));
+  rows(w)[0].nextElementSibling.click(); await settle();
+  ok('G5 「…」を押すとその種目の部位を直す欄（足さない）', !!SH(w).querySelector('.k-exeditor') && names(w).length === 0);
 }
 
 
@@ -267,18 +275,11 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   ok('G9 ★0件：「どう始めますか？」と3つ（前回の記録から／メモ・音声から／手動で入れる）を縦に・44px 以上', !!sb && sb.textContent.includes('どう始めますか？') && JSON.stringify(b3.map((b) => b.textContent)) === '["前回の記録から","メモ・音声から","手動で入れる"]' && b3.every((b) => parseInt(b.style.minHeight, 10) >= 44), JSON.stringify(b3.map((b) => b.textContent)));
   ok('G9 0件のときは下の「追加で取り込む」「前回から写す」を出さない・「＋ 種目を足す」も隠す', !R(w).querySelector('.k-more button') && !shown(w, btn(R(w), '＋ 種目を足す')));
   btn(sb, '手動で入れる').click(); await settle();
-  ok('G9 ★「手動で入れる」で種目の欄が開き、検索欄にフォーカス', shown(w, R(w).querySelector('.k-picker')) && w.document.activeElement === Q(w));
-  //   2026-11-27 オーナー（本番 2026-11-26i）：手動を押しても他の入力方式が残っていた → 選んだら他の始め方は消す・閉じる手段は1つ
-  {
-    const st = R(w).querySelector('.k-start');
-    const vis = [...R(w).querySelectorAll('button')].filter((b) => shown(w, b)).map((b) => b.textContent);
-    const back = btn(st, '← 始め方に戻る');
-    ok('G9 ★手動を押すと「どう始めますか？」と3つが消え、［← 始め方に戻る］1つだけ（44px 以上）', !st.textContent.includes('どう始めますか？') && !st.querySelector('button.k-startbtn') && st.querySelectorAll('button').length === 1 && !!back && shown(w, back) && parseInt(back.style.minHeight, 10) >= 44, st.textContent);
-    ok('G9 ★開いている間は「＋ 種目を足す」も出さない（閉じる手段は1つ）', !vis.includes('＋ 種目を足す') && !vis.includes('前回の記録から') && !vis.includes('メモ・音声から') && !vis.includes('手動で入れる'), JSON.stringify(vis));
-    back.click(); await settle();
-    const st2 = R(w).querySelector('.k-start');
-    ok('G9 ★［← 始め方に戻る］で種目の欄と下の帯が閉じ、3つの始め方に戻る', !shown(w, R(w).querySelector('.k-picker')) && [...R(w).querySelectorAll('.k-pickbar')].every((b) => !shown(w, b)) && st2.textContent.includes('どう始めますか？') && st2.querySelectorAll('button.k-startbtn').length === 3 && !btn(st2, '← 始め方に戻る') && !shown(w, btn(R(w), '＋ 種目を足す')));
-  }
+  //   設計80：「手動で入れる」も全画面のシート。開いた直後はキーボードを出さない（2026-11-27 の［← 始め方に戻る］はシートの［×］に置き換え）
+  ok('G9 ★「手動で入れる」で全画面のシートが開き、検索欄にはフォーカスしない', !!SH(w) && w.document.activeElement !== Q(w) && !R(w).querySelector('.k-startback'));
+  SH(w).querySelector('.k-addx').click(); await settle();
+  const st2 = R(w).querySelector('.k-start');
+  ok('G9 ★［×］で閉じると3つの始め方のまま（「＋ 種目を足す」は隠したまま）', !SH(w) && st2.textContent.includes('どう始めますか？') && st2.querySelectorAll('button.k-startbtn').length === 3 && !shown(w, btn(R(w), '＋ 種目を足す')));
   btn(R(w).querySelector('.k-start'), '前回の記録から').click(); await settle();
   ok('G9 ★「前回の記録から」で過去の記録から写す画面へ', R(w).querySelector('.k-entrytitle').textContent === '過去の記録から写す');
 }
@@ -297,9 +298,8 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   btn(R(w).querySelector('.k-start'), '手動で入れる').click(); await settle();
   await typeQ(w, 'ベンチ');
   rows(w)[0].click(); await settle();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
   const st = R(w).querySelector('.k-start');
-  ok('G9b ★種目を足すと1件以上の表示（「どう始めますか？」も［← 始め方に戻る］も無く、「＋ 種目を足す」が出る・欄は閉じる）', names(w).length === 1 && !st.textContent.includes('どう始めますか？') && !btn(st, '← 始め方に戻る') && shown(w, btn(R(w), '＋ 種目を足す')) && !shown(w, R(w).querySelector('.k-picker')), JSON.stringify(names(w)) + ' ' + st.textContent);
+  ok('G9b ★種目を足すと1件以上の表示（「どう始めますか？」が無く、「＋ 種目を足す」が出る・シートは閉じる）', names(w).length === 1 && !st.textContent.includes('どう始めますか？') && shown(w, btn(R(w), '＋ 種目を足す')) && !SH(w), JSON.stringify(names(w)) + ' ' + st.textContent);
 }
 // ---- G10 種目が1件以上（2026-11-25 オーナー）：下は「＋ 種目を足す」だけ・上に［音声でセッションログを残す］1つ・休憩タイマーの行は出さない ----
 {

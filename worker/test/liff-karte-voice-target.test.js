@@ -14,6 +14,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { openAdd, search } from './_addex.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -123,12 +124,10 @@ function checkPlaced(label, w, x, exp) {
 {
   const w = boot();
   await openRecord(w);
-  R(w).querySelector('button.k-manualgo').click(); await settle();
-  const q = R(w).querySelector('input[aria-label="種目を探す"]'); q.value = 'ラットプル'; q.dispatchEvent(new w.Event('input', { bubbles: true })); await settle();
-  const sg = [...R(w).querySelectorAll('.k-suggest button')].find((b) => b.textContent.indexOf('ラットプルダウン') === 0);
+  await openAdd(R(w), settle);   // 設計80：「手動で入れる」＝全画面のシート
+  const sg = (await search(w, R(w), 'ラットプル', settle)).find((b) => b.textContent.indexOf('ラットプルダウン') === 0);
   ok('V1 手動：候補に「ラットプルダウン」', !!sg);
-  sg.click(); await settle();
-  w.document.querySelector('.k-picker-go').click(); await settle();
+  sg.click(); await settle();   // 押したら足して閉じる
   const before = draftOf(w).items;
   ok('V1 手動：種目1＝ラットプルダウン（空のセット1つ）', before.length === 1 && before[0].exercise === 'ラットプルダウン');
   const vb = R(w).querySelector('button.k-voicelog');

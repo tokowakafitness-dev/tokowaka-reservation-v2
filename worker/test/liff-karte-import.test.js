@@ -10,6 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { addByName } from './_addex.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -297,9 +298,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
 {
   const { w, sent } = boot();
   await openForm(w);
-  btn(R(w), '＋ 種目を足す').click();
-  pill(R(w), 'スクワット').click();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
+  await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
   R(w).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
   const chips = [...R(w).querySelectorAll('.k-memochips button')].map((x) => x.textContent);
   ok('M9-0 よく使うメモから「補助あり」「フォーム崩れ」を外す（33 のとき）', !chips.includes('補助あり') && !chips.includes('フォーム崩れ') && chips.includes('余裕あり'), chips.join(','));
@@ -327,9 +326,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   ok('M10-3 exerciseStats：無理やりを除く（セット数・推定の最大）', st.sets === 3 && st.maxE === 93.3 && st.best.w === 80, JSON.stringify(st));
   ok('M10-4 古い回は今までどおり（名前でまとめる・まとめ書き）', T.setLineOf(S_OLD.sets) === '80kg × 5' && T.exOrder(S_OLD).groups.length === 1);
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  pill(R(w), 'スクワット').click();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
+  await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
   ok('M11-1 ★前回の値：同じ名前の ord を「 ／ 」でつなぐ・無理やりも印つき', R(w).textContent.includes('前回 11/3：60kg × 10・100kg × 3（無理） ／ 50kg × 8（ドロップ 30kg × 10）'), R(w).textContent.slice(0, 400));
   const wIn = R(w).querySelector('input[aria-label="1セット目の重量"]'), rIn = R(w).querySelector('input[aria-label="1セット目の回数"]');
   ok('M12-1 ★1セット目は前回の全 ord の本セットのうち無理やりでない最大（60×10・100×3 ではない）', wIn.value === '60' && rIn.value === '10', wIn.value + '×' + rIn.value);

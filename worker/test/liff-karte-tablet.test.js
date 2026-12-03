@@ -43,7 +43,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin)\b/.test(sel));
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore)\b/.test(sel));   // 設計80：種目を足すのシート
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -142,6 +142,10 @@ function step2Dom(html) {
   x.querySelectorAll('button[aria-label$="実施済みにする"], .k-allchk, .k-donechk').forEach((e) => e.remove());
   //   2026-12-03 オーナー：種目の［外す］と ✎ の「このセットを消す」を外した（消すのは左へ滑らせる操作だけ）＝写しの側からも落として揃える
   x.querySelectorAll('button[aria-label$="を外す"], .k-setdel2').forEach((e) => e.remove());
+  //   設計80：画面の中の種目の欄（.k-picker）と下の帯（.k-pickbar）をやめ、全画面のシートに（［＋ 種目を足す］に k-addopen）＝写しの側からも落として揃える
+  x.querySelectorAll('.k-picker, .k-pickbar').forEach((e) => e.remove());
+  x.querySelectorAll('.k-addopen').forEach((e) => e.classList.remove('k-addopen'));
+  x.querySelectorAll('.k-trform.k-pickpad').forEach((e) => e.classList.remove('k-pickpad'));
   x.querySelectorAll('.k-sethead > span').forEach((e) => { if (e.textContent === '実施') e.remove(); });
   x.querySelectorAll('.k-excol .k-sub').forEach((e) => { e.textContent = e.textContent.replace(/（✓\d+）/, '').replace(/^実施（✓）/, '実施').replace(/^数字なし/, '実施'); });
   x.querySelectorAll('.k-exline').forEach((e) => { if (e.children.length === 1) e.replaceWith(e.firstElementChild); });
@@ -174,7 +178,7 @@ if (WRITE) {
   ok('T1a 写しは採ったときのまま（SHA-256）', sha(fx) === FX_CSS_SHA, sha(fx));
   const now = cssRules(SRC);
   const kept = now.filter((r) => !isNewRule(r) && !isLaterRule(r));
-  const old = fx.split('\n').map(STEP2_CSS);   // 設計78：セットの行の ✓ の列（44px）をやめた分だけ揃える
+  const old = fx.split('\n').map(STEP2_CSS).filter((r) => !/\.k-pickbar|\.k-pickpad/.test(r));   // 設計80：下の帯［選んだ種目を足す］とフォームの余白をやめた   // 設計78：セットの行の ✓ の列（44px）をやめた分だけ揃える
   const diff = old.map((r, i) => (r === kept[i] ? null : i + ': ' + r + '\n   → ' + kept[i])).filter(Boolean);
   ok('T1b ★既存の CSS の行が1文字も変わっていない（足したのは 768px 以上の @media か新しいクラスだけ）', kept.length === old.length && diff.length === 0, 'old=' + old.length + ' kept=' + kept.length + '\n' + diff.slice(0, 3).join('\n'));
   ok('T1c 足した行がある（2列の CSS）', now.some((r) => /^@media \(min-width:768px\)/.test(r)));

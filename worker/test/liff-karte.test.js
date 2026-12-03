@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { swipeLeft, exRow, setRow } from './_swipe.mjs';
+import { openAdd, setCont, findBig, addByName, done as addDone } from './_addex.mjs';
 // 2026-11-25：部位は開閉式の見出し（押すと中の種目）。見えていなければ部位を順に開いて探す
 const kPill = (root, t) => { const f = () => [...root.querySelectorAll('button.k-pill')].find((x) => x.textContent === t); let b = f(); if (b) return b; for (const g of [...root.querySelectorAll('button.k-partgroup')]) { const cur = [...root.querySelectorAll('button.k-partgroup')].find((x) => x.getAttribute('data-part') === g.getAttribute('data-part')); if (cur && cur.getAttribute('aria-expanded') !== 'true') cur.click(); b = f(); if (b) return b; } return undefined; };
 
@@ -470,20 +471,20 @@ async function fromPrev(root) {
   ok('10-17 ★トークン切れ：sessionStorage には記録の中身を入れず、端末の下書きに送った中身を固定', w.reloaded === 1 && !ss.includes('スクワット') && ld && ld.pending && ld.pending.payload.items.length === 1, ss);
 }
 {
-  //   種目の選び方：この方の最近の種目が上・まとめて足す・新しい名前
+  //   種目の選び方：この方の最近の種目が上・続けて足す（設計80：押したら足す。まとめて選んで足すはやめた）
   const { w } = trBoot(async (b) => (b.action === 'k_training' ? { success: true, karteSchema: 32, sessions: TR_HIST, best: [] } : { success: true }));
   w.confirm = () => true;
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
-  btn(root, '＋ 種目を足す').click();
-  const txt = root.textContent;
-  ok('10-18 この方の最近の種目が出る', txt.includes('この方の最近の種目'));
-  kPill(root, 'スクワット').click();
-  kPill(root, 'ベンチプレス').click();
-  btn(root, '選んだ 2 種目を足す').click(); await settle();
+  const sh = await openAdd(root, settle);
+  ok('10-18 この方の最近の種目が出る（最近のタブ）', !!sh && sh.querySelector('button.k-addtab.on').textContent === '最近' && !!sh.querySelector('button.k-addbig[data-name="スクワット"]'));
+  await setCont(w, root, true, settle);
+  await addByName(w, root, 'スクワット', settle);
+  await addByName(w, root, 'ベンチプレス', settle);
+  await addDone(root, settle);
   const it19 = (draftOf(w) || { items: [] }).items;
-  ok('10-19 ★まとめて足す・その種目の前回の値を1セット目に入れる（前回なしは空）', it19.length === 2 && String(it19[0].sets[0].w) === '40' && it19[1].sets[0].w === '', JSON.stringify(it19));
+  ok('10-19 ★続けて足す・その種目の前回の値を1セット目に入れる（前回なしは空）', it19.length === 2 && String(it19[0].sets[0].w) === '40' && it19[1].sets[0].w === '', JSON.stringify(it19));
   ok('10-19b ★開いているのは最後に足した種目だけ・ほかは1行に畳む（モック K3）', root.querySelectorAll('input[aria-label$="重量"]').length === 1 && !!root.querySelector('button.k-excol[aria-label="スクワットを開く"]'));
   root.querySelector('button.k-excol[aria-label="スクワットを開く"]').click(); await settle();
   ok('10-19c 畳んだ種目を押すと広がる（ほかは畳む）', root.querySelector('input[aria-label$="重量"]').value === '40' && !!root.querySelector('button.k-excol[aria-label="ベンチプレスを開く"]'));

@@ -11,6 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { openAdd, search } from './_addex.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -253,12 +254,9 @@ const one = (name, st = 'match') => ({ name, heard: name, note: '', sets: [{ sta
   const { w } = boot({ src: FULL });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click(); await settle();
-  const q = R(w).querySelector('input[aria-label="種目を探す"]');
-  q.value = 'ラットプル'; q.dispatchEvent(new w.Event('input', { bubbles: true })); await settle();
-  const pills = [...R(w).querySelectorAll('.k-picker button')].map((b) => b.textContent);
-  q.value = 'チンニング'; q.dispatchEvent(new w.Event('input', { bubbles: true })); await settle();
-  const pills2 = [...R(w).querySelectorAll('.k-picker button')].map((b) => b.textContent);
+  await openAdd(R(w), settle);   // 設計80：全画面のシートの検索
+  const pills = (await search(w, R(w), 'ラットプル', settle)).map((b) => b.textContent);
+  const pills2 = (await search(w, R(w), 'チンニング', settle)).map((b) => b.textContent);
   ok('N9 ★検索「チンニング」（別名）で正式名「懸垂」が出る', pills2.some((t) => t.indexOf('懸垂') === 0), pills2.slice(0, 12).join('|'));
   ok('N9 検索「ラットプル」で「ラットプルダウン」が出る', pills.some((t) => t.indexOf('ラットプルダウン') === 0));
 }

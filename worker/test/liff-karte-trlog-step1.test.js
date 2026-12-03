@@ -153,7 +153,7 @@ const discard = (w) => R(w).querySelector('button.k-trdiscard');
   await openRecord(w);
   const b = discard(w), form = R(w).querySelector('.k-trform');
   ok('D1 前提：記録の画面に下書き（2種目・社内メモ・お客様へ）が戻っている', R(w).classList.contains('k-entry') && !!R(w).querySelector('textarea.k-memo') && R(w).querySelector('textarea.k-memo').value === '見本の社内メモ');
-  ok('D1 ★捨てるボタンは記録の画面の一番下（種目の欄の帯の直前）・保存は見出しの右上（離れている）・44px', !!b && b.parentElement === form && b.nextElementSibling && b.nextElementSibling.classList.contains('k-pickbar') && !!R(w).querySelector('.k-entryhead .k-hsave') && !b.closest('.k-entryhead') && /min-height:\s*44px/.test(b.style.cssText));
+  ok('D1 ★捨てるボタンは記録の画面の一番下（設計80：下の帯はやめた＝フォームの最後の要素）・保存は見出しの右上（離れている）・44px', !!b && b.parentElement === form && form.lastElementChild === b && !!R(w).querySelector('.k-entryhead .k-hsave') && !b.closest('.k-entryhead') && /min-height:\s*44px/.test(b.style.cssText));
   const n0 = sent.length;
   b.click(); await settle();
   ok('D1 ★確認は1回・文に「保存済みの記録は消えません」', w.confirms.length === 1 && w.confirms[0].includes('保存済みの記録は消えません'), JSON.stringify(w.confirms));
