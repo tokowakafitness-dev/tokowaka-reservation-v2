@@ -185,12 +185,10 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   await openRecord(w);
   const head = () => exBlock(w, 0) && exBlock(w, 0).querySelector('button.k-exhead');
   ok('G6 開いた種目の見出しは押せるボタン（aria-expanded=true・⌄・44px）', !!head() && head().getAttribute('aria-expanded') === 'true' && head().textContent.includes('⌄') && w.getComputedStyle(head()).minHeight === '44px');
-  ok('G6 ★［外す］［≡］は見出しのボタンの外（押しても開閉しない）', !head().querySelector('button') && !!btn(exBlock(w, 0), '外す') && !head().contains(btn(exBlock(w, 0), '外す')) && !head().contains(exBlock(w, 0).querySelector('.k-grip')));
+  ok('G6 ★［外す］は見出しのボタンの外（押しても開閉しない）・≡ は出さない（2026-12-03 D6：長押しだけ）', !head().querySelector('button') && !!btn(exBlock(w, 0), '外す') && !head().contains(btn(exBlock(w, 0), '外す')) && !exBlock(w, 0).querySelector('.k-grip'));
   const wIn = exBlock(w, 0).querySelector('input[aria-label="2セット目の重量"]'); wIn.value = '52.5'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
   exBlock(w, 0).querySelector('button[aria-label="2セット目を実施済みにする"]').click(); await settle();   // 休憩を数え始める
-  exBlock(w, 0).querySelector('.k-grip').dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientY: 10, button: 0 }));
-  exBlock(w, 0).querySelector('.k-grip').dispatchEvent(new w.MouseEvent('pointerup', { bubbles: true, cancelable: true, clientY: 11, button: 0 })); await settle();
-  ok('G6 ★≡ を押しても閉じない（上へ／下へが出るだけ）', !!head() && draftOf(w).openEi === 0 && !!R(w).querySelector('.k-gripud'));
+  ok('G6 ★✓ を押しても閉じない（開いたまま）', !!head() && draftOf(w).openEi === 0);
   head().click(); await settle();
   ok('G6 ★同じ見出しを押すと閉じる＝どの種目も開いていない', R(w).querySelectorAll('.k-trform button.k-excol').length === 3 && !R(w).querySelector('button.k-exhead') && draftOf(w).openEi === -1 && !R(w).querySelector('input[aria-label="1セット目の重量"]'));
   ok('G6 ★閉じても入力中の値・✓・下書きは残る', draftOf(w).items[0].sets[1].w === '52.5' && draftOf(w).items[0].sets[1].done === true);

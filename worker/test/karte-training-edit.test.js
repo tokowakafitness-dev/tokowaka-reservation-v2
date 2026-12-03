@@ -353,35 +353,34 @@ env.KARTE_TRAINING_EDIT = 'on';
   d.prepare(`DELETE FROM karte_member_notes WHERE mnote_id = 'E32-M'`).run();
 }
 
-// ================= E40 直した人（トレーニングログの更新 D2・2026-12-03）：k_training の1回に edited_by・edited_at。会員のカルテには出ない =================
+// ================= E40 記録者（トレーニングログの更新 D2・2026-12-03 オーナー）：回の author_trainer_id は保存した人（本人確認の trainerId）。直しても元の人 =================
+//   ★Worker は変えない（画面が今の author_trainer_id を「記録者」と出す）。ここでは3つの書く経路で正しい人が入ることを入口から確かめる
 {
   clearRate();
-  const a = await add('U_t1', 'C4', dayOffset(-30), P1);
-  const t0 = findS(await tr('U_t1', 'C4'), a.sessionId);
-  ok('E40 ★直していない回には edited_by・edited_at が無い（担当だけ）', !!t0 && t0.author_trainer_id === 't1' && !('edited_by' in t0) && !('edited_at' in t0), JSON.stringify(t0 && Object.keys(t0)));
-  //   オーナーが直す（作者と違う人）→ 直した人＝オーナー・作者は t1 のまま
-  const r1 = await edit('U_OWN', { sessionId: a.sessionId, rev: 1, sessionDate: dayOffset(-30), items: P1.slice(1) });
-  const rv1 = q1(env, `SELECT changed_by, changed_at FROM karte_revisions WHERE row_id = ? AND reason = 'edit'`, a.sessionId);
-  const t1 = findS(await tr('U_t1', 'C4'), r1.sessionId);
-  ok('E40 ★直した回：edited_by＝控えの changed_by（オーナー）・edited_at＝changed_at・担当は元の作者のまま', r1.status === 200 && !!t1 && t1.edited_by === 'OWN' && t1.edited_at === Number(rv1.changed_at) && t1.author_trainer_id === 't1', JSON.stringify([r1, t1 && [t1.edited_by, t1.edited_at, t1.author_trainer_id], rv1]));
-  //   もう一度直す（作者本人）→ 最後に直した人
-  await new Promise((res) => setTimeout(res, 5));
-  const r2 = await edit('U_t1', { sessionId: r1.sessionId, rev: 1, sessionDate: dayOffset(-30), items: P1 });
-  const t2 = findS(await tr('U_t1', 'C4'), r2.sessionId);
-  const rv2 = q1(env, `SELECT changed_at FROM karte_revisions WHERE row_id = ? AND reason = 'edit'`, r1.sessionId);
-  ok('E40 ★2回直すと最後に直した人と時刻', r2.status === 200 && !!t2 && t2.edited_by === 't1' && t2.edited_at === Number(rv2.changed_at), JSON.stringify(t2 && [t2.edited_by, t2.edited_at]));
-  //   1件の読み直し（［編集］・設計62）にも付く。古い id から辿っても新しい回の直した人
-  const one = await call('U_t1', 'k_training', { customerId: 'C4', sessionId: a.sessionId });
-  ok('E40 ★1件の読み直し（古い id から辿る）の extra にも edited_by', one.status === 200 && one.extra && one.extra.session_id === r2.sessionId && one.extra.edited_by === 't1', JSON.stringify(one.extra && [one.extra.session_id, one.extra.edited_by]));
-  //   削除の控え（reason が edit でない）では付けない：別の回を消しても、他の回の直した人は変わらない
-  const b = await add('U_t1', 'C4', dayOffset(-31), P1);
-  const del = await call('U_t1', 'k_deleteTraining', { sessionId: b.sessionId, rev: 1, clientReqId: crid() });
-  const t3 = await tr('U_t1', 'C4');
-  ok('E40 削除した回は一覧に無く、他の回の直した人はそのまま', del.status === 200 && !findS(t3, b.sessionId) && findS(t3, r2.sessionId).edited_by === 't1', JSON.stringify(del));
-  //   ★会員のカルテ（お客様の画面・お客様の見え方の組み立て）には直した人も作者の ID も出さない
-  const mk = JSON.stringify(await buildMemberKarte(env, 'C4', {}));
-  const pv = JSON.stringify(await buildMemberKarte(env, 'C4', { includeIds: true }));
-  ok('E40 ★会員のカルテに edited_by・edited_at が出ない', !/edited_by|edited_at/.test(mk) && !/edited_by|edited_at/.test(pv), mk.slice(0, 300));
+  //   手入力（AI の振り分けを確かめて保存するのも同じ k_addTraining）：保存したトレーナー
+  const a = await add('U_t1', 'C3', dayOffset(-30), P1);
+  //   代わりに保存（オーナーが t1 の担当の会員の記録を入れる）：オーナー
+  const b = await add('U_OWN', 'C1', dayOffset(-31), P1);
+  //   別のトレーナー（C3 は担当なし＝t2 にも見える）
+  const c2 = await add('U_t2', 'C3', dayOffset(-32), P1);
+  //   要求に作者を混ぜても使わない（本人確認の人だけ）
+  const forged = await add('U_t2', 'C3', dayOffset(-33), P1, { authorTrainerId: 't1', author_trainer_id: 't1' });
+  const au = (sid) => (q1(env, `SELECT author_trainer_id FROM karte_tr_sessions WHERE session_id = ?`, sid) || {}).author_trainer_id;
+  ok('E40 ★手入力：記録者＝保存したトレーナー（t1）', a.status === 200 && au(a.sessionId) === 't1', JSON.stringify([a.status, au(a.sessionId)]));
+  ok('E40 ★代わりに保存：記録者＝保存したオーナー（会員の担当 t1 ではない）', b.status === 200 && au(b.sessionId) === 'OWN', JSON.stringify([b.status, au(b.sessionId)]));
+  ok('E40 ★別のトレーナー：記録者＝t2', c2.status === 200 && au(c2.sessionId) === 't2', JSON.stringify([c2.status, au(c2.sessionId)]));
+  ok('E40 ★要求に作者の鍵を混ぜても入らない（400）か、入っても本人（t2）', forged.status === 400 || (forged.status === 200 && au(forged.sessionId) === 't2'), JSON.stringify([forged.status, forged.detail, forged.sessionId && au(forged.sessionId)]));
+  //   過去分の取り込み（k_importDay）：取り込んだトレーナー
+  const im = await call('U_t2', 'k_importDay', { customerId: 'C3', sessionDate: dayOffset(-34), items: P1, clientReqId: crid() });
+  ok('E40 ★取り込み：記録者＝取り込んだトレーナー（t2）', im.status === 200 && !!im.sessionId && au(im.sessionId) === 't2', JSON.stringify([im.status, im.code, im.detail, im.sessionId && au(im.sessionId)]));
+  //   直す（オーナーが t1 の回を直す）：記録者は t1 のまま・直した人は控えにだけ
+  const r = await edit('U_OWN', { sessionId: a.sessionId, rev: 1, sessionDate: dayOffset(-30), items: P1.slice(1) });
+  const rv = q1(env, `SELECT changed_by FROM karte_revisions WHERE row_id = ? AND reason = 'edit'`, a.sessionId);
+  ok('E40 ★直しても記録者は元の人（t1）・直した人（OWN）は控えの changed_by だけ', r.status === 200 && au(r.sessionId) === 't1' && rv && rv.changed_by === 'OWN', JSON.stringify([r.status, au(r.sessionId), rv]));
+  //   画面が読む k_training の1回に、そのまま author_trainer_id が載る（新しい鍵は足さない）
+  const t = await tr('U_t1', 'C3');
+  const x = findS(t, r.sessionId), y = findS(t, c2.sessionId);
+  ok('E40 ★k_training の1回の author_trainer_id が記録者（直した回も t1・t2 の回は t2）', !!x && x.author_trainer_id === 't1' && !!y && y.author_trainer_id === 't2' && !('edited_by' in x), JSON.stringify([x && x.author_trainer_id, y && y.author_trainer_id]));
 }
 
 console.log(`${fail ? '❌' : '✅'} 保存した記録を直す（設計58・Worker） 検証: ${pass} passed / ${fail} failed`);

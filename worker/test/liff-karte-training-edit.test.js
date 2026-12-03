@@ -205,11 +205,14 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   const { w } = boot();
   await startEdit(w, 'S1');
   const lines = [...R(w).querySelectorAll('.k-exline')];
-  const okLines = lines.length === 3 && lines.every((l) => l.firstElementChild && l.firstElementChild.classList.contains('k-grip') && l.children[1].classList.contains('k-excol'));
+  //   2026-12-03 D6：≡ が無いので、右端の印（全部✓／実施）が無い畳んだ行は種目のボタンそのもの（.k-exline で包まない）
+  const okLines = lines.length >= 1 && lines.every((l) => l.firstElementChild && l.firstElementChild.classList.contains('k-excol'));
   const withChk = lines.filter((l) => l.querySelector('.k-allchk,.k-donechk'));
   const head = R(w).querySelector('.k-exhead');
-  ok('L33 ★直す画面の畳んだ行：つまみが左端・その右に種目（全部✓／実施は右端）', okLines && withChk.every((l) => l.lastElementChild.matches('.k-allchk,.k-donechk')), lines.map((l) => [...l.children].map((c) => c.className).join('|')).join(' / '));
-  ok('L33 ★直す画面の開いた種目の見出し：つまみが左端・その右に見出し・外すは右', !!head && head.parentNode.firstElementChild.classList.contains('k-grip') && head.parentNode.lastElementChild.textContent === '外す');
+  ok('L33 ★直す画面の畳んだ行：種目が左端（≡ は出さない・2026-12-03 D6）・全部✓／実施は右端', okLines && withChk.every((l) => l.lastElementChild.matches('.k-allchk,.k-donechk')), lines.map((l) => [...l.children].map((c) => c.className).join('|')).join(' / '));
+  ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・外すは右', !!head && head.parentNode.firstElementChild === head && head.parentNode.lastElementChild.textContent === '外す');
+  const eiRows = [...R(w).querySelectorAll('[data-ei]')];
+  ok('L33 ★直す画面も ≡ は0・種目の行（4）はどれも長押しで動かせる印（.k-lprow）', R(w).querySelectorAll('.k-grip').length === 0 && eiRows.length === 4 && eiRows.every((r) => r.classList.contains('k-lprow')), eiRows.length + ' / ' + R(w).querySelectorAll('.k-lprow').length);
 }
 
 // ================= L23 全部の ✓ を外すと送らない =================

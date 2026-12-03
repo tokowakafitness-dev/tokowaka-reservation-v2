@@ -16,7 +16,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
 const require = createRequire(join(homedir(), '.cache/claude-node/package.json'));
 const { JSDOM } = require('jsdom');
-const RAW = process.env.KARTE_SRC ? readFileSync(process.env.KARTE_SRC, 'utf8') : readFileSync(join(ROOT, 'liff/karte.js'), 'utf8');
+const RAW0 = process.env.KARTE_SRC ? readFileSync(process.env.KARTE_SRC, 'utf8') : readFileSync(join(ROOT, 'liff/karte.js'), 'utf8');
+//   2026-12-03（D6）：本番の記録の画面は ≡ を出さない（TR_GRIP_HANDLE＝false・長押しだけ＝liff-karte-trlog-step1 D6 が守る）。
+//   この検査は、つまみの仕組み（AI の確認画面は今も使う）と「戻す1行」の側が壊れていないことを守る＝記録の画面もつまみを出す版で通す
+const GRIP_RE = /^  var TR_GRIP_HANDLE = false;/m;
+const RAW = RAW0.replace(GRIP_RE, '  var TR_GRIP_HANDLE = true;');
 //   2026-11-21 本番は 'full'（D8＝同意の版 rec_ai-2026-11-21・決定0195）。検査は定数を置き換えて trial・full・不正値の3通りを通す
 const SCOPE_RE = /^  var AI_V2_SAVE_SCOPE = '[^']*';$/m;
 const SCOPE_LINES = RAW.match(new RegExp(SCOPE_RE.source, 'mg')) || [];
@@ -27,6 +31,7 @@ const BOGUS = withScope('Full');
 
 let pass = 0, fail = 0;
 function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
+ok('前提：本番は記録の画面の ≡ を出さない1行（false）・検査はそれを true に替えて通す', GRIP_RE.test(RAW0) && RAW !== RAW0);
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function settle() { for (let i = 0; i < 12; i++) await tick(); }
 async function nav() { await new Promise((r) => setTimeout(r, 40)); await settle(); }

@@ -1,4 +1,4 @@
-// トレーニングログの更新 段1（D1 捨てる・D2 直した人・D6 長押しで並べ替え・D10 題名を選んだ日に）：本番の liff/karte.js を jsdom で動かし、入口から通して値で確かめる・2026-12-03
+// トレーニングログの更新 段1（D1 捨てる・D2 記録者・D6 長押しで並べ替え（≡ は外す）・D10 題名を選んだ日に）：本番の liff/karte.js を jsdom で動かし、入口から通して値で確かめる・2026-12-03
 //   実行: node worker/test/liff-karte-trlog-step1.test.js
 //   ★1枚：line-booking/ops/training-log-update-and-rollout.md（会社リポジトリ）。身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空
 
@@ -115,24 +115,28 @@ const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return 
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
 
 
-// ================= D2 直した人（日別の記録・トレーナー画面だけ） =================
+// ================= D2 記録者（日別の記録・トレーナー画面だけ・2026-12-03 オーナー：「直した人」ではなく記録を実際に行った人） =================
 {
-  const s1 = S1(); s1.edited_by = 'T2'; s1.edited_at = Date.parse('2026-11-21T14:05:00+09:00');
+  //   S1 は T2 が記録（会員の担当は T1）。古い Worker が edited_by を送ってきても出さない
+  const s1 = S1(); s1.author_trainer_id = 'T2'; s1.edited_by = 'T1'; s1.edited_at = Date.parse('2026-11-21T14:05:00+09:00');
   const { w } = boot({ sessions: [s1, S2(), S3()] });
   w.state._allTrainers.push({ id: 'T2', name: '二郎' });
   await openList(w); await openDay(w, 'S1');
-  const eb = R(w).querySelector('.k-editedby');
-  ok('D2 ★直した回は「担当 ◯◯」の下に「直した人 △△・日時」', !!eb && eb.textContent === '直した人 二郎・11/21 14:05' && eb.previousElementSibling && eb.previousElementSibling.textContent === '担当 一郎', eb && eb.outerHTML);
+  const rc = R(w).querySelector('.k-recorder');
+  const day = rc && rc.parentNode;
+  ok('D2 ★開いた回に「記録者 ◯◯」（回の author_trainer_id＝T2。会員の担当 T1 ではない）', !!rc && rc.textContent === '記録者 二郎', rc && rc.outerHTML);
+  ok('D2 ★日別の記録に「担当」の語を出さない・直した人の行も無い', !!day && !day.textContent.includes('担当') && !R(w).querySelector('.k-editedby') && !day.textContent.includes('直した人'), day && day.textContent.slice(0, 200));
   await openDay(w, 'S1'); await openDay(w, 'S2');
-  ok('D2 ★直していない回は「担当」だけ（直した人の行が無い）', !R(w).querySelector('.k-editedby') && R(w).textContent.includes('担当 一郎'));
+  const rc2 = R(w).querySelector('.k-recorder');
+  ok('D2 ★別の回は、その回の記録者（T1＝一郎）', !!rc2 && rc2.textContent === '記録者 一郎', rc2 && rc2.textContent);
 }
 {
   //   名簿に無い人（辞めたトレーナー等）でも空にしない
-  const s1 = S1(); s1.edited_by = 'TX'; s1.edited_at = Date.parse('2026-11-21T09:00:00+09:00');
+  const s1 = S1(); s1.author_trainer_id = 'TX';
   const { w } = boot({ sessions: [s1] });
   await openList(w); await openDay(w, 'S1');
-  const eb = R(w).querySelector('.k-editedby');
-  ok('D2 名簿に無い人は「トレーナー」と出す（空にしない）', !!eb && eb.textContent === '直した人 トレーナー・11/21 09:00', eb && eb.textContent);
+  const rc = R(w).querySelector('.k-recorder');
+  ok('D2 名簿に無い記録者は「記録者 トレーナー」（空にしない）', !!rc && rc.textContent === '記録者 トレーナー', rc && rc.textContent);
 }
 
 // ================= D1 記入中の1回分をまるごと捨てる =================
@@ -226,7 +230,8 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   //   長押し（動かさない）→ 浮く → 指で下へ → 離すと順が変わる・離した後の click で開閉しない
   const { w } = boot();
   await openLP(w);
-  ok('D6 ★≡ つまみはそのまま残る（3つ）・行に長押しの印', R(w).querySelectorAll('.k-grip').length === 3 && R(w).querySelectorAll('.k-lprow').length === 3);
+  ok('D6 ★記録の画面に ≡ つまみが無い（0）・行に長押しの印（3）', R(w).querySelectorAll('.k-grip').length === 0 && R(w).querySelectorAll('.k-lprow').length === 3);
+  ok('D6 ★≡ が無いので「上へ／下へ」も出ていない', !R(w).querySelector('.k-gripud'));
   const nm = nameIn(w, 1), row = rowOf(w, 1);
   pev(w, nm, 'pointerdown', 80);
   await wait(200);
@@ -288,7 +293,7 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   await openLP(w);
   const blk = rowOf(w, 0);
   const inp = blk.querySelector('input[aria-label="1セット目の重量"]');
-  const cases = [['重量の入力欄', inp], ['外す', blk.querySelector('button.k-danger')], ['✓', blk.querySelector('button[aria-label="1セット目を実施済みにする"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')], ['畳んだ行のつまみ', rowOf(w, 1).querySelector('.k-grip')]];
+  const cases = [['重量の入力欄', inp], ['外す', blk.querySelector('button.k-danger')], ['✓', blk.querySelector('button[aria-label="1セット目を実施済みにする"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')]];
   for (const [label, t] of cases) {
     const d = pev(w, t, 'pointerdown', 20);
     await wait(LP_WAIT);
@@ -298,7 +303,7 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   }
   ok('D6 入力欄の上の pointerdown は止めない（打てる）', !pev(w, inp, 'pointerdown', 20).defaultPrevented); pev(w, inp, 'pointerup', 20);
   //   開いた種目の見出し（名前）は長押しできる
-  const blk2 = rowOf(w, 0);   // つまみを軽く押した＝描き直し（上へ／下へ）
+  const blk2 = rowOf(w, 0);
   pev(w, blk2.querySelector('.k-exhead .k-exname'), 'pointerdown', 20); await wait(LP_WAIT);
   ok('D6 ★開いた種目の見出し（名前）を長押しすると浮く', lifted(blk2));
   pev(w, blk2, 'pointerup', 20); await settle();
@@ -342,21 +347,26 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   ok('D6 種目が1つなら長押しの印が無い', R(w).querySelectorAll('.k-lprow').length === 0);
 }
 {
-  //   ≡ を外す1行（TR_GRIP_HANDLE を false）でも長押しで動かせる
-  const SRC2 = SRC.replace("  var TR_GRIP_HANDLE = true;", "  var TR_GRIP_HANDLE = false;");
-  ok('D6 前提：外すための1行がある', SRC2 !== SRC);
-  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  //   本番（TR_GRIP_HANDLE＝false）：長押しだけで上へも動かせる・離した後に「上へ／下へ」は出ない（つまみが無い＝軽く押す経路が無い）
+  ok('D6 前提：本番は ≡ を出さない1行', /^  var TR_GRIP_HANDLE = false;/m.test(SRC));
   const { w } = boot();
-  void dom;
-  //   同じ boot の身代わりで、ソースだけ差し替えて読み直す
+  await openLP(w);
+  const nm = nameIn(w, 1);
+  pev(w, nm, 'pointerdown', 80); await wait(LP_WAIT); pev(w, nm, 'pointermove', 10); pev(w, nm, 'pointerup', 10); await settle();
+  ok('D6 ★≡ なしでも長押しで上へ動かせる（スクワットを一番上へ）', JSON.stringify(order(w)) === '["スクワット","ベンチプレス","レッグプレス"]', JSON.stringify(order(w)));
+  ok('D6 ★動かした後も「上へ／下へ」は出ない・つまみは0のまま', !R(w).querySelector('.k-gripud') && R(w).querySelectorAll('.k-grip').length === 0);
+  //   長押しして動かさずに離す＝順は変わらない・「上へ／下へ」も出ない（軽く押す経路はつまみにしか無かった）
+  const nm2 = nameIn(w, 2);
+  pev(w, nm2, 'pointerdown', 140); await wait(LP_WAIT); pev(w, nm2, 'pointerup', 140); await wait(400); await settle();
+  ok('D6 長押しして動かさずに離す：順は変わらず「上へ／下へ」も出ない', JSON.stringify(order(w)) === '["スクワット","ベンチプレス","レッグプレス"]' && !R(w).querySelector('.k-gripud'));
+  //   戻す1行（true）にすると、つまみが3つ出る（戻せることを守る）
+  const SRC2 = SRC.replace("  var TR_GRIP_HANDLE = false;", "  var TR_GRIP_HANDLE = true;");
+  ok('D6 前提：戻すための1行がある', SRC2 !== SRC);
   const w2 = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true }).window;
   Object.assign(w2, { idToken: w.idToken, EDGE_URL: w.EDGE_URL, state: w.state, alerts: [], alert: () => {}, confirms: [], confirm: () => true, __karteReload: () => {}, liff: w.liff, cfg: w.cfg, fetch: w.fetch });
   w2.eval(SRC2);
   await openLP(w2);
-  ok('D6 ★≡ を外すと つまみは0・長押しの印は3', w2.document.querySelectorAll('.k-grip').length === 0 && w2.document.querySelectorAll('.k-lprow').length === 3);
-  const nm = w2.document.querySelector('[data-ei="1"] .k-exname');
-  pev(w2, nm, 'pointerdown', 80); await wait(LP_WAIT); pev(w2, nm, 'pointermove', 10); pev(w2, nm, 'pointerup', 10); await settle();
-  ok('D6 ★≡ を外しても長押しで上へ動かせる（スクワットを一番上へ）', JSON.stringify(order(w2)) === '["スクワット","ベンチプレス","レッグプレス"]', JSON.stringify(order(w2)));
+  ok('D6 ★戻す1行で つまみは3・長押しの印も3', w2.document.querySelectorAll('.k-grip').length === 3 && w2.document.querySelectorAll('.k-lprow').length === 3);
 }
 
 {
