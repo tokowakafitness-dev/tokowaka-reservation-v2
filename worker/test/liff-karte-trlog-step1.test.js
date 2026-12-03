@@ -190,5 +190,26 @@ const discard = (w) => R(w).querySelector('button.k-trdiscard');
   ok('D1 ★直す画面（保存済みの記録を直す）には捨てるボタンを出さない', R(w2).querySelector('.k-entrytitle').textContent.includes('の記録を直す') && !discard(w2));
 }
 
+// ================= D10 記録の画面の題名を選んだ日に合わせる =================
+{
+  const title = (w) => (R(w).querySelector('.k-entrytitle') || {}).textContent;
+  const { w } = boot();
+  seed(w);
+  await openRecord(w);
+  ok('D10 ★今日の下書き：題名は「今日の記録」', title(w) === '今日の記録', title(w));
+  const di = R(w).querySelector('input.k-dateover');
+  di.value = '2026-12-01'; di.dispatchEvent(new w.Event('change')); await settle();
+  ok('D10 ★見出しの日付で 12/1 を選ぶと「12/1 の記録」・下書きの日付も 12/1', title(w) === '12/1 の記録' && JSON.parse(w.localStorage.getItem(DKEY)).sessionDate === '2026-12-01', title(w));
+  btn(R(w), '今日にする').click(); await settle();
+  ok('D10 ★「今日にする」で「今日の記録」に戻る', title(w) === '今日の記録', title(w));
+  const { w: w2 } = boot();
+  seed(w2, { sessionDate: '2026-11-03' });
+  await openRecord(w2);
+  ok('D10 ★前の日の下書きを開き直すと、その日の題名（11/3 の記録）', title(w2) === '11/3 の記録', title(w2));
+  const { w: w3 } = boot();
+  await startEdit(w3, 'S1');
+  ok('D10 直す画面の題名は今のまま（11/20(金) の記録を直す）', title(w3) === '11/20(金) の記録を直す', title(w3));
+}
+
 console.log(`${fail ? '❌' : '✅'} トレーニングログの更新 段1（liff） 検証: ${pass} passed / ${fail} failed`);
 if (fail) process.exit(1);

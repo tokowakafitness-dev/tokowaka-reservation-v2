@@ -108,10 +108,12 @@ const R = (w) => w.document.getElementById('karteRoot');
 async function openAt(w, tab, cid) { w.KarteUI.open(cid || 'C1', cid === 'C2' ? NAME2 : NAME, tab); await settle(); }
 
 //   ★写しを採った後に、別の設計で意図して足したものだけを外してから比べる（写しは採り直さない＝SHA は今のまま）
-//     トレーニングログの更新 段1（2026-12-03）：D1 記録の画面のいちばん下の「この回の入力を捨てる」
+//     トレーニングログの更新 段1（2026-12-03）：D1 記録の画面のいちばん下の「この回の入力を捨てる」・D10 記録の画面の題名
 function intendedOut(root) {
   const c = root.cloneNode(true);
   c.querySelectorAll('.k-trdiscard').forEach((x) => x.remove());
+  //   D10：記録の画面の題名を選んだ日に（写しを採ったときは「今日の記録を入れる」の固定）
+  c.querySelectorAll('.k-entrytitle').forEach((x) => { if (/^(今日の記録|\d{1,2}\/\d{1,2} の記録)$/.test(x.textContent)) x.textContent = '今日の記録を入れる'; });
   return c;
 }
 //   スマホの DOM の写し：要素の順・タグ・全部の属性・文字（カルテの中身すべて）

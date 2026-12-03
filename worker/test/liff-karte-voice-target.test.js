@@ -191,7 +191,7 @@ async function toReview(w, entrySel, text) {
   const go2 = R(w).querySelector('button.k-rvput');
   ok('V5 短くすると押せる・理由は消える（押せるときの説明も出さない・設計65）', go2.disabled === false && !R(w).querySelector('.k-rvwhy') && !barOf(w).textContent.includes('超えます') && !barOf(w).textContent.includes('押すと'));
   go2.click(); await nav();
-  ok('V5 押すと記録の画面に戻り、短くした文章が社内メモに入る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && (draftOf(w).memo || '').includes('架空の短い指導') && (draftOf(w).memo || '').length <= 4000);
+  ok('V5 押すと記録の画面に戻り、短くした文章が社内メモに入る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録' && (draftOf(w).memo || '').includes('架空の短い指導') && (draftOf(w).memo || '').length <= 4000);
 }
 // ---- V6 いまの社内メモと足して超える＝内訳を出す ----
 {
@@ -218,7 +218,7 @@ async function toReview(w, entrySel, text) {
   R(w).querySelector('button.k-rvput').click(); await nav();
   ok('V7 原因が解けたら押せて「後ろに足す」へ・★前の理由は残さない', !!btn(R(w), 'いまの入力の後ろに足す') && !R(w).textContent.includes('前回の保存の結果を確かめるまで'));
   btn(R(w), 'いまの入力の後ろに足す').click(); await nav();
-  ok('V7 入る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && draftOf(w).items.length === 3);
+  ok('V7 入る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録' && draftOf(w).items.length === 3);
 }
 // ---- V8 ★一時保存から復元（記録の画面に戻って開き直す →「続ける」）→ 押すと入る（種目なし／手動の種目あり） ----
 for (const pre of [false, true]) {
@@ -240,7 +240,7 @@ for (const pre of [false, true]) {
     ok(label + '：★「後ろに足す」のカードを見える所へ動かす', !!ak && sc.includes(ak));
     btn(R(w), 'いまの入力の後ろに足す').click(); await nav();
   }
-  ok(label + '：記録の画面に戻り、種目と社内メモが入る・一時保存は消える', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && JSON.stringify(draftOf(w).items.map((i) => i.exercise)) === JSON.stringify((pre ? ['ラットプルダウン'] : []).concat(['ベンチプレス', 'スクワット'])) && draftOf(w).memo === DAY_LINES.join('\n') && !Object.keys(w.localStorage).some((k) => k.indexOf('karte_ai_review_v1:') === 0));
+  ok(label + '：記録の画面に戻り、種目と社内メモが入る・一時保存は消える', R(w).querySelector('.k-entrytitle').textContent === '今日の記録' && JSON.stringify(draftOf(w).items.map((i) => i.exercise)) === JSON.stringify((pre ? ['ラットプルダウン'] : []).concat(['ベンチプレス', 'スクワット'])) && draftOf(w).memo === DAY_LINES.join('\n') && !Object.keys(w.localStorage).some((k) => k.indexOf('karte_ai_review_v1:') === 0));
 }
 
 // ---- V9 （16:48 のスクショ）有効なセットが0の種目（全部「?」）があっても止めない：設計50 §5-10 の2どおり数字なしの種目（doneOnly:false）として入り、種目のメモは社内メモへ。復元の有無の両方 ----
@@ -257,7 +257,7 @@ for (const restore of [false, true]) {
   R(w).querySelector('button.k-rvput').click(); await nav();
   btn(R(w), 'いまの入力の後ろに足す').click(); await nav();
   const d = draftOf(w);
-  ok(label + '：★記録の画面に入る・デッドバグは数字なしの種目・メモは社内メモ', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && JSON.stringify(d.items[1]) === JSON.stringify({ exercise: 'デッドバグ', sets: [], fromMemo: true, doneOnly: false }) && d.memo.includes('デッドバグ：架空の体幹のメモ'), JSON.stringify(d.items[1]));
+  ok(label + '：★記録の画面に入る・デッドバグは数字なしの種目・メモは社内メモ', R(w).querySelector('.k-entrytitle').textContent === '今日の記録' && JSON.stringify(d.items[1]) === JSON.stringify({ exercise: 'デッドバグ', sets: [], fromMemo: true, doneOnly: false }) && d.memo.includes('デッドバグ：架空の体幹のメモ'), JSON.stringify(d.items[1]));
 }
 
 // ---- V10 関門②：直せば解ける理由（お客様に見える欄に入りきらない）は、直したら消える／直しても解けない理由（前回の保存の結果待ち）は残る ----
@@ -273,7 +273,7 @@ for (const restore of [false, true]) {
   const m = R(w).querySelector('textarea.k-rvmsg'); m.value = '短'; m.dispatchEvent(new w.Event('input', { bubbles: true })); await settle();
   ok('V10 ★直したら帯の理由も上の理由も消える・ボタンは押せる', !R(w).querySelector('.k-rvperr') && !R(w).querySelector('.k-msg.bad') && R(w).querySelector('button.k-rvput').disabled === false);
   R(w).querySelector('button.k-rvput').click(); await nav();
-  ok('V10 押すと入る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && draftOf(w).member.message === 'え'.repeat(395) + '\n短');
+  ok('V10 押すと入る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録' && draftOf(w).member.message === 'え'.repeat(395) + '\n短');
 }
 {
   const w = boot();

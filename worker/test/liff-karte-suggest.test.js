@@ -313,7 +313,7 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   ok('G10 ★下に「＋ 音声・メモを追加で取り込む」「前回から写す」が無い', !R(w).querySelector('.k-more button') && !R(w).querySelector('button.k-pickgo') && !!btn(R(w), '＋ 種目を足す'));
   ok('G10 ★休憩タイマー・終了音の切り替えは出さない', ![...R(w).querySelectorAll('button')].some((b) => /^(休憩タイマー|終了音)/.test(b.textContent)) && !R(w).querySelector('select[aria-label$="の休憩の秒数"]'));
   vb[0].click(); await settle();
-  ok('G10 音声のボタンで取り込みの画面へ', !!R(w).querySelector('.k-entrytitle') && R(w).querySelector('.k-entrytitle').textContent !== '今日の記録を入れる');
+  ok('G10 音声のボタンで取り込みの画面へ', !!R(w).querySelector('.k-entrytitle') && R(w).querySelector('.k-entrytitle').textContent !== '今日の記録');
 }
 // ---- G11 既存の種目・メモ・お客様へがある状態で追加の取り込み → 既存は残り、後ろに足される・記録の画面に戻る ----
 for (const [label, o] of [['AI 無効', { aiDraft: false }], ['同意なし', { aiDraft: true, aiConsent: 'none' }]]) {
@@ -331,7 +331,7 @@ for (const [label, o] of [['AI 無効', { aiDraft: false }], ['同意なし', { 
   btn(R(w), 'いまの入力の後ろに足す').click(); await new Promise((r) => setTimeout(r, 40)); await settle();
   const d = draftOf(w);
   ok('G11 ★' + label + '：既存の種目は残り、後ろに足される・社内メモとお客様に見える欄はそのまま', JSON.stringify(d.items.map((x) => x.exercise)) === '["ベンチプレス","スクワット"]' && d.items[0].sets[0].w === '40' && d.memo === '既存の社内メモ' && d.member.message === '既存のお客様へ' && d.member.todo[0] === '既存の宿題', JSON.stringify(d));
-  ok('G11 ' + label + '：取り込みの後は記録の画面に戻る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる');
+  ok('G11 ' + label + '：取り込みの後は記録の画面に戻る', R(w).querySelector('.k-entrytitle').textContent === '今日の記録');
 }
 
 console.log(`liff-karte-suggest: ${pass} passed, ${fail} failed`);

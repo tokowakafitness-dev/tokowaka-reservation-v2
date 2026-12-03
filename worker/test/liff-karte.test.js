@@ -970,7 +970,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
-  ok('18-0 ★今日の記録は専用の画面（ネイビーの見出し・名前と日付・下のタブは隠す）', root.classList.contains('k-entry') && root.querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && / 様 ／ \d+\/\d+\(.\)/.test(root.querySelector('.k-entrydate').textContent) && w.getComputedStyle(root.querySelector('.k-tabs')).display === 'none');
+  ok('18-0 ★今日の記録は専用の画面（ネイビーの見出し・名前と日付・下のタブは隠す）', root.classList.contains('k-entry') && root.querySelector('.k-entrytitle').textContent === '今日の記録' && / 様 ／ \d+\/\d+\(.\)/.test(root.querySelector('.k-entrydate').textContent) && w.getComputedStyle(root.querySelector('.k-tabs')).display === 'none');
   root.querySelector('button.k-pickgo').click(); await settle();
   const cards = () => [...root.querySelectorAll('button.k-pick')];
   const items = () => (draftOf(w) || { items: [] }).items;
