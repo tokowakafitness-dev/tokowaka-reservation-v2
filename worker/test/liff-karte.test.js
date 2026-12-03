@@ -970,7 +970,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
-  ok('18-0 ★今日の記録は専用の画面（ネイビーの見出し・名前と日付・下のタブは隠す）', root.classList.contains('k-entry') && root.querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && / 様 ／ \d+\/\d+\(.\)/.test(root.querySelector('.k-entrydate').textContent) && w.getComputedStyle(root.querySelector('.k-tabs')).display === 'none');
+  ok('18-0 ★今日の記録は専用の画面（ネイビーの見出し・名前と日付・下のタブは隠す）', root.classList.contains('k-entry') && root.querySelector('.k-entrytitle').textContent === '今日の記録' && / 様 ／ \d+\/\d+\(.\)/.test(root.querySelector('.k-entrydate').textContent) && w.getComputedStyle(root.querySelector('.k-tabs')).display === 'none');
   root.querySelector('button.k-pickgo').click(); await settle();
   const cards = () => [...root.querySelectorAll('button.k-pick')];
   const items = () => (draftOf(w) || { items: [] }).items;
@@ -1050,7 +1050,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   const rows = () => [...root.querySelectorAll('.k-dayrow')];
   ok('19-4 日別の記録：日付（曜日）・種目の数・部位の印、最初は閉じている', rows().length === 2 && rows()[0].textContent.includes('11/1(日)') && rows()[0].getAttribute('aria-expanded') === 'false');
   rows()[1].click(); await settle();
-  ok('19-5 押すと中身（担当・重量×回数）と削除が開く', rows()[1].getAttribute('aria-expanded') === 'true' && root.querySelector('.k-daycard').textContent.includes('担当 ') && !!btn(root.querySelector('.k-daycard'), '削除'));
+  ok('19-5 押すと中身（記録者・重量×回数）と削除が開く', rows()[1].getAttribute('aria-expanded') === 'true' && root.querySelector('.k-daycard').textContent.includes('記録者 ') && !root.querySelector('.k-daycard').textContent.includes('担当 ') && !!btn(root.querySelector('.k-daycard'), '削除'));
   [...root.querySelectorAll('.k-daycard button.k-pill')].find((x) => x.textContent === '背中').click(); await settle();
   ok('19-6 部位で絞れる', rows().length === 1 && rows()[0].textContent.includes('11/1'));
   w.KarteUI.open('C1', '会員', 'notes'); await settle();

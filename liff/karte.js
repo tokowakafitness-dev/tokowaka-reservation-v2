@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -354,6 +354,8 @@
     '#karteRoot .k-toast{font-size:14px;font-weight:700;color:var(--k-acc);background:var(--k-acc-l);border-radius:10px;padding:8px 10px;margin:0 0 8px;}',
     //   ---- 設計38：メモから取り込む・補助/無理やり/ドロップ/実施
     //   畳んだ種目の行：開くボタンの右に「全部✓」「実施した」（1種目1タップで確かめる）
+    '#karteRoot .k-lprow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',   // D6：長押しで iPhone の文字選択・メニューを出さない
+    '#karteRoot .k-lprow input,#karteRoot .k-lprow textarea,#karteRoot .k-lprow select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}',   // ★入力欄は今までどおり選べる・打てる
     '#karteRoot .k-exline{display:flex;align-items:center;gap:6px;margin-bottom:10px;}',   // 2026-11-25 オーナー：つまみは左・全部✓は右・どちらも小さく（行の高さに伸ばさない）
     '#karteRoot .k-exline .k-excol{margin-bottom:0;flex:1;min-width:0;}',
     '#karteRoot .k-allchk{flex:none;min-width:44px;min-height:44px;padding:0 6px;border-radius:10px;border:1px solid var(--k-acc);background:var(--k-acc-l);color:var(--k-acc);font-size:12px;font-weight:700;font-family:inherit;white-space:nowrap;}',
@@ -2451,7 +2453,7 @@
     rest.iv = setInterval(restTick, 500); restTick();
   }
   // ---------------------------------------------------------------- 設計53：種目の順番を「≡ つまみ」で入れ替える
-  //   ★長押しは使わない（LINE の中の画面で文字選択・スクロールとぶつかる）。スクロールを止めるのはつまみの上だけ（touch-action:none）
+  //   ★2026-12-03（D6）から記録の画面はつまみを出さず、行の長押し（lpBind）だけ。つまみは AI の確認画面に残る（スクロールを止めるのはつまみの上だけ＝touch-action:none）
   //   ★軽く押す（6px 未満）と「上へ／下へ」が出る・矢印キーでも動く＝支援技術・ドラッグが動かない端末の代わり
   function moveIndex(arr, from, to) {
     var a = (arr || []).slice();
@@ -2468,8 +2470,133 @@
     return i;
   }
   var GRIP_MOVE_PX = 6, GRIP_EDGE_PX = 56;
+  var TR_GRIP_HANDLE = false;   // D6：記録の画面の ≡ つまみは出さない（2026-12-03 オーナー：長押しだけで並べ替える）。戻すときはこの1行を true にする（AI の確認画面のつまみは別）
   var gripDrag = null;   // 動かしている途中のつまみ（同時に1つ）。保存の入口で捨てる（関門① 2）
-  function gripCancel() { if (gripDrag) { var g = gripDrag; gripDrag = null; g.end(false); } }
+  function gripCancel() { lpCancel(); if (gripDrag) { var g = gripDrag; gripDrag = null; g.end(false); } }
+  /**
+   * 並べ替えのドラッグを始める（つまみ≡ と D6 の長押しで同じ仕組み）。b＝指を捕まえる要素（つまみ／長押しした行）
+   *   lifted＝真なら始めた時点で行を浮かせる（長押し）。偽なら GRIP_MOVE_PX 動いてから浮かせる（つまみ・軽く押すと上へ／下へ）
+   *   ★押している間はページを縦に動かさない（touchmove を止める＝長押しで浮いた行が指に付く。つまみは touch-action:none で元から動かない）
+   */
+  function gripBegin(o, b, e, lifted) {
+    var rows = o.rows(), row = rows[o.index], y0 = e.clientY, moved = false, to = o.index, raf = 0, lastY = e.clientY, pid = e.pointerId;
+    var ctx0 = o.ctx ? o.ctx() : null;   // ★始めたときの画面・配列（落とすときに同じかを確かめる＝関門② 1 の二重の守り）
+    if (!row) return;
+    var sc = o.scroller, scroll0 = sc ? sc.scrollTop : 0;
+    function lift() { moved = true; try { if (document.activeElement && document.activeElement !== b) document.activeElement.blur(); } catch (x) {} row.style.position = 'relative'; row.style.zIndex = '5'; row.style.boxShadow = '0 6px 18px rgba(0,0,0,.18)'; }
+    function place(y) {
+      var dy = y - y0 + ((sc ? sc.scrollTop : 0) - scroll0);
+      row.style.transform = 'translateY(' + dy + 'px)';
+      var n = 0;
+      rows.forEach(function (r, i) { if (i === o.index) return; var rc = r.getBoundingClientRect(); if (y > rc.top + rc.height / 2) n++; r.style.outline = ''; });
+      to = n;
+      var tgt = rows.filter(function (r, i) { return i !== o.index; })[Math.min(n, rows.length - 2)];
+      if (tgt) tgt.style.outline = '2px dashed var(--k-acc)';
+    }
+    function edge() {
+      raf = 0;
+      if (!gripDrag || !moved || !sc) return;
+      var rc = sc.getBoundingClientRect(), d = lastY < rc.top + GRIP_EDGE_PX ? -8 : lastY > rc.bottom - GRIP_EDGE_PX ? 8 : 0;
+      if (d) { sc.scrollTop += d; place(lastY); raf = (window.requestAnimationFrame || setTimeout)(edge); }
+    }
+    function mv(ev) {
+      if (!gripDrag || gripDrag.btn !== b) return;
+      lastY = ev.clientY;
+      if (!moved && Math.abs(ev.clientY - y0) < GRIP_MOVE_PX) return;
+      if (!moved) lift();
+      place(ev.clientY);
+      if (!raf) raf = (window.requestAnimationFrame || setTimeout)(edge);
+    }
+    function tm(ev) { if (gripDrag && gripDrag.btn === b) { try { ev.preventDefault(); } catch (x) {} } }
+    function up() { if (gripDrag && gripDrag.btn === b) { gripDrag = null; end(true); } }
+    function cancel() { if (gripDrag && gripDrag.btn === b) { gripDrag = null; end(false); } }
+    function end(apply) {
+      b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('touchmove', tm, { passive: false });
+      try { if (pid != null && b.releasePointerCapture) b.releasePointerCapture(pid); } catch (x) {}
+      rows.forEach(function (r) { r.style.outline = ''; });
+      row.style.transform = ''; row.style.zIndex = ''; row.style.boxShadow = ''; row.style.position = '';
+      if (!apply) return;
+      //   ★画面を離れた・描き直した・配列が替わった・別のお客様＝何もしない
+      if (!b.isConnected) return;
+      if (ctx0) { var c1 = o.ctx(); if (!c1 || c1.items !== ctx0.items || c1.cid !== ctx0.cid) return; }
+      if (!moved) { o.onTap(); return; }
+      if (to !== o.index && o.canMove()) o.onMove(o.index, to, false);   // ★保存の送信中などは配列を変えない
+    }
+    gripDrag = { btn: b, end: end };
+    if (lifted) lift();
+    try { if (pid != null) b.setPointerCapture(pid); } catch (x) {}
+    b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', cancel);
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cancel);
+    document.addEventListener('touchmove', tm, { passive: false });
+  }
+  //   ---- D6（2026-12-03）：種目の行を長押しすると浮いて指で動かせる（中身は gripBegin＝つまみと同じ・GRIP_EDGE_PX の自動の送りも同じ）
+  //     ★長押しを始めない所：入力欄・選ぶ欄・リンク・行を開く／閉じる以外のボタン（つまみ・外す・✓・✎ 等）・セットの行・セットを足す行・メモの欄・上へ／下へ
+  //     ★押している間に LP_SLOP_PX より動いた・画面が動いた・指を離した＝スクロールか軽く押した（始めない）。動かなかったら LP_MS で浮かせる
+  //     ★iPhone の長押しの文字選択・メニューは、行の CSS（.k-lprow）と contextmenu・selectstart で止める（入力欄は止めない）
+  var LP_MS = 450, LP_SLOP_PX = 8;
+  var lpArm = null;   // 長押しを待っている途中（同時に1つ）
+  function lpCancel() { if (lpArm) { var a = lpArm; lpArm = null; a.off(); } }
+  function lpSkip(t, rowEl) {
+    for (var n = t; n && n !== rowEl; n = n.parentNode) {
+      if (n.nodeType !== 1) continue;
+      var tg = n.tagName, cl = n.classList;
+      if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || tg === 'A' || tg === 'LABEL' || n.isContentEditable) return true;
+      if (tg === 'BUTTON' && !(cl && (cl.contains('k-excol') || cl.contains('k-exhead')))) return true;
+      if (cl && (cl.contains('k-setrow') || cl.contains('k-addrow') || cl.contains('k-setnote') || cl.contains('k-gripud') || cl.contains('k-undo') || cl.contains('k-restbar') || cl.contains('k-regcard'))) return true;
+    }
+    return false;
+  }
+  function lpSwallowClick(box) {
+    //   浮かせた行から指を離した直後の click（行を開く／閉じるボタンに届く）を1回だけ捨てる＝開閉しない
+    //   ★指を離した時点から 350ms・並べ替えの一覧（box）の中の click だけ（保存など他の所は捨てない）
+    function h(ev) { if (!box || !box.contains(ev.target)) return; off(); try { ev.preventDefault(); ev.stopPropagation(); } catch (x) {} }
+    function off() { document.removeEventListener('click', h, true); }
+    document.addEventListener('click', h, true);
+    setTimeout(off, 350);
+  }
+  function lpBind(rowEl, o) {
+    rowEl.classList.add('k-lprow');
+    rowEl.addEventListener('contextmenu', function (e) { if (!lpSkip(e.target, rowEl)) { try { e.preventDefault(); } catch (x) {} } });
+    rowEl.addEventListener('selectstart', function (e) { if (!lpSkip(e.target, rowEl)) { try { e.preventDefault(); } catch (x) {} } });
+    //   ★関門②：touchmove を止める受け口は指が触れる前から行に置く（触れた後に足した受け口では、ブラウザがスクロールを先に決めて止められず pointercancel になる）。
+    //     止めるのは、この行が浮いている間だけ（待っている間・浮いていない行は止めない＝スクロールのまま）
+    rowEl.addEventListener('touchmove', function (e) { if (gripDrag && gripDrag.btn === rowEl) { try { e.preventDefault(); } catch (x) {} } }, { passive: false });
+    rowEl.addEventListener('pointerdown', function (e) {
+      if (e.button != null && e.button > 0) return;
+      if (gripDrag || lpArm || !o.canMove() || lpSkip(e.target, rowEl)) return;
+      //   ★ここでは preventDefault しない（そのまま縦に動かせばスクロールになる）
+      var x0 = e.clientX || 0, y0 = e.clientY, pid = e.pointerId, sc = o.scroller, s0 = sc ? sc.scrollTop : 0;
+      var arm = { t: 0, off: off };
+      function off() {
+        clearTimeout(arm.t);
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', off); document.removeEventListener('pointercancel', off);
+        if (sc) sc.removeEventListener('scroll', onSc);
+        if (lpArm === arm) lpArm = null;
+      }
+      function mv(ev) { if (Math.abs(ev.clientY - y0) > LP_SLOP_PX || Math.abs((ev.clientX || 0) - x0) > LP_SLOP_PX) off(); }
+      function onSc() { if (Math.abs(sc.scrollTop - s0) > 2) off(); }
+      arm.t = setTimeout(function () {
+        off();
+        if (!rowEl.isConnected || gripDrag || !o.canMove()) return;
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (x) {}
+        var box = rowEl.parentNode;
+        gripBegin(o, rowEl, { clientY: y0, pointerId: pid }, true);
+        if (gripDrag && gripDrag.btn === rowEl) {
+          //   指を離した（capture＝gripBegin の up より先）ときだけ、直後の click を捨てる準備をする。途中で捨てた（保存・画面移動）なら何もしない
+          var off0 = function () { document.removeEventListener('pointerup', up0, true); document.removeEventListener('pointercancel', off0, true); };
+          var up0 = function () { off0(); if (gripDrag && gripDrag.btn === rowEl) lpSwallowClick(box); };
+          document.addEventListener('pointerup', up0, true);
+          document.addEventListener('pointercancel', off0, true);   // 関門②：取り消しでも残さない
+          var end0 = gripDrag.end; gripDrag.end = function (apply) { off0(); end0(apply); };   // 保存・画面移動で捨てたときも外す
+        }
+      }, LP_MS);
+      lpArm = arm;
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', off); document.addEventListener('pointercancel', off);
+      if (sc) sc.addEventListener('scroll', onSc, { passive: true });
+    });
+  }
   /**
    * つまみ（≡）を作る。o = { label, index, count, rows()（並びの行の要素・同じ順）, canMove()（偽なら動かさない）, onMove(from, to), onTap(), scroller }
    *   ドラッグの間は描き直さない（入力欄を作り直さない）。落としたときだけ onMove を呼ぶ
@@ -2488,52 +2615,7 @@
       if (e.button != null && e.button > 0) return;
       if (!o.canMove() || gripDrag) return;
       try { e.preventDefault(); } catch (x) {}
-      var rows = o.rows(), row = rows[o.index], y0 = e.clientY, moved = false, to = o.index, raf = 0, lastY = e.clientY, pid = e.pointerId;
-      var ctx0 = o.ctx ? o.ctx() : null;   // ★始めたときの画面・配列（落とすときに同じかを確かめる＝関門② 1 の二重の守り）
-      if (!row) return;
-      var sc = o.scroller, scroll0 = sc ? sc.scrollTop : 0;
-      function place(y) {
-        var dy = y - y0 + ((sc ? sc.scrollTop : 0) - scroll0);
-        row.style.transform = 'translateY(' + dy + 'px)';
-        var n = 0;
-        rows.forEach(function (r, i) { if (i === o.index) return; var rc = r.getBoundingClientRect(); if (y > rc.top + rc.height / 2) n++; r.style.outline = ''; });
-        to = n;
-        var tgt = rows.filter(function (r, i) { return i !== o.index; })[Math.min(n, rows.length - 2)];
-        if (tgt) tgt.style.outline = '2px dashed var(--k-acc)';
-      }
-      function edge() {
-        raf = 0;
-        if (!gripDrag || !moved || !sc) return;
-        var rc = sc.getBoundingClientRect(), d = lastY < rc.top + GRIP_EDGE_PX ? -8 : lastY > rc.bottom - GRIP_EDGE_PX ? 8 : 0;
-        if (d) { sc.scrollTop += d; place(lastY); raf = (window.requestAnimationFrame || setTimeout)(edge); }
-      }
-      function mv(ev) {
-        if (!gripDrag || gripDrag.btn !== b) return;
-        lastY = ev.clientY;
-        if (!moved && Math.abs(ev.clientY - y0) < GRIP_MOVE_PX) return;
-        if (!moved) { moved = true; try { if (document.activeElement && document.activeElement !== b) document.activeElement.blur(); } catch (x) {} row.style.position = 'relative'; row.style.zIndex = '5'; row.style.boxShadow = '0 6px 18px rgba(0,0,0,.18)'; }
-        place(ev.clientY);
-        if (!raf) raf = (window.requestAnimationFrame || setTimeout)(edge);
-      }
-      function up() { if (gripDrag && gripDrag.btn === b) { gripDrag = null; end(true); } }
-      function cancel() { if (gripDrag && gripDrag.btn === b) { gripDrag = null; end(false); } }
-      function end(apply) {
-        b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', cancel);
-        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel);
-        try { if (pid != null && b.releasePointerCapture) b.releasePointerCapture(pid); } catch (x) {}
-        rows.forEach(function (r) { r.style.outline = ''; });
-        row.style.transform = ''; row.style.zIndex = ''; row.style.boxShadow = ''; row.style.position = '';
-        if (!apply) return;
-        //   ★画面を離れた・描き直した・配列が替わった・別のお客様＝何もしない
-        if (!b.isConnected) return;
-        if (ctx0) { var c1 = o.ctx(); if (!c1 || c1.items !== ctx0.items || c1.cid !== ctx0.cid) return; }
-        if (!moved) { o.onTap(); return; }
-        if (to !== o.index && o.canMove()) o.onMove(o.index, to, false);   // ★保存の送信中などは配列を変えない
-      }
-      gripDrag = { btn: b, end: end };
-      try { b.setPointerCapture(e.pointerId); } catch (x) {}
-      b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', cancel);
-      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cancel);
+      gripBegin(o, b, e, false);
     });
     return b;
   }
@@ -2634,12 +2716,14 @@
     return { sub: sub, subText: subText };
   }
   var DOW = ['日', '月', '火', '水', '木', '金', '土'];
+  //   D10：記録の画面の題名（選んだ日が今日か・日付が読めなければ今日の記録＝今までどおり）
+  function trTitle(d) { return (!d || d === today() || !/^\d{4}-\d{2}-\d{2}$/.test(String(d))) ? '今日の記録' : md(d) + ' の記録'; }
   function mdw(d) { var p = String(d || '').split('-'); if (p.length !== 3) return String(d || ''); var t = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); return (+p[1]) + '/' + (+p[2]) + '(' + DOW[t.getUTCDay()] + ')'; }
   //   今日の記録を入れる（専用の画面）：ネイビーの見出し・下のタブは隠す・保存は下に固定（2026-11-05 モック K3）
   function trainingSub(box, sessions, mode, exRestore) {
     navPush({ cid: cur.customerId, tab: 'training', sub: 'trform' }, mode);
     box.innerHTML = '';
-    entryHead('今日の記録を入れる', 'トレーニングの画面に戻る');
+    entryHead('今日の記録', 'トレーニングの画面に戻る');   // D10：題名は記録の画面の refreshTop が選んだ日に合わせる（今日の記録／12/1 の記録）
     box.appendChild(trainingForm(sessions, exRestore));
     cur.sideCtx = { box: box, sessions: sessions || [], cid: cur.customerId };   // 設計74：広いときだけ左に参照の欄
     sideEnsure();
@@ -4909,12 +4993,15 @@
       draw();
       if (keepFocus) { var g = list.querySelector('.k-grip[data-idx="' + to + '"]'); if (g) { try { g.focus(); } catch (e) {} } }
     }
-    function trGrip(it, ei) {
-      return makeGrip({ label: it.exercise, index: ei, count: D.items.length, scroller: cur.root,
+    function trDragOpts(it, ei) {
+      return { label: it.exercise, index: ei, count: D.items.length, scroller: cur.root,
         rows: function () { return Array.prototype.filter.call(list.children, function (x) { return x.hasAttribute && x.hasAttribute('data-ei'); }); },
         canMove: canReorder, onMove: reorderItems, onTap: function () { udFor = udFor === ei ? -1 : ei; draw(); },
-        ctx: function () { return { items: D.items, cid: cur.customerId === cid ? cid : null }; } });
+        ctx: function () { return { items: D.items, cid: cur.customerId === cid ? cid : null }; } };
     }
+    function trGrip(it, ei) { return TR_GRIP_HANDLE ? makeGrip(trDragOpts(it, ei)) : null; }
+    //   D6：種目の行の長押しで浮かせる（種目が2つ以上・送信中／結果待ちは canReorder が止める）
+    function trLongPress(rowEl, it, ei) { if (D.items.length > 1) lpBind(rowEl, trDragOpts(it, ei)); }
     var note = el('div', { class: 'k-sub', style: 'margin-bottom:8px;' });
     c.appendChild(note);
 
@@ -5085,6 +5172,9 @@
       var hit = el('span', { class: 'k-datehit', text: mdw(D.sessionDate) + ' ▾' });
       if (hdDate && d.el.className === 'k-dateover') hit.appendChild(d.el);
       t.appendChild(hit);
+      //   D10（2026-12-03）：題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」）。直す画面は「◯/◯(◯) の記録を直す」のまま
+      var tt = !EDIT && cur.root && cur.root.querySelector('.k-entrytitle');
+      if (tt) tt.textContent = trTitle(D.sessionDate);
     }
     function trimTotal() { var n = 0; D.items.forEach(function (it) { it.sets = it.sets.filter(function () { n++; return n <= TR_TOTAL; }); }); D.items = D.items.filter(function (it) { return it.sets.length; }); }
     d.el.onchange = function () { D.sessionDate = d.get() || today(); save(); refreshTop(); drawDateWarn(); ensurePrev(); draw(); };
@@ -5175,6 +5265,7 @@
           var gp = D.items.length > 1 ? trGrip(it, ei) : null;   // 設計53
           var rowC = (!side && !gp) ? colBtn : el('div', { class: 'k-exline' }, [gp, colBtn, side]);
           rowC.setAttribute('data-ei', String(ei));
+          trLongPress(rowC, it, ei);
           list.appendChild(rowC);
           if (udFor === ei) list.appendChild(gripUpDown(it.exercise, ei, D.items.length, reorderItems));
           return;
@@ -5194,6 +5285,7 @@
             el('span', { class: 'k-sub k-exfold', 'aria-hidden': 'true', style: 'font-size:16px;', text: '⌄' })]),
           el('button', { type: 'button', class: 'k-btn out small k-danger', 'aria-label': it.exercise + 'を外す', text: '外す', onclick: function () { rmEx(ei); } })]));   // 設計55：直後に元に戻せる
         blk.setAttribute('data-ei', String(ei));
+        trLongPress(blk, it, ei);
         if (udFor === ei) blk.appendChild(gripUpDown(it.exercise, ei, D.items.length, reorderItems));
         //   「全部✓」は見出しの「外す」から離し、前回の行の右に置く（押し間違えて種目を消さない・設計38 §5-4）
         var ac = allChkBtn(it);
@@ -5752,6 +5844,19 @@
       send(payload, D.reqId);
     } });
     if (hdr) hdr.appendChild(saveBtn); else c.appendChild(el('div', { class: 'k-savebar' }, [saveBtn]));
+    //   D1（2026-12-03）：記入中の1回分をまるごと捨てる（端末の下書きと画面の入力だけ。保存済みの記録は消さない＝それは日別の記録の［削除］）
+    //     ★置き場所は記録の画面のいちばん下（右上の保存・種目の操作から離す＝片手で押し間違えない）。確認は1回。直す画面には出さない（直しかけは今の流れ）
+    //     ★サーバーには何も送らない。送った結果待ち（ほかの画面で保存を押した等）が下書きにあれば捨てない
+    if (!EDIT) c.appendChild(el('button', { type: 'button', class: 'k-btn out k-danger k-trdiscard', 'data-nodirty': '1', style: 'min-height:44px;margin-top:28px;', text: 'この回の入力を捨てる', onclick: function () {
+      if (sending || D.pending || D.mpending || D.memoPending || !same()) return;
+      gripCancel();
+      if (!window.confirm('この回の入力（種目・セット・メモ・お客様へ）を捨てますか？保存済みの記録は消えません。')) return;
+      if (sending || !same()) return;
+      var st = lsGet(draftKey);
+      if (st && (st.pending || st.mpending || st.memoPending)) { window.alert('保存の結果を確かめている記録があるため、捨てられません。開き直してください。'); open(cid, cname, 'training', null, 'replace'); return; }
+      lsDel(draftKey); restStop(); leaveForm(); cur.dirty = false;
+      open(cid, cname, 'training', null, 'replace');
+    } }));
     c.appendChild(pickBar);
     setPicker(!!(exRestore && exRestore.cid === cid));   // 種目の登録の途中で読み直したら、種目を選ぶ欄を開いたまま戻す
     refreshTop(); ensurePrev(); draw();
@@ -6076,7 +6181,9 @@
         el('span', { style: 'font-weight:700;', text: mdw(x.session_date) }), el('span', { class: 'k-sub', text: o.groups.length + '種目 ' + (on ? '▾' : '›') })]));
       row.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;' }, partsOf(x).map(function (pt) { return el('span', { class: 'k-tag', style: 'border-radius:999px;padding:2px 9px;font-size:12px;', text: pt }); })));
       if (on) {
-        row.appendChild(el('div', { class: 'k-sub', text: '担当 ' + trainerName(x.author_trainer_id) }));
+        //   D2（2026-12-03 オーナー）：記録を実際に行った人＝回の author_trainer_id（保存したトレーナー・直しても元の人のまま）。
+        //     「担当」は会員の担当トレーナーと紛らわしいので「記録者」。会員の画面はこの部品を使わない
+        row.appendChild(el('div', { class: 'k-sub k-recorder', text: '記録者 ' + (trainerName(x.author_trainer_id) || '不明') }));
         row.appendChild(exRows(x, true));
         if (String(x.author_trainer_id) === String(state.trainerId) || state._isOwner) {
           //   設計58：［編集］は切替が開いていて、新しい鍵を値で使う回なら 33 のときだけ（押しても 409 になるだけの回には出さない）

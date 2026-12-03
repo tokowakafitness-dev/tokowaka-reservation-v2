@@ -60,7 +60,9 @@ export function assertOutsideRepo(dir) {
   while (!existsSync(p)) { const up = dirname(p); if (up === p) break; p = up; }
   let inside;
   try {
-    inside = execFileSync('git', ['-C', p, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === 'true';
+    //   ★push の途中（pre-push）では git が GIT_DIR などを渡すので、それを外して「その場所」だけで判定する
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/.test(k)));
+    inside = execFileSync('git', ['-C', p, 'rev-parse', '--is-inside-work-tree'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env }).trim() === 'true';
   } catch (e) {
     if (e && e.status === 128) inside = false;   // git の外（not a git repository）
     else throw new Error('作業フォルダの場所を確かめられませんでした');

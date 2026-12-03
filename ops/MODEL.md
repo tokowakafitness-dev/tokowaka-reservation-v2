@@ -367,6 +367,7 @@ trg_alloc_return_pack       同
 | I-BI3 | **取り込みは既存の日を書き換えない**：その日に生きている行（いちばん新しい verified の凍結の sheet 行＋d1 の行＝読み手 `bodyRows` と同じ範囲）が1つでもあれば飛ばす（同じ値は DUP・違う値は SAME_DAY）。同じ表・別の依頼で何度流しても増えない。入れる行は origin='d1'・source_raw='import:self'/'import:inbody'・entered_by='import'・client_req_id='imp:<依頼>:<行>'。body_requests は使わない（channel の CHECK を変えない） | `body-import.test.js` 3-2・3-5・3-8〜3-13 |
 | I-BI4 | **取り消し（bodyImportUndo）は entered_by='import' かつ client_req_id が 'imp:<その依頼>:' で始まる生きている d1 の行だけを deleted_at で消す**（LIKE を使わない＝_ が当たらない）。GAS の claim は bodyImport・bodyImportUndo を受け取らない | `body-import.test.js` 5-1〜5-6・1-10・1-11 |
 | I-BI5 | **取り込みの結果に氏名・フルの会員ID・体重の値・日付を出さない**（件数・理由・行番号・会員の下4桁だけ・4字以下の ID は * だけ）。例外の文も固定の語だけ | `body-import.test.js` 3-7・5b-1 |
+| I-TRL1 | **記録者（トレーニングログの更新 D2・2026-12-03 オーナー）＝回の `karte_tr_sessions.author_trainer_id`**。書くのは Worker の3経路だけで、どれも要求の中身からではなく本人確認の `c.who.trainerId`（trainers の行＝trainer/owner だけ・canSeeKarteShared）：`k_addTraining`（手入力。AI の振り分けの下書きを確かめて保存するのも同じ入口）・`k_importDay`（過去分の取り込み）＝保存したトレーナー（オーナーが代わりに保存すればオーナー）。`k_editTraining` は古い行から写す＝**直しても記録者は元の人のまま**（直した人は控え karte_revisions の changed_by にだけ残り、画面には出さない）。画面はトレーナーの日別の記録に「記録者 ◯◯」（名簿に無い id は「トレーナー」・空は「不明」）。会員のカルテ（buildMemberKarte）には出さない。「担当」は会員の担当（customers.default_trainer_id）の語にだけ使う | `karte-training-edit.test.js` E40・E6／`liff-karte-trlog-step1.test.js` D2 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。

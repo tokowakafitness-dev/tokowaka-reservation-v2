@@ -108,7 +108,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   //   設計56（CEO 判断）：日付の文だけでは確認画面で止めない＝記録の画面に戻った直後の上の1行で知らせる
   //   設計65：空の下書きの日付をメモの日付にしたときは、短い通知に日付を添えるだけ（食い違いの1行 k-impdate は出さない）
   ok('M1-0b ★空の下書き×日付のあるメモ：記録の画面の上の短い通知「9/18 に 7種目を入れました」・k-impdate なし', (R(w).querySelector('.k-trform .k-toast') || {}).textContent === '9/18 に 7種目を入れました' && !R(w).querySelector('.k-trform .k-impdate'), (R(w).querySelector('.k-toast') || {}).textContent);
-  ok('M1-1 決定待ちが無ければそのまま記録の画面へ戻る・7種目', R(w).querySelector('.k-entrytitle').textContent === '今日の記録を入れる' && draftOf(w).items.length === 7, R(w).textContent.slice(0, 200));
+  ok('M1-1 決定待ちが無ければそのまま記録の画面へ戻る・7種目・題名はメモの日付（D10）', R(w).querySelector('.k-entrytitle').textContent === '9/18 の記録' && draftOf(w).items.length === 7, R(w).textContent.slice(0, 200));
   {
     //   取り込んだ直後（保存して下書きが消える前）の保存領域にも原文が無い
     const st0 = storeText(w.localStorage) + storeText(w.sessionStorage);
