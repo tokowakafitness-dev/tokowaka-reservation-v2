@@ -1617,14 +1617,16 @@ async function summary(c) {
     const env = c.env, now = Date.now();
     const assigned = await canSeeCustomer(env, c.who, cid);
     const [cust, profile, consent, safety, lastNote, nextResv] = await Promise.all([
-      env.DB.prepare(`SELECT customer_id, name, birthday, default_trainer_id, contract_status FROM customers WHERE customer_id = ?`).bind(cid).first(),
+      env.DB.prepare(`SELECT customer_id, name, birthday, default_trainer_id, contract_status,
+                               (SELECT name FROM trainers WHERE trainer_id = customers.default_trainer_id) AS trainer_name FROM customers WHERE customer_id = ?`).bind(cid).first(),
       env.DB.prepare(`SELECT goal_text, goal_value, goal_unit, goal_deadline, motive, history, hearing_json, rev, updated_at FROM karte_profile WHERE customer_id = ?`).bind(cid).first(),
       env.DB.prepare(`SELECT state, changed_at, method, recorded_by FROM karte_consent WHERE customer_id = ? AND kind = 'health'`).bind(cid).first(),
       //   ★安全面は同意があるときだけ（JOIN を SQL に置く）。概要には要点（制限と痛む部位）だけ
       env.DB.prepare(`SELECT s.restrictions, s.pain_sites, s.pain_json, s.diagnosis, s.medication FROM karte_safety s JOIN karte_consent k
                         ON k.customer_id = s.customer_id AND k.kind = 'health' AND k.state = 'agreed'
                        WHERE s.customer_id = ?`).bind(cid).first(),
-      env.DB.prepare(`SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id FROM karte_notes
+      env.DB.prepare(`SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id,
+                              (SELECT name FROM trainers WHERE trainer_id = karte_notes.author_trainer_id) AS author_name FROM karte_notes
                        WHERE customer_id = ? AND deleted_at IS NULL ORDER BY session_date DESC, created_at DESC LIMIT 1`).bind(cid).first(),
       env.DB.prepare(`SELECT start_at, trainer_id FROM reservations WHERE customer_id = ? AND status = 'booked' AND start_at >= ?
                        ORDER BY start_at LIMIT 1`).bind(cid, now).first(),
@@ -1651,6 +1653,8 @@ async function summary(c) {
       karteSchema: karteSchemaFor(c.env, c.who),
       customer: { customerId: cust.customer_id, name: cust.name, age: ageOf(cust.birthday, now),
                   trainerId: cust.default_trainer_id || null,
+                  //   2026-12-04 担当の表示名（画面はカルテで名簿を読まない＝名前はサーバーが返す・名簿に無ければ null）
+                  trainerName: cust.default_trainer_id ? (cust.trainer_name || null) : null,
                   //   ★契約の状態は担当（＋担当なし・オーナー）だけ（設計28 4-2）
                   ...(assigned ? { contractStatus: cust.contract_status || null } : {}) },
       assigned,
@@ -1788,7 +1792,8 @@ async function notes(c) {
     const w = pageWhere(f, 'note_id', boundary);
     const n = pageSize(f);
     const r = await c.env.DB.prepare(
-      `SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id, rev, created_at, edited_at
+      `SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id, rev, created_at, edited_at,
+              (SELECT name FROM trainers WHERE trainer_id = karte_notes.author_trainer_id) AS author_name
          FROM karte_notes WHERE customer_id = ? AND deleted_at IS NULL${w.sql}
         ORDER BY session_date DESC, created_at DESC, note_id DESC LIMIT ${n + 1}`
     ).bind(cid, ...w.args).all();
@@ -2054,6 +2059,9 @@ export async function traceSession(env, cid, sid, hops = PAST_LIMITS.TRACE_HOPS)
 }
 
 async function training(c) {
+  //   記録者（2026-12-04 本番の不具合「記録者がすべてトレーナー」）：回・枚の author_trainer_id を名簿（trainers）の表示名に直して author_name で返す。
+  //     画面は名簿（line_getAllTrainers）をカルテでは読まないため、表示名はサーバーが返す。名簿に無ければ NULL（画面は名簿→「トレーナー」に落とす）。
+  //     trainer_id は主キー＝1行以下。相関副問い合わせにするのは pageWhere の列名（session_date 等）を JOIN で曖昧にしないため
   return readSection(c, 'training', async (cid) => {
     const boundary = windowStart(Date.now());   // ★この要求の中では最後までこの値（行・older・応答・カーソル）
     const f = readPageForm(c.body, 'training', boundary);
@@ -2066,7 +2074,8 @@ async function training(c) {
       const t = await traceSession(c.env, cid, f.sid);
       if (!t.sid) return { ...head, extra: null, trace: t.trace };
       const one = await c.env.DB.prepare(
-        `SELECT session_id, session_date, author_trainer_id, rev, created_at FROM karte_tr_sessions
+        `SELECT session_id, session_date, author_trainer_id, rev, created_at,
+                (SELECT name FROM trainers WHERE trainer_id = karte_tr_sessions.author_trainer_id) AS author_name FROM karte_tr_sessions
           WHERE session_id = ? AND customer_id = ? AND deleted_at IS NULL`
       ).bind(t.sid, cid).first();
       if (!one) return { ...head, extra: null, trace: 'broken' };   // たどった直後に消えた
@@ -2076,7 +2085,8 @@ async function training(c) {
     const w = pageWhere(f, 'session_id', boundary);
     const n = pageSize(f);
     const ss = await c.env.DB.prepare(
-      `SELECT session_id, session_date, author_trainer_id, rev, created_at FROM karte_tr_sessions
+      `SELECT session_id, session_date, author_trainer_id, rev, created_at,
+              (SELECT name FROM trainers WHERE trainer_id = karte_tr_sessions.author_trainer_id) AS author_name FROM karte_tr_sessions
         WHERE customer_id = ? AND deleted_at IS NULL${w.sql}
         ORDER BY session_date DESC, created_at DESC, session_id DESC LIMIT ${n + 1}`
     ).bind(cid, ...w.args).all();
@@ -2117,13 +2127,14 @@ async function safety(c) {
     let healthNotes = null, healthNotesTruncated = false;
     try {
       const hn = await c.env.DB.prepare(
-        `SELECT h.hnote_id, h.note_date, h.body, h.created_by, h.created_at FROM karte_health_notes h
+        `SELECT h.hnote_id, h.note_date, h.body, h.created_by, h.created_at,
+                (SELECT name FROM trainers WHERE trainer_id = h.created_by) AS by_name FROM karte_health_notes h
            JOIN karte_consent k ON k.customer_id = h.customer_id AND k.kind = 'health' AND k.state = 'agreed'
           WHERE h.customer_id = ? ORDER BY h.note_date DESC, h.created_at DESC, h.hnote_id DESC LIMIT ${HEALTH_NOTES_MAX + 1}`
       ).bind(cid).all();
       const rows = (hn && hn.results) || [];
       healthNotesTruncated = rows.length > HEALTH_NOTES_MAX;
-      healthNotes = rows.slice(0, HEALTH_NOTES_MAX).map((x) => ({ id: x.hnote_id, date: x.note_date, body: x.body, by: x.created_by, at: x.created_at }));
+      healthNotes = rows.slice(0, HEALTH_NOTES_MAX).map((x) => ({ id: x.hnote_id, date: x.note_date, body: x.body, by: x.created_by, byName: x.by_name || null, at: x.created_at }));
     } catch (_) { healthNotes = null; }
     return { karteSchema: karteSchemaFor(c.env, c.who), consent: k ? k.state : 'none', safety: r ? Object.assign({}, r, { pain: parseJsonCol(r.pain_json) || [], pain_json: undefined }) : null,
              healthNotes, healthNotesTruncated, healthImport: healthImportOn(c.env) };
