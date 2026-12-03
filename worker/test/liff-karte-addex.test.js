@@ -360,6 +360,23 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   ok('A10 ★失敗の応答を切り替えた行に当てない（登録の欄・知らせを出さない）', !R(w).querySelector('.k-exunreg') && w.alerts.length === n0 && !('regPart' in draft(w).items[3]), JSON.stringify(draft(w).items[3]));
 }
 
+// ================= A10b 送る途中に切り替え → 元に戻す＝送る途中の印も戻り、応答が当たる（関門② 再審） =================
+{
+  const { w } = boot({ saveHold: true });
+  await openWith(w);
+  await openAddSheet(w);
+  qIn(w).dispatchEvent(new w.Event('focus')); qIn(w).value = 'みほんのしん'; qIn(w).dispatchEvent(new w.Event('input')); await settle();
+  addSheet(w).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(w).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
+  const rq = draft(w).items[3].regReq;
+  rowOf(w, 3).querySelector('button.k-swbtn').click(); await settle();
+  (await pickInSheet(w, 'スクワット', 'スクワット')).click(); await settle();
+  btn(undoEl(w), '元に戻す').click(); await settle();
+  ok('A10b ★元に戻すと名前・送信番号・送る途中の印（regPend）が戻る', names(w)[3] === 'みほんのしん' && draft(w).items[3].regPend === 'core' && draft(w).items[3].regReq === rq, JSON.stringify(draft(w).items[3]));
+  w.releaseSaveEx({ success: false, code: 'BAD_RESPONSE' }); await settle();
+  ok('A10b ★その後の応答（結果が分からない）は戻した行に当たり、登録の欄（同じ送信番号）', !!R(w).querySelector('.k-exunreg[data-name="みほんのしん"]') && draft(w).items[3].regReq === rq && draft(w).items[3].regPart === 'core');
+}
+
 // ================= A11 新しい名前の登録に失敗・結果が分からない＝その行の登録の欄（同じ送信番号） =================
 for (const [label, resp, keep] of [['失敗', { success: false, code: 'FORBIDDEN' }, false], ['結果が分からない', { success: false, code: 'BAD_RESPONSE' }, true]]) {
   const { w, sent } = boot({ saveHold: true });

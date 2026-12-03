@@ -5415,6 +5415,7 @@
         u.it.exercise = u.from;
         if (u.regPart != null) u.it.regPart = u.regPart; else delete u.it.regPart;
         if (u.regReq != null) u.it.regReq = u.regReq; else delete u.it.regReq;
+        if (u.regPend != null) u.it.regPend = u.regPend; else delete u.it.regPend;   // 設計80：送っている途中の登録の印も戻す（応答が来れば当たる・読み直せば行の登録の欄）
         if (!save()) window.alert('この端末に下書きを残せません（保存するまで画面を閉じないでください）。');
         draw();
         return;
@@ -5451,10 +5452,10 @@
       var from = it.exercise;
       name = String(name || '');
       if (!name || name === from) return;
-      var u = { kind: 'rename', it: it, from: from, to: name, regPart: it.regPart != null ? it.regPart : null, regReq: it.regReq != null ? it.regReq : null, text: '「' + from + '」→「' + name + '」に切り替えました' };
+      var u = { kind: 'rename', it: it, from: from, to: name, regPart: it.regPart != null ? it.regPart : null, regReq: it.regReq != null ? it.regReq : null, regPend: it.regPend != null ? it.regPend : null, text: '「' + from + '」→「' + name + '」に切り替えました' };
       it.exercise = name;
       delete it.regPart; delete it.regReq; delete it.regPend;   // ★古い名前の登録の欄を新しい名前に出さない（設計80：送っている途中の登録の印も）
-      if (!save()) { it.exercise = from; if (u.regPart != null) it.regPart = u.regPart; if (u.regReq != null) it.regReq = u.regReq; window.alert('この端末に下書きを残せないため、切り替えられませんでした。'); draw(); return; }
+      if (!save()) { it.exercise = from; if (u.regPart != null) it.regPart = u.regPart; if (u.regReq != null) it.regReq = u.regReq; if (u.regPend != null) it.regPend = u.regPend; window.alert('この端末に下書きを残せないため、切り替えられませんでした。'); draw(); return; }
       draw(); showUndo(u);
     }
     var sheet = null, addHook = null;   // addHook：種目を足すシートが開いている間だけ（元に戻したものを ✓ から外す）
