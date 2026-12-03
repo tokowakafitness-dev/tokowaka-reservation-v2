@@ -106,7 +106,9 @@ for (const roster of [true, false]) {
   ok('P2 ★前回・自己ベスト（直近の回の中）・セット（重さ・回数・✎）・＋ セット' + tag, /^前回 11\/20：60kg × 8・6/.test(R(w).querySelector('.k-expage .k-pgprev').textContent) && R(w).querySelector('.k-expage .k-pgbest').textContent === '自己ベスト 60kg × 8（11/20・直近1回の中）' && !!R(w).querySelector('.k-expage input[aria-label="1セット目の重量"]') && !!R(w).querySelector('.k-expage button[aria-label="1セット目のメモ"]') && !!R(w).querySelector('.k-expage button.k-addset'), R(w).querySelector('.k-expage .k-pgbest') && R(w).querySelector('.k-expage .k-pgbest').textContent);
   ok('P2 前後のボタン：‹ 前の種目（ベンチプレス）・次の種目 ›（ラットプルダウン）' + tag, R(w).querySelector('.k-pgprevbtn').textContent === '‹ 前の種目ベンチプレス' && !R(w).querySelector('.k-pgprevbtn').disabled && R(w).querySelector('.k-pgnextbtn').textContent === '次の種目 ›ラットプルダウン');
   ok('P3 ★開くと履歴を1つ積む（state に ex・同じ記録の画面）・読み直さない' + tag, w.history.length === h0 + 1 && w.history.state.ex === 1 && w.history.state.sub === 'trform' && reads(sent) === r0);
+  R(w).scrollTop = 90;
   R(w).querySelector('.k-pgprevbtn').click();
+  ok('P5 ★‹ › で移ったページも先頭から（前のページのスクロール位置を持ち越さない）' + tag, R(w).scrollTop === 0, String(R(w).scrollTop));
   ok('P2 ★‹ 前の種目：1/3・1番目は ‹ を押せない' + tag, pgName(w) === 'ベンチプレス' && pgNo(w) === '1/3' && R(w).querySelector('.k-pgprevbtn').disabled === true);
   ok('P3 ★前後の移動は replaceState（履歴は増えない・ex が替わる）' + tag, w.history.length === h0 + 1 && w.history.state.ex === 0);
   R(w).querySelector('.k-pgnextbtn').click(); R(w).querySelector('.k-pgnextbtn').click();

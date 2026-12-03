@@ -5385,6 +5385,7 @@
       D.openEi = ei; save();
       if (how === 'tap' || how === 'add') pgPush(ei); else if (how === 'prev' || how === 'next') pgReplace(ei);
       draw();
+      if (cur.root) cur.root.scrollTop = 0;   // 関門② 中：ページ→ページ（‹ ›・進む）でも新しい種目は先頭から（draw は一覧⇄ページの切り替えのときだけ当てる）
       pgSlide(pageBox, how === 'prev' ? -100 : 100);
       if (how === 'tap' && !hintSetDone) { hintSetDone = true; hintArm('set'); }   // セットのちょい見せは、このフォームで初めてカードから開いたときだけ
     }
