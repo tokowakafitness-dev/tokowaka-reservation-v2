@@ -6,6 +6,7 @@
 //   ★検査は定数を置き換えて trial・full・不正値の3通りを通す（本番の値は 2026-11-21 から full＝R0 で固定）
 //   ★文字起こしは架空（実在の会員・録音の内容を書かない）
 
+import { collectPages } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -189,7 +190,7 @@ async function pickPart(w, name, part) {   // 設計52：部位はチップ（�
      /今日の流れ：ベンチプレスを50キロから始めた$/m.test(D.memo) && !/^ベンチプレス：/m.test(D.memo) && D.items.find((x) => x.exercise === 'ベンチプレス').sets[0].note === '肩甲骨を寄せる・フォーム良い' && /状態：睡眠不足で疲れ気味/.test(D.memo) && /\nお客様の肘を張りすぎない/.test(D.memo) && /ヒアリング：睡眠は5時間くらい/.test(D.memo) && /次回やること：次回はベンチプレスを52\.5キロで/.test(D.memo), D.memo);
   ok('T8 ★チェックがオフ＝お客様の欄は下書きに入らない（直した文も）', !(D.member && (D.member.message || (D.member.todo || []).some((t) => t))) && !storeText(w.localStorage).includes('オフのまま直した文'), JSON.stringify(D.member));
   ok('T9 ★下書き・保存領域に体のこと・分からなかった点・根拠・迷った理由が無い', !storeText(w.localStorage).includes('膝が少し痛い') && !storeText(w.localStorage).includes('予告か実施か') && !storeText(w.localStorage).includes(EVID) && !storeText(w.localStorage).includes('予告かもしれない') && !storeText(w.localStorage).includes('60キロで5回'));
-  ok('T10 ★記録の画面に保存する直前まで印（推・根拠なしで確定（直した））', !!R(w).querySelector('.k-aisrc-inferred') && [...R(w).querySelectorAll('.k-aisrc-nobasis')].some((x) => x.textContent.includes('根拠なしで確定（直した）')));
+  ok('T10 ★記録の画面（種目のページ）に保存する直前まで印（推・根拠なしで確定（直した））', (await collectPages(w, '.k-aisrc-inferred')).length > 0 && (await collectPages(w, '.k-aisrc-nobasis')).some((x) => x.textContent.includes('根拠なしで確定（直した）')));
   await saveAll(w);
   const add = sent.filter((x) => x.body.action === 'k_addTraining');
   ok('T10 ★保存の k_addTraining の payload に src・srcEdited・srcRenamed が無い・数字は直した値', add.length === 1 && !/src/.test(JSON.stringify(add[0].body)) && JSON.stringify(add[0].body.items.find((x) => x.exercise === 'ベンチプレス').sets.map((s) => [s.weight, s.reps])) === '[[50,10],[50,8],[60,6],[20,10],[45,6]]', JSON.stringify(add.map((x) => x.body)).slice(0, 500));
@@ -227,7 +228,7 @@ async function pickPart(w, name, part) {   // 設計52：部位はチップ（�
   const arm = D && D.items.find((x) => x.exercise === 'アームカール');
   const chest = D && D.items.find((x) => x.exercise === 'チェストプレス');
   ok('T6 ★種目名を変えた種目のセットに srcRenamed（記録の画面まで）・足した種目のセットは出所なし・外した種目は入らない', arm && arm.sets[0].srcRenamed === true && !arm.sets[0].src && chest && JSON.stringify(chest.sets.map((s) => [s.w, s.r, s.src || null])) === '[["20","10",null]]' && !D.items.some((x) => x.exercise === 'ベンチプレス'), JSON.stringify(D && D.items));
-  ok('T6 記録の画面に「種目名を変更」の印', [...R(w).querySelectorAll('.k-aisrc-renamed')].some((x) => x.textContent.includes('（種目名を変更）')));
+  ok('T6 記録の画面（種目のページ）に「種目名を変更」の印', (await collectPages(w, '.k-aisrc-renamed')).some((x) => x.textContent.includes('（種目名を変更）')));
 }
 // ================= T12 試用（trial）・不正な値 =================
 for (const [label, src] of [['trial', SRC], ['不正な値（Full）', BOGUS]]) {

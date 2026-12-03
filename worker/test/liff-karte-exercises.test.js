@@ -8,6 +8,7 @@
 //   T. 休憩タイマーのオン/オフ：なしなら✓で数えない・帯と秒数・終了音の行を出さない・なしにした瞬間に止める
 //   ★名前・ID は架空の値だけ
 
+import { inputOf, openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,7 +106,7 @@ let S1store = null;
   //   S2：読み直した後（新しいトークン）→ 入力が戻る → 保存すると新しいトークンで送れる → 読み直しの印を消す
   const { w, sent } = boot(trResp(), { token: jwt(5), ls: S1store.ls, ss: S1store.ss });
   await new Promise((r) => setTimeout(r, 30)); await settle();
-  ok('S2-1 読み直した後に記録の画面と入力（回数も）が戻る・もう一度押すよう案内', !!R(w) && R(w).querySelector('input[aria-label="1セット目の回数"]').value === '10' && w.alerts.some((a) => a.includes('もう一度')));
+  ok('S2-1 読み直した後に記録の画面と入力（回数も）が戻る・もう一度押すよう案内', !!R(w) && !!inputOf(w, '1セット目の回数') && inputOf(w, '1セット目の回数').value === '10' && w.alerts.some((a) => a.includes('もう一度')));
   ok('S2-2 戻しても読み直しの印はまだ残す（書けるまで）', !!w.sessionStorage.getItem('karte_reauth') && !w.sessionStorage.getItem('karte_draft_v1'));
   btn(R(w), '保存する').click(); await settle();
   const tr = sent.filter((x) => x.action === 'k_addTraining');
@@ -122,7 +123,7 @@ let S1store = null;
   ok('S3-1 ★読み直した直後は画面で止めずに送る（端末の時計のずれで読み直しが止まらない形を作らない）', sent.filter((x) => x.action === 'k_addTraining').length === 1);
   ok('S3-2 ★2回目の 401 では読み直さない（無限に読み直さない）', w.reloaded === 0 && w.logouts === 0);
   ok('S3-3 ★「LINE から開き直して」と出す（「うまくいきませんでした（STALE）」にしない）', w.alerts.some((a) => a.includes('LINE から開き直して')) && !w.alerts.some((a) => a.includes('（STALE）')), JSON.stringify(w.alerts));
-  ok('S3-4 入力は端末に残る（送信中を解き、編集に戻れる）', d && d.items.length === 1 && !d.pending && !!R(w).querySelector('input[aria-label="1セット目の回数"]'));
+  ok('S3-4 入力は端末に残る（送信中を解き、編集に戻れる）', d && d.items.length === 1 && !d.pending && !!inputOf(w, '1セット目の回数'));
 }
 {
   //   S4：トークンが読めない形でも、Worker の 401 が来たら同じ取り直し（logout → 読み直し）
@@ -273,8 +274,10 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
      && !!it0 && it0.regPend === 'chest' && !!it0.regReq, JSON.stringify([ss, it0]));
   const e = await afterReload(stashOf(w));
   const r2 = R(e.w);
+  const nAdd = addSheet(r2) ? 1 : 0;   // シートが開いていないことは開き直した直後に見る
+  if (!r2.querySelector('.k-exunreg')) openEx(e.w, 'ケーブルクロス');   // 設計81：開き直したら一覧から＝その種目のページで登録の欄
   const card = r2.querySelector('.k-exunreg');
-  ok('S11-8 ★読み直した後、足した行に登録の欄（選んだ部位＝胸）・シートは開かない（二重に足さない）', !!card && card.dataset.name === 'ケーブルクロス' && card.querySelector('button[data-part="chest"]').getAttribute('aria-checked') === 'true' && !addSheet(r2) && draftOf(e.w).items.filter((x) => x.exercise === 'ケーブルクロス').length === 1, r2.textContent.slice(0, 300));
+  ok('S11-8 ★読み直した後、足した行に登録の欄（選んだ部位＝胸）・シートは開かない（二重に足さない）', !!card && card.dataset.name === 'ケーブルクロス' && card.querySelector('button[data-part="chest"]').getAttribute('aria-checked') === 'true' && nAdd === 0 && draftOf(e.w).items.filter((x) => x.exercise === 'ケーブルクロス').length === 1, r2.textContent.slice(0, 300));
   btn(card, '胸で登録する').click(); await settle();
   const sv = e.sent.filter((x) => x.action === 'k_saveExercise');
   ok('S11-9 同じ送信番号で登録できる', sv.length === 1 && sv[0].clientReqId === it0.regReq && sv[0].part === 'chest', JSON.stringify(sv));
@@ -481,6 +484,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   ok('T2-4 開き直しても「なし」のまま', R(w).querySelector('button.k-rtg').textContent === '休憩タイマー：なし' && !R(w).querySelector('select[aria-label$="休憩の秒数"]'));
   R(w).querySelector('button.k-rtg').click(); await settle();
+  inputOf(w, '1セット目の回数');   // 設計81：秒数の欄は種目のページの中
   ok('T3-1 ありに戻すと行が戻る', !!R(w).querySelector('select[aria-label$="休憩の秒数"]') && w.localStorage.getItem('karte_rest_on') === 'on');
 }
 

@@ -17,6 +17,7 @@ export async function swipeLeft(w, el0, settle) {
   pe(w, el0, 'pointerup', 100, 100);
   await wait(400); if (settle) await settle();   // 消すまで 0.17 秒・離した直後の click を捨てる窓 0.35 秒の後
 }
-//   種目（記録の画面の [data-ei]＝包み）・セット（その中の .k-setsw[data-si]）
+//   種目（記録の画面の一覧のカードの包み [data-ei]。一覧が先に並ぶので最初に当たる）・セット（その中の .k-setsw[data-si]）
 export const exRow = (root, ei) => root.querySelector('.k-trform [data-ei="' + ei + '"]') || root.querySelector('[data-ei="' + ei + '"]');
-export const setRow = (root, ei, si) => { const r = exRow(root, ei); return r && r.querySelector('.k-setsw[data-si="' + si + '"]'); };
+//   設計81：セットは種目のページの中（.k-expage の .k-setsw が data-ei・data-si を持つ）。ページが ei を開いていなければ無い
+export const setRow = (root, ei, si) => root.querySelector('.k-expage .k-setsw[data-ei="' + ei + '"][data-si="' + si + '"]') || (() => { const r = exRow(root, ei); return r && r.querySelector('.k-setsw[data-si="' + si + '"]'); })();

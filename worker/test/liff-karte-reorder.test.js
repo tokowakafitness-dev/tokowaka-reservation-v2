@@ -167,14 +167,14 @@ const ITEMS = () => [
   const rName = rule('.k-exname'), rCol = rule('.k-excol'), rHead = rule('.k-exhead'), rRest = rule('.k-excol>span:not(.k-exname),#karteRoot .k-exhead>span:not(.k-exname)');
   ok('S10b ★名前は1行目に全幅（flex:1 1 100%）・畳んだ行と見出しは折り返す（flex-wrap:wrap）', !!rName && rName.flex === '1 1 100%' && rCol && rCol['flex-wrap'] === 'wrap' && rHead && rHead['flex-wrap'] === 'wrap', JSON.stringify([rName, rCol && rCol['flex-wrap'], rHead && rHead['flex-wrap']]));
   ok('S10b ★名前以外の印・部位・セット数は縮めず折らない（flex:none・nowrap）', !!rRest && rRest.flex === 'none' && rRest['white-space'] === 'nowrap', JSON.stringify(rRest));
-  const cols = [...R(w).querySelectorAll('button.k-excol')], heads = [...R(w).querySelectorAll('button.k-exhead')];
-  ok('S10b ★畳んだ行・開いた見出しとも、名前は最初の要素で k-exname（名前に flex:1 の上書きが無い）', cols.length === 2 && heads.length === 1 && cols.concat(heads).every((b) => b.firstElementChild.classList.contains('k-exname') && !/flex/.test(b.firstElementChild.style.cssText)), cols.concat(heads).map((b) => b.firstElementChild.outerHTML).join(' '));
+  const cs = [...R(w).querySelectorAll('button.k-excard')];
+  ok('S10b ★一覧のカード（設計81）：名前は見出しの行の最初の要素で k-exname（名前に flex の上書きが無い）', cs.length === 3 && cs.every((b) => b.firstElementChild.classList.contains('k-excardtop') && b.firstElementChild.firstElementChild.classList.contains('k-exname') && !/flex/.test(b.firstElementChild.firstElementChild.style.cssText)), cs.map((b) => b.firstElementChild.outerHTML.slice(0, 80)).join(' | '));
   await tap(w, grip(w, 1));
   ok('S2 軽く押すと「上へ／下へ」が出る', !!R(w).querySelector('.k-gripud'));
   btn(R(w).querySelector('.k-gripud'), '上へ').click(); await settle();
   const D = draftOf(w);
   ok('S2 ★上へで下書きの順が入れ替わる（スクワット・ベンチプレス・レッグプレス）', JSON.stringify(names(w)) === '["スクワット","ベンチプレス","レッグプレス"]', JSON.stringify(names(w)));
-  ok('S2 ★開いていた種目（ベンチプレス）が開いたまま・セット・メモ・出所の印が付いて動く', D.openEi === 1 && D.items[1].sets[0].note === 'メモA' && D.items[1].sets[0].src === 'inferred' && D.items[1].sets[0].w === '50');
+  ok('S2 ★一覧のまま（設計81）・ベンチプレスのセット・メモ・出所の印が付いて動く', D.openEi === -1 && D.items[1].sets[0].note === 'メモA' && D.items[1].sets[0].src === 'inferred' && D.items[1].sets[0].w === '50');
   ok('S7 動かした結果を読み上げる1行', (R(w).querySelector('.k-movemsg') || {}).textContent === 'スクワットを1番目に動かしました');
   const up0 = R(w).querySelector('.k-gripud') && btn(R(w).querySelector('.k-gripud'), '上へ');
   ok('S7 一番上では「上へ」を押せない', !!up0 && up0.disabled === true);
@@ -186,14 +186,17 @@ const ITEMS = () => [
   const it = ITEMS();
   seed(w, it);
   await openRecord(w);
-  R(w).querySelector('[data-ei="0"] input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
+  R(w).querySelector('button.k-excard').click(); await settle();   // 設計81：ベンチプレスのページ
+  R(w).querySelector('.k-expage input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   const before = R(w).querySelector('.k-restbar');
-  ok('S3 前提：回数の確定で休憩の帯がベンチプレスのセットの下に出る', !!before && before.closest('[data-ei]') && before.closest('[data-ei]').getAttribute('data-ei') === '0');
+  ok('S3 前提：回数の確定で休憩の帯がベンチプレスのセットの下に出る', !!before && !!before.closest('.k-expage[data-page="0"]') && before.previousElementSibling && before.previousElementSibling.getAttribute('data-ei') === '0');
+  R(w).querySelector('.k-expage .k-pgback').click(); await settle(); await new Promise((r) => setTimeout(r, 30));
   const g = grip(w, 0);
   g.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); await settle();
-  const bar = R(w).querySelector('.k-restbar');
   ok('S7 ★矢印キーで1つ動く・フォーカスは動いた先のつまみ', JSON.stringify(names(w)) === '["スクワット","ベンチプレス","レッグプレス"]' && w.document.activeElement === grip(w, 1));
-  ok('S3 ★休憩の帯は動いた後もベンチプレスのセットの下（添字を付け替える）', !!bar && bar.closest('[data-ei]') && bar.closest('[data-ei]').getAttribute('data-ei') === '1' && bar.closest('[data-ei]').textContent.includes('ベンチプレス'), bar && bar.closest('[data-ei]') && bar.closest('[data-ei]').getAttribute('data-ei'));
+  R(w).querySelectorAll('button.k-excard')[1].click(); await settle();
+  const bar = R(w).querySelector('.k-restbar');
+  ok('S3 ★休憩の帯は動いた後もベンチプレスのセットの下（添字を付け替える）', !!bar && !!bar.closest('.k-pgsets') && bar.parentNode.firstElementChild !== bar && !!bar.closest('.k-expage[data-page="1"]') && R(w).querySelector('.k-expage .k-pgname').textContent === 'ベンチプレス');
 }
 // ---------- S4 並べ替えてから保存 → payload の items が並べ替えた順 ----------
 {

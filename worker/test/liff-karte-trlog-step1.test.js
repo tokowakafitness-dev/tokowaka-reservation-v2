@@ -2,6 +2,7 @@
 //   実行: node worker/test/liff-karte-trlog-step1.test.js
 //   ★1枚：line-booking/ops/training-log-update-and-rollout.md（会社リポジトリ）。身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空
 
+import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,7 +110,8 @@ async function openDay(w, sid) {
 const editBtn = (w) => R(w).querySelector('button.k-dayedit');
 async function startEdit(w, sid) { await openList(w); await openDay(w, sid || 'S1'); editBtn(w).click(); await settle(); }
 const saveBtn = (w) => R(w).querySelector('.k-hsave') || btn(R(w), '保存する');
-function setReps(w, label, v) { const i = R(w).querySelector('input[aria-label="' + label + '"]'); i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
+function setReps(w, label, v) { const i = inputOf(w, label);   // 設計81：欄が無ければ最後の種目のページを開く
+  i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
 const frozen = (w) => !!R(w).querySelector('.k-edfrozen');
 const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return f ? f.textContent : ''; };
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
@@ -244,7 +246,7 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   //   離した直後の click は、指の下にある行（描き直した後の要素）に届く
   nameIn(w, 1).closest('button').click(); await settle();
   ok('D6 ★離すと順が変わる（スクワットを一番下へ）', JSON.stringify(order(w)) === '["ベンチプレス","レッグプレス","スクワット"]', JSON.stringify(order(w)));
-  ok('D6 ★離した直後の click で種目を開閉しない（開いている種目はベンチプレスのまま）', JSON.parse(w.localStorage.getItem(DKEY)).openEi === 0, String(JSON.parse(w.localStorage.getItem(DKEY)).openEi));
+  ok('D6 ★離した直後の click で種目のページを開かない（一覧のまま・設計81）', JSON.parse(w.localStorage.getItem(DKEY)).openEi === -1 && !R(w).querySelector('.k-trform.k-pgmode'), String(JSON.parse(w.localStorage.getItem(DKEY)).openEi));
   await wait(400);
   const t2 = new w.Event('touchmove', { bubbles: true, cancelable: true }); R(w).dispatchEvent(t2);
   ok('D6 ★離した後は touchmove を止めない（スクロールを戻す）', t2.defaultPrevented === false);
@@ -288,10 +290,11 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   ok('D6 ★軽く押す：浮かない・押した種目が開く（今までどおり）', !lf2 && JSON.parse(w.localStorage.getItem(DKEY)).openEi === 2);
 }
 {
-  //   入力欄・ボタンの上では長押しを始めない
+  //   入力欄・ボタンの上では長押しを始めない（設計81：入力欄・ボタンは種目のページにある＝ページでは並べ替えない）
   const { w } = boot();
   await openLP(w);
-  const blk = rowOf(w, 0);
+  R(w).querySelector('button.k-excard').click(); await settle();
+  const blk = R(w).querySelector('.k-expage');
   const inp = blk.querySelector('input[aria-label="1セット目の重量"]');
   const cases = [['重量の入力欄', inp], ['⇄（ボタン）', blk.querySelector('button.k-swbtn')], ['回数の入力欄', blk.querySelector('input[aria-label="1セット目の回数"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')]];
   for (const [label, t] of cases) {
@@ -302,18 +305,19 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
     ok('D6 ★' + label + 'の上では長押しを始めない', !!t && !anyLift, label);
   }
   ok('D6 入力欄の上の pointerdown は止めない（打てる）', !pev(w, inp, 'pointerdown', 20).defaultPrevented); pev(w, inp, 'pointerup', 20);
-  //   開いた種目の見出し（名前）は長押しできる
-  const blk2 = rowOf(w, 0);
-  pev(w, blk2.querySelector('.k-exhead .k-exname'), 'pointerdown', 20); await wait(LP_WAIT);
-  ok('D6 ★開いた種目の見出し（名前）を長押しすると浮く', lifted(blk2));
-  pev(w, blk2, 'pointerup', 20); await settle();
+  //   設計81：種目のページの見出し（名前）を長押ししても浮かない（並べ替えは一覧だけ）
+  const pn = blk.querySelector('.k-pgname');
+  pev(w, pn, 'pointerdown', 20, 200); await wait(LP_WAIT);
+  ok('D6 ★種目のページの見出しを長押ししても浮かない（並べ替えは一覧だけ）', ![...R(w).querySelectorAll('[data-ei]')].some(lifted) && !R(w).querySelector('.k-expage.k-lprow,.k-expage .k-lprow'));
+  pev(w, pn, 'pointerup', 20, 200); await settle();
 }
 {
   //   iPhone の長押しの文字選択・メニューを止める（入力欄は止めない）
   const { w } = boot();
   await openLP(w);
   const fire = (el0, type) => { const ev = new w.Event(type, { bubbles: true, cancelable: true }); el0.dispatchEvent(ev); return ev.defaultPrevented; };
-  const inp = rowOf(w, 0).querySelector('input[aria-label="1セット目の回数"]');
+  R(w).querySelector('button.k-excard').click(); await settle();   // 設計81：入力欄は種目のページ
+  const inp = R(w).querySelector('.k-expage input[aria-label="1セット目の回数"]');
   ok('D6 ★行の上の contextmenu・selectstart を止める', fire(nameIn(w, 1), 'contextmenu') && fire(nameIn(w, 1), 'selectstart'));
   ok('D6 ★入力欄の上の contextmenu・selectstart は止めない', !fire(inp, 'contextmenu') && !fire(inp, 'selectstart'));
   const rule = (sel) => { const m = SRC.match(new RegExp("'#karteRoot " + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "\\{([^}]*)\\}'")); return m ? m[1] : ''; };

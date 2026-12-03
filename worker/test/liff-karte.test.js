@@ -9,6 +9,7 @@
 //     5. 同意が無いと安全面のフォームは出ない
 //     6. 呼ぶ窓口は Worker の許可表に全部ある（k_ 以外を呼ばない）
 
+import { openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -375,6 +376,7 @@ const draftOf = (w) => JSON.parse(w.localStorage.getItem('karte_tr_draft_v1:T1:C
 async function fromPrev(root) {
   root.querySelector('button.k-pickgo').click(); await settle();
   btn(root, '重量・回数ごと写す').click(); await new Promise((r) => setTimeout(r, 40)); await settle();
+  root.querySelector('button.k-excard').click(); await settle();   // 設計81：写した後は一覧から＝1つ目の種目のページを開く
 }
 {
   let addResp = { success: true, sessionId: 'N1' };
@@ -401,6 +403,7 @@ async function fromPrev(root) {
   await settle();
   //   開き直しても入力の途中が戻る
   w.KarteUI.open('C1', '会員', 'training'); await settle(); root = w.document.getElementById('karteRoot');
+  openEx(w, 0);
   ok('10-8 ★開き直すと入力の途中が戻る', repsIn().length === 3 && repsIn()[0].value !== '' && repsIn()[1].value === '' && root.textContent.includes('最大24時間'));
   //   1回目：通信の結果が分からない（BAD_RESPONSE）
   addResp = { success: false, code: 'BAD_RESPONSE' };
@@ -485,9 +488,10 @@ async function fromPrev(root) {
   await addDone(root, settle);
   const it19 = (draftOf(w) || { items: [] }).items;
   ok('10-19 ★続けて足す・その種目の前回の値を1セット目に入れる（前回なしは空）', it19.length === 2 && String(it19[0].sets[0].w) === '40' && it19[1].sets[0].w === '', JSON.stringify(it19));
-  ok('10-19b ★開いているのは最後に足した種目だけ・ほかは1行に畳む（モック K3）', root.querySelectorAll('input[aria-label$="重量"]').length === 1 && !!root.querySelector('button.k-excol[aria-label="スクワットを開く"]'));
-  root.querySelector('button.k-excol[aria-label="スクワットを開く"]').click(); await settle();
-  ok('10-19c 畳んだ種目を押すと広がる（ほかは畳む）', root.querySelector('input[aria-label$="重量"]').value === '40' && !!root.querySelector('button.k-excol[aria-label="ベンチプレスを開く"]'));
+  //   設計81：続けて足したら［完了］で最初に足した種目（スクワット）のページ。次の種目 › で次（ベンチプレス）
+  ok('10-19b ★［完了］で最初に足した種目のページ（スクワット・前回の 40）だけが入力を持つ', root.querySelectorAll('input[aria-label$="重量"]').length === 1 && root.querySelector('.k-expage .k-pgname').textContent === 'スクワット' && root.querySelector('input[aria-label$="重量"]').value === '40');
+  root.querySelector('.k-expage .k-pgnextbtn').click(); await settle();
+  ok('10-19c 次の種目 › でベンチプレスのページ（前回なしは空）', root.querySelector('.k-expage .k-pgname').textContent === 'ベンチプレス' && root.querySelector('input[aria-label$="重量"]').value === '');
 }
 
 // ================= 11. 送っている途中（関門②） =================
@@ -1024,7 +1028,9 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   await fromPrev(root);
   w.KarteUI.open('C1', '会員', 'summary'); await settle();
   w.KarteUI.open('C1', '会員', 'training'); await settle();
-  ok('18-10 種目が入っていれば開き直すと記録の画面に戻る（前回の書き方はモックどおり）', root.classList.contains('k-entry') && root.textContent.includes('前回 11/1：40kg × 10・8'), root.textContent.slice(0, 300));
+  const atList = !root.querySelector('.k-trform.k-pgmode') && !!root.querySelector('button.k-excard');   // 設計81：開き直したら一覧から
+  openEx(w, 0);
+  ok('18-10 種目が入っていれば開き直すと記録の画面（一覧）に戻る・ページに前回（書き方はモックどおり）', atList && root.classList.contains('k-entry') && root.textContent.includes('前回 11/1：40kg × 10・8'), root.textContent.slice(0, 300));
   w.KarteUI.close && w.KarteUI.close();
 }
 

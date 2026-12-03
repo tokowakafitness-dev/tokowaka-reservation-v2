@@ -5,6 +5,7 @@
 //     身代わりは fetch（Worker）・LINE の SDK・読み直しだけ。Worker の応答は worker/src の本物の形（sessions[].exercises・sets[].ord/assist_reps/forced/drops）
 //   ★名前・メモは架空の値だけ（実在の会員の名前・会話を書かない）
 
+import { openEx, inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +90,7 @@ async function openForm(w) {
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const b = btn(R(w), '＋ 今日の記録') || btn(R(w), '記録の入力（途中）を開く');
   if (b && !R(w).classList.contains('k-entry')) { b.click(); await settle(); }
+  const c0 = R(w).querySelector('button.k-excard'); if (c0) { c0.click(); await settle(); }   // 設計81：下書きに種目があれば1つ目の種目のページを開いて確かめる（開き直すと一覧から）
 }
 async function openImport(w) {
   await openForm(w);
@@ -260,7 +262,8 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   await openImport(w);
   paste(w, 'フロアアブ\n10×10+0×10 20×10+5×10\n腸腰筋ストレッチ');
   btn(R(w), '読み取る').click(); await nav();
-  ok('M6-a 取り込んだ最初の種目が開いている', !R(w).querySelector('button.k-excol[aria-label="フロアアブを開く"]') && !!R(w).querySelector('button.k-excol[aria-label="腸腰筋ストレッチを開く"]'));
+  ok('M6-a 取り込んだら一覧（設計81）・種目のカードが2つ（フロアアブ・腸腰筋ストレッチ）', !R(w).querySelector('.k-trform.k-pgmode') && [...R(w).querySelectorAll('button.k-excard .k-exname')].map((x) => x.textContent).join(',') === 'フロアアブ,腸腰筋ストレッチ');
+  openEx(w, 'フロアアブ');
   ok('M6-0 印はセットの行の真下（✎ を閉じていても見える）', [...R(w).querySelectorAll('.k-marks')].map((x) => x.textContent).join('|') === 'ドロップ 自重 × 10|ドロップ 5kg × 10');
   btn(R(w), '保存する').click(); await settle();
   const tr = adds(sent);
@@ -286,6 +289,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   btn(card(w, 'name'), '種目にする').click(); await settle();
   card(w, 'name').querySelector('button[data-part="legs"]').click(); await settle();
   btn(R(w), '記録の画面に入れる').click(); await nav();
+  openEx(w, 'ピストルスクワット');   // 設計81：登録の欄は種目のページ
   const reg = R(w).querySelector('.k-exunreg[data-name="ピストルスクワット"]');
   ok('M8-1 ★記録の画面の種目カードに「共有の一覧にありません」・選んだ部位（脚・尻）が初期値', !!reg && reg.querySelector('button[data-part="legs"]').getAttribute('aria-checked') === 'true' && reg.textContent.includes('痛み・診断・服薬'));
   ok('M8-2 ★取り込みの画面からは k_saveExercise を送っていない', !sent.some((x) => x.action === 'k_saveExercise'));
@@ -466,7 +470,9 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   ok('M23-2 ★pending を解く・下書き（種目・セット・補助の印）を残す・次は新しい送信番号', d && !d.pending && d.items.length === 1 && d.items[0].sets[0].assist === '3' && d.reqId !== 'kfixedreq0001');
   w.cfg.schema = 32;
   w.KarteUI.open('C1', '会員', 'training'); await settle();
-  ok('M23-3 その後 karteSchema 32 で読み直すと取り込みのボタンが消える', !R(w).querySelector('button.k-impgo') && !!R(w).querySelector('.k-marks'));
+  const noImp = !R(w).querySelector('button.k-impgo');
+  openEx(w, 0);   // 設計81：印は種目のページ
+  ok('M23-3 その後 karteSchema 32 で読み直すと取り込みのボタンが消える', noImp && !!R(w).querySelector('.k-marks'));
   w.cfg.schema = 33; w.cfg.add = null;
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '保存する').click(); await settle();
@@ -493,7 +499,8 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   eq('M24-4 ★1セット目のメモに入る・名前の下の数値はその種目のセット・セットの無い種目は種目名を付けて社内メモへ（黙って捨てない）', d && { items: d.items.map((x) => [x.exercise, x.sets.map((s) => [s.w, s.r, s.note || '']), x.doneOnly]), memo: d.memo },
     { items: [['ベンチプレス', [['40', '10', '肘を上げる意識・胸を張る'], ['50', '10', '']], undefined], ['プランク', [], false], ['ヒップリフト', [['30', '10', '50キロ10回やろう']], undefined]], memo: 'プランク：体幹を意識' });
   ok('M24-5 ★設計65：入れた後は短い通知だけ（行き先の件数は出さない）', !R(w).textContent.includes('種目のメモ 3件') && /^\d+種目を入れました$|^\d+\/\d+ に \d+種目を入れました$/.test((R(w).querySelector('.k-toast') || {}).textContent || ''), (R(w).querySelector('.k-toast') || {}).textContent);
-  ok('M24-6 記録の画面で1セット目のメモが開いて見える', [...R(w).querySelectorAll('input,textarea')].some((x) => x.value === '肘を上げる意識・胸を張る'));
+  openEx(w, 'ベンチプレス');   // 設計81
+  ok('M24-6 記録の画面（種目のページ）で1セット目のメモが開いて見える', [...R(w).querySelectorAll('input,textarea')].some((x) => x.value === '肘を上げる意識・胸を張る'));
   for (let i = 0; i < 3; i++) { const b = R(w).querySelector('button.k-allchk'); if (!b) break; b.click(); await settle(); }
   for (let i = 0; i < 2; i++) { const b = R(w).querySelector('button.k-donechk[aria-pressed="false"]'); if (!b) break; b.click(); await settle(); }
   btn(R(w), '保存する').click(); await settle();
