@@ -137,5 +137,30 @@ const SUMMARY = (lastNote) => ({ success: true, karteSchema: 32, customer: { cus
   //   古い Worker（author_name を返さない）でも今までどおり名簿 → トレーナー（反映の順に依らない）
 }
 
+// ================= R6 ★見出しの「担当 ◯◯」・取り込んだ体の注意の書いた人も、名簿なしでサーバーの名前（2026-12-04b） =================
+{
+  const sm = (cust) => Object.assign(SUMMARY(null), { consent: { state: 'agreed' }, customer: Object.assign({ customerId: 'C1', name: '会員', trainerId: 'T2' }, cust) });
+  const resp = (cust) => async (b) => {
+    if (b.action === 'k_summary') return sm(cust);
+    if (b.action === 'k_body') return { success: true, ready: true, rows: [], raw: [] };
+    if (b.action === 'k_safety') return { success: true, karteSchema: 33, consent: 'agreed', safety: null, healthImport: false,
+      healthNotes: [{ id: 'H1', date: '2025-09-20', body: '見本の体の注意', by: 'T2', byName: '二郎', at: 1 }, { id: 'H2', date: '2025-09-01', body: '見本の二', by: 'TX', byName: null, at: 1 }] };
+    return { success: true };
+  };
+  const meta = (w) => { const m = R(w).querySelector('.k-head .k-sub, .k-headmeta'); return m ? m.textContent : R(w).textContent; };
+  const w = boot(resp({ trainerName: '二郎' }), { noRoster: true });
+  w.KarteUI.open('C1', '会員', 'summary'); await settle();
+  ok('R6-1 ★名簿なしでも見出しに「担当 二郎」（サーバーの customer.trainerName）', R(w).textContent.includes('担当 二郎') && !R(w).textContent.includes('担当 トレーナー'), meta(w).slice(0, 200));
+  const w2 = boot(resp({ trainerName: null }), { noRoster: true });
+  w2.KarteUI.open('C1', '会員', 'summary'); await settle();
+  ok('R6-2 サーバーの名前が無く名簿も無ければ「担当 トレーナー」（今のまま）', R(w2).textContent.includes('担当 トレーナー'), meta(w2).slice(0, 200));
+  const w3 = boot(resp({ trainerName: '二郎' }), { noRoster: true });
+  w3.KarteUI.open('C1', '会員', 'summary', { kind: 'sub', sub: 'safety' }); await settle();
+  let c = R(w3).querySelector('.k-hnotes');
+  if (!c) { const b2 = [...R(w3).querySelectorAll('button')].find((x) => /注意すること|安全/.test(x.textContent)); if (b2) { b2.click(); await settle(); } c = R(w3).querySelector('.k-hnotes'); }
+  const hs = c ? [...c.querySelectorAll('.k-hnote .k-sub')].map((x) => x.textContent) : [];
+  ok('R6-3 ★取り込んだ体の注意：名簿なしでも書いた人「二郎」・null は「トレーナー」', hs.length === 2 && /・二郎$/.test(hs[0]) && /・トレーナー$/.test(hs[1]), JSON.stringify(hs));
+}
+
 console.log(`\n${fail ? '❌' : '✅'} 記録者の名前（liff） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

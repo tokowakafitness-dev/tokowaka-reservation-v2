@@ -1617,7 +1617,8 @@ async function summary(c) {
     const env = c.env, now = Date.now();
     const assigned = await canSeeCustomer(env, c.who, cid);
     const [cust, profile, consent, safety, lastNote, nextResv] = await Promise.all([
-      env.DB.prepare(`SELECT customer_id, name, birthday, default_trainer_id, contract_status FROM customers WHERE customer_id = ?`).bind(cid).first(),
+      env.DB.prepare(`SELECT customer_id, name, birthday, default_trainer_id, contract_status,
+                               (SELECT name FROM trainers WHERE trainer_id = customers.default_trainer_id) AS trainer_name FROM customers WHERE customer_id = ?`).bind(cid).first(),
       env.DB.prepare(`SELECT goal_text, goal_value, goal_unit, goal_deadline, motive, history, hearing_json, rev, updated_at FROM karte_profile WHERE customer_id = ?`).bind(cid).first(),
       env.DB.prepare(`SELECT state, changed_at, method, recorded_by FROM karte_consent WHERE customer_id = ? AND kind = 'health'`).bind(cid).first(),
       //   ★安全面は同意があるときだけ（JOIN を SQL に置く）。概要には要点（制限と痛む部位）だけ
@@ -1652,6 +1653,8 @@ async function summary(c) {
       karteSchema: karteSchemaFor(c.env, c.who),
       customer: { customerId: cust.customer_id, name: cust.name, age: ageOf(cust.birthday, now),
                   trainerId: cust.default_trainer_id || null,
+                  //   2026-12-04 担当の表示名（画面はカルテで名簿を読まない＝名前はサーバーが返す・名簿に無ければ null）
+                  trainerName: cust.default_trainer_id ? (cust.trainer_name || null) : null,
                   //   ★契約の状態は担当（＋担当なし・オーナー）だけ（設計28 4-2）
                   ...(assigned ? { contractStatus: cust.contract_status || null } : {}) },
       assigned,
@@ -2124,13 +2127,14 @@ async function safety(c) {
     let healthNotes = null, healthNotesTruncated = false;
     try {
       const hn = await c.env.DB.prepare(
-        `SELECT h.hnote_id, h.note_date, h.body, h.created_by, h.created_at FROM karte_health_notes h
+        `SELECT h.hnote_id, h.note_date, h.body, h.created_by, h.created_at,
+                (SELECT name FROM trainers WHERE trainer_id = h.created_by) AS by_name FROM karte_health_notes h
            JOIN karte_consent k ON k.customer_id = h.customer_id AND k.kind = 'health' AND k.state = 'agreed'
           WHERE h.customer_id = ? ORDER BY h.note_date DESC, h.created_at DESC, h.hnote_id DESC LIMIT ${HEALTH_NOTES_MAX + 1}`
       ).bind(cid).all();
       const rows = (hn && hn.results) || [];
       healthNotesTruncated = rows.length > HEALTH_NOTES_MAX;
-      healthNotes = rows.slice(0, HEALTH_NOTES_MAX).map((x) => ({ id: x.hnote_id, date: x.note_date, body: x.body, by: x.created_by, at: x.created_at }));
+      healthNotes = rows.slice(0, HEALTH_NOTES_MAX).map((x) => ({ id: x.hnote_id, date: x.note_date, body: x.body, by: x.created_by, byName: x.by_name || null, at: x.created_at }));
     } catch (_) { healthNotes = null; }
     return { karteSchema: karteSchemaFor(c.env, c.who), consent: k ? k.state : 'none', safety: r ? Object.assign({}, r, { pain: parseJsonCol(r.pain_json) || [], pain_json: undefined }) : null,
              healthNotes, healthNotesTruncated, healthImport: healthImportOn(c.env) };

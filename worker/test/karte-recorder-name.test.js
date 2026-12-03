@@ -45,5 +45,26 @@ const by = (arr, key) => Object.fromEntries((arr || []).map((x) => [x[key], x.au
   ok('N3-1 ★直近の指導（lastNote）に author_name', r.status === 200 && r.lastNote && r.lastNote.note_id === 'N1' && r.lastNote.author_name === '見本二郎', JSON.stringify(r.lastNote));
 }
 
+// ================= N4 k_summary：担当（customers.default_trainer_id）の表示名 customer.trainerName（2026-12-04b） =================
+{
+  const r = await call('U_t1', 'k_summary', { customerId: 'C1', nextUnknownOk: true });
+  ok('N4-1 ★担当の表示名（C1 の担当 t1＝見本一郎）・ID も今までどおり', r.customer && r.customer.trainerName === '見本一郎' && r.customer.trainerId === 't1', JSON.stringify(r.customer));
+  const r3 = await call('U_OWN', 'k_summary', { customerId: 'C3', nextUnknownOk: true });
+  ok('N4-2 担当なしは trainerName も null', r3.status === 200 && r3.customer.trainerId === null && r3.customer.trainerName === null, JSON.stringify(r3.customer));
+  d.prepare(`UPDATE customers SET default_trainer_id = 'TX' WHERE customer_id = 'C3'`).run();
+  const r4 = await call('U_OWN', 'k_summary', { customerId: 'C3', nextUnknownOk: true });
+  ok('N4-3 ★名簿に無い担当は trainerName が null（ID の文字を名前に使わない）', r4.customer.trainerId === 'TX' && r4.customer.trainerName === null, JSON.stringify(r4.customer));
+}
+
+// ================= N5 k_safety：取り込んだ体の注意の書いた人の表示名 healthNotes[].byName =================
+{
+  d.prepare(`INSERT INTO karte_consent (customer_id, kind, state, changed_at, method, recorded_by) VALUES ('C1', 'health', 'agreed', 1, 'paper', 't1')`).run();
+  d.prepare(`INSERT INTO karte_health_notes (hnote_id, customer_id, note_date, body, origin, created_by, created_at) VALUES ('H1', 'C1', ?, '見本の体の注意', 'import', 't2', 2), ('H2', 'C1', ?, '見本の体の注意二', 'import', 'TX', 1)`).run(day(1), day(2));
+  const r = await call('U_t1', 'k_safety', { customerId: 'C1' });
+  const m = Object.fromEntries((r.healthNotes || []).map((x) => [x.id, x]));
+  ok('N5-1 ★byName＝書いた人の表示名・by は今までどおり（削除の判定に使う）', m.H1 && m.H1.byName === '見本二郎' && m.H1.by === 't2', JSON.stringify(r.healthNotes));
+  ok('N5-2 名簿に無ければ byName は null', m.H2 && m.H2.byName === null, JSON.stringify(m.H2));
+}
+
 console.log(`\n${fail === 0 ? '✅' : '❌'} karte-recorder-name: ${pass} 合格 / ${fail} 不合格`);
 process.exit(fail === 0 ? 0 : 1);
