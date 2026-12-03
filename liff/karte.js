@@ -5197,7 +5197,7 @@
         if (n.nodeType !== 1) continue;
         var tg = n.tagName, cl = n.classList;
         if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || n.isContentEditable) return true;
-        if (cl && (cl.contains('k-setnote') || cl.contains('k-regcard') || cl.contains('k-pills') || cl.contains('k-gripud') || cl.contains('k-restbar'))) return true;
+        if (cl && (cl.contains('k-setnote') || cl.contains('k-regcard') || cl.contains('k-pills') || cl.contains('k-gripud') || cl.contains('k-restbar') || cl.contains('k-swbtn') || cl.contains('k-exnotebtn'))) return true;   // 関門②：⇄・種目のメモの ✎ の上から始めた指は種目を消さない（セットの行は見本どおりどこからでも）
       }
       return false;
     }
