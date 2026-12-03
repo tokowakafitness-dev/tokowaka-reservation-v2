@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -354,7 +354,25 @@
     '#karteRoot .k-toast{font-size:14px;font-weight:700;color:var(--k-acc);background:var(--k-acc-l);border-radius:10px;padding:8px 10px;margin:0 0 8px;}',
     //   ---- 設計38：メモから取り込む・補助/無理やり/ドロップ/実施
     //   畳んだ種目の行（設計78：「全部✓」「実施した」はやめた）
-    '#karteRoot .k-lprow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',   // D6：長押しで iPhone の文字選択・メニューを出さない
+    '#karteRoot .k-lprow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
+    '#karteRoot .k-sw{position:relative;border-radius:12px;margin-bottom:10px;}',   // 設計79：左へ滑らせて消す行の包み（余白は包みが持つ）
+    '#karteRoot .k-sw.k-setsw{border-radius:10px;margin-bottom:6px;}',
+    '#karteRoot .k-sw>.k-swdel{position:absolute;top:0;left:0;right:0;bottom:0;border-radius:inherit;background:var(--k-warn);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:flex-end;padding-right:16px;opacity:0;pointer-events:none;}',
+    '#karteRoot .k-sw.k-swiping>.k-swdel{opacity:1;}',
+    '#karteRoot .k-sw.k-swarmed>.k-swdel{background:#9c3522;}',
+    '#karteRoot .k-sw>.k-swfg{position:relative;touch-action:pan-y;margin-bottom:0;}',   // ★縦のスクロールは残し、横の動きだけ画面へ渡す
+    '#karteRoot .k-swbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:0 -8px;padding:0;border:0;background:transparent;font-family:inherit;}',   // 設計79：押せる範囲は 44px・見た目は小さな印
+    '#karteRoot .k-swmark{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:13px;background:var(--k-acc-l);color:var(--k-acc);font-size:14px;font-weight:700;}',
+    '#karteRoot .k-exrest{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:44px;border:0;background:transparent;padding:0;font-family:inherit;color:inherit;text-align:left;}',
+    '#karteRoot .k-exrest>span{flex:none;white-space:nowrap;}',
+    '#karteRoot .k-undo{position:fixed;left:12px;right:12px;z-index:40;display:flex;align-items:center;gap:8px;background:#2a2f36;color:#fff;border-radius:12px;padding:6px 6px 6px 14px;box-shadow:0 6px 18px rgba(0,0,0,.25);}',   // 設計79：画面の下に5秒
+    '#karteRoot .k-undotext{flex:1;min-width:0;font-size:14px;}',
+    '#karteRoot .k-undogo{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:#ffd58a;font-weight:700;font-size:14px;font-family:inherit;}',
+    '#karteRoot .k-sheet{position:fixed;left:0;right:0;top:0;height:100%;z-index:50;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(20,26,36,.35);}',   // 設計79：種目の切り替えの検索（下から）
+    '#karteRoot .k-sheetbox{background:#fff;border-radius:16px 16px 0 0;max-height:82%;overflow:auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box;}',
+    '#karteRoot .k-sheetbox .k-picker{margin-top:0;background:#fff;border:0;padding:0;}',
+    '#karteRoot .k-sheetx{min-width:44px;min-height:44px;border:0;background:transparent;font-size:20px;color:var(--k-sub);font-family:inherit;}',
+    '#karteRoot .k-sugin{font-size:11px;color:#8a6d00;white-space:nowrap;}',   // D6：長押しで iPhone の文字選択・メニューを出さない
     '#karteRoot .k-lprow input,#karteRoot .k-lprow textarea,#karteRoot .k-lprow select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}',   // ★入力欄は今までどおり選べる・打てる
     '#karteRoot .k-exline{display:flex;align-items:center;gap:6px;margin-bottom:10px;}',   // 2026-11-25 オーナー：つまみは左・全部✓は右・どちらも小さく（行の高さに伸ばさない）
     '#karteRoot .k-exline .k-excol{margin-bottom:0;flex:1;min-width:0;}',
@@ -430,6 +448,8 @@
     box.appendChild(el('div', { class: 'k-qrow' }, [typeof node === 'string' ? el('span', { text: node }) : node, b]));
     return box;
   }
+  var UNDO_MS = 5000;   // 設計79：元に戻すが画面の下に出ている時間
+  var SW_START_PX = 12, SW_RATIO = 1.5, SW_EDGE_PX = 20, SW_DONE = 0.5;   // 設計79：左へ滑らせて消す（横 12px 超・横が縦の1.5倍超・端 20px は使わない・幅の半分超で消す）
   var TOAST_MS = 3500;   // 設計65：取り込んだ直後の短い通知が消えるまで
   //   見出しの右に小さなリンク（「編集 ›」「体組成へ ›」）。押せる高さは 44px 取る（2026-11-05 整理：概要は読むだけ・書くのはリンクの先）
   function headRow(title, linkText, onclick, cls) {
@@ -599,6 +619,8 @@
     else if (h > kb.base) kb.base = h;
     root.style.top = top + 'px'; root.style.height = h + 'px'; root.style.bottom = 'auto';
     if (cur.pickPlace) cur.pickPlace();   // 設計55：種目の欄の帯を見える範囲の下端へ
+    if (cur.undoPlace) cur.undoPlace();   // 設計79：元に戻すも見える範囲の下端へ
+    if (cur.sheetPlace) cur.sheetPlace();   // 設計79：切り替えの検索も見える範囲へ
     var ab0 = root.querySelector('#kAccessory'); if (ab0) placeRight(ab0, true);   // 設計74：広いときだけ右の列へ
     var open = (kb.base - h) > 120;   // 120px 以上縮んだ＝キーパッドが出ている
     if (open !== kb.on) {
@@ -735,7 +757,8 @@
     if (kb.on || !e.touches || e.touches.length !== 1) { swipe = null; return; }
     var t = e.touches[0], tg = e.target;
     //   左端20pxは端末（iPhone）の戻るに任せる。入力欄・横に並ぶ選択肢・グラフ・セットの行の上では反応しない
-    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory'))) { swipe = null; return; }
+    //   設計79：種目とセットの行（.k-sw＝左へ滑らせて消す）・切り替えの検索・休憩の帯・元に戻すの上でも反応しない（行の削除と取り合わない）
+    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo'))) { swipe = null; return; }
     swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
   }
   function onTouchEnd(e) {
@@ -775,6 +798,7 @@
   function close() {
     edDisposeCur();   // 設計58
     cur.pickPlace = null;   // 設計55 関門②：種目の欄の帯の位置合わせは記録の画面の間だけ
+    cur.undoPlace = null; cur.sheetPlace = null;   // 設計79
     gripCancel();
     restStop();
     if (window.visualViewport) { window.visualViewport.removeEventListener('resize', fitViewport); window.visualViewport.removeEventListener('scroll', fitViewport); }
@@ -2568,7 +2592,7 @@
       if (n.nodeType !== 1) continue;
       var tg = n.tagName, cl = n.classList;
       if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || tg === 'A' || tg === 'LABEL' || n.isContentEditable) return true;
-      if (tg === 'BUTTON' && !(cl && (cl.contains('k-excol') || cl.contains('k-exhead')))) return true;
+      if (tg === 'BUTTON' && !(cl && (cl.contains('k-excol') || cl.contains('k-exhead') || cl.contains('k-exrest')))) return true;   // 設計79：見出しの部位・⌄ の部分も長押しできる（⇄ は始めない）
       if (cl && (cl.contains('k-setrow') || cl.contains('k-addrow') || cl.contains('k-setnote') || cl.contains('k-gripud') || cl.contains('k-undo') || cl.contains('k-restbar') || cl.contains('k-regcard'))) return true;
     }
     return false;
@@ -5157,6 +5181,88 @@
       restTick();
     }, 0);
     var list = el('div'); c.appendChild(list);
+    //   ---- 設計79：種目の行・セットの行を左へ滑らせて消す（半分を越えて離すと消える・途中で離すと戻る・直後に画面の下へ5秒［元に戻す］）
+    //     ★判定できない動きは何もしない（§0）：横 SW_START_PX 超かつ横が縦の SW_RATIO 倍超で初めて「滑らせた」。それまでに縦・右へ動いた・画面が動いた＝やめる（スクロールのまま）
+    //     ★始めない：キーパッドが出ている間（kb.on）・画面の左右の端 SW_EDGE_PX・長押しで浮いている間（gripDrag）・送信中／結果待ち／直す画面の凍結
+    //     ★開いた枠の中で、入力欄（セットの行の外）・メモの欄・登録の欄・選ぶ欄から始めた指は種目を消さない（メモの入力中に種目ごと消さない）
+    //     ★touchmove を止める受け口は一覧を作った時から非 passive で置く（触れた後に足すと止められない＝D6 関門② と同じ）。止めるのは滑らせている間だけ
+    function swWrap(fg, cls) {
+      fg.classList.add('k-swfg');
+      return el('div', { class: 'k-sw' + (cls ? ' ' + cls : '') }, [el('div', { class: 'k-swdel', 'aria-hidden': 'true', text: '削除' }), fg]);
+    }
+    function swFg(w) { for (var i = 0; i < w.children.length; i++) if (w.children[i].classList.contains('k-swfg')) return w.children[i]; return null; }
+    var swp = null;   // いま扱っている指（同時に1つ）
+    function swSkipEx(t, wrap) {
+      for (var n = t; n && n !== wrap; n = n.parentNode) {
+        if (n.nodeType !== 1) continue;
+        var tg = n.tagName, cl = n.classList;
+        if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || n.isContentEditable) return true;
+        if (cl && (cl.contains('k-setnote') || cl.contains('k-regcard') || cl.contains('k-pills') || cl.contains('k-gripud') || cl.contains('k-restbar'))) return true;
+      }
+      return false;
+    }
+    function swOff() {
+      document.removeEventListener('pointermove', swMove); document.removeEventListener('pointerup', swUp); document.removeEventListener('pointercancel', swCancel);
+    }
+    function swReset(p) {
+      if (!p || !p.fg) return;
+      p.fg.style.transition = 'transform .18s ease'; p.fg.style.transform = 'translateX(0)';
+      var w0 = p.wrap, f0 = p.fg;
+      setTimeout(function () { w0.classList.remove('k-swiping', 'k-swarmed'); f0.style.transform = ''; f0.style.transition = ''; }, 190);
+    }
+    function swMove(e) {
+      var p = swp; if (!p || (e.pointerId != null && p.id != null && e.pointerId !== p.id)) return;
+      var dx = (e.clientX || 0) - p.x0, dy = (e.clientY || 0) - p.y0;
+      if (p.mode === 'wait') {
+        if (gripDrag) { swp = null; swOff(); return; }   // 長押しで浮いた＝並べ替えに任せる
+        if (cur.root && Math.abs(cur.root.scrollTop - p.s0) > 2) { swp = null; swOff(); return; }   // 画面が動いた＝スクロール
+        if (dx < -SW_START_PX && Math.abs(dx) > Math.abs(dy) * SW_RATIO) {
+          p.mode = 'swipe';
+          lpCancel();   // 長押しの待ちを捨てる（8px で lpBind も捨てている・二重の守り）
+          try { var a = document.activeElement; if (a && a.blur && cur.root && cur.root.contains(a)) a.blur(); } catch (x) {}
+          p.w = (p.wrap.getBoundingClientRect().width) || 300;
+          p.wrap.classList.add('k-swiping');
+          p.fg.style.transition = 'none';
+        } else if (Math.abs(dy) > LP_SLOP_PX || dx > LP_SLOP_PX) { swp = null; swOff(); return; }   // 縦・右＝何もしない
+        else return;
+      }
+      var x = Math.min(0, dx);
+      p.fg.style.transform = 'translateX(' + x + 'px)';
+      p.armed = -x > p.w * SW_DONE;
+      p.wrap.classList.toggle('k-swarmed', p.armed);
+    }
+    function swUp(e) {
+      var p = swp; if (!p || (e && e.pointerId != null && p.id != null && e.pointerId !== p.id)) return;
+      swp = null; swOff();
+      if (p.mode !== 'swipe') return;
+      lpSwallowClick(list);   // 離した直後の click（開閉・✎）を1回だけ捨てる
+      if (!p.armed || sending || D.pending || edFrozen) { swReset(p); return; }
+      p.fg.style.transition = 'transform .17s ease'; p.fg.style.transform = 'translateX(-110%)';
+      setTimeout(function () {
+        //   ★始めた時の種目／セット（同じオブジェクト）がまだ同じ位置にあるときだけ消す（その間に描き直し・並べ替えがあったら何もしない）
+        var ei = D.items.indexOf(p.item);
+        if (!c.isConnected || ei < 0 || ei !== p.ei) { draw(); return; }
+        if (p.kind === 'set') { if (p.item.sets[p.si] !== p.set) { draw(); return; } rmSet(ei, p.si); }
+        else rmEx(ei);
+      }, 170);
+    }
+    function swCancel(e) { var p = swp; if (!p || (e && e.pointerId != null && p.id != null && e.pointerId !== p.id)) return; swp = null; swOff(); if (p.mode === 'swipe') swReset(p); }
+    list.addEventListener('touchmove', function (e) { if (swp && swp.mode === 'swipe') { try { e.preventDefault(); } catch (x) {} } }, { passive: false });
+    list.addEventListener('pointerdown', function (e) {
+      if (swp || (e.button != null && e.button > 0) || kb.on || gripDrag || sending || D.pending || edFrozen) return;
+      var t = e.target, setW = t && t.closest ? t.closest('.k-setsw') : null, exW = t && t.closest ? t.closest('.k-sw[data-ei]') : null;
+      if (!exW || !list.contains(exW)) return;
+      var vw = window.innerWidth || 0, x0 = e.clientX || 0;
+      if (x0 < SW_EDGE_PX || (vw && x0 > vw - SW_EDGE_PX)) return;   // 端は端末の戻る・進むに任せる
+      if (!setW && swSkipEx(t, exW)) return;
+      var ei = Number(exW.getAttribute('data-ei')), item = D.items[ei];
+      if (!item) return;
+      var wrap = setW || exW, si = setW ? Number(setW.getAttribute('data-si')) : -1;
+      if (setW && !item.sets[si]) return;
+      swp = { id: e.pointerId, x0: x0, y0: e.clientY || 0, s0: cur.root ? cur.root.scrollTop : 0, mode: 'wait', wrap: wrap, fg: swFg(wrap),
+        kind: setW ? 'set' : 'ex', ei: ei, si: si, item: item, set: setW ? item.sets[si] : null, armed: false };
+      document.addEventListener('pointermove', swMove); document.addEventListener('pointerup', swUp); document.addEventListener('pointercancel', swCancel);
+    });
     var remain = el('div');   // セット数の集計（画面には出さない＝モック K3。保存の確認で知らせる）
 
     //   設計62 §4-6（I59）：日付が読んだ回の最も古い日以前なら、その日より前の20回を読み足す（before＝その日を含まない）
@@ -5220,36 +5326,75 @@
       i.oninput = function () { onv(i.value.trim()); save(); };
       return i;
     }
-    //   ---- 設計55：外す・セットを消すの直後だけ「〇〇を外しました［元に戻す］」（確認のダイアログは増やさない）
-    //     ★元に戻せるのは直後だけ：次に描き直したら（✓・並べ替え・足す等の次の操作）案内ごと捨てる＝古い位置に差し戻さない
-    //     ★戻すのは消したもの（種目・セット）だけを同じ位置へ。消した後に打った数字は消さない。休憩の帯の位置も付け替え、消したことで止まった休憩は続きから
-    var undo = null;
+    //   ---- 設計55 → 設計79：外す・セットを消す・左へ滑らせて消す・種目の切り替えの直後に、画面の下へ5秒「〇〇を外しました［元に戻す］」（確認のダイアログは増やさない）
+    //     ★元に戻せるのは形（種目名とセット数の並び）が変わっていない間だけ：足す・消す・並べ替え・切り替えをしたら案内ごと捨てる＝古い位置に差し戻さない（設計55 の守り）
+    //       開く・閉じる・数字やメモの入力では残る（行の中の帯だった頃は描き直しで消え、5秒もたなかった）
+    //     ★戻すのは消したもの（同じオブジェクト）だけを同じ位置へ（関門① 重大1：形が同じでも別のものには入れない）。消した後に打った数字は消さない。
+    //       休憩の帯の位置も付け替え、消したことで止まった休憩は続きから
+    var undo = null, undoEl = null, undoT = 0;
+    function shapeOf() { return D.items.map(function (it) { return String(it.exercise) + '#' + it.sets.length; }).join('\u0000'); }
     function restSnap() { return { endAt: rest.endAt, buzzed: rest.buzzed, pos: rest.pos ? { ei: rest.pos.ei, si: rest.pos.si } : null }; }
+    function hideUndo() {
+      undo = null;
+      if (undoT) { clearTimeout(undoT); undoT = 0; }
+      if (undoEl && undoEl.parentNode) undoEl.parentNode.removeChild(undoEl);
+      undoEl = null;
+    }
+    function placeUndo() {   // 見える範囲の下端（キーパッドが出ていればその上）。広い画面は右の列の幅
+      if (!undoEl) return;
+      var vv = window.visualViewport;
+      var gap = vv ? Math.max(0, Math.round((window.innerHeight || 0) - (vv.offsetTop + vv.height))) : 0;
+      undoEl.style.bottom = 'calc(' + (gap + 12) + 'px + env(safe-area-inset-bottom))';
+      var form = wideOn() && cur.root ? cur.root.querySelector('.k-trform') : null, r = form ? form.getBoundingClientRect() : null;
+      if (r && r.width > 0) { undoEl.style.left = Math.round(r.left) + 'px'; undoEl.style.width = Math.round(r.width) + 'px'; undoEl.style.right = 'auto'; }
+      else { undoEl.style.left = ''; undoEl.style.width = ''; undoEl.style.right = ''; }
+    }
+    function showUndo(u) {   // ★描き直しの後に呼ぶ（形は消した後の形で覚える）
+      hideUndo();
+      if (!cur.root || !c.isConnected) return;
+      u.shape = shapeOf(); undo = u;
+      undoEl = el('div', { class: 'k-undo', role: 'status', 'aria-live': 'polite', 'data-nodirty': '1' }, [
+        el('span', { class: 'k-undotext', text: u.text }),
+        el('button', { type: 'button', class: 'k-undogo', style: 'min-height:44px;', text: '元に戻す', onclick: doUndo })]);
+      cur.root.appendChild(undoEl);
+      placeUndo();
+      undoT = setTimeout(hideUndo, UNDO_MS);
+    }
+    cur.undoPlace = placeUndo;
     function rmEx(ei, text) {
-      if (sending || D.pending || !D.items[ei]) return;
+      if (sending || D.pending || edFrozen || !D.items[ei]) return;
       var u = { kind: 'ex', ei: ei, item: D.items[ei], openEi: D.openEi, rest: restSnap(), text: text || (D.items[ei].exercise + 'を外しました') };
       restShift(ei); D.items.splice(ei, 1);
-      undo = u; save(); draw();
+      save(); draw(); showUndo(u);
     }
     function rmSet(ei, si) {
       var it = D.items[ei];
-      if (sending || D.pending || !it || !it.sets[si]) return;
+      if (sending || D.pending || edFrozen || !it || !it.sets[si]) return;
       var text = it.exercise + 'の' + (si + 1) + 'セット目を消しました';
       if (it.sets.length === 1) { rmEx(ei, text); return; }   // 最後のセット＝種目ごと消える（今までどおり）。戻すときも種目ごと
-      var u = { kind: 'set', ei: ei, si: si, set: it.sets[si], openEi: D.openEi, rest: restSnap(), text: text };
+      var u = { kind: 'set', ei: ei, si: si, it: it, set: it.sets[si], openEi: D.openEi, rest: restSnap(), text: text };
       restShift(ei, si); it.sets.splice(si, 1);
-      undo = u; save(); draw();
+      save(); draw(); showUndo(u);
     }
     function doUndo() {
-      var u = undo; undo = null;
-      if (!u || sending || D.pending) { draw(); return; }
+      var u = undo; hideUndo();
+      if (!u || sending || D.pending || edFrozen || u.shape !== shapeOf()) { draw(); return; }
+      if (u.kind === 'rename') {   // 設計79：切り替えを戻す＝同じ種目（同じオブジェクト）の名前と登録の欄だけ
+        if (D.items.indexOf(u.it) < 0 || u.it.exercise !== u.to) { draw(); return; }
+        u.it.exercise = u.from;
+        if (u.regPart != null) u.it.regPart = u.regPart; else delete u.it.regPart;
+        if (u.regReq != null) u.it.regReq = u.regReq; else delete u.it.regReq;
+        if (!save()) window.alert('この端末に下書きを残せません（保存するまで画面を閉じないでください）。');
+        draw();
+        return;
+      }
       if (u.kind === 'ex') {
-        if (u.ei > D.items.length) { draw(); return; }
+        if (u.ei > D.items.length || D.items.indexOf(u.item) >= 0) { draw(); return; }   // ★同じものが既にある＝二重に入れない
         D.items.splice(u.ei, 0, u.item);
         if (rest.pos && rest.pos.ei >= u.ei) rest.pos.ei++;
       } else {
         var it = D.items[u.ei];
-        if (!it || u.si > it.sets.length) { draw(); return; }
+        if (!it || it !== u.it || u.si > it.sets.length || it.sets.indexOf(u.set) >= 0) { draw(); return; }   // ★別の種目に入れない
         it.sets.splice(u.si, 0, u.set);
         if (rest.pos && rest.pos.ei === u.ei && rest.pos.si >= u.si) rest.pos.si++;
       }
@@ -5261,24 +5406,57 @@
       if (rest.endAt && !rest.buzzed && !rest.iv) rest.iv = setInterval(restTick, 500);
       if (rest.endAt) restTick();
     }
-    function undoBar(u) {
-      return el('div', { class: 'k-undo', role: 'status', 'aria-live': 'polite', style: 'display:flex;align-items:center;gap:8px;background:#fbefd9;border-radius:10px;padding:6px 6px 6px 12px;margin:0 0 10px;' }, [
-        el('span', { style: 'flex:1;min-width:0;font-size:14px;font-weight:700;color:#5c3a05;', text: u.text }),
-        el('button', { type: 'button', class: 'k-btn out small k-undogo', style: 'min-height:44px;margin:0;flex:none;', text: '元に戻す', onclick: doUndo })]);
+    //   ---- 設計79：種目を別の種目に切り替える（名前だけ替える・重さ・回数・メモ・印は残す・手の切り替えは srcRenamed を付けない）
+    function switchEx(it, name) {
+      if (sending || D.pending || edFrozen || D.items.indexOf(it) < 0) return;
+      var from = it.exercise;
+      name = String(name || '');
+      if (!name || name === from) return;
+      var u = { kind: 'rename', it: it, from: from, to: name, regPart: it.regPart != null ? it.regPart : null, regReq: it.regReq != null ? it.regReq : null, text: '「' + from + '」→「' + name + '」に切り替えました' };
+      it.exercise = name;
+      delete it.regPart; delete it.regReq;   // ★古い名前の登録の欄を新しい名前に出さない
+      if (!save()) { it.exercise = from; if (u.regPart != null) it.regPart = u.regPart; if (u.regReq != null) it.regReq = u.regReq; window.alert('この端末に下書きを残せないため、切り替えられませんでした。'); draw(); return; }
+      draw(); showUndo(u);
+    }
+    var sheet = null;
+    function closeSheet() { if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet); sheet = null; cur.sheetPlace = null; }
+    function placeSheet() {   // 見える範囲（キーパッドの上）に合わせる
+      if (!sheet) return;
+      var vv = window.visualViewport;
+      sheet.style.top = (vv ? vv.offsetTop : 0) + 'px';
+      sheet.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+    }
+    function openSwitch(it) {
+      if (sending || D.pending || edFrozen || D.items.indexOf(it) < 0 || !cur.root) return;
+      closeSheet(); hideUndo();
+      var others = D.items.filter(function (x) { return x !== it; }).map(function (x) { return x.exercise; });
+      var pk = exercisePicker(sessions, function (names) { var n = names && names[0]; closeSheet(); if (n) switchEx(it, n); }, cid, null,
+        function () { return trTag(); },   // ★関門① 重大3：ログインの取り直しの退避に ex を載せない（戻ったときに「足す」へ化けない）
+        { single: true, current: it.exercise, inSession: function (x) { return others.indexOf(x) >= 0; } });
+      var box = el('div', { class: 'k-sheetbox', role: 'dialog', 'aria-label': '種目を切り替える' }, [
+        el('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
+          el('div', { style: 'flex:1;min-width:0;font-weight:700;font-size:15px;', text: '種目を切り替える' }),
+          el('button', { type: 'button', class: 'k-sheetx', 'aria-label': '閉じる', 'data-nodirty': '1', text: '×', onclick: closeSheet })]),
+        el('div', { class: 'k-sub', style: 'margin:0 0 6px;', text: '今：' + it.exercise }),
+        pk]);
+      sheet = el('div', { class: 'k-sheet', 'data-nodirty': '1' }, [box]);
+      sheet.addEventListener('click', function (e) { if (e.target === sheet) closeSheet(); });
+      cur.root.appendChild(sheet);
+      cur.sheetPlace = placeSheet; placeSheet();
+      var q = pk.querySelector('input[aria-label="種目を探す"]'); if (q) setTimeout(function () { try { q.focus(); } catch (e) {} }, 50);
     }
     function draw() {
       gripCancel();   // 設計53 関門②：描き直しで行が消える前に捨てる
+      if (swp) { swp = null; swOff(); }   // 設計79：滑らせている途中の行も捨てる（消す前に同じものか確かめる＝swUp）
       list.innerHTML = '';
       var placed = false;
       if (udFor >= D.items.length) udFor = -1;
       if (moveMsg) { list.appendChild(el('div', { class: 'k-sub k-movemsg', role: 'status', 'aria-live': 'polite', text: moveMsg })); moveMsg = ''; }   // 設計53：動かした結果を読み上げる1行
-      //   設計55：元に戻すの案内は消した直後の1回だけ描く（2回目の描き直しで捨てる）。置き場所は消したものがあった位置
-      var uNow = null, uPlaced = false;
-      if (undo) { if (undo.shown) undo = null; else { undo.shown = true; uNow = undo; } }
+      //   設計79：元に戻すは画面の下（showUndo）。形が変わったら捨てる
+      if (undo && undo.shape !== shapeOf()) hideUndo();
       //   設計56：-1＝どの種目も開いていない（開いた種目の見出しを押して閉じた）。null・範囲外だけ最後の種目を開く
       if (D.openEi == null || D.openEi >= D.items.length || D.openEi < -1) D.openEi = D.items.length - 1;
       D.items.forEach(function (it, ei) {
-        if (uNow && uNow.kind === 'ex' && uNow.ei === ei) { list.appendChild(undoBar(uNow)); uPlaced = true; }
         if (ei !== D.openEi) {   // 畳んだ種目：押すと広げる（入力済みのセット数を出す）
           var colBtn = el('button', { type: 'button', class: 'k-excol', 'aria-expanded': 'false', 'aria-label': it.exercise + 'を開く', onclick: function () { D.openEi = ei; save(); draw(); } }, [
             el('span', { class: 'k-exname', style: 'font-weight:700;font-size:15px;text-align:left;', text: it.exercise }),
@@ -5287,7 +5465,7 @@
             el('span', { class: 'k-sub', text: (anyR(it) ? it.sets.filter(hasR).length + 'セット' : '実施') + ' ›' })]);   // 設計78：✓ の数は出さない
           //   ★畳んだままでも1タップで確かめられる（設計38 §5-5：例のメモが11操作）。印の無い今までの下書きでは何も足さない
           var gp = D.items.length > 1 ? trGrip(it, ei) : null;   // 設計53
-          var rowC = !gp ? colBtn : el('div', { class: 'k-exline' }, [gp, colBtn]);
+          var rowC = swWrap(!gp ? colBtn : el('div', { class: 'k-exline' }, [gp, colBtn]), '');   // 設計79：左へ滑らせて消す包み（data-ei と長押しは包みに）
           rowC.setAttribute('data-ei', String(ei));
           trLongPress(rowC, it, ei);
           list.appendChild(rowC);
@@ -5296,18 +5474,23 @@
         }
         //   設計78：回数のある種目の中に、回数が空で何か入っているセットがある＝そのセットは保存されない。目で分かるように色を変える
         var warn = anyR(it) && it.sets.some(function (s) { return !hasR(s) && setHasInput(s); });
-        var blk = el('div', { style: 'border:1px solid ' + (warn ? '#f5c9bb' : 'var(--k-line)') + ';border-radius:12px;padding:10px;margin-bottom:10px;background:' + (warn ? '#fff7f4' : '#fff') + ';' });
+        var blkBg = warn ? '#fff7f4' : '#fff';
+        var blk = el('div', { style: 'border:1px solid ' + (warn ? '#f5c9bb' : 'var(--k-line)') + ';border-radius:12px;padding:10px;background:' + blkBg + ';' });
         //   設計56：見出しの種目名・部位の部分を押すと閉じる（畳んだ行を押すと開く＝同じ場所で開閉）。［外す］［≡］はこのボタンの外＝押しても開閉しない
         blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
           D.items.length > 1 ? trGrip(it, ei) : null,   // 2026-11-25 オーナー：つまみは左端（畳んだ行と同じ位置）
-          el('button', { type: 'button', class: 'k-exhead', 'aria-expanded': 'true', 'aria-label': it.exercise + 'を閉じる', onclick: function () { D.openEi = -1; save(); draw(); } }, [
-            el('span', { class: 'k-exname', style: 'font-weight:700;font-size:15px;', text: it.exercise }),
+          //   設計79（2026-12-03 オーナー）：⇄ は種目名のすぐ横の小さな印（押せる範囲は透明の余白で 44px）。名前・部位・⌄ を押すと今までどおり閉じる（⇄ は別のボタン＝閉じるに届かない）
+          el('button', { type: 'button', class: 'k-exhead', 'aria-expanded': 'true', 'aria-label': it.exercise + 'を閉じる', style: 'flex:0 1 auto;', onclick: function () { D.openEi = -1; save(); draw(); } }, [
+            el('span', { class: 'k-exname', style: 'font-weight:700;font-size:15px;', text: it.exercise })]),
+          el('button', { type: 'button', class: 'k-swbtn', 'aria-label': it.exercise + 'を別の種目に切り替える', 'data-nodirty': '1', onclick: function (e) { try { e.stopPropagation(); } catch (x) {} openSwitch(it); } }, [el('span', { class: 'k-swmark', 'aria-hidden': 'true', text: '⇄' })]),
+          el('button', { type: 'button', class: 'k-exrest', 'aria-expanded': 'true', 'aria-label': it.exercise + 'を閉じる', tabindex: '-1', onclick: function () { D.openEi = -1; save(); draw(); } }, [
             it.fromMemo ? el('span', { class: 'k-frommemo', text: 'メモから' }) : null,
             el('span', { class: 'k-tag', text: partOf(it.exercise) }),
             el('span', { class: 'k-sub k-exfold', 'aria-hidden': 'true', style: 'font-size:16px;', text: '⌄' })]),
-          el('button', { type: 'button', class: 'k-btn out small k-danger', 'aria-label': it.exercise + 'を外す', text: '外す', onclick: function () { rmEx(ei); } })]));   // 設計55：直後に元に戻せる
-        blk.setAttribute('data-ei', String(ei));
-        trLongPress(blk, it, ei);
+          el('button', { type: 'button', class: 'k-btn out small k-danger', 'aria-label': it.exercise + 'を外す', text: '外す', onclick: function () { rmEx(ei); } })]));   // 設計55：直後に元に戻せる（設計79：左へ滑らせても消せる・外すは残す）
+        var blkW = swWrap(blk, '');   // 設計79：開いた枠も左へ滑らせて消す（data-ei と長押しは包みに）
+        blkW.setAttribute('data-ei', String(ei));
+        trLongPress(blkW, it, ei);
         if (udFor === ei) blk.appendChild(gripUpDown(it.exercise, ei, D.items.length, reorderItems));
         //   前回の行（設計78：「全部✓」はやめた）
         blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:2px 0 8px;' }, [el('div', { class: 'k-sub k-prev', style: 'flex:1;min-width:0;font-size:14px;color:var(--k-acc);', text: prevLabel(it.exercise) })]));   // 設計55：実施中にいちばん見る行＝14px・ネイビー
@@ -5327,23 +5510,25 @@
         if (it.regPart && !registeredEx(it.exercise) && !MEMO_PII_WEAK.test(String(it.exercise || ''))) blk.appendChild(regCard(it));   // 設計52：名前らしい印の名前は登録の欄を出さない
         if (it.sets.length) blk.appendChild(el('div', { class: 'k-setrow k-sethead', style: 'margin-bottom:2px;font-size:12px;color:var(--k-sub);' }, [el('span'), el('span', { text: '重量 kg' }), el('span', { text: '回数' }), el('span', { style: 'text-align:center;line-height:1.2;', text: extOk() ? 'メモ・補助' : 'メモ' })]));   // 設計78：「実施」の列はやめた
         it.sets.forEach(function (s, si) {
-          if (uNow && uNow.kind === 'set' && uNow.ei === ei && uNow.si === si) { blk.appendChild(undoBar(uNow)); uPlaced = true; }
           //   設計78：休憩タイマー（いまは REST_UI で出していない）は、回数の欄を確定したとき（change・値あり）に数え始める（✓ の代わり）。描き直さない（次の欄へ移るフォーカスを奪わない）
           var ri = numInput(s.r, '回', (si + 1) + 'セット目の回数', function (v) { s.r = v; });
-          var srow = null;
+          var srow = null, sw = null;
           ri.onchange = function () {
             if (!hasR(s) || !rOn()) return;   // ★タイマーなしなら数えない
             rest.pos = { ei: ei, si: si }; save();
-            if (srow && srow.parentNode) srow.parentNode.insertBefore(restBar, srow.nextSibling);
+            if (sw && sw.parentNode) sw.parentNode.insertBefore(restBar, sw.nextSibling);   // 設計79 関門① 重大2：帯はセットの包みの外（滑らせる・消す対象にしない）
             restStart(restSecondsFor(it.exercise));
           };
-          blk.appendChild(srow = el('div', { class: 'k-setrow' }, [
+          srow = el('div', { class: 'k-setrow', style: 'background:' + blkBg + ';' }, [
             el('span', { class: 'k-setno', style: 'color:var(--k-sub);font-size:15px;font-weight:700;text-align:center;', text: String(si + 1) }),
             numInput(s.w, 'kg', (si + 1) + 'セット目の重量', function (v) { s.w = v; }),
             ri,
             el('button', { type: 'button', 'aria-label': (si + 1) + 'セット目のメモ', 'aria-expanded': (s.note || s.memoOpen) ? 'true' : 'false',
               style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (s.note || hasExt(s) ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
-              text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen || s.note); if (!s.memoOpen && !s.note) { save(); draw(); return; } save(); draw(); focusMemo(ei, si); } })]));   // 設計55：セットを消すのは ✎ の中（× を隣に置かない）
+              text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen || s.note); if (!s.memoOpen && !s.note) { save(); draw(); return; } save(); draw(); focusMemo(ei, si); } })]);   // 設計55：セットを消すのは ✎ の中（× を隣に置かない）
+          sw = swWrap(srow, 'k-setsw');   // 設計79：セットの行を左へ滑らせて消す
+          sw.setAttribute('data-si', String(si));
+          blk.appendChild(sw);
           //   印（補助・ドロップ・無理やり）はセットの行の真下に小さく＝✎ を閉じていても分かる（設計38 §5-4）
           var mk = marksOf(s);
           if (mk) blk.appendChild(el('div', { class: 'k-marks', text: mk }));
@@ -5373,7 +5558,6 @@
           }
           if (rOn() && rest.pos && rest.pos.ei === ei && rest.pos.si === si) { blk.appendChild(restBar); placed = true; }   // ★休憩の帯は✓を押したセットの真下（2026-11-05 オーナー：スクロールが煩わしい）
         });
-        if (uNow && uNow.kind === 'set' && uNow.ei === ei && !uPlaced) { blk.appendChild(undoBar(uNow)); uPlaced = true; }   // 最後のセットを消した
         //   セットを足す＝直前のセットを複製（設計78：写した値は消さなければ保存される）
         var addBtn = el('button', { type: 'button', class: 'k-addset', style: 'flex:1;min-width:0;width:auto;margin-top:0;', text: '＋ セット', 'aria-label': 'セットを足す（前のセットを複製）', onclick: function () {
           if (totalSets(D.items) >= TR_TOTAL) { window.alert('1回の記録は合計60セットまでです。'); return; }
@@ -5392,9 +5576,8 @@
           rs.onchange = function () { setRestSecondsFor(it.exercise, rs.value); };
         }
         blk.appendChild(el('div', { class: 'k-addrow', style: 'display:flex;align-items:stretch;gap:8px;margin-top:4px;' }, [addBtn, rs]));
-        list.appendChild(blk);
+        list.appendChild(blkW);
       });
-      if (uNow && !uPlaced) list.appendChild(undoBar(uNow));   // 最後の種目を外した
       if (!placed && rOn()) list.insertBefore(restBar, list.firstChild);
       else if (!placed && restBar.parentNode) restBar.parentNode.removeChild(restBar);   // ✓のセットが無い・消えた：一覧の先頭（数えていれば見える・空なら隠れる）
       drawStart();   // 設計56：種目が0件なら上に始め方の3つ・1件以上なら下に追加の取り込みと前回から写す
@@ -5526,6 +5709,7 @@
     var pickGo = picker.querySelector('.k-picker-go');
     if (pickGo) pickBar.appendChild(pickGo);
     function setPicker(on) {
+      if (on) { hideUndo(); closeSheet(); }   // 設計79：種目の欄の帯と元に戻すを重ねない
       picker.style.display = on ? '' : 'none'; pickBar.style.display = on ? '' : 'none';
       c.classList.toggle('k-pickpad', !!on);   // 帯が出ている間だけフォームの下に余白
       addExBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
@@ -5655,6 +5839,7 @@
 
     function send(payload, reqId) {
       if (sending) return;   // ★連打・送信中の再保存を止める（関門②）
+      hideUndo(); closeSheet();   // 設計79：送ったら元に戻す・切り替えの検索は捨てる
       //   ★古い Worker（版 32 未満）には送らない＝お客様の欄が session から切り離されない（Codex 関門②）。入力は下書きに残る
       if (!schemaOk({ karteSchema: cur.trSchema })) { window.alert(SCHEMA_MSG); return; }
       //   ★新しい鍵（doneOnly・assist・forced・drops）を使う保存は 33 以上のときだけ（設計38 I68）。確かめるのはここ1か所＝
@@ -5746,6 +5931,7 @@
     //     結果の処理は持ち主を見ない：保存されている pending.reqId が送った reqId と同じときだけ鍵を消す・pending を解く（§4-8）
     function sendEdit(payload, reqId) {
       if (sending || edFrozen || edDisposed) return;
+      hideUndo(); closeSheet();   // 設計79
       if (!schemaOk({ karteSchema: cur.trSchema })) { window.alert(SCHEMA_MSG); return; }
       if (usesExt(payload) && !extOk()) { window.alert(EXT_SCHEMA_MSG); return; }
       if (!same() || D.tid !== tid || D.cid !== cid || String(payload.sessionId) !== String(D.editOf) || payload.customerId !== undefined) { window.alert('開いているお客様が変わったため送りませんでした。カルテを開き直してください。'); return; }
@@ -5891,7 +6077,11 @@
   //   ★「最近の種目」から選んだ名前が共有の一覧に無ければ、選んだ下にその場で部位を選んで登録する欄を出す（ダイアログを増やさない）
   //   ★部位を直すのは「部位を直す」を押してから種目を押す（選ぶ操作と取り違えない）
   //   ★登録の途中でトークンを取り直したら、検索の文字・部位・モード・送信番号を退避して、読み直し後に同じ欄で戻す（restore）
-  function exercisePicker(sessions, onAdd, cid, restore, tagFn) {   // tagFn：ログインの取り直しの退避の形（設計58：直す画面は trainingEdit）
+  function exercisePicker(sessions, onAdd, cid, restore, tagFn, po) {   // tagFn：ログインの取り直しの退避の形（設計58：直す画面は trainingEdit）
+    //   設計79：po.single＝1つ選ぶ型（種目の切り替え）。押したら即決（onAdd([名前])）・「部位を直す」と［選んだ種目を足す］は出さない・
+    //     今の名前に印（po.current）・同じ回の別の種目の名前に「この回にあり」（po.inSession）。新しい名前は今どおり登録して選ぶ→即決
+    var SINGLE = !!(po && po.single);
+    function inSess(x) { return !!(SINGLE && po.inSession && po.inSession(x)); }
     var cnt = {};
     //   数字の無い種目も数える（設計38・回ごとに名前を1回）
     (sessions || []).forEach(function (s) { var seen = {}; function add(n) { if (n && !seen[n]) { seen[n] = 1; cnt[n] = (cnt[n] || 0) + 1; } } (s.sets || []).forEach(function (x) { add(x.exercise); }); if (isNewSess(s)) s.exercises.forEach(function (x) { if (x) add(x.exercise); }); });
@@ -5970,7 +6160,7 @@
       return sp;
     }
     //   選んだら入力欄を空にして、キーパッドは出したまま（続けて別の種目を探せる）
-    function keepTyping() { q.value = ''; newPart = null; draw(); try { q.focus(); } catch (e) {} }
+    function keepTyping() { if (SINGLE && picked.length) { var one = picked[picked.length - 1]; picked = []; onAdd([one]); return; } q.value = ''; newPart = null; draw(); try { q.focus(); } catch (e) {} }
     function addNew(name, np) {
       saveEx(name, np, 'new', function (ok2, m) {
         //   ★保存できなくても今日の記録には足せる（部位は後で直せる）。記録を止めない
@@ -5989,9 +6179,10 @@
           'aria-label': editMode ? x + 'の部位を直す' : x + (on ? '（選択済み）' : ''),
           onclick: function () {
             if (editMode) { editing = x; editPart = partKeyOf(x); q.value = ''; draw(); return; }
+            if (SINGLE) { onAdd([x]); return; }   // 設計79：押したら即決
             var i = picked.indexOf(x); if (i >= 0) picked.splice(i, 1); else picked.push(x);
             keepTyping();
-          } }, [sugName(x, t), el('span', { class: 'k-sugpart', text: partOf(x) + (c.tier === 'alias' ? '・別名' : c.tier === 'maybe' ? '・もしかして' : '') }), el('span', { class: 'k-sugchk', text: on ? '✓' : '' })]));
+          } }, [sugName(x, t), inSess(x) ? el('span', { class: 'k-sugin', text: 'この回にあり' }) : null, el('span', { class: 'k-sugpart', text: partOf(x) + (c.tier === 'alias' ? '・別名' : c.tier === 'maybe' ? '・もしかして' : '') }), el('span', { class: 'k-sugchk', text: on || (SINGLE && x === po.current) ? '✓' : '' })]));
       });
       //   一覧に無い名前（設計52）：最後の行で新しい種目として足す（部位は下の欄で変えられる）
       if (!editMode && !sameName(t, all) && t.length <= EX_NAME_MAX) {
@@ -6005,13 +6196,15 @@
     function chip(ex) {
       var on = picked.indexOf(ex) >= 0;
       if (editMode) return el('button', { type: 'button', class: 'k-pill', 'aria-label': ex + 'の部位を直す', text: ex + ' ✎', onclick: function () { editing = ex; editPart = partKeyOf(ex); draw(); } });
+      if (SINGLE) return el('button', { type: 'button', class: 'k-pill' + (ex === po.current ? ' on' : ''), 'aria-pressed': ex === po.current ? 'true' : 'false', 'aria-label': ex + (inSess(ex) ? '（この回にあり）' : ''), text: ex + (inSess(ex) ? '（この回にあり）' : ''), onclick: function () { onAdd([ex]); } });   // 設計79：押したら即決
       return el('button', { type: 'button', class: 'k-pill' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', text: ex, onclick: function () { var i = picked.indexOf(ex); if (i >= 0) picked.splice(i, 1); else picked.push(ex); draw(); } });
     }
     function draw() {
       area.innerHTML = '';
       editBtn.textContent = editMode ? '部位を直すのをやめる' : '部位を直す';
       editBtn.setAttribute('aria-pressed', editMode ? 'true' : 'false');
-      go.style.display = editMode ? 'none' : '';
+      go.style.display = editMode || SINGLE ? 'none' : '';
+      if (SINGLE) editBtn.style.display = 'none';
       if (exTruncated) area.appendChild(el('div', { class: 'k-sub k-extrunc', style: 'margin-top:8px;color:var(--k-warn);', text: '共有の種目は一部だけ表示しています。見つからなければ名前を入力してください。' }));
       //   部位を直す（1つずつ・上にまとめて出す＝片手で探さない）
       if (editMode && editing) {

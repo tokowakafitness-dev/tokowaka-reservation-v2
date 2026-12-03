@@ -42,7 +42,8 @@ function cssRules(src) {
 const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-lprow\b/.test(sel));
+//   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin)\b/.test(sel));
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -115,6 +116,19 @@ function intendedOut(root) {
   const c = root.cloneNode(true);
   c.querySelectorAll('.k-trdiscard').forEach((x) => x.remove());
   c.querySelectorAll('.k-lprow').forEach((x) => { x.classList.remove('k-lprow'); if (!x.getAttribute('class')) x.removeAttribute('class'); });   // D6
+  //   設計79（段3）：左へ滑らせて消す包み（.k-sw）を外して中身へ戻す・セットの行の背景・見出しの ⇄ と分けた部位・⌄ のボタンを1つに戻す
+  c.querySelectorAll('.k-sw').forEach((x) => {
+    const fg = [...x.children].find((y) => y.classList.contains('k-swfg'));
+    fg.classList.remove('k-swfg'); if (!fg.getAttribute('class')) fg.removeAttribute('class');
+    if (x.hasAttribute('data-ei')) fg.setAttribute('data-ei', x.getAttribute('data-ei'));
+    x.replaceWith(fg);
+  });
+  c.querySelectorAll('.k-setrow').forEach((x) => { if (/^background: /.test(x.getAttribute('style') || '')) x.removeAttribute('style'); });
+  c.querySelectorAll('button.k-exrest').forEach((x) => {
+    const h = x.parentElement.querySelector('button.k-exhead');
+    h.removeAttribute('style'); [...x.childNodes].forEach((n) => h.appendChild(n)); x.remove();
+  });
+  c.querySelectorAll('.k-swbtn').forEach((x) => x.remove());
   //   D10：記録の画面の題名を選んだ日に（写しを採ったときは「今日の記録を入れる」の固定）
   c.querySelectorAll('.k-entrytitle').forEach((x) => { if (/^(今日の記録|\d{1,2}\/\d{1,2} の記録)$/.test(x.textContent)) x.textContent = '今日の記録を入れる'; });
   return c;

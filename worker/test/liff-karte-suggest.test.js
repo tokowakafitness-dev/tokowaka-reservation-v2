@@ -184,7 +184,7 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   seed(w, ITEMS(), { openEi: 0 });
   await openRecord(w);
   const head = () => exBlock(w, 0) && exBlock(w, 0).querySelector('button.k-exhead');
-  ok('G6 開いた種目の見出しは押せるボタン（aria-expanded=true・⌄・44px）', !!head() && head().getAttribute('aria-expanded') === 'true' && head().textContent.includes('⌄') && w.getComputedStyle(head()).minHeight === '44px');
+  ok('G6 開いた種目の見出しは押せるボタン（aria-expanded=true・⌄・44px）（設計79：⌄ は ⇄ の右の部位側のボタン）', !!head() && head().getAttribute('aria-expanded') === 'true' && (head().parentElement.querySelector('button.k-exrest') || {}).textContent.includes('⌄') && w.getComputedStyle(head()).minHeight === '44px');
   ok('G6 ★［外す］は見出しのボタンの外（押しても開閉しない）・≡ は出さない（2026-12-03 D6：長押しだけ）', !head().querySelector('button') && !!btn(exBlock(w, 0), '外す') && !head().contains(btn(exBlock(w, 0), '外す')) && !exBlock(w, 0).querySelector('.k-grip'));
   const wIn = exBlock(w, 0).querySelector('input[aria-label="2セット目の重量"]'); wIn.value = '52.5'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
   exBlock(w, 0).querySelector('input[aria-label="2セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 休憩を数え始める（設計78：回数の欄の確定）
