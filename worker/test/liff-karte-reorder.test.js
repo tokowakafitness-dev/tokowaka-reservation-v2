@@ -1,7 +1,7 @@
 // 設計53 種目の順番を ≡ つまみで入れ替える（記録の画面・AI の確認画面）：本番の liff/karte.js を jsdom で動かし、入口から通す・2026-11-23
 //   実行: node worker/test/liff-karte-ai-review.test.js
 //
-//   ★カルテを開く → 今日の記録 → メモから取り込む → 貼る → 「AIで振り分ける」→ 1画面の確認 → 最後のボタン → 記録の画面 → ✓ → 保存、を click で通す
+//   ★カルテを開く → 今日の記録 → メモから取り込む → 貼る → 「AIで振り分ける」→ 1画面の確認 → 最後のボタン → 記録の画面 → 保存、を click で通す（設計78：✓ はやめた）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。Worker の応答は worker/src/routes/karte-ai-v2.js の draft（v:2）の形
 //   ★検査は定数を置き換えて trial・full・不正値の3通りを通す（本番の値は 2026-11-21 から full＝R0 で固定）
 //   ★文字起こしは架空（実在の会員・録音の内容を書かない）
@@ -158,16 +158,15 @@ const ITEMS = () => [
   seed(w, ITEMS());
   await openRecord(w);
   ok('S9 ★つまみは種目の数だけ・44px 以上・touch-action:none はつまみだけ', grips(w).length === 3 && grips(w).every((g) => /min-width:\s*44px/.test(g.style.cssText) && /min-height:\s*44px/.test(g.style.cssText) && /touch-action:\s*none/.test(g.style.cssText)) && [...R(w).querySelectorAll('[data-ei]')].every((r) => !/touch-action/.test(r.style.cssText)) && !/touch-action/.test(R(w).style.cssText));
-  //   2026-11-25 オーナー：つまみは左端・全部✓は右端（畳んだ行も開いた種目の見出しも）
-  ok('S10 ★畳んだ行はつまみが先頭・全部✓が末尾', [...R(w).querySelectorAll('.k-exline')].length >= 1 && [...R(w).querySelectorAll('.k-exline')].every((ln) => ln.firstElementChild.classList.contains('k-grip') && (!ln.querySelector('.k-allchk') || ln.lastElementChild.classList.contains('k-allchk'))));
+  //   2026-11-25 オーナー：つまみは左端（畳んだ行も開いた種目の見出しも）。設計78：全部✓・実施した はやめた
+  ok('S10 ★畳んだ行はつまみが先頭・全部✓／実施した は無い（設計78）', [...R(w).querySelectorAll('.k-exline')].length >= 1 && [...R(w).querySelectorAll('.k-exline')].every((ln) => ln.firstElementChild.classList.contains('k-grip')) && !R(w).querySelector('.k-allchk,.k-donechk,button[aria-label$="実施済みにする"]'));
   ok('S10 ★開いた種目の見出しもつまみが先頭', [...R(w).querySelectorAll('.k-exhead')].every((h) => h.parentElement.firstElementChild.classList.contains('k-grip')));
-  ok('S10 ★行は縦に伸ばさない（align-items:center）・全部✓は小さいが44px', /\.k-exline\{[^}]*align-items:center/.test(FULL) && /\.k-allchk\{[^}]*min-width:44px;min-height:44px/.test(FULL));
+  ok('S10 ★行は縦に伸ばさない（align-items:center）', /\.k-exline\{[^}]*align-items:center/.test(FULL));
   //   S10b 2026-11-25 オーナー：種目名が1字ずつ縦に折れた → 名前は1行目に全幅・印などは折らない・実施したは小さく。jsdom は寸法を測れない＝規則の値を宣言ごとに取り出して見る
   const rule = (sel) => { const m = FULL.match(new RegExp("'#karteRoot " + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "\\{([^}]*)\\}'")); return m ? Object.fromEntries(m[1].split(';').filter(Boolean).map((d) => { const i = d.indexOf(':'); return [d.slice(0, i).trim(), d.slice(i + 1).trim()]; })) : null; };
-  const rName = rule('.k-exname'), rCol = rule('.k-excol'), rHead = rule('.k-exhead'), rDone = rule('.k-donechk'), rRest = rule('.k-excol>span:not(.k-exname),#karteRoot .k-exhead>span:not(.k-exname)');
+  const rName = rule('.k-exname'), rCol = rule('.k-excol'), rHead = rule('.k-exhead'), rRest = rule('.k-excol>span:not(.k-exname),#karteRoot .k-exhead>span:not(.k-exname)');
   ok('S10b ★名前は1行目に全幅（flex:1 1 100%）・畳んだ行と見出しは折り返す（flex-wrap:wrap）', !!rName && rName.flex === '1 1 100%' && rCol && rCol['flex-wrap'] === 'wrap' && rHead && rHead['flex-wrap'] === 'wrap', JSON.stringify([rName, rCol && rCol['flex-wrap'], rHead && rHead['flex-wrap']]));
   ok('S10b ★名前以外の印・部位・セット数は縮めず折らない（flex:none・nowrap）', !!rRest && rRest.flex === 'none' && rRest['white-space'] === 'nowrap', JSON.stringify(rRest));
-  ok('S10b ★実施したは文字を小さく（13px・縮めない・押せる大きさは設計38 の48px のまま）', !!rDone && rDone['min-width'] === '48px' && rDone['min-height'] === '48px' && rDone['font-size'] === '13px' && rDone.flex === 'none', JSON.stringify(rDone));
   const cols = [...R(w).querySelectorAll('button.k-excol')], heads = [...R(w).querySelectorAll('button.k-exhead')];
   ok('S10b ★畳んだ行・開いた見出しとも、名前は最初の要素で k-exname（名前に flex:1 の上書きが無い）', cols.length === 2 && heads.length === 1 && cols.concat(heads).every((b) => b.firstElementChild.classList.contains('k-exname') && !/flex/.test(b.firstElementChild.style.cssText)), cols.concat(heads).map((b) => b.firstElementChild.outerHTML).join(' '));
   await tap(w, grip(w, 1));
@@ -175,7 +174,7 @@ const ITEMS = () => [
   btn(R(w).querySelector('.k-gripud'), '上へ').click(); await settle();
   const D = draftOf(w);
   ok('S2 ★上へで下書きの順が入れ替わる（スクワット・ベンチプレス・レッグプレス）', JSON.stringify(names(w)) === '["スクワット","ベンチプレス","レッグプレス"]', JSON.stringify(names(w)));
-  ok('S2 ★開いていた種目（ベンチプレス）が開いたまま・セット・✓・メモ・出所の印が付いて動く', D.openEi === 1 && D.items[1].sets[0].note === 'メモA' && D.items[1].sets[0].src === 'inferred' && D.items[1].sets[0].done === true);
+  ok('S2 ★開いていた種目（ベンチプレス）が開いたまま・セット・メモ・出所の印が付いて動く', D.openEi === 1 && D.items[1].sets[0].note === 'メモA' && D.items[1].sets[0].src === 'inferred' && D.items[1].sets[0].w === '50');
   ok('S7 動かした結果を読み上げる1行', (R(w).querySelector('.k-movemsg') || {}).textContent === 'スクワットを1番目に動かしました');
   const up0 = R(w).querySelector('.k-gripud') && btn(R(w).querySelector('.k-gripud'), '上へ');
   ok('S7 一番上では「上へ」を押せない', !!up0 && up0.disabled === true);
@@ -184,12 +183,12 @@ const ITEMS = () => [
 // ---------- S3 休憩の帯は同じ種目に付いたまま ----------
 {
   const { w } = boot({ src: FULL });
-  const it = ITEMS(); it[0].sets[0].done = false;
+  const it = ITEMS();
   seed(w, it);
   await openRecord(w);
-  R(w).querySelector('[data-ei="0"] button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  R(w).querySelector('[data-ei="0"] input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   const before = R(w).querySelector('.k-restbar');
-  ok('S3 前提：✓で休憩の帯がベンチプレスのセットの下に出る', !!before && before.closest('[data-ei]') && before.closest('[data-ei]').getAttribute('data-ei') === '0');
+  ok('S3 前提：回数の確定で休憩の帯がベンチプレスのセットの下に出る', !!before && before.closest('[data-ei]') && before.closest('[data-ei]').getAttribute('data-ei') === '0');
   const g = grip(w, 0);
   g.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); await settle();
   const bar = R(w).querySelector('.k-restbar');

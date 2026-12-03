@@ -350,9 +350,11 @@ ok('1-3 顧客一覧に「カルテの一覧」', /KarteUI\.openBoard\(\)/.test(
   ];
   const { w } = boot(async () => ({ success: true }));
   const T = w.KarteUI._t;
-  ok('10-1 ★送るのは✓のセットだけ・✓0の種目は送らない', JSON.stringify(T.buildPayload([
-      { exercise: 'A', sets: [{ w: 40, r: 10, done: true }, { w: 40, r: 10, done: false }] }, { exercise: 'B', sets: [{ w: 10, r: 10, done: false }] }]))
-     === JSON.stringify([{ exercise: 'A', sets: [{ weight: 40, reps: 10 }] }]));
+  //   設計78：✓ はやめた。回数のあるセットは全部送る（重さが空＝自重0）。回数の無い種目は受付の版 33 でなければ送らず「記録しない」に数える
+  const P10 = [{ exercise: 'A', sets: [{ w: 40, r: 10 }, { w: 40, r: 10 }, { w: 40, r: '' }] }, { exercise: 'B', sets: [{ w: '', r: 8 }] }, { exercise: 'C', sets: [{ w: 10, r: '' }] }, { exercise: ' ', sets: [{ w: 1, r: 1 }] }];
+  ok('10-1 ★回数のあるセットは全部送る・回数の空のセットは送らない・種目名の無い種目は送らない（設計78）', JSON.stringify(T.buildPayload(P10))
+     === JSON.stringify([{ exercise: 'A', sets: [{ weight: 40, reps: 10 }, { weight: 40, reps: 10 }] }, { exercise: 'B', sets: [{ weight: 0, reps: 8 }] }]), JSON.stringify(T.buildPayload(P10)));
+  ok('10-1b ★送られない入力を数える（回数の空のセット1・版 33 でない端末の回数の無い種目1）', T.uncheckedCount(P10) === 2, String(T.uncheckedCount(P10)));
   ok('10-2 ★前回＝入力中の日付より前の、同じ日なら後に作った1回（session_id 単位で混ぜない）', T.prevSession(SESS, '2026-11-04').session_id === 'S3' && T.prevSession(SESS, '2026-11-01').session_id === 'S1');
   ok('10-3 種目の前回は日付より前だけ', T.prevOfExercise(SESS, 'スクワット', '2026-11-01').s.session_id === 'S1' && T.prevOfExercise(SESS, 'ベンチプレス', '2026-10-30') === null);
   const ps = T.partsSince(SESS, '2026-11-04');
@@ -384,23 +386,25 @@ async function fromPrev(root) {
   let root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  const checks = () => [...root.querySelectorAll('button[aria-label$="実施済みにする"]')];
-  ok('10-5 ★前回の内容を置く（2セット・✓は外れている）', checks().length === 2 && checks().every((x) => x.getAttribute('aria-pressed') === 'false'));
+  const repsIn = () => [...root.querySelectorAll('input[aria-label$="回数"]')];
+  ok('10-5 ★前回の内容を置く（2セット・✓ の印は無い＝設計78）', repsIn().length === 2 && !root.querySelector('button[aria-label$="実施済みにする"]'));
   btn(root, '＋ セット').click(); await settle();
   const ins = [...root.querySelectorAll('input[aria-label$="重量"]')];
-  ok('10-6 ★セットを足すと直前のセットを複製（✓は外す）', ins.length === 3 && ins[2].value === '40' && checks()[2].getAttribute('aria-pressed') === 'false');
+  ok('10-6 ★セットを足すと直前のセットを複製', ins.length === 3 && ins[2].value === '40');
   const key = 'karte_tr_draft_v1:T1:C1';
   const dr = JSON.parse(w.localStorage.getItem(key) || 'null');
   ok('10-7 ★下書きはトレーナー×顧客の鍵で localStorage に・氏名を入れない', dr && dr.cid === 'C1' && dr.tid === 'T1' && !JSON.stringify(dr).includes('会員'), JSON.stringify(dr).slice(0, 200));
-  checks()[0].click(); await settle();
-  //   開き直しても✓ごと戻る
+  //   2・3セット目の回数を消す（設計78：送らないのは回数の空のセットだけ）
+  for (const k of [1, 2]) { const ri = repsIn()[k]; ri.value = ''; ri.dispatchEvent(new w.Event('input')); }
+  await settle();
+  //   開き直しても入力の途中が戻る
   w.KarteUI.open('C1', '会員', 'training'); await settle(); root = w.document.getElementById('karteRoot');
-  ok('10-8 ★開き直すと入力の途中（✓も）が戻る', checks().length === 3 && checks()[0].getAttribute('aria-pressed') === 'true' && root.textContent.includes('最大24時間'));
+  ok('10-8 ★開き直すと入力の途中が戻る', repsIn().length === 3 && repsIn()[0].value !== '' && repsIn()[1].value === '' && root.textContent.includes('最大24時間'));
   //   1回目：通信の結果が分からない（BAD_RESPONSE）
   addResp = { success: false, code: 'BAD_RESPONSE' };
   btn(root, '保存する').click(); await settle();
   const s1 = sent.filter((x) => x.action === 'k_addTraining');
-  ok('10-9 ★✓の1セットだけを送る', s1.length === 1 && s1[0].items.length === 1 && s1[0].items[0].sets.length === 1, JSON.stringify(s1[0] && s1[0].items));
+  ok('10-9 ★回数のある1セットだけを送る（設計78）', s1.length === 1 && s1[0].items.length === 1 && s1[0].items[0].sets.length === 1, JSON.stringify(s1[0] && s1[0].items));
   root = w.document.getElementById('karteRoot');
   ok('10-10 ★結果が分からないときは編集させず「同じ内容で送り直す」だけ', !!btn(root, '同じ内容で送り直す') && !root.querySelector('input[aria-label$="重量"]'));
   addResp = { success: true, sessionId: 'N1' };
@@ -432,7 +436,7 @@ async function fromPrev(root) {
   let root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
+  // 設計78：✓ はやめた（回数のあるセットはそのまま保存の対象）
   btn(root, '保存する').click(); await settle();
   const d1 = JSON.parse(w.localStorage.getItem('karte_tr_draft_v1:T1:C1'));
   ok('10-14 ★断られた（TOTAL_SETS）ら編集に戻り、送信番号を替え、理由を出す', d1 && !d1.pending && d1.reqId !== sent.filter((x) => x.action === 'k_addTraining')[0].clientReqId && w.alerts.some((a) => a.includes('60セット')));
@@ -458,7 +462,7 @@ async function fromPrev(root) {
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
+  // 設計78：✓ はやめた（回数のあるセットはそのまま保存の対象）
   btn(root, '保存する').click(); await settle();
   const ss = w.sessionStorage.getItem('karte_draft_v1') || '';
   const ld = JSON.parse(w.localStorage.getItem('karte_tr_draft_v1:T1:C1') || 'null');
@@ -499,7 +503,7 @@ async function fromPrev(root) {
   let root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
+  // 設計78：✓ はやめた（回数のあるセットはそのまま保存の対象）
   const save = btn(root, '保存する');
   save.click();
   save.disabled = false; save.click();   // ★ボタンを押せなくするだけでなく、送る処理そのものも2回目を止める
@@ -523,7 +527,7 @@ async function fromPrev(root) {
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
+  // 設計78：✓ はやめた（回数のあるセットはそのまま保存の対象）
   const orig = w.Storage.prototype.setItem;
   w.Storage.prototype.setItem = function (k) { if (String(k).indexOf('karte_tr_draft_v1') === 0) throw new Error('quota'); return orig.apply(this, arguments); };
   btn(root, '保存する').click(); await settle();
@@ -550,7 +554,7 @@ async function fromPrev(root) {
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
+  // 設計78：✓ はやめた（回数のあるセットはそのまま保存の対象）
   btn(root, '保存する').click(); await settle();
   w.KarteUI.open('C2', '会員二', 'summary'); await settle();
   release(); await settle(); await settle();
@@ -637,9 +641,10 @@ async function fromPrev(root) {
   ok('12-5 入力欄は16px以上（iPhone で触った瞬間に拡大しない）', /k-setrow input\{[^}]*font-size:1[6-9]px/.test(SRC) && /k-field input[^{]*\{[^}]*font-size:16px/.test(SRC) && !/font-size:15px;font-family:inherit;color:var\(--k-ink\)/.test(SRC));
   //   休憩おわり：長い振動・音・点滅
   let vib = null; w.navigator.vibrate = (p) => { vib = p; return true; };
-  root.querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
+  //   設計78：休憩タイマーは回数の欄を確定したとき（change・値あり）に数え始める（✓ の代わり）
+  root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();
   const restBox = [...root.querySelectorAll('div')].find((x) => x.textContent.startsWith('休憩 '));
-  ok('12-6 ✓で休憩タイマーが出る', !!restBox);
+  ok('12-6 回数の欄を確定すると休憩タイマーが出る（設計78）', !!restBox);
   //   時刻を進めて終わらせる：振動は1回だけ・点滅の印・「休憩おわり」は残る
   const realNow = w.Date.now; let vibN = 0; w.navigator.vibrate = (p) => { vib = p; vibN++; return true; };
   w.Date.now = () => realNow() + 200000;
@@ -804,11 +809,9 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   ok('14-4 ★メモも端末の下書きに残る', dr.items[0].sets[0].note === 'フォーム良好');
   btn(root, '＋ セット').click(); await settle();
   ok('14-5 セットを複製してもメモは写さない', !root.querySelector('input[data-memo="0:2"]'));
-  [...root.querySelectorAll('button[aria-label$="実施済みにする"]')][0].click(); await settle();
-  [...root.querySelectorAll('button[aria-label$="実施済みにする"]')][1].click(); await settle();
   btn(root, '保存する').click(); await settle();
   const p = sent.filter((x) => x.action === 'k_addTraining').pop();
-  ok('14-6 ★メモは✓のセットに付けて送る（空のメモは送らない）', p && p.items[0].sets[0].note === 'フォーム良好' && !('note' in p.items[0].sets[1]), JSON.stringify(p && p.items));
+  ok('14-6 ★メモはそのセットに付けて送る（空のメモは送らない）・回数のある3セットを全部送る（設計78）', p && p.items[0].sets.length === 3 && p.items[0].sets[0].note === 'フォーム良好' && !('note' in p.items[0].sets[1]) && !('note' in p.items[0].sets[2]), JSON.stringify(p && p.items));
   ok('14-7 メモ欄は200字まで・16px', /maxlength: '200'/.test(SRC) && /k-setnote input\{[^}]*font-size:16px/.test(SRC));
 }
 
@@ -829,11 +832,10 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   [...note.querySelectorAll('.k-memochips button')].find((x) => x.textContent === 'フォーム崩れ').click();
   ok('14-9 よく使うメモを押すだけで入る（重ねられる）', root.querySelector('input[data-memo="0:1"]').value === '補助あり・フォーム崩れ');
   ok('14-10 よく使うメモに健康の言葉を入れない', !/痛|しびれ|服薬|薬|診断|怪我|ケガ/.test(SRC.slice(SRC.indexOf('var MEMO_PRESETS'), SRC.indexOf('var MEMO_PRESETS') + 200)));
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
   btn(root, '保存する').click(); await settle();
-  ok('14-11 ★メモだけ書いて✓の無いセットも「記録されない入力」として保存の前に知らせる（やめたら送らない）', msgs.some((m) => m.includes('記録されない入力が 1 セット')) && !sent.some((x) => x.action === 'k_addTraining'), msgs.join(' / '));
+  ok('14-11 ★回数の空のメモだけのセットは「記録されない入力」として保存の前に知らせる（やめたら送らない・設計78）', msgs.some((m) => m.includes('記録されない入力が 1 件')) && !sent.some((x) => x.action === 'k_addTraining'), msgs.join(' / '));
   //   設計55（2026-11-24）：セットを消すボタンは全部の幅でメモ欄の中（✎ の右に × を置かない）＝5列が既定。狭い端末は数字の欄をさらに広く取る
-  ok('14-12 セットの行は全部の幅で5列（× を行に置かない）・380px 以下は余白を詰めて数字の欄を広く取る', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px 44px;/.test(SRC) && /@media \(max-width:380px\)\{[^}]*k-setrow\{grid-template-columns:20px minmax\(0,1fr\) minmax\(0,1fr\) 44px 44px/.test(SRC) && !/class: 'k-setdel'/.test(SRC));
+  ok('14-12 セットの行は全部の幅で4列（✓ の列をやめた＝設計78・× を行に置かない）・380px 以下は余白を詰めて数字の欄を広く取る', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC) && /@media \(max-width:380px\)\{[^}]*k-setrow\{grid-template-columns:20px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC) && !/class: 'k-setdel'/.test(SRC));
 }
 
 {
@@ -875,9 +877,9 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   if (rb) { rb.style.display = 'none'; }
   ok('15-7 ★休憩の帯は inline に display を2つ書かない（後の flex が勝って空のまま出る）', !/display:none;[^']*display:flex/.test(SRC));
   await fromPrev(root);
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   const rb2 = root.querySelector('.k-restbar');
-  ok('15-8 ✓で休憩の帯が出る（横並び＝「止める」が右端）', !!rb2 && rb2.textContent.includes('休憩') && w.getComputedStyle(rb2).display === 'flex', rb2 && w.getComputedStyle(rb2).display);
+  ok('15-8 回数の欄の確定で休憩の帯が出る（設計78・横並び＝「止める」が右端）', !!rb2 && rb2.textContent.includes('休憩') && w.getComputedStyle(rb2).display === 'flex', rb2 && w.getComputedStyle(rb2).display);
   ok('15-9 長い英数字（種目名・メモ）は途中で折り返す', /#karteRoot\{overflow-wrap:anywhere;/.test(SRC));
   //   ★休憩中に上の「記録の入力」をもう一度押す＝記録の欄が作り直される。帯を置く前に進めると、外れた帯と見なして黙って止まっていた（関門②）
   //     （タブを移ったときに消すのは設計33 §9-7 の仕様）
@@ -927,7 +929,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   ok('16-8 戻ると指導の履歴の画面', !!btn(w.document.getElementById('karteRoot'), '＋ メモを書く'));
 }
 
-// ================= 17. 休憩：✓を押したセットの真下・秒数は種目ごと（15/30/60/90・基本60）（2026-11-05 オーナー） =================
+// ================= 17. 休憩：回数を確定したセットの真下（設計78）・秒数は種目ごと（15/30/60/90・基本60）（2026-11-05 オーナー） =================
 {
   const { w } = trBoot(async (b) => (b.action === 'k_training' ? { success: true, karteSchema: 32, sessions: TR_HIST, best: [] } : { success: true }));
   w.confirm = () => true;
@@ -941,14 +943,14 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   ok('17-2 記録欄全体の秒数の選択は無くした（種目ごとに一本化）', !root.querySelector('select[aria-label="休憩の秒数"]'));
   sel.value = '30'; sel.dispatchEvent(new w.Event('change', { bubbles: true }));
   ok('17-3 選んだ秒数はその種目に覚える（端末）', JSON.parse(w.localStorage.getItem('karte_rest_ex') || '{}')['スクワット'] === 30);
-  root.querySelector('button[aria-label="2セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="2セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   let bar = root.querySelector('.k-restbar');
   const before = bar && bar.previousElementSibling;
-  ok('17-4 ★✓を押したセットの真下に休憩の帯が出る', !!before && !!before.querySelector('button[aria-label="2セット目を実施済みにする"]') && bar.textContent.includes('休憩 0:'), before && before.textContent);
+  ok('17-4 ★回数を確定したセットの真下に休憩の帯が出る（設計78）', !!before && !!before.querySelector('input[aria-label="2セット目の回数"]') && bar.textContent.includes('休憩 0:'), before && before.textContent);
   ok('17-5 ★その種目の秒数で数える（30秒）', /休憩 0:(30|29)/.test(bar.textContent), bar.textContent);
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   bar = root.querySelector('.k-restbar');
-  ok('17-6 次に✓を押したセットの下へ移る', !!bar.previousElementSibling.querySelector('button[aria-label="1セット目を実施済みにする"]'));
+  ok('17-6 次に回数を確定したセットの下へ移る', !!bar.previousElementSibling.querySelector('input[aria-label="1セット目の回数"]'));
   const w2sel = root.querySelectorAll('select[aria-label$="の休憩の秒数"]');
   //   設計55：秒数は「＋ セット」と同じ行・終了音は上部に1つ（端末で1つの設定）
   const sndB = [...root.querySelectorAll('button')].filter((x) => x.textContent.indexOf('終了音') === 0);
@@ -978,7 +980,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   w.history.back(); await pop(); await settle();
   ok('18-2 写さずに戻ると今日の記録の画面・何も足さない', w.history.state.sub === 'trform' && items().length === 0);
   await fromPrev(root);
-  ok('18-3 ★写すと今日の記録の画面に戻り、前回（10/29）の重量・回数が入る（✓は外れた状態）', w.history.state.sub === 'trform' && JSON.stringify(items()) === JSON.stringify([{ exercise: 'ラットプルダウン', sets: [{ w: 30, r: 12, done: false }, { w: 30, r: 10, done: false }] }]), JSON.stringify(items()));
+  ok('18-3 ★写すと今日の記録の画面に戻り、前回（10/29）の重量・回数が入る（✓ の鍵は持たない＝設計78）', w.history.state.sub === 'trform' && JSON.stringify(items()) === JSON.stringify([{ exercise: 'ラットプルダウン', sets: [{ w: 30, r: 12 }, { w: 30, r: 10 }] }]), JSON.stringify(items()));
   //   2026-11-25 オーナー：1件以上のときは「＋ 種目を足す」だけ。下の追加の取り込み・前回から写すは出さず、音声は上の1つ（写して足す 18-4〜18-6・18-8 は入口ごと外した）
   ok('18-4 ★1件以上：下に「前回から写す」「＋ 音声・メモを追加で取り込む」が無い・（この検査は版32＝音声のボタンは版33から）', !root.querySelector('button.k-pickgo') && !root.querySelector('.k-more button') && root.querySelectorAll('button.k-voicelog').length <= 1);
   const date = root.querySelector('input.k-dateover');
@@ -995,12 +997,12 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);   // スクワット 2セット
   btn(root, '＋ セット').click(); await settle();   // 3セット
-  root.querySelector('button[aria-label="3セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="3セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   //   設計55：セットを消すのは ✎ の中（✎ を開いてから「このセットを消す」）
   root.querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
   root.querySelector('button[aria-label="1セット目を消す"]').click(); await settle();
   let bar = root.querySelector('.k-restbar');
-  ok('17-8 ★休憩中に前のセットを消しても、帯は休憩中のセット（いまの2セット目）の下に残る', !!bar.previousElementSibling && !!bar.previousElementSibling.querySelector('button[aria-label="2セット目を実施済みにする"]') && bar.textContent.includes('休憩'), bar.previousElementSibling && bar.previousElementSibling.textContent);
+  ok('17-8 ★休憩中に前のセットを消しても、帯は休憩中のセット（いまの2セット目）の下に残る', !!bar.previousElementSibling && !!bar.previousElementSibling.querySelector('input[aria-label="2セット目の回数"]') && bar.textContent.includes('休憩'), bar.previousElementSibling && bar.previousElementSibling.textContent);
   root.querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
   root.querySelector('button[aria-label="2セット目を消す"]').click(); await settle();
   bar = root.querySelector('.k-restbar');
@@ -1092,7 +1094,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
 ok('20-1 ★文字と余白は画面に合わせる（2026-11-05：カード余白12・間10・左右14・見出し14・主ボタン44/14・入力16/44）', /\.k-card\{[^}]*padding:12px;/.test(SRC) && /\.k-body\{padding:12px 14px 18px;[^}]*gap:10px;/.test(SRC) && /\.k-h\{font-size:14px;/.test(SRC) && /\.k-btn\{[^}]*min-height:44px;[^}]*font-size:14px;/.test(SRC) && /k-setrow input\{[^}]*min-height:44px;[^}]*font-size:16px;/.test(SRC));
 ok('20-2 ★下のタブは押せる高さを小さくしない（56px）・ラベルは11px で1行（設計55：14px では2行に折れた）', /\.k-tab\{min-height:56px;[^}]*font-size:11px;[^}]*white-space:nowrap;/.test(SRC));
 
-ok('20-3 ★見分けやすさ：入力・✓の枠は白地に3:1以上（#8692a6）・カードは影で浮かす・2番目のボタンはネイビーの枠・消す操作はコーラル・選んだ選択肢は塗りつぶし', !/#c9ccd3|#aab4c3/.test(SRC) && /#8692a6/.test(SRC) && /\.k-card\{[^}]*box-shadow:/.test(SRC) && /\.k-btn\.out\{[^}]*border:1\.5px solid var\(--k-acc\)/.test(SRC) && /\.k-btn\.out\.k-danger\{color:var\(--k-warn\)/.test(SRC) && /\.k-pill\.on\{[^}]*background:var\(--k-acc\);color:#fff/.test(SRC) && (SRC.match(/k-danger/g) || []).length >= 9 && /'k-btn out k-danger', text: '破棄して入れ直す'/.test(SRC) && /'k-btn out small k-danger k-setdel2'/.test(SRC));   // 設計55：セットを消すのはメモ欄の中のコーラルのボタン
+ok('20-3 ★見分けやすさ：入力の枠は白地に3:1以上（#8692a6）・カードは影で浮かす・2番目のボタンはネイビーの枠・消す操作はコーラル・選んだ選択肢は塗りつぶし', !/#c9ccd3|#aab4c3/.test(SRC) && /#8692a6/.test(SRC) && /\.k-card\{[^}]*box-shadow:/.test(SRC) && /\.k-btn\.out\{[^}]*border:1\.5px solid var\(--k-acc\)/.test(SRC) && /\.k-btn\.out\.k-danger\{color:var\(--k-warn\)/.test(SRC) && /\.k-pill\.on\{[^}]*background:var\(--k-acc\);color:#fff/.test(SRC) && (SRC.match(/k-danger/g) || []).length >= 9 && /'k-btn out k-danger', text: '破棄して入れ直す'/.test(SRC) && /'k-btn out small k-danger k-setdel2'/.test(SRC));   // 設計55：セットを消すのはメモ欄の中のコーラルのボタン
 
 // ================= 21. 今日の記録の中の指導メモ・見出しの戻る（2026-11-06 オーナー） =================
 {
@@ -1115,7 +1117,7 @@ ok('20-3 ★見分けやすさ：入力・✓の枠は白地に3:1以上（#8692
   ok('21-1 ★見出しの左に戻る矢印（ネイビーの帯の上で見える＝背景は透明・矢印は白）', !!back && back.textContent === '←' && bcs.backgroundColor !== 'rgb(255, 255, 255)' && bcs.color === 'rgb(255, 255, 255)', bcs && (bcs.backgroundColor + ' / ' + bcs.color));
   ok('21-2 ★今日の記録の中に指導メモ（社内メモ・お客様には見えません・タグは最初「トレーニング」）', !root.textContent.includes('セッション中にそのまま書けます') && [...root.querySelectorAll('.k-sub')].some((x) => x.textContent === '指導メモ') && !!root.querySelector('textarea[aria-label="社内メモ"]') && root.textContent.includes('お客様には見えません') && root.querySelector('.k-pill.on').textContent === 'トレーニング');
   await fromPrev(root);
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   const ta = root.querySelector('textarea[aria-label="社内メモ"]');
   ta.value = 'しゃがみが浅い'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
   ok('21-3 書きかけのメモは下書きに残る（画面を離れても消えない）', draftOf(w).memo === 'しゃがみが浅い');
@@ -1129,13 +1131,13 @@ ok('20-3 ★見分けやすさ：入力・✓の枠は白地に3:1以上（#8692
   const ta2 = root.querySelector('textarea[aria-label="社内メモ"]');
   ta2.value = 'メモだけ'; ta2.dispatchEvent(new w.Event('input', { bubbles: true }));
   btn(root, '保存する').click(); await settle(); await settle();
-  ok('21-6 ★✓が無くてもメモだけ保存できる（記録は送らない）', sent.filter((x) => x.action === 'k_addTraining').length === 1 && sent.filter((x) => x.action === 'k_addNote').length === 2 && root.textContent.includes('指導メモも保存しました'));
+  ok('21-6 ★種目が無くてもメモだけ保存できる（記録は送らない）', sent.filter((x) => x.action === 'k_addTraining').length === 1 && sent.filter((x) => x.action === 'k_addNote').length === 2 && root.textContent.includes('指導メモも保存しました'));
   //   メモがはっきり断られた：記録は保存済み・メモは記録の画面に残る（次は新しい送信番号）
   noteResp = { success: false, code: 'INTERNAL' };
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   const ta3 = root.querySelector('textarea[aria-label="社内メモ"]');
   ta3.value = '消したくない'; ta3.dispatchEvent(new w.Event('input', { bubbles: true }));
   const nBefore = sent.filter((x) => x.action === 'k_addNote').length;
@@ -1167,7 +1169,7 @@ ok('20-3 ★見分けやすさ：入力・✓の枠は白地に3:1以上（#8692
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   const ta = root.querySelector('textarea[aria-label="社内メモ"]');
   ta.value = 'C1のメモ'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
   btn(root, '保存する').click(); await settle();

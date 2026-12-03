@@ -2,7 +2,7 @@
 //   実行: node worker/test/liff-karte-ui-polish.test.js
 //
 //   U1 種目が空のときの案内が、実在するボタンの名前だけを言う
-//   U2 セットの × は ✎ の中へ（全部の幅で5列）
+//   U2 セットの × は ✎ の中へ（全部の幅で4列＝設計78 で ✓ の列をやめた）
 //   U3 外す・セットを消すの直後に「〇〇を外しました［元に戻す］」（確認のダイアログは増やさない・休憩の帯と下書きも戻す）
 //   U4 前回の行 14px ネイビー・番号 15px・見出し 12px
 //   U5 終了音は上部に1つ・種目ごとは秒数だけを「＋ セット」の行へ
@@ -102,8 +102,8 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   await openRecord(w);
   const rows = [...exBlock(w, 0).querySelectorAll('.k-setrow')].filter((r) => r.querySelector('input'));
   ok('U2 ★セットの行に × のボタンが無い（✎ の右に消すボタンを置かない）', rows.length === 2 && rows.every((r) => !r.querySelector('.k-setdel') && ![...r.querySelectorAll('button')].some((b) => /消す/.test(b.getAttribute('aria-label') || ''))));
-  ok('U2 セットの行は5列（番号・重量・回数・✓・✎）', rows.every((r) => r.children.length === 5), rows.map((r) => r.children.length).join(','));
-  ok('U2 ★5列の幅の指定（22px 1fr 1fr 44px 44px）が既定', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px 44px;/.test(SRC));
+  ok('U2 セットの行は4列（番号・重量・回数・✎＝設計78 で ✓ をやめた）', rows.every((r) => r.children.length === 4) && rows.every((r) => !r.querySelector('button[aria-label$="実施済みにする"]')), rows.map((r) => r.children.length).join(','));
+  ok('U2 ★4列の幅の指定（22px 1fr 1fr 44px）が既定', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC));
   ok('U2 行のボタンは44px以上', rows.every((r) => [...r.querySelectorAll('button')].every((b) => /min-width:\s*44px/.test(b.style.cssText) && /min-height:\s*44px/.test(b.style.cssText))));
   exBlock(w, 0).querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
   const del = btn(exBlock(w, 0), 'このセットを消す');
@@ -115,9 +115,9 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   const { w } = boot();
   seed(w, ITEMS(), { openEi: 1 });
   await openRecord(w);
-  //   レッグプレスに✓ → 休憩の帯はレッグプレス（2番）に付く。ただし開いている種目しかセットが出ないので、開いてから押す
+  //   レッグプレスの回数を確定（設計78：✓ の代わり）→ 休憩の帯はレッグプレス（2番）に付く。ただし開いている種目しかセットが出ないので、開いてから押す
   btn(R(w), 'レッグプレス').click(); await settle();
-  exBlock(w, 2).querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  exBlock(w, 2).querySelector('input[aria-label=\"1セット目の回数\"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   ok('U3 前提：休憩の帯はレッグプレス（2番）', restHost(w) === '2', restHost(w));
   btn(R(w), 'スクワット').click(); await settle();   // スクワットを開く
   const before = JSON.stringify(draftOf(w).items);
@@ -129,7 +129,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   const ubtn = ub && btn(ub, '元に戻す');
   ok('U3 ★直後に「スクワットを外しました［元に戻す］」・44px 以上・読み上げ', !!ub && ub.textContent.indexOf('スクワットを外しました') === 0 && !!ubtn && /min-height:\s*44px/.test(ubtn.style.cssText) && ub.getAttribute('role') === 'status');
   ubtn.click(); await settle();
-  ok('U3 ★元に戻すと、同じ位置に・セット・✓・メモごと戻る（下書きも）', JSON.stringify(draftOf(w).items) === before, JSON.stringify(draftOf(w).items));
+  ok('U3 ★元に戻すと、同じ位置に・セット・メモごと戻る（下書きも）', JSON.stringify(draftOf(w).items) === before, JSON.stringify(draftOf(w).items));
   ok('U3 開いていた種目も戻る', draftOf(w).openEi === openBefore, String(draftOf(w).openEi));
   ok('U3 元に戻した後は案内が消える', !undoBar(w));
   btn(R(w), 'レッグプレス').click(); await settle();   // 帯は開いている種目の中にだけ出る
@@ -140,7 +140,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   const { w } = boot();
   seed(w, ITEMS(), { openEi: 2 });
   await openRecord(w);
-  exBlock(w, 2).querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  exBlock(w, 2).querySelector('input[aria-label=\"1セット目の回数\"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   ok('U3b 前提：休憩を数えている', restHost(w) === '2' && /休憩 \d:\d\d/.test(R(w).querySelector('.k-restbar').textContent));
   btn(exBlock(w, 2), '外す').click(); await settle();
   ok('U3b 帯を持つ種目を外すと休憩は止まる（今までどおり）', restHost(w) === null);
@@ -161,8 +161,8 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   ok('U3c ★元に戻すと同じ位置に・メモごと戻る', itemsOf(w) === before, itemsOf(w));
   exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]');   // 開いたまま
   btn(exBlock(w, 0), 'このセットを消す').click(); await settle();
-  exBlock(w, 0).querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
-  ok('U3c ★次の操作（✓）をしたら案内は消える＝古い「元に戻す」を後から押せない', !undoBar(w));
+  btn(exBlock(w, 0), '＋ セット').click(); await settle();
+  ok('U3c ★次の操作（＋ セット）をしたら案内は消える＝古い「元に戻す」を後から押せない', !undoBar(w));
 }
 // ---- セットが1つの種目でセットを消す＝種目が消える → 元に戻す ----
 {
@@ -190,9 +190,8 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   ok('U3e 前提：数字を直しても描き直さない＝元に戻すの案内は残っている', !!undoBar(w));
   btn(undoBar(w), '元に戻す').click(); await settle();
   const s0 = draftOf(w).items[0].sets;
-  ok('U3e ★消したセット（50×10・メモ）が元の位置に戻り、消した後に直した数字（55×9）も残る', s0.length === 2 && s0[0].w === '50' && s0[0].r === '10' && s0[0].note === 'メモA' && s0[0].done === true && s0[1].w === '55' && s0[1].r === '9', JSON.stringify(s0));
-  exBlock(w, 0).querySelector('button[aria-label="2セット目を実施済みにする"]').click(); await settle();
-  R(w).querySelector('.k-entryhead button.k-hsave').click(); await settle();
+  ok('U3e ★消したセット（50×10・メモ）が元の位置に戻り、消した後に直した数字（55×9）も残る', s0.length === 2 && s0[0].w === '50' && s0[0].r === '10' && s0[0].note === 'メモA' && s0[1].w === '55' && s0[1].r === '9', JSON.stringify(s0));
+  R(w).querySelector('.k-entryhead button.k-hsave').click(); await settle();   // 設計78：✓ を押さなくても回数のあるセットは送る
   const add = sent.filter((x) => x.action === 'k_addTraining');
   const bp = add.length ? add[0].items.find((x) => x.exercise === 'ベンチプレス') : null;
   ok('U3e ★元に戻した後に見出しの保存：送る中身に消す前のセットと消した後の直しが両方入る', !!bp && JSON.stringify(bp.sets.map((x) => [x.weight, x.reps])) === '[[50,10],[55,9]]', JSON.stringify(add.map((x) => x.items)));
@@ -202,15 +201,15 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   const { w } = boot();
   seed(w, ITEMS());
   await openRecord(w);
-  exBlock(w, 0).querySelector('button[aria-label="2セット目を実施済みにする"]').click(); await settle();
+  exBlock(w, 0).querySelector('input[aria-label=\"2セット目の回数\"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   const host = () => { const b = R(w).querySelector('.k-restbar'); return b && b.children.length && b.previousElementSibling ? b.previousElementSibling : null; };
-  ok('U3f 前提：休憩の帯は2セット目の下', !!host() && !!host().querySelector('button[aria-label="2セット目を実施済みにする"]'));
+  ok('U3f 前提：休憩の帯は2セット目の下', !!host() && !!host().querySelector('input[aria-label="2セット目の回数"]'));
   exBlock(w, 0).querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
   exBlock(w, 0).querySelector('button[aria-label="2セット目を消す"]').click(); await settle();   // 1セット目はメモがあり欄が開いている＝名前で選ぶ
   ok('U3f 休憩中のセットを消すと休憩は止まる（今までどおり）', restHost(w) === null, String(restHost(w)) + ' ' + (R(w).querySelector('.k-restbar') || {}).textContent);
   btn(undoBar(w), '元に戻す').click(); await settle();
   const bar = R(w).querySelector('.k-restbar');
-  ok('U3f ★元に戻すと休憩の帯が同じセットの下に戻り、数え続ける', !!bar && /休憩 \d:\d\d/.test(bar.textContent) && !!bar.closest('[data-ei="0"]') && [...bar.closest('[data-ei="0"]').querySelectorAll('.k-setrow, .k-restbar, .k-setnote')].some((x, i, a) => x === bar && a[i - 1] && (a[i - 1].querySelector('button[aria-label="2セット目を実施済みにする"]') || (a[i - 2] && a[i - 2].querySelector && a[i - 2].querySelector('button[aria-label="2セット目を実施済みにする"]')))), bar && bar.textContent);
+  ok('U3f ★元に戻すと休憩の帯が同じセットの下に戻り、数え続ける', !!bar && /休憩 \d:\d\d/.test(bar.textContent) && !!bar.closest('[data-ei="0"]') && [...bar.closest('[data-ei="0"]').querySelectorAll('.k-setrow, .k-restbar, .k-setnote')].some((x, i, a) => x === bar && a[i - 1] && (a[i - 1].querySelector('input[aria-label="2セット目の回数"]') || (a[i - 2] && a[i - 2].querySelector && a[i - 2].querySelector('input[aria-label="2セット目の回数"]')))), bar && bar.textContent);
 }
 
 // ================= U4 文字の大きさ =================
@@ -314,12 +313,12 @@ for (const [label, o] of [['同意なし', { aiDraft: true, aiConsent: 'none' }]
   ok('U8 もう一度開くと帯が出る', bars().some((b) => shown(w, b)));
   btn(R(w), '＋ 種目を足す').click(); await settle();
   ok('U8 ★閉じると帯が消える・フォームの余白も消える', bars().every((b) => !shown(w, b)) && btn(R(w), '＋ 種目を足す').getAttribute('aria-expanded') === 'false' && !R(w).querySelector('.k-trform').classList.contains('k-pickpad'));
-  //   見出しの保存 → 今までの保存の経路（buildPayload の中身・未✓の確認）
+  //   見出しの保存 → 今までの保存の経路（buildPayload の中身・記録しない入力の確認）
   const expect = JSON.stringify(w.KarteUI._t.buildPayload(draftOf(w).items));
   w.cfg.hangSave = true;
   R(w).querySelector('.k-entryhead button.k-hsave').click(); await settle();
   const add = sent.filter((x) => x.action === 'k_addTraining');
-  ok('U8 ★見出しの保存で今までの経路が動く（未✓の確認が1回・送る items は buildPayload のまま）', w.confirms === 1 && add.length === 1 && JSON.stringify(add[0].items) === expect, JSON.stringify(add.map((x) => x.items)));
+  ok('U8 ★見出しの保存で今までの経路が動く（記録しない入力が無い＝確認を出さない・送る items は buildPayload のまま・設計78）', w.confirms === 0 && add.length === 1 && JSON.stringify(add[0].items) === expect, JSON.stringify(add.map((x) => x.items)));
   const hs2 = R(w).querySelector('.k-entryhead button.k-hsave');
   ok('U8 ★送信中は見出しの保存も押せない（送信中…）', !!hs2 && hs2.disabled === true && hs2.textContent === '送信中…');
   hs2.disabled = false; hs2.click(); await settle();   // 押せたとしても二重には送らない

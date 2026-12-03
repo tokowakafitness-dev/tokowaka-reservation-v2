@@ -17,6 +17,7 @@ import { canSeeCustomer } from '../perms.js';
 import { synthesizeBody, pickGoalLine } from '../lib/body-series.js';
 import { normalizeHearing, normalizePainMap, normalizeReasons, normalizeTag, parseJsonCol, has, HEARING_REVISION_SQL } from '../lib/karte-hearing.js';
 import { buildMemberKarte, bestAllQuery } from '../lib/member-karte.js';
+import { setNoteMemberNow } from '../lib/member-set-remark.js';   // 設計78
 import { EXERCISE_LIMITS, normalizeExerciseName, normalizePart } from '../lib/karte-exercises.js';
 import { readRecRow, recConsentValid, readHealthCurAnswer } from './member-consent.js';
 import { MEMBER_ACTOR } from '../lib/consent-docs.js';
@@ -883,7 +884,31 @@ function trainingHashItems(items) {
  *   親の指し方：本セットの INSERT の直後に、その回の最大の set_id（＝直前に入れた行）を引く。
  *   見えなければ MAX は NULL＝付加・ドロップの NOT NULL で batch 全体が失敗する（黙って誤った親を指さない・設計38 §3-1・§11-1）
  */
-export function trainingRows(sid, tr) {
+/**
+ * 設計78：メモ（セットのメモ・種目のメモ）を書いた時刻の行（karte_tr_note_at）を作る文。1つのメモに1文
+ *   ★キーで対応させず、文で対応させる（関門① Codex 改訂1）：古い版（prev）に同じ文があり、その中に時刻の無いものが1つでもあれば行を作らない
+ *     （切り替え前・取り込み・古い画面の文＝出さない）。全部に時刻があれば最小の時刻を引き継ぐ。古い版に無い文は fresh のときだけ now
+ *   stamp：{ now, fresh（真偽値）, prev（古い session の id か null） }。null なら1文も作らない（k_importDay）
+ */
+function noteAtStmt(sid, ord, setNo, text, stamp) {
+  const prev = stamp.prev == null ? '' : String(stamp.prev);
+  return S(`INSERT INTO karte_tr_note_at (session_id, ord, set_no, written_at)
+    SELECT ?, ?, ?, w FROM (
+      SELECT CASE WHEN o.n > 0 THEN o.mw WHEN ? = 1 THEN ? ELSE NULL END AS w, COALESCE(o.nnull, 0) AS nnull FROM (
+        SELECT COUNT(*) AS n, SUM(CASE WHEN q.wa IS NULL THEN 1 ELSE 0 END) AS nnull, MIN(q.wa) AS mw FROM (
+          SELECT a.written_at AS wa FROM karte_tr_sets t
+            LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
+            LEFT JOIN karte_tr_note_at a ON a.session_id = t.session_id AND a.ord = e.ord AND a.set_no = t.set_no
+           WHERE t.session_id = ? AND t.note = ?
+          UNION ALL
+          SELECT a.written_at AS wa FROM karte_tr_ex_notes n
+            LEFT JOIN karte_tr_note_at a ON a.session_id = n.session_id AND a.ord = n.ord AND a.set_no = 0
+           WHERE n.session_id = ? AND n.note = ?) q) o)
+     WHERE w IS NOT NULL AND nnull = 0`,
+    sid, ord, setNo, stamp.fresh === true ? 1 : 0, Number(stamp.now), prev, text, prev, text);
+}
+
+export function trainingRows(sid, tr, stamp) {
   let nSets = 0, nDrops = 0, nNotes = 0;
   for (const it of tr.items) for (const s of it.sets) { nSets++; nDrops += s.drops.length; }
   const parent = `FROM karte_tr_sets WHERE session_id = ?`;
@@ -898,12 +923,14 @@ export function trainingRows(sid, tr) {
                    SELECT session_id, ord, ? FROM karte_tr_exercises WHERE session_id = ? AND ord = ? AND done_only = 1`, it.note, sid, ord));
       rows.push(S(`INSERT INTO karte_guard (state) SELECT 1 WHERE NOT EXISTS (
                      SELECT 1 FROM karte_tr_ex_notes WHERE session_id = ? AND ord = ?)`, sid, ord));
+      if (stamp) rows.push(noteAtStmt(sid, ord, 0, it.note, stamp));
     }
     for (const x of it.sets) {
       rows.push(S(`INSERT INTO karte_tr_sets (session_id, exercise, set_no, weight_kg, reps, note)
                    VALUES (?, ?, ?, ?, ?, ?)`, sid, it.exercise, x.set_no, x.weight_kg, x.reps, x.note));
       rows.push(S(`INSERT INTO karte_tr_set_ext (set_id, session_id, ord, assist_reps, forced)
                    SELECT MAX(set_id), ?, ?, ?, ? ${parent}`, sid, ord, x.assist_reps, x.forced, sid));
+      if (stamp && x.note) rows.push(noteAtStmt(sid, ord, x.set_no, x.note, stamp));
       for (const dp of x.drops) {
         rows.push(S(`INSERT INTO karte_tr_drops (set_id, drop_seq, weight_kg, reps, assist_reps, forced)
                      SELECT MAX(set_id), ?, ?, ?, ?, ? ${parent}`, dp.drop_seq, dp.weight_kg, dp.reps, dp.assist_reps, dp.forced, sid));
@@ -937,10 +964,12 @@ async function addTraining(c) {
   const oldOk = !tr.extUsed && new Set(names).size === names.length;
   const oldSets = [];
   for (const it of tr.items) for (const s of it.sets) oldSets.push({ exercise: it.exercise, set_no: s.set_no, weight_kg: s.weight_kg, reps: s.reps, note: s.note });
-  const { rows, nSets, nDrops, nNotes } = trainingRows(sid, tr);
+  const { nSets, nDrops, nNotes } = trainingRows(sid, tr);
+  //   設計78：noteMember＝画面が「お客様に見えます」を出していた（古い画面は送らない）。真のときだけハッシュの元に載せる
+  const nm = b.noteMember === true;
   return runWrite(c, {
     action: 'k_addTraining', section: 'training', customerId: cid,
-    payload: { v: 2, cid, date, items: trainingHashItems(tr.items), member },
+    payload: nm ? { v: 2, cid, date, items: trainingHashItems(tr.items), member, nm: true } : { v: 2, cid, date, items: trainingHashItems(tr.items), member },
     altPayloads: oldOk ? [{ cid, date, sets: oldSets, member }] : [],
     extUsed: tr.extUsed,
     plan: (now) => ({
@@ -949,7 +978,7 @@ async function addTraining(c) {
         S(`INSERT INTO karte_tr_sessions (session_id, customer_id, session_date, author_trainer_id, rev, created_at)
            VALUES (?, ?, ?, ?, 1, ?)`, sid, cid, date, tid, now),
         //   ★古い形の要求も3つの表に行を作る（ord は並び・印なし）＝新しい回の読み方を1つにする（設計38 §3-3）
-        ...rows,
+        ...trainingRows(sid, tr, { now, fresh: nm && setNoteMemberNow(c.env, now), prev: null }).rows,
         //   ★同じ batch で枚を書く＝トレーニングと全部か無か（作成者は送ったトレーナー・改訂2-2）
         ...(member ? [
           S(`INSERT INTO karte_member_notes (mnote_id, customer_id, session_id, session_date, message, todo_json, tags_json,
@@ -1035,7 +1064,7 @@ async function importDay(c) {
     } catch (_) { /* 読めなければ今どおり入れる（重ねない判定のために取り込みを止めない） */ }
   }
   const sid = tr ? newId() : null, nid = note ? newId() : null, hid = health ? newId() : null;
-  const t = tr ? trainingRows(sid, tr) : null;
+  const t = tr ? trainingRows(sid, tr, null) : null;   // 設計78：★取り込みはメモの時刻を作らない＝会員に出さない（過去に社内のつもりで書いた文）
   return runWrite(c, {
     action: 'k_importDay', section: 'import', customerId: cid,
     payload: { v: 1, cid, date, items: tr ? trainingHashItems(tr.items) : null, note: noteIn, health },
@@ -1101,7 +1130,8 @@ async function deleteHealthNote(c) {
  */
 export function editTrainingStmts(a) {
   const { old, rev, sid, cid, tid, now, date, tr, who } = a;
-  const { rows, nSets, nDrops, nNotes } = trainingRows(sid, tr);
+  //   設計78：メモの時刻は古い版から文で引き継ぐ。新しい文は fresh（noteMember かつ切り替え以後）のときだけ now
+  const { rows, nSets, nDrops, nNotes } = trainingRows(sid, tr, { now, fresh: a.fresh === true, prev: old });
   const stmts = [
     // 1〜4 見張り：生きている・作者本人かオーナー・rev・顧客が実在
     G.rowLive('karte_tr_sessions', 'session_id', old),
@@ -1162,13 +1192,14 @@ async function editTraining(c) {
   const override = c.who.role === 'owner' && String(r.author_trainer_id || '') !== tid;
   const sid = newId();
   const date = String(b.sessionDate);
+  const nm = b.noteMember === true;   // 設計78
   return runWrite(c, {
     action: 'k_editTraining', section: override ? 'training_owner_override' : 'training', customerId: cid,
-    payload: { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items) },
+    payload: nm ? { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items), nm: true } : { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items) },
     extUsed: tr.extUsed,
     editGate: true,
     plan: (now) => ({
-      stmts: editTrainingStmts({ old, rev, sid, cid, tid, now, date, tr, who: c.who }).stmts,
+      stmts: editTrainingStmts({ old, rev, sid, cid, tid, now, date, tr, who: c.who, fresh: nm && setNoteMemberNow(c.env, now) }).stmts,
       result: { sessionId: sid, rev: 1, replaced: old },
     }),
   });
@@ -2029,7 +2060,7 @@ async function training(c) {
     if (f.bad) return err(f.status === 409 ? 'BOUNDARY_MOVED' : 'BAD_REQUEST', f.status || 400, f.bad);
     const aiConsent = await aiConsentFor(c.env, c.who, cid);   // 設計44：画面の補助（関門は k_aiDraft の中）
     const trainingEdit = trainingEditOn(c.env, c.who);   // 設計58：［編集］を出すか（真偽値だけ）
-    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who) };   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
+    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()) };   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
     if (f.form === 'one') {
       //   ★1件の読み直しは extra と trace だけ（20回・集計は返さない＝［編集］のたびに重い集計を走らせない）
       const t = await traceSession(c.env, cid, f.sid);

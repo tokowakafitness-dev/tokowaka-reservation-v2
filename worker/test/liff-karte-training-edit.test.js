@@ -164,7 +164,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('L20c ★変更なしの保存でも持ち主が違えば凍結（「更新しました」を出さない）', frozen(w) && frozenText(w).includes('ほかの画面で変わりました') && !R(w).querySelector('.k-ednochange') && editsSent(sent).length === 0);
   ok('L20c ★ほかの画面の直しかけは消さない', w.localStorage.getItem(EKEY) === JSON.stringify(B));
 }
-// ================= L20・L22 中身の写し（値を落とさない・✓ 済みで開く） =================
+// ================= L20・L22 中身の写し（値を落とさない・設計78：✓ の鍵は持たない） =================
 {
   const { w, sent } = boot();
   w.localStorage.setItem(DKEY, JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: '2026-11-25', items: [{ exercise: '今日の種目', sets: [{ w: '20', r: '5', done: true }] }], reqId: 'kreqTODAY1', pending: null, at: Date.now() }));
@@ -172,7 +172,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   await startEdit(w, 'S1');
   const E = ed(w);
   ok('L20 ★直す画面が開き、見出しは「11/20(金) の記録を直す」', R(w).textContent.includes('11/20(金) の記録を直す') && !!E && E.editOf === 'S1' && E.editRev === 1);
-  ok('L22 ★記録済みのセットは全部 ✓ 済み（I88）', E.items.every((it) => it.sets.every((s) => s.done === true)) && E.items.reduce((n, it) => n + it.sets.length, 0) === 6);
+  ok('L22 ★記録済みのセットを全部そのまま開く・✓ の鍵は作らない（設計78）', E.items.every((it) => it.sets.every((s) => !('done' in s))) && E.items.reduce((n, it) => n + it.sets.length, 0) === 6);
   ok('L20 ★写した中身を送る形にすると元の記録と同じ（メモ・補助・無理やり・ドロップ・実施のみ・同名2種目・自重）', sortKeys(w.KarteUI._t.buildPayload(E.items)) === sortKeys(P1), JSON.stringify(w.KarteUI._t.buildPayload(E.items)));
   ok('L20 印の無い鍵を作らない（assist:null・forced:false・drops:[] を下書きに入れない）', !JSON.stringify(E.items).includes('"assist":null') && !JSON.stringify(E.items).includes('"forced":false') && !JSON.stringify(E.items).includes('"drops":[]'));
   ok('L20 直す画面には写す・取り込み・社内メモ・お客様に見える欄・休憩タイマー・日付の［今日にする］を出さない', !R(w).querySelector('.k-pickgo') && !R(w).querySelector('.k-impgo') && !R(w).querySelector('.k-memo') && !R(w).querySelector('.k-member') && !R(w).querySelector('.k-rtg') && !R(w).querySelector('.k-datetoday'));
@@ -200,29 +200,28 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('L31b 端末（localStorage・sessionStorage）に会員の名前が残らない', !allStore.includes(NAME));
 }
 
-// ================= L33 直す画面でも種目の行の形は今日の記録の画面と同じ（つまみ左・全部✓右・開いた見出しのつまみは左端） =================
+// ================= L33 直す画面でも種目の行の形は今日の記録の画面と同じ（設計78：全部✓・実施した・✓n はやめた） =================
 {
   const { w } = boot();
   await startEdit(w, 'S1');
-  const lines = [...R(w).querySelectorAll('.k-exline')];
-  //   2026-12-03 D6：≡ が無いので、右端の印（全部✓／実施）が無い畳んだ行は種目のボタンそのもの（.k-exline で包まない）
-  const okLines = lines.length >= 1 && lines.every((l) => l.firstElementChild && l.firstElementChild.classList.contains('k-excol'));
-  const withChk = lines.filter((l) => l.querySelector('.k-allchk,.k-donechk'));
+  //   2026-12-03 D6：≡ が無い・設計78：右端の印（全部✓／実施した）も無い＝畳んだ行は種目のボタンそのもの（.k-exline で包まない）
+  const cols = [...R(w).querySelectorAll('.k-excol')];
   const head = R(w).querySelector('.k-exhead');
-  ok('L33 ★直す画面の畳んだ行：種目が左端（≡ は出さない・2026-12-03 D6）・全部✓／実施は右端', okLines && withChk.every((l) => l.lastElementChild.matches('.k-allchk,.k-donechk')), lines.map((l) => [...l.children].map((c) => c.className).join('|')).join(' / '));
+  const labs = cols.map((c) => c.lastElementChild.textContent);
+  ok('L33 ★直す画面の畳んだ行：種目のボタンだけ（≡・全部✓・実施した なし）・数は「nセット」、数字の無い種目は「実施」（✓n を出さない）', cols.length === 3 && R(w).querySelectorAll('.k-exline,.k-allchk,.k-donechk').length === 0
+     && labs[0] === '実施 ›' && labs.slice(1).every((t) => /^\d+セット ›$/.test(t)) && !R(w).textContent.includes('✓'), labs.join(' / '));
   ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・外すは右', !!head && head.parentNode.firstElementChild === head && head.parentNode.lastElementChild.textContent === '外す');
   const eiRows = [...R(w).querySelectorAll('[data-ei]')];
   ok('L33 ★直す画面も ≡ は0・種目の行（4）はどれも長押しで動かせる印（.k-lprow）', R(w).querySelectorAll('.k-grip').length === 0 && eiRows.length === 4 && eiRows.every((r) => r.classList.contains('k-lprow')), eiRows.length + ' / ' + R(w).querySelectorAll('.k-lprow').length);
 }
 
-// ================= L23 全部の ✓ を外すと送らない =================
+// ================= L23 送るものが無いと送らない（設計78：✓ はやめた＝種目を全部外したとき） =================
 {
   const { w, sent } = boot();
   await startEdit(w, 'S2');
-  const chk = [...R(w).querySelectorAll('button')].find((b) => b.textContent === '✓');
-  chk.click(); await settle();
+  for (let i = 0; i < 5; i++) { const b = [...R(w).querySelectorAll('button')].find((x) => x.textContent === '外す'); if (!b) break; b.click(); await settle(); }
   saveBtn(w).click(); await settle();
-  ok('L23 ★全部の ✓ を外して保存＝削除の案内で送らない', w.alerts.some((a) => a.includes('［削除］')) && editsSent(sent).length === 0);
+  ok('L23 ★種目を全部外して保存＝削除の案内で送らない', w.alerts.some((a) => a.includes('［削除］')) && editsSent(sent).length === 0, w.alerts.join(' / '));
 }
 
 // ================= L21b 古い回を直す（種目名順で開き、並べた順で送る） =================

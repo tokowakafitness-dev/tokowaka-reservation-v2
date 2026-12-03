@@ -99,7 +99,7 @@ function checkPlaced(label, w, x, exp) {
   //   設計66：AI の種目のメモはその AI の種目（ベンチプレス）の1セット目のメモへ。いまある種目・ほかの AI の種目には入らない
   ok(label + '：★いまある種目のセットに AI の文章が入っていない・AI のベンチプレスの1セット目に種目のメモ', !JSON.stringify(d.items.slice(0, exp.before.length)).match(/架空/) && d.items[exp.before.length].sets[0].note === '架空の種目メモ：左右差を確認する' && !JSON.stringify(d.items.slice(exp.before.length + 1)).match(/架空/), JSON.stringify(d.items));
   const add = d.items.slice(exp.before.length);
-  ok(label + '：AI の種目のセットはその種目に入る（ベンチプレス 50×10・スクワット 自重×15・✓は外す）', add.length === 2 && add[0].sets.length === 1 && add[0].sets[0].w === '50' && add[0].sets[0].r === '10' && add[0].sets[0].done === false && add[1].sets[0].w === '' && add[1].sets[0].r === '15', JSON.stringify(add));
+  ok(label + '：AI の種目のセットはその種目に入る（ベンチプレス 50×10・スクワット 自重×15・設計78：done の鍵は無い）', add.length === 2 && add[0].sets.length === 1 && add[0].sets[0].w === '50' && add[0].sets[0].r === '10' && !('done' in add[0].sets[0]) && add[1].sets[0].w === '' && add[1].sets[0].r === '15', JSON.stringify(add));
   const want = (exp.memo0 ? [exp.memo0] : []).concat(DAY_LINES).join('\n');
   ok(label + '：★日の単位の文章は、その日の社内メモの末尾（既存は消さない）', d.memo === want, JSON.stringify(d.memo));
   const ta = R(w).querySelector('textarea[aria-label="社内メモ"]');

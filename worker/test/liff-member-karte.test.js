@@ -243,7 +243,7 @@ async function openForm(w) {
 async function withSet(w, root) {
   root.querySelector('button.k-pickgo').click(); await settle();
   kbtn(root, '重量・回数ごと写す').click(); await pop(); await settle();
-  root.querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
+  // 設計78：✓ はやめた（写したセットは回数があれば保存の対象）
 }
 function fillMember(w, root, msg, todo, tags) {
   const ta = root.querySelector('textarea[aria-label="お客様へ"]'); ta.value = msg; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -856,6 +856,42 @@ for (const [url, want, label] of [
   tab(w2, 'home').click(); await settle();
   w2.__g.loadHome && w2.__g.loadHome(); await settle();
   ok('17-10 ★最初の1回だけ：概要に戻った後・読み直した後はタブへ飛ばない', cur(w2) === 's-home');
+}
+
+// ================= 16. トレーナーの文（remark・設計78）。Worker が「切り替えの日時より後に書いた文」だけを載せる =================
+{
+  const X = JSON.parse(JSON.stringify(KARTE));
+  X.training = { sessions: [{ date: '2026-12-05', items: [
+      { exercise: 'スクワット', sets: [{ setNo: 1, weight: 60, reps: 10, assist: null, remark: '膝が内に入らないよう<img src=x onerror="window.pwned=1">' }, { setNo: 2, weight: 60, reps: 8, assist: null }] },
+      { exercise: 'ベンチプレス', sets: [{ setNo: 1, weight: 40, reps: 10, assist: null, remark: '肩甲骨を寄せて' }] },
+      { exercise: 'ストレッチ', sets: [], done: true, remark: '股関節を中心に' },
+      { exercise: 'ディップス', sets: [{ setNo: 1, weight: 0, reps: 10, assist: null }] }], tags: [] }], best: [] };
+  const L = { ja: '2セット目', en: 'Set 1: ', zh: '第1组：', 'zh-Hant': '第1組：' };
+  for (const [lang, head] of Object.entries(L)) {
+    const w = boot({ bootRes: KON, lang, fetch: () => X }); await settle();
+    tab(w, 'training').click(); await settle();
+    const card = $(w, 'mkBody').querySelector('.mk-card');
+    const rm = [...card.querySelectorAll('.mk-remark')].map((e) => e.textContent);
+    ok('16-1 ★セットが2つ以上の種目は「nセット目：文」、1セット・数字の無い種目は文だけ・文の無い種目は出さない（' + lang + '）', rm.length === 3
+       && rm[0].indexOf(lang === 'ja' ? '1セット目：' : head) === 0 && rm[0].endsWith('膝が内に入らないよう<img src=x onerror="window.pwned=1">') && rm[1] === '肩甲骨を寄せて' && rm[2] === '股関節を中心に', JSON.stringify(rm));
+    ok('16-2 ★文は文字として（要素を作らない）（' + lang + '）', !card.querySelector('img') && !w.pwned);
+    ok('16-3 文は種目の行の下（種目の行の右に混ぜない）（' + lang + '）', [...card.querySelectorAll('.mk-exrow')].every((r) => !r.textContent.includes('肩甲骨')) && card.querySelectorAll('.mk-remark')[1].previousSibling.textContent.indexOf('ベンチプレス') === 0);
+  }
+  //   remark が無い応答（今の Worker・切り替え前）は今と同じ
+  const w0 = boot({ bootRes: KON, lang: 'ja', fetch: () => KARTE }); await settle();
+  tab(w0, 'training').click(); await settle();
+  ok('16-4 remark が無ければ文の行は1つも出ない', !$(w0, 'mkBody').querySelector('.mk-remark'));
+  //   回数の無い値に「—」を出さない（表は回数必須だが、画面は値で決める）
+  const Y = JSON.parse(JSON.stringify(KARTE));
+  Y.training = { sessions: [{ date: '2026-12-05', items: [{ exercise: 'プランク', sets: [{ setNo: 1, weight: null, reps: null, assist: null }] }, { exercise: 'ケトルベル', sets: [{ setNo: 1, weight: 16, reps: null, assist: null }] }], tags: [] }], best: [] };
+  const w1 = boot({ bootRes: KON, lang: 'ja', fetch: () => Y }); await settle();
+  tab(w1, 'training').click(); await settle();
+  const t1 = $(w1, 'mkBody').querySelector('.mk-card').textContent;
+  ok('16-5 ★回数も重さも無い値は「実施」・重さだけは「16kg」・「—」を出さない', !t1.includes('—') && t1.includes('プランク実施') && t1.includes('ケトルベル16kg'), t1);
+  for (const lang of ['ja', 'en', 'zh', 'zh-Hant']) {
+    const w = boot({ bootRes: KON, lang, fetch: () => KARTE }); await settle();
+    ok('16-6 文の頭（nセット目）は4言語の辞書が自分で持つ（' + lang + '）', typeof w.__g.I18N[lang].mk_set_remark === 'string' && /\{n\}/.test(w.__g.I18N[lang].mk_set_remark) && /\{t\}/.test(w.__g.I18N[lang].mk_set_remark));
+  }
 }
 
 console.log('');
