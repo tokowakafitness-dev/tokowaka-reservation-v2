@@ -21,12 +21,13 @@ function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function settle() { for (let i = 0; i < 14; i++) await tick(); }
 
-function boot(responder) {
+function boot(responder, opt) {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
   const w = dom.window;
   w.idToken = 'TOKEN1';
   w.EDGE_URL = 'https://edge.example';
   w.state = { trainerId: 'T1', _isOwner: false, _allTrainers: [{ id: 'T1', name: '一郎' }, { id: 'T2', name: '二郎' }] };
+  if (opt && opt.noRoster) w.state = { trainerId: 'T1', _isOwner: false };   // 本番のカルテ：名簿（_allTrainers）はまだ読まれていない
   w.alert = () => {}; w.confirm = () => true; w.__karteReload = () => {};
   w.liff = { getIDToken: () => w.idToken };
   w.fetch = async (url, opt) => { const r = await responder(JSON.parse(opt.body)); return { json: async () => JSON.parse(JSON.stringify(r)) }; };
@@ -97,6 +98,43 @@ const SUMMARY = (lastNote) => ({ success: true, karteSchema: 32, customer: { cus
   w2.KarteUI.open('C1', '会員', 'summary'); await settle();
   const c2 = [...R(w2).querySelectorAll('.k-card')].find((c) => c.textContent.indexOf('直近の指導') === 0);
   ok('R3-2 空なら「記録者 不明」', !!c2 && !!c2.querySelector('.k-recorder') && c2.querySelector('.k-recorder').textContent === '記録者 不明', c2 && c2.textContent);
+}
+
+// ================= R5 ★名簿をまだ読んでいない状態でも名前が出る（2026-12-04 本番の不具合：全員「記録者 トレーナー」） =================
+//   本番ではカルテを開いた時点で state._allTrainers が無い（読むのは未登録客の予約枠の画面だけ）。名前はサーバーの author_name で出す
+{
+  const SS = [sess('S1', '2026-11-20', 'T2', { author_name: '二郎' }), sess('S2', '2026-11-18', 'T1', { author_name: '一郎' }),
+              sess('S3', '2026-11-10', 'TX', { author_name: null }), sess('S4', '2026-11-05', '', { author_name: null })];
+  const NOTES = [{ note_id: 'n1', session_date: '2026-11-20', body: '見本のメモ一', author_trainer_id: 'T2', author_name: '二郎', rev: 1 },
+                 { note_id: 'n2', session_date: '2026-11-10', body: '見本のメモ二', author_trainer_id: 'TX', author_name: null, rev: 1 }];
+  const LN = { note_id: 'n1', session_date: '2026-11-20', condition: 'good', body: '見本の直近のメモ', next_plan: '', author_trainer_id: 'T2', author_name: '二郎' };
+  const resp = async (b) => {
+    if (b.action === 'k_training') return { success: true, karteSchema: 33, aiDraft: false, sessions: SS, best: [], trainingEdit: true };
+    if (b.action === 'k_notes') return { success: true, karteSchema: 32, notes: NOTES };
+    if (b.action === 'k_summary') return SUMMARY(LN);
+    if (b.action === 'k_body') return { success: true, ready: true, rows: [], raw: [] };
+    return { success: true };
+  };
+  const w = boot(resp, { noRoster: true });
+  ok('R5-0 前提：名簿は読まれていない', !w.state._allTrainers);
+  w.KarteUI.open('C1', '会員', 'training'); await settle();
+  const recs = [...R(w).querySelectorAll('.k-daycard .k-dayrow')].map((r) => { const x = r.parentNode.querySelector('.k-recorder'); return x ? x.textContent : null; });
+  ok('R5-1 ★日別の記録：名簿なしでもサーバーの表示名で「記録者 二郎／一郎」', recs[0] === '記録者 二郎' && recs[1] === '記録者 一郎', JSON.stringify(recs));
+  ok('R5-2 名簿に無い（author_name が null）は「トレーナー」・空は「不明」のまま', recs[2] === '記録者 トレーナー' && recs[3] === '記録者 不明', JSON.stringify(recs));
+  const w2 = boot(resp, { noRoster: true });
+  w2.KarteUI.open('C1', '会員', 'notes'); await settle();
+  const heads = [...R(w2).querySelectorAll('.k-tl-item .k-recorder')].map((x) => x.textContent);
+  ok('R5-3 ★指導の履歴：名簿なしでも「記録者 二郎」・null は「トレーナー」', heads[0] === '11/20・記録者 二郎' && heads[1] === '11/10・記録者 トレーナー', JSON.stringify(heads));
+  const w3 = boot(resp, { noRoster: true });
+  w3.KarteUI.open('C1', '会員', 'summary'); await settle();
+  const card = [...R(w3).querySelectorAll('.k-card')].find((c) => c.textContent.indexOf('直近の指導（11/20）') === 0);
+  ok('R5-4 ★概要の直近の指導：名簿なしでも「記録者 二郎」', !!card && card.querySelector('.k-recorder').textContent === '記録者 二郎', card && card.textContent);
+  //   名簿もあるときはサーバーの名前が先（名簿の id の形が違っても揺れない）
+  const w4 = boot(async (b) => (b.action === 'k_training' ? { success: true, karteSchema: 33, aiDraft: false, sessions: [sess('S1', '2026-11-20', 'T2', { author_name: 'サーバーの名' })], best: [], trainingEdit: true } : b.action === 'k_summary' ? SUMMARY(null) : { success: true }));
+  w4.KarteUI.open('C1', '会員', 'training'); await settle();
+  const r4 = R(w4).querySelector('.k-daycard .k-recorder');
+  ok('R5-5 名簿があってもサーバーの表示名を先に使う', !!r4 && r4.textContent === '記録者 サーバーの名', r4 && r4.textContent);
+  //   古い Worker（author_name を返さない）でも今までどおり名簿 → トレーナー（反映の順に依らない）
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 記録者の名前（liff） 検証: ${pass} passed / ${fail} failed`);

@@ -1624,7 +1624,8 @@ async function summary(c) {
       env.DB.prepare(`SELECT s.restrictions, s.pain_sites, s.pain_json, s.diagnosis, s.medication FROM karte_safety s JOIN karte_consent k
                         ON k.customer_id = s.customer_id AND k.kind = 'health' AND k.state = 'agreed'
                        WHERE s.customer_id = ?`).bind(cid).first(),
-      env.DB.prepare(`SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id FROM karte_notes
+      env.DB.prepare(`SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id,
+                              (SELECT name FROM trainers WHERE trainer_id = karte_notes.author_trainer_id) AS author_name FROM karte_notes
                        WHERE customer_id = ? AND deleted_at IS NULL ORDER BY session_date DESC, created_at DESC LIMIT 1`).bind(cid).first(),
       env.DB.prepare(`SELECT start_at, trainer_id FROM reservations WHERE customer_id = ? AND status = 'booked' AND start_at >= ?
                        ORDER BY start_at LIMIT 1`).bind(cid, now).first(),
@@ -1788,7 +1789,8 @@ async function notes(c) {
     const w = pageWhere(f, 'note_id', boundary);
     const n = pageSize(f);
     const r = await c.env.DB.prepare(
-      `SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id, rev, created_at, edited_at
+      `SELECT note_id, session_date, condition, body, next_plan, tag, reasons_json, next_check, author_trainer_id, rev, created_at, edited_at,
+              (SELECT name FROM trainers WHERE trainer_id = karte_notes.author_trainer_id) AS author_name
          FROM karte_notes WHERE customer_id = ? AND deleted_at IS NULL${w.sql}
         ORDER BY session_date DESC, created_at DESC, note_id DESC LIMIT ${n + 1}`
     ).bind(cid, ...w.args).all();
@@ -2054,6 +2056,9 @@ export async function traceSession(env, cid, sid, hops = PAST_LIMITS.TRACE_HOPS)
 }
 
 async function training(c) {
+  //   記録者（2026-12-04 本番の不具合「記録者がすべてトレーナー」）：回・枚の author_trainer_id を名簿（trainers）の表示名に直して author_name で返す。
+  //     画面は名簿（line_getAllTrainers）をカルテでは読まないため、表示名はサーバーが返す。名簿に無ければ NULL（画面は名簿→「トレーナー」に落とす）。
+  //     trainer_id は主キー＝1行以下。相関副問い合わせにするのは pageWhere の列名（session_date 等）を JOIN で曖昧にしないため
   return readSection(c, 'training', async (cid) => {
     const boundary = windowStart(Date.now());   // ★この要求の中では最後までこの値（行・older・応答・カーソル）
     const f = readPageForm(c.body, 'training', boundary);
@@ -2066,7 +2071,8 @@ async function training(c) {
       const t = await traceSession(c.env, cid, f.sid);
       if (!t.sid) return { ...head, extra: null, trace: t.trace };
       const one = await c.env.DB.prepare(
-        `SELECT session_id, session_date, author_trainer_id, rev, created_at FROM karte_tr_sessions
+        `SELECT session_id, session_date, author_trainer_id, rev, created_at,
+                (SELECT name FROM trainers WHERE trainer_id = karte_tr_sessions.author_trainer_id) AS author_name FROM karte_tr_sessions
           WHERE session_id = ? AND customer_id = ? AND deleted_at IS NULL`
       ).bind(t.sid, cid).first();
       if (!one) return { ...head, extra: null, trace: 'broken' };   // たどった直後に消えた
@@ -2076,7 +2082,8 @@ async function training(c) {
     const w = pageWhere(f, 'session_id', boundary);
     const n = pageSize(f);
     const ss = await c.env.DB.prepare(
-      `SELECT session_id, session_date, author_trainer_id, rev, created_at FROM karte_tr_sessions
+      `SELECT session_id, session_date, author_trainer_id, rev, created_at,
+              (SELECT name FROM trainers WHERE trainer_id = karte_tr_sessions.author_trainer_id) AS author_name FROM karte_tr_sessions
         WHERE customer_id = ? AND deleted_at IS NULL${w.sql}
         ORDER BY session_date DESC, created_at DESC, session_id DESC LIMIT ${n + 1}`
     ).bind(cid, ...w.args).all();
