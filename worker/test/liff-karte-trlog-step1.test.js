@@ -127,7 +127,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('D2 ★開いた回に「記録者 ◯◯」（回の author_trainer_id＝T2。会員の担当 T1 ではない）', !!rc && rc.textContent === '記録者 二郎', rc && rc.outerHTML);
   ok('D2 ★日別の記録に「担当」の語を出さない・直した人の行も無い', !!day && !day.textContent.includes('担当') && !R(w).querySelector('.k-editedby') && !day.textContent.includes('直した人'), day && day.textContent.slice(0, 200));
   await openDay(w, 'S1'); await openDay(w, 'S2');
-  const rc2 = R(w).querySelector('.k-recorder');
+  const rc2 = (() => { const b = R(w).querySelector('.k-dayrow[aria-expanded="true"]'); return b && b.parentNode.querySelector('.k-recorder'); })();   // 2026-12-03：畳んだ行にも出る＝開いた回の行の中で見る
   ok('D2 ★別の回は、その回の記録者（T1＝一郎）', !!rc2 && rc2.textContent === '記録者 一郎', rc2 && rc2.textContent);
 }
 {
@@ -153,7 +153,7 @@ const discard = (w) => R(w).querySelector('button.k-trdiscard');
   await openRecord(w);
   const b = discard(w), form = R(w).querySelector('.k-trform');
   ok('D1 前提：記録の画面に下書き（2種目・社内メモ・お客様へ）が戻っている', R(w).classList.contains('k-entry') && !!R(w).querySelector('textarea.k-memo') && R(w).querySelector('textarea.k-memo').value === '見本の社内メモ');
-  ok('D1 ★捨てるボタンは記録の画面の一番下（種目の欄の帯の直前）・保存は見出しの右上（離れている）・44px', !!b && b.parentElement === form && b.nextElementSibling && b.nextElementSibling.classList.contains('k-pickbar') && !!R(w).querySelector('.k-entryhead .k-hsave') && !b.closest('.k-entryhead') && /min-height:\s*44px/.test(b.style.cssText));
+  ok('D1 ★捨てるボタンは記録の画面の一番下（設計80：下の帯はやめた＝フォームの最後の要素）・保存は見出しの右上（離れている）・44px', !!b && b.parentElement === form && form.lastElementChild === b && !!R(w).querySelector('.k-entryhead .k-hsave') && !b.closest('.k-entryhead') && /min-height:\s*44px/.test(b.style.cssText));
   const n0 = sent.length;
   b.click(); await settle();
   ok('D1 ★確認は1回・文に「保存済みの記録は消えません」', w.confirms.length === 1 && w.confirms[0].includes('保存済みの記録は消えません'), JSON.stringify(w.confirms));
@@ -293,7 +293,7 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   await openLP(w);
   const blk = rowOf(w, 0);
   const inp = blk.querySelector('input[aria-label="1セット目の重量"]');
-  const cases = [['重量の入力欄', inp], ['外す', blk.querySelector('button.k-danger')], ['回数の入力欄', blk.querySelector('input[aria-label="1セット目の回数"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')]];
+  const cases = [['重量の入力欄', inp], ['⇄（ボタン）', blk.querySelector('button.k-swbtn')], ['回数の入力欄', blk.querySelector('input[aria-label="1セット目の回数"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')]];
   for (const [label, t] of cases) {
     const d = pev(w, t, 'pointerdown', 20);
     await wait(LP_WAIT);

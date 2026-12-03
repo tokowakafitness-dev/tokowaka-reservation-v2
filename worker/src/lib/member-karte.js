@@ -181,10 +181,13 @@ export function bestAllQuery(db, cid, limit) {
 }
 
 async function readTraining(env, db, cid) {
+  //   担当（2026-12-03 オーナー「記録者の名前を載せて」）：回を最初に保存したトレーナー（author_trainer_id）を名簿の表示名に直して返す。
+  //     ★ID は返さない。名簿に当たらなければ null（会員の画面は出さない）。同じ1本の文で引く（回の数だけ問い合わせない）
   const ss = await db.prepare(
-    `SELECT session_id, session_date FROM karte_tr_sessions
-      WHERE customer_id = ? AND deleted_at IS NULL
-      ORDER BY session_date DESC, created_at DESC LIMIT ${MEMBER_LIMITS.SESSIONS}`
+    `SELECT s.session_id, s.session_date, tr.name AS trainer_name FROM karte_tr_sessions s
+       LEFT JOIN trainers tr ON tr.trainer_id = s.author_trainer_id
+      WHERE s.customer_id = ? AND s.deleted_at IS NULL
+      ORDER BY s.session_date DESC, s.created_at DESC LIMIT ${MEMBER_LIMITS.SESSIONS}`
   ).bind(cid).all();
   const sessions = (ss && ss.results) || [];
   //   ★無理やりのセットは会員に出さない（設計38 §6-3・オーナー確定・I67）。出さない集合は SQL の WHERE で決める
@@ -273,7 +276,7 @@ async function readTraining(env, db, cid) {
         items[at[ex]].sets.push(setOut(s));
       }
     }
-    return { date: se.session_date, items, tags: tagsBy[se.session_id] || [] };
+    return { date: se.session_date, items, tags: tagsBy[se.session_id] || [], trainerName: strOrNull(se.trainer_name) };
   });
   await attachMemberSetNotes(db, env, refs);
   const best = ((bs && bs.results) || []).map((b) => ({

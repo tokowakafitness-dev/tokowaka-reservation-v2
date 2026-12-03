@@ -894,6 +894,35 @@ for (const [url, want, label] of [
   }
 }
 
+// ================= 17. 担当（2026-12-03 オーナー「記録者の名前を載せて」）：トレーニングの各日に「担当 ◯◯」・ID は無い・お客様の見え方も同じ =================
+{
+  const Z = JSON.parse(JSON.stringify(KARTE));
+  Z.training.sessions[1].trainerName = EVIL + '二郎';   // 11/1（新しい日＝先頭）
+  Z.training.sessions[0].trainerName = null;            // 10/25 名簿に無い＝出さない
+  const w = boot({ bootRes: KON, lang: 'ja', fetch: () => Z }); await settle();
+  tab(w, 'training').click(); await settle();
+  const items = [...$(w, 'mkBody').querySelectorAll('.mk-dayitem')];
+  const by0 = items[0] && items[0].querySelector('.mk-dayby'), by1 = items[1] && items[1].querySelector('.mk-dayby');
+  ok('17-1 ★畳んだ日の行に「担当 ◯◯」（開かなくても見える・文字として）', items.length === 2 && items[0].querySelector('.mk-day').getAttribute('aria-expanded') === 'false'
+     && !!by0 && by0.textContent === '担当 ' + EVIL + '二郎' && !items[0].querySelector('img') && !w.pwned, items[0] && items[0].outerHTML.slice(0, 300));
+  ok('17-2 ★trainerName が無い日は担当の行を出さない（「不明」を会員に見せない）', items[1] && !by1 && !items[1].textContent.includes('担当'), items[1] && items[1].textContent);
+  const w2 = boot({ bootRes: KON, lang: 'en', fetch: () => Z }); await settle();
+  tab(w2, 'training').click(); await settle();
+  const e0 = w2.document.querySelector('#mkBody .mk-dayitem .mk-dayby');
+  ok('17-3 英語は辞書の文（with ◯◯）', !!e0 && e0.textContent === 'with ' + EVIL + '二郎', e0 && e0.textContent);
+  //   お客様の見え方（トレーナーの画面）も同じ部品
+  const kfetch = (b) => {
+    if (b.action === 'k_summary') return { success: true, customer: { customerId: 'C1', name: '会員', trainerId: 'T1' }, assigned: true, consent: { state: 'none' }, profile: null, lastNote: null, nextReservation: null };
+    if (b.action === 'k_body') return { success: true, ready: true, rows: [] };
+    if (b.action === 'k_memberPreview') return Object.assign({}, Z, { notes: [] });
+    return { success: true };
+  };
+  const { root } = await previewEnv(false, kfetch);
+  kbtn(root, 'トレーニング').click(); await settle();
+  const pb = root.querySelector('.k-mpreview .mk-dayitem .mk-dayby');
+  ok('17-4 ★お客様の見え方のトレーニングにも同じ「担当 ◯◯」', !!pb && pb.textContent === '担当 ' + EVIL + '二郎', root.querySelector('.k-mpreview') && root.querySelector('.k-mpreview').textContent.slice(0, 300));
+}
+
 console.log('');
 console.log(`${fail ? '❌' : '✅'} 会員画面 C2（設計35） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

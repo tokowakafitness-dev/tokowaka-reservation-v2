@@ -735,5 +735,30 @@ function same38(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
      && me2.body.recent[0].source === 'store' && me2.body.recent[0].weight === null, JSON.stringify(f1));
 }
 
+// ================= 19. 担当（2026-12-03 オーナー「記録者の名前を載せて」）：回を最初に保存したトレーナーの表示名・ID は返さない =================
+{
+  env.MEMBER_KARTE = 'on';
+  env._log = [];
+  const me = await call('U_C1', 'c_myKarte', {});
+  const s = JSON.stringify(me);
+  ok('19-1 ★各回に trainerName＝回の author_trainer_id（T1）の名簿の表示名', me.training.sessions.length >= 2 && me.training.sessions.every((x) => x.trainerName === '一郎'), JSON.stringify(me.training.sessions.map((x) => x.trainerName)));
+  ok('19-2 ★作成者の ID・列名を返さない（名前だけ）', !/"T1"|"T2"|"OWN"|author|trainer_id|trainerId/.test(s), s.slice(0, 300));
+  const trQ = env._log.filter((q) => /FROM karte_tr_sessions s\s+LEFT JOIN trainers/.test(q));
+  const byId = env._log.filter((q) => /FROM trainers WHERE trainer_id = \?/.test(q) && !/OR name/.test(q));
+  ok('19-3 ★名前は回の一覧と同じ1本の文で引く（回ごとに名簿を問い合わせない）', trQ.length === 1 && byId.length === 0, JSON.stringify(env._log.filter((q) => /trainers/.test(q))));
+  //   名簿に無い人（辞めたトレーナー等）＝null（推測で埋めない・会員の画面は出さない）
+  const sid = tr2.sessionId;
+  const orig = q1(env, `SELECT author_trainer_id a FROM karte_tr_sessions WHERE session_id = ?`, sid).a;
+  d.prepare(`UPDATE karte_tr_sessions SET author_trainer_id = 'TX' WHERE session_id = ?`).run(sid);
+  const me2 = await call('U_C1', 'c_myKarte', {});
+  const x2 = me2.training.sessions.find((x) => x.date === dayOffset(-2));
+  ok('19-4 ★名簿に当たらなければ trainerName は null（ID の文字をそのまま出さない）', x2 && x2.trainerName === null && !JSON.stringify(me2).includes('TX'), JSON.stringify(x2));
+  d.prepare(`UPDATE karte_tr_sessions SET author_trainer_id = ? WHERE session_id = ?`).run(orig, sid);
+  //   他の会員の回の担当（T2＝二郎）は C1 に出ない
+  ok('19-5 他の会員の回の担当は混ざらない', !JSON.stringify(me).includes('二郎'));
+  const p1 = await call('U_T2', 'k_memberPreview', { customerId: 'C1' });
+  ok('19-6 ★お客様の見え方も同じ trainerName（同じ組み立て関数）', JSON.stringify(p1.training.sessions.map((x) => x.trainerName)) === JSON.stringify(me.training.sessions.map((x) => x.trainerName)));
+}
+
 console.log(`\n${fail ? '❌' : '✅'} 会員画面 C2（入口から） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -8,6 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { swipeLeft, exRow, setRow } from './_swipe.mjs';
+import { addSheet, openAdd, search } from './_addex.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -210,7 +212,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   const labs = cols.map((c) => c.lastElementChild.textContent);
   ok('L33 ★直す画面の畳んだ行：種目のボタンだけ（≡・全部✓・実施した なし）・数は「nセット」、数字の無い種目は「実施」（✓n を出さない）', cols.length === 3 && R(w).querySelectorAll('.k-exline,.k-allchk,.k-donechk').length === 0
      && labs[0] === '実施 ›' && labs.slice(1).every((t) => /^\d+セット ›$/.test(t)) && !R(w).textContent.includes('✓'), labs.join(' / '));
-  ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・外すは右', !!head && head.parentNode.firstElementChild === head && head.parentNode.lastElementChild.textContent === '外す');
+  ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・［外す］は無い（2026-12-03 オーナー：消すのは左へ滑らせる）', !!head && head.parentNode.firstElementChild === head && ![...R(w).querySelectorAll('button')].some((b) => b.textContent === '外す'));
   const eiRows = [...R(w).querySelectorAll('[data-ei]')];
   ok('L33 ★直す画面も ≡ は0・種目の行（4）はどれも長押しで動かせる印（.k-lprow）', R(w).querySelectorAll('.k-grip').length === 0 && eiRows.length === 4 && eiRows.every((r) => r.classList.contains('k-lprow')), eiRows.length + ' / ' + R(w).querySelectorAll('.k-lprow').length);
 }
@@ -219,7 +221,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
 {
   const { w, sent } = boot();
   await startEdit(w, 'S2');
-  for (let i = 0; i < 5; i++) { const b = [...R(w).querySelectorAll('button')].find((x) => x.textContent === '外す'); if (!b) break; b.click(); await settle(); }
+  for (let i = 0; i < 5; i++) { const r = exRow(R(w), 0); if (!r) break; await swipeLeft(w, r, settle); }   // 2026-12-03：消すのは左へ滑らせる操作だけ
   saveBtn(w).click(); await settle();
   ok('L23 ★種目を全部外して保存＝削除の案内で送らない', w.alerts.some((a) => a.includes('［削除］')) && editsSent(sent).length === 0, w.alerts.join(' / '));
 }
@@ -398,24 +400,26 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('L31 退避から開き直すと直す画面・入力（9回）が残っている', R(w).textContent.includes('の記録を直す') && ed(w).items[0].sets[0].r === '9');
 }
 {
-  //   L31c 直す画面で種目の欄から新しい種目を登録しようとしてログインの取り直し → 退避は直す画面の形・戻ると直す画面で種目の欄が開いたまま
+  //   L31c 直す画面で新しい種目を足して登録しようとしてログインの取り直し（設計80：部位を押した時点で直す下書きに足し、その行で登録を送る）
+  //     → 退避は直す画面の形・戻ると直す画面で、足した行に登録の欄（同じ送信番号）・今日の下書きは変わらない
   const { w, sent } = boot();
   w.localStorage.setItem(DKEY, JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: '2026-11-25', items: [], reqId: 'kreqTODAY3', pending: null, at: Date.now() }));
   const today0 = w.localStorage.getItem(DKEY);
   await startEdit(w, 'S2');
-  btn(R(w), '＋ 種目を足す').click(); await settle();
-  const q = R(w).querySelector('input[aria-label="種目を探す"]');
-  q.value = '見本の新種目'; q.dispatchEvent(new w.Event('input')); await settle();
+  await openAdd(R(w), settle);
+  await search(w, R(w), '見本の新種目', settle);
   w.idToken = jwt(3600 * 2);   // 古いトークン＝k_saveExercise を送らずに取り直す
-  R(w).querySelector('.k-sugnew').click(); await settle();
+  addSheet(R(w)).querySelector('.k-sugnew').click(); await settle();
+  addSheet(R(w)).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
   const sd = JSON.parse(w.sessionStorage.getItem('karte_draft_v1') || 'null');
-  ok('L31c ★種目の登録の取り直しの退避は kind:trainingEdit・sid・種目の欄の途中（ex）つき・送っていない', sd && sd.draft && sd.draft.kind === 'trainingEdit' && sd.draft.sid === 'S2' && sd.draft.ex && sd.draft.ex.cid === 'C1'
-     && sent.filter((b) => b.action === 'k_saveExercise').length === 0, JSON.stringify(sd && sd.draft));
+  const it0 = ed(w) && ed(w).items.find((x) => x.exercise === '見本の新種目');
+  ok('L31c ★登録の取り直しの退避は kind:trainingEdit・sid・送っていない・足した行は直す下書きに（送る途中の部位と送信番号つき）', sd && sd.draft && sd.draft.kind === 'trainingEdit' && sd.draft.sid === 'S2'
+     && sent.filter((b) => b.action === 'k_saveExercise').length === 0 && !!it0 && it0.regPend === 'core' && !!it0.regReq, JSON.stringify([sd && sd.draft, it0]));
   w.idToken = jwt(30);
   w.KarteUI.open(sd.customerId, '', sd.tab, sd.draft); await settle();
-  const pk = R(w).querySelector('input[aria-label="種目を探す"]');
-  ok('L31c ★戻ると直す画面で、種目の欄が開いたまま（検索の文字も戻る）・今日の下書きは変わらない', R(w).textContent.includes('の記録を直す') && !!pk && pk.value === '見本の新種目' && w.getComputedStyle(pk.closest('.k-picker') || pk.parentNode).display !== 'none'
-     && w.localStorage.getItem(DKEY) === today0 && ed(w).editOf === 'S2', JSON.stringify([!!pk, pk && pk.value]));
+  const card = R(w).querySelector('.k-exunreg[data-name="見本の新種目"]');
+  ok('L31c ★戻ると直す画面で、足した行に登録の欄（体幹）・今日の下書きは変わらない', R(w).textContent.includes('の記録を直す') && !!card && card.querySelector('button[data-part="core"]').getAttribute('aria-checked') === 'true'
+     && w.localStorage.getItem(DKEY) === today0 && ed(w).editOf === 'S2', R(w).textContent.slice(0, 200));
 }
 {
 }

@@ -13,6 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { addSheet, openAdd, findBig, search, rowNamed, addByName } from './_addex.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -74,9 +75,7 @@ const R = (w) => w.document.getElementById('karteRoot');
 async function openWithSet(w) {
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  pill(R(w), 'スクワット').click();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
+  await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
 }
 //   設計78：休憩タイマーは回数の欄の確定（change）で数え始める（✓ の代わり）
 const repsChange = (w, n) => { const i = R(w).querySelector('input[aria-label="' + n + 'セット目の回数"]'); if (!i.value) { i.value = '10'; i.dispatchEvent(new w.Event('input')); } i.dispatchEvent(new w.Event('change')); return i; };
@@ -172,9 +171,10 @@ let S1store = null;
   const e = boot(trResp(), { token: jwt(61 * 60) });
   e.w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(e.w), '＋ 今日の記録').click(); await settle();
-  btn(R(e.w), '＋ 種目を足す').click();
-  const q = R(e.w).querySelector('input[aria-label="種目を探す"]'); q.value = 'ケーブルクロス'; q.oninput(); await settle();
-  btn(R(e.w), '「ケーブルクロス」を').click(); await settle();
+  await openAdd(R(e.w), settle);
+  await search(e.w, R(e.w), 'ケーブルクロス', settle);
+  addSheet(R(e.w)).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(R(e.w)).querySelector('.k-exnew button[data-part="chest"]').click(); await settle();   // 設計80：部位を押すと足して、その行で登録を送る
   ok('S8-1 種目の登録も古いトークンでは送らずに取り直す', !e.sent.some((x) => x.action === 'k_saveExercise') && e.w.reloaded === 1);
   ok('S9-1 ★Worker の上限は1時間・画面は59分で取り直す（決定0142）', /TOKEN_MAX_AGE_S: 3600,/.test(readFileSync(join(ROOT, 'worker/src/routes/karte.js'), 'utf8')) && /TOKEN_REFRESH_S = 3540/.test(SRC));
 }
@@ -259,33 +259,34 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   ok('S11-6 ★退避の顧客が違えば戻さない（今日の日付のまま）', d3 && d3.value !== '2026-10-31');
 }
 {
-  //   種目の登録（新しい名前・部位）の途中
+  //   種目の登録（新しい名前・部位）の途中（設計80：部位を押した時点で今日の記録に足し、その行で登録を送る）
   const { w, sent } = boot(baseResp(), { token: jwt(61 * 60) });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  pill(R(w), 'スクワット').click();
-  const q = R(w).querySelector('input[aria-label="種目を探す"]'); q.value = 'ケーブルクロス'; q.oninput(); await settle();
-  R(w).querySelector('.k-exnew button[data-part="chest"]').click(); await settle();
-  btn(R(w), '「ケーブルクロス」を胸で').click(); await settle();
+  await openAdd(R(w), settle);
+  await search(w, R(w), 'ケーブルクロス', settle);
+  addSheet(R(w)).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(R(w)).querySelector('.k-exnew button[data-part="chest"]').click(); await settle();
   const ss = JSON.parse(w.sessionStorage.getItem('karte_draft_v1') || 'null');
-  ok('S11-7 ★種目の登録：送らずに、検索の文字・部位・選んでいた種目・送信番号を退避（氏名なし）', !sent.some((x) => x.action === 'k_saveExercise') && w.reloaded === 1 && ss.draft.kind === 'training' && ss.draft.ex && ss.draft.ex.q === 'ケーブルクロス' && ss.draft.ex.newPart === 'chest' && ss.draft.ex.picked.includes('スクワット') && !!ss.draft.ex.reqId && ss.draft.ex.cid === 'C1' && ss.name === '', JSON.stringify(ss));
+  const d0 = draftOf(w), it0 = d0 && d0.items.find((x) => x.exercise === 'ケーブルクロス');
+  ok('S11-7 ★種目の登録：送らずに読み直す・足した行は下書きに残り、送る途中の部位と送信番号も残る（氏名なし）', !sent.some((x) => x.action === 'k_saveExercise') && w.reloaded === 1 && ss.draft.kind === 'training' && !ss.draft.ex && ss.name === ''
+     && !!it0 && it0.regPend === 'chest' && !!it0.regReq, JSON.stringify([ss, it0]));
   const e = await afterReload(stashOf(w));
   const r2 = R(e.w);
-  ok('S11-8 ★読み直した後、種目を選ぶ欄が開いたまま、名前・部位・選んでいた種目が戻る', r2.querySelector('input[aria-label="種目を探す"]').value === 'ケーブルクロス' && r2.querySelector('.k-exnew button[data-part="chest"]').getAttribute('aria-checked') === 'true' && r2.querySelector('.k-picker').style.display !== 'none', r2.textContent.slice(0, 300));
-  btn(r2, '「ケーブルクロス」を胸で').click(); await settle();
+  const card = r2.querySelector('.k-exunreg');
+  ok('S11-8 ★読み直した後、足した行に登録の欄（選んだ部位＝胸）・シートは開かない（二重に足さない）', !!card && card.dataset.name === 'ケーブルクロス' && card.querySelector('button[data-part="chest"]').getAttribute('aria-checked') === 'true' && !addSheet(r2) && draftOf(e.w).items.filter((x) => x.exercise === 'ケーブルクロス').length === 1, r2.textContent.slice(0, 300));
+  btn(card, '胸で登録する').click(); await settle();
   const sv = e.sent.filter((x) => x.action === 'k_saveExercise');
-  ok('S11-9 同じ送信番号で登録できる', sv.length === 1 && sv[0].clientReqId === ss.draft.ex.reqId && sv[0].part === 'chest');
-  ok('S11-9b 選んでいた種目（スクワット）も選んだまま', btn(r2, '選んだ 2 種目を足す') != null);
+  ok('S11-9 同じ送信番号で登録できる', sv.length === 1 && sv[0].clientReqId === it0.regReq && sv[0].part === 'chest', JSON.stringify(sv));
 }
 {
   //   部位を直すモードの途中
   const { w } = boot(baseResp(), { token: jwt(61 * 60) });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  btn(R(w), '部位を直す').click(); await settle();
-  kLabel(R(w), 'ベンチプレスの部位を直す').click(); await settle();
+  await openAdd(R(w), settle);
+  await search(w, R(w), 'ベンチプレス', settle);
+  kLabel(addSheet(R(w)), 'ベンチプレスの部位を直す').click(); await settle();   // 設計80：候補の行の「…」
   R(w).querySelector('.k-exeditor button[data-part="arm"]').click(); await settle();
   btn(R(w).querySelector('.k-exeditor'), '保存する').click(); await settle();
   const e = await afterReload(stashOf(w));
@@ -324,67 +325,53 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   ok('P1-0 トレーニングのタブを開くと共有の一覧を読む', sent.some((x) => x.action === 'k_exercises'));
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  //   2026-11-25 オーナー：最近の種目はそのまま並べ、部位は見出しだけ（押すと中の種目・もう一度押すと閉じる・選んだ数を見出しに出す）
-  {
-    const P = R(w), hd = () => [...P.querySelectorAll('button.k-partgroup')], chest = () => hd().find((x) => x.getAttribute('data-part') === hd()[0].getAttribute('data-part'));
-    const recentShown = !![...P.querySelectorAll('button.k-pill')].find((x) => x.textContent === 'スクワット');
-    ok('P0-1 ★最初は部位の見出しだけ（中の種目は出ない）・最近の種目は出ている', hd().length >= 2 && hd().every((x) => x.getAttribute('aria-expanded') === 'false') && !P.querySelector('.k-partpills') && recentShown);
-    ok('P0-2 ★見出しは押しやすい（48px）', hd().every((x) => /min-height:\s*48px/.test(x.style.cssText)));
-    const key = hd()[0].getAttribute('data-part');
-    hd()[0].click(); await settle();
-    ok('P0-3 ★押すとその部位の種目だけが開く', P.querySelectorAll('.k-partpills').length === 1 && P.querySelector('.k-partpills').getAttribute('data-part') === key && chest().getAttribute('aria-expanded') === 'true');
-    const first = P.querySelector('.k-partpills button.k-pill'); first.click(); await settle();
-    chest().click(); await settle();
-    ok('P0-4 ★もう一度押すと閉じる・選んだ数が見出しに残る', !P.querySelector('.k-partpills') && /1つ選択中/.test(chest().textContent));
-    hd()[0].click(); await settle(); P.querySelector('.k-partpills button.k-pill.on, .k-partpills button.k-pill[aria-pressed="true"]')?.click(); await settle();
-    hd().forEach((x) => { if (x.getAttribute('aria-expanded') === 'true') x.click(); }); await settle();
-  }
-  const groupOf = (name) => { const b = pill(R(w), name); const g = b && b.parentNode.previousElementSibling; return g ? (g.classList.contains('k-partgroup') ? g.firstElementChild.textContent : g.textContent) : ''; };
-  ok('P1-1 ★共有の一覧の種目が出る・部位は一覧の部位（バトルロープ＝体幹）', groupOf('バトルロープ') === '体幹', groupOf('バトルロープ'));
-  ok('P1-2 部位なしの種目は「その他」・固定の種目も出る・この方の最近の種目は上の段のまま', groupOf('ケトルベルスイング') === 'その他' && groupOf('ベンチプレス') === '胸' && groupOf('スクワット') === 'この方の最近の種目');
-  //   新しい種目：名前を入れる → 部位を選ぶ → 登録して選ぶ
-  const q = R(w).querySelector('input[aria-label="種目を探す"]');
-  q.value = 'ケーブルクロス'; q.oninput(); await settle();
-  const nw = R(w).querySelector('.k-exnew');
-  ok('P2-1 新しい名前には部位を選ぶ段（固定の7つ）と、健康の言葉を書かない注記', !!nw && nw.querySelectorAll('button[data-part]').length === 7 && nw.textContent.includes('痛み・診断・服薬は「注意すること」へ') && nw.querySelector('button[data-part="other"]').getAttribute('aria-checked') === 'true');
+  //   設計80：部位のタブ（最近・部位）＋2列の大きなボタン。押したら足す
+  const P = R(w);
+  await openAdd(P, settle);
+  const tabsOf = () => [...addSheet(P).querySelectorAll('button.k-addtab')];
+  ok('P0-1 ★最初は「最近」のタブ（この方の最近の種目）・部位のタブが並ぶ', tabsOf()[0].textContent === '最近' && tabsOf()[0].classList.contains('on') && tabsOf().length >= 3 && !!addSheet(P).querySelector('button.k-addbig[data-name="スクワット"]'));
+  ok('P0-2 ★タブは44px・大きなボタンは64px', /'#karteRoot \.k-addtab\{[^']*min-height:44px/.test(SRC) && /'#karteRoot \.k-addbig\{[^']*min-height:64px/.test(SRC));
+  const tabOf = async (name) => { const b = await findBig(P, name, settle); return b ? addSheet(P).querySelector('button.k-addtab.on').textContent : ''; };
+  ok('P1-1 ★共有の一覧の種目が出る・部位は一覧の部位（バトルロープ＝体幹）', (await tabOf('バトルロープ')) === '体幹');
+  ok('P1-2 部位なしの種目は「その他」・固定の種目も出る・この方の最近の種目は「最近」', (await tabOf('ケトルベルスイング')) === 'その他' && (await tabOf('ベンチプレス')) === '胸' && (await tabOf('スクワット')) === '最近');
+  //   新しい種目：検索 → 「新しい種目にする」→ 部位を押すと足して登録
+  await search(w, P, 'ケーブルクロス', settle);
+  addSheet(P).querySelector('button.k-sugnew').click(); await settle();
+  const nw = addSheet(P).querySelector('.k-exnew');
+  ok('P2-1 新しい名前には部位を選ぶ段（固定の7つ・選んでいない）と、健康の言葉を書かない注記', !!nw && nw.querySelectorAll('button[data-part]').length === 7 && nw.textContent.includes('痛み・診断・服薬は「注意すること」へ') && !nw.querySelector('button[data-part][aria-checked="true"]'));
+  saveResp = (b) => ({ success: true, name: b.name, part: b.part });
   nw.querySelector('button[data-part="chest"]').click(); await settle();
-  btn(R(w), '「ケーブルクロス」を胸で登録して選ぶ').click(); await settle();
   const sv = sent.filter((x) => x.action === 'k_saveExercise');
   ok('P2-2 ★k_saveExercise に名前と部位だけ・送信番号つき', sv.length === 1 && sv[0].name === 'ケーブルクロス' && sv[0].part === 'chest' && /^[A-Za-z0-9_-]{8,64}$/.test(sv[0].clientReqId) && Object.keys(sv[0]).sort().join(',') === 'action,clientReqId,idToken,name,part', JSON.stringify(sv[0]));
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
   const it = draftOf(w).items;
-  ok('P2-3 登録した種目が今日の記録に入り、部位の印は「胸」', it.length === 1 && it[0].exercise === 'ケーブルクロス' && R(w).querySelector('.k-tag').textContent === '胸');
-  //   部位を直す：「部位を直す」→ 種目を押す → 部位 → 保存（選ぶ操作とは別）
-  btn(R(w), '＋ 種目を足す').click();
-  btn(R(w), '部位を直す').click(); await settle();
-  kLabel(R(w), 'スクワットの部位を直す').click(); await settle();
-  const ed = R(w).querySelector('.k-exeditor');
-  ok('P3-1 ★部位を直す画面：いまの部位（推定）と7つの部位・保存・やめる（ダイアログを出さない）', !!ed && ed.textContent.includes('いま：脚・尻（種目名からの推定）') && ed.querySelectorAll('button[data-part]').length === 7 && w.confirms === 0);
-  saveResp = (b) => ({ success: true, name: b.name, part: b.part });
+  ok('P2-3 足した種目が今日の記録に入り、部位の印は「胸」・登録が済めば送る途中の印は消える', it.length === 1 && it[0].exercise === 'ケーブルクロス' && !('regPend' in it[0]) && !('regPart' in it[0]) && R(w).querySelector('.k-tag').textContent === '胸', JSON.stringify(it));
+  //   部位を直す：候補の行の「…」→ 部位 → 保存（足す操作とは別）
+  await openAdd(P, settle);
+  await search(w, P, 'スクワット', settle);
+  kLabel(addSheet(P), 'スクワットの部位を直す').click(); await settle();
+  const ed = addSheet(P).querySelector('.k-exeditor');
+  ok('P3-1 ★部位を直す欄：いまの部位（推定）と7つの部位・保存・やめる（ダイアログを出さない・足さない）', !!ed && ed.textContent.includes('いま：脚・尻（種目名からの推定）') && ed.querySelectorAll('button[data-part]').length === 7 && w.confirms === 0 && draftOf(w).items.length === 1);
   ed.querySelector('button[data-part="back"]').click(); await settle();
-  btn(R(w).querySelector('.k-exeditor'), '保存する').click(); await settle();
+  btn(addSheet(P).querySelector('.k-exeditor'), '保存する').click(); await settle();
   const sv2 = sent.filter((x) => x.action === 'k_saveExercise').pop();
   ok('P3-2 部位の変更を送る', sv2.name === 'スクワット' && sv2.part === 'back');
-  btn(R(w), '部位を直すのをやめる').click(); await settle();
-  ok('P3-3 ★変えた部位が画面の部位に効く（スクワット＝背中）・部位を直している間は選べない', w.KarteUI._t.partOf('スクワット') === '背中' && !R(w).querySelector('.k-exeditor'));
-  //   登録に失敗しても、今日の記録には足せる（記録を止めない）
+  ok('P3-3 ★変えた部位が画面の部位に効く（スクワット＝背中）・欄は閉じる', w.KarteUI._t.partOf('スクワット') === '背中' && !addSheet(P).querySelector('.k-exeditor'));
+  //   登録に失敗しても、今日の記録には足す（記録を止めない）＝その行に登録の欄
   saveResp = { success: false, code: 'FORBIDDEN' };
-  q.value = 'サンドバッグ'; q.oninput(); await settle();
-  btn(R(w), '「サンドバッグ」を').click(); await settle();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
-  ok('P4-1 ★登録できなくても今日の記録には足す（理由を出す）', draftOf(w).items.some((x) => x.exercise === 'サンドバッグ') && w.alerts.some((a) => a.includes('部位を保存できませんでした') && a.includes('今日の記録用に選びました')), JSON.stringify(w.alerts));
-  //   結果が分からない → 同じ名前・部位なら同じ送信番号
+  await search(w, P, 'サンドバッグ', settle);
+  addSheet(P).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(P).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
+  ok('P4-1 ★登録できなくても今日の記録には足す（理由を出す・行に登録の欄）', draftOf(w).items.some((x) => x.exercise === 'サンドバッグ') && w.alerts.some((a) => a.includes('部位を保存できませんでした') && a.includes('今日の記録には足しました')) && !!R(w).querySelector('.k-exunreg[data-name="サンドバッグ"]'), JSON.stringify(w.alerts));
+  //   結果が分からない → 行の「登録する」で同じ送信番号
   saveResp = { success: false, code: 'BAD_RESPONSE' };
-  btn(R(w), '＋ 種目を足す').click();
-  q.value = 'メディシンボール'; q.oninput(); await settle();
-  btn(R(w), '「メディシンボール」を').click(); await settle();
-  ok('P4-2a 結果が分からなくても今日の記録用に選ぶ・「部位を直す」から送り直すよう案内', w.alerts.some((a) => a.includes('結果を確かめられませんでした') && a.includes('部位を直す')));
-  btn(R(w), '部位を直す').click(); await settle();
-  kLabel(R(w), 'メディシンボールの部位を直す').click(); await settle();
-  btn(R(w).querySelector('.k-exeditor'), '保存する').click(); await settle();
+  await openAdd(P, settle);
+  await search(w, P, 'メディシンボール', settle);
+  addSheet(P).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(P).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
+  ok('P4-2a 結果が分からなくても今日の記録には足す・行の「登録する」から送り直すよう案内', w.alerts.some((a) => a.includes('結果を確かめられませんでした') && a.includes('登録する')) && !!R(w).querySelector('.k-exunreg[data-name="メディシンボール"]'));
+  btn(R(w).querySelector('.k-exunreg[data-name="メディシンボール"]'), '体幹で登録する').click(); await settle();
   const mb = sent.filter((x) => x.action === 'k_saveExercise' && x.name === 'メディシンボール');
-  ok('P4-2 ★結果が分からないときの送り直しは同じ送信番号（二重にならない）', mb.length === 2 && mb[0].clientReqId === mb[1].clientReqId);
+  ok('P4-2 ★結果が分からないときの送り直しは同じ送信番号（二重にならない）', mb.length === 2 && mb[0].clientReqId === mb[1].clientReqId, JSON.stringify(mb.map((x) => x.clientReqId)));
   ok('P5-1 押すものは44px以上（部位を直す・休憩の切り替え）', /k-btn\.small\{[^}]*min-height:44px/.test(SRC) && /\.k-rtg\{min-height:44px/.test(SRC));
 }
 {
@@ -396,39 +383,32 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  ok('P6-1 共有の一覧が読めなくても、固定の種目と最近の種目で選べる', !!pill(R(w), 'ベンチプレス') && !!pill(R(w), 'スクワット'));
+  await openAdd(R(w), settle);
+  ok('P6-1 共有の一覧が読めなくても、固定の種目と最近の種目で選べる', !!(await findBig(R(w), 'ベンチプレス', settle)) && !!(await findBig(R(w), 'スクワット', settle)));
 }
 
 {
-  //   中4・中6：最近の種目から選んだ名前が共有の一覧に無い → その場で部位を選んで登録できる（ダイアログなし・登録しなくても足せる）
+  //   設計80：最近の種目から押した名前が共有の一覧に無くても、そのまま足す（シートの中に登録の欄は出さない＝押したら足す）
   const { w, sent } = boot(baseResp((b) => (b.action === 'k_saveExercise' ? { success: true, name: b.name, part: b.part } : undefined)), { token: jwt(30) });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  ok('P7-0 選ぶ前は登録の欄を出さない', !R(w).querySelector('.k-exunreg'));
-  pill(R(w), 'スクワット').click(); await settle();
-  ok('P7-1 固定の種目（スクワット）を選んでも登録の欄は出ない', !R(w).querySelector('.k-exunreg'));
-  pill(R(w), 'ピストルスクワット').click(); await settle();
-  const card = R(w).querySelector('.k-exunreg');
-  ok('P7-2 ★最近の種目で共有の一覧に無い名前を選ぶと、その下に部位（推定＝脚・尻）と登録のボタン・健康の言葉の注記', !!card && card.dataset.name === 'ピストルスクワット' && card.querySelector('button[data-part="legs"]').getAttribute('aria-checked') === 'true' && card.textContent.includes('痛み・診断・服薬') && w.confirms === 0);
-  card.querySelector('button[data-part="core"]').click(); await settle();
-  btn(R(w).querySelector('.k-exunreg'), '体幹で登録する').click(); await settle();
-  const sv = sent.filter((x) => x.action === 'k_saveExercise');
-  ok('P7-3 ★登録すると名前と部位を送り、欄が消え、部位が効く・選んだまま', sv.length === 1 && sv[0].name === 'ピストルスクワット' && sv[0].part === 'core' && !R(w).querySelector('.k-exunreg') && w.KarteUI._t.partOf('ピストルスクワット') === '体幹' && pill(R(w), 'ピストルスクワット').getAttribute('aria-pressed') === 'true');
+  await openAdd(R(w), settle);
+  ok('P7-0 シートの中に登録の欄を出さない', !addSheet(R(w)).querySelector('.k-exunreg'));
+  await addByName(w, R(w), 'ピストルスクワット', settle);
+  ok('P7-1 ★共有の一覧に無い最近の種目も押せば足す・登録は送らない（I71：最近の種目は押させるだけ）', draftOf(w).items.some((x) => x.exercise === 'ピストルスクワット') && !sent.some((x) => x.action === 'k_saveExercise'));
 }
 {
   //   中5：一覧が上限で切れていたら、一部だけ表示している旨と「見つからなければ名前を入力」
   const { w } = boot(baseResp((b) => (b.action === 'k_exercises' ? { success: true, exercises: [{ name: 'バトルロープ', part: 'core' }], truncated: true } : undefined)));
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
+  await openAdd(R(w), settle);
   const tr = R(w).querySelector('.k-extrunc');
   ok('P8-1 ★truncated なら「一部だけ表示・見つからなければ名前を入力」を出す', !!tr && tr.textContent.includes('一部だけ') && tr.textContent.includes('名前を入力'));
   const { w: w2 } = boot(baseResp());
   w2.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w2), '＋ 今日の記録').click(); await settle();
-  btn(R(w2), '＋ 種目を足す').click();
+  await openAdd(R(w2), settle);
   ok('P8-2 切れていなければ出さない', !R(w2).querySelector('.k-extrunc'));
 }
 
@@ -452,9 +432,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   const t0 = R(w).textContent;
   ok('B2-1 ★見る側：前回・日別・自己ベストで 0 は「自重」', t0.includes('自重 × 12・10') && t0.includes('自重 × 8・5kg × 6') && !t0.includes('0kg'), t0.slice(0, 400));
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  pill(R(w), 'ディップス').click();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
+  await addByName(w, R(w), 'ディップス', settle);   // 設計80：押したら足す
   const win = R(w).querySelector('input[aria-label="1セット目の重量"]');
   ok('B2-2 ★記録の画面：前回が自重なら重量は空・placeholder「自重なら空のまま」・前回の表示は「自重」', win.value === '' && win.getAttribute('placeholder') === '自重なら空のまま' && R(w).textContent.includes('前回 11/1：自重 × 12・10'), win.value + ' / ' + R(w).textContent.slice(0, 300));
   ok('B2-3 ★重量が空でも回数があれば赤枠（保存されない）にしない', !R(w).querySelector('div[style*="#fff7f4"]'));
@@ -479,9 +457,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   const { w } = boot(trResp());
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
-  btn(R(w), '＋ 種目を足す').click();
-  pill(R(w), 'スクワット').click();
-  btn(R(w), '選んだ 1 種目を足す').click(); await settle();
+  await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
   btn(R(w), '＋ セット').click(); await settle();
   const tg = () => R(w).querySelector('button.k-rtg');
   ok('T1-1 既定は「あり」（今までの動き）・秒数と終了音の行がある', tg() && tg().textContent === '休憩タイマー：あり' && tg().getAttribute('aria-pressed') === 'true' && !!R(w).querySelector('select[aria-label$="休憩の秒数"]'));

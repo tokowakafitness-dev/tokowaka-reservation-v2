@@ -129,7 +129,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('D2 ★開いた回に「記録者 ◯◯」（回の author_trainer_id＝T2。会員の担当 T1 ではない）', !!rc && rc.textContent === '記録者 二郎', rc && rc.outerHTML);
   ok('D2 ★日別の記録に「担当」の語を出さない・直した人の行も無い', !!day && !day.textContent.includes('担当') && !R(w).querySelector('.k-editedby') && !day.textContent.includes('直した人'), day && day.textContent.slice(0, 200));
   await openDay(w, 'S1'); await openDay(w, 'S2');
-  const rc2 = R(w).querySelector('.k-recorder');
+  const rc2 = (() => { const b = R(w).querySelector('.k-dayrow[aria-expanded="true"]'); return b && b.parentNode.querySelector('.k-recorder'); })();   // 2026-12-03：畳んだ行にも出る＝開いた回の行の中で見る
   ok('D2 ★別の回は、その回の記録者（T1＝一郎）', !!rc2 && rc2.textContent === '記録者 一郎', rc2 && rc2.textContent);
 }
 {
