@@ -1811,6 +1811,34 @@ export async function historyRead(env, cid, boundary, L = PAST_LIMITS) {
   return out;
 }
 
+/**
+ * 直した人（トレーニングログの更新 D2・2026-12-03）：生きた session ごとに、その session を作った直し（karte_revisions の
+ *   table_name='karte_tr_sessions'・reason='edit'・before_json.replaced_by＝その session）の changed_by・changed_at を
+ *   edited_by・edited_at として付ける。直していない回には何も付けない（＝画面は「担当」だけ）
+ *   ★トレーナーの k_training だけが呼ぶ（会員のカルテ・お客様の見え方は buildMemberKarte で、ここを通らない）
+ *   ★失敗は握りつぶさない（一覧ごと失敗＝「直していない」と誤って見せない）
+ *   天井：ids は最大 RECENT_MAX（100）＝D1 の1文の bind の上限と同じ。karte_revisions は索引なし＝この文は表を1回なめる
+ */
+export async function attachEditors(env, sessions) {
+  if (!sessions.length) return sessions;
+  const ids = sessions.map((x) => String(x.session_id));
+  const ph = ids.map(() => '?').join(',');
+  const r = await env.DB.prepare(
+    `SELECT json_extract(before_json, '$.replaced_by') AS sid, changed_by, changed_at FROM karte_revisions
+      WHERE table_name = 'karte_tr_sessions' AND reason = 'edit' AND json_extract(before_json, '$.replaced_by') IN (${ph})`
+  ).bind(...ids).all();
+  const by = {};
+  for (const x of (r && r.results) || []) {
+    const k = String(x.sid);
+    if (!by[k] || Number(x.changed_at) > Number(by[k].changed_at)) by[k] = x;
+  }
+  for (const s of sessions) {
+    const e = by[String(s.session_id)];
+    if (e) { s.edited_by = String(e.changed_by); s.edited_at = Number(e.changed_at); }
+  }
+  return sessions;
+}
+
 /** session の行（id・日付・作者・rev・作成時刻）→ セット・種目の並び・ドロップを付けた形（今までの k_training の1回と同じ形） */
 async function loadSessions(env, sessions) {
   if (!sessions.length) return [];
@@ -2039,7 +2067,7 @@ async function training(c) {
           WHERE session_id = ? AND customer_id = ? AND deleted_at IS NULL`
       ).bind(t.sid, cid).first();
       if (!one) return { ...head, extra: null, trace: 'broken' };   // たどった直後に消えた
-      const [x] = await loadSessions(c.env, [one]);
+      const [x] = await attachEditors(c.env, await loadSessions(c.env, [one]));   // D2：直した人
       return { ...head, extra: x, trace: t.trace, ...(t.replacedFrom ? { replacedFrom: t.replacedFrom } : {}) };
     }
     const w = pageWhere(f, 'session_id', boundary);
@@ -2054,7 +2082,7 @@ async function training(c) {
     const page = rows.slice(0, n);
     const last = page[page.length - 1];
     const nextCursor = more && last && w.kind ? cursorOf(w.kind, boundary, last.session_date, last.created_at, last.session_id) : null;
-    const sessions = await loadSessions(c.env, page);
+    const sessions = await attachEditors(c.env, await loadSessions(c.env, page));   // D2：直した人（トレーナーの一覧だけ）
     const out = { ...head, sessions, best: pageBest(sessions), boundary, more, nextCursor };   // ★空でも版を返す
     if (f.form === 'first') out.older = await olderExists(c.env, 'karte_tr_sessions', cid, boundary);
     return out;

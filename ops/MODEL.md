@@ -367,6 +367,7 @@ trg_alloc_return_pack       同
 | I-BI3 | **取り込みは既存の日を書き換えない**：その日に生きている行（いちばん新しい verified の凍結の sheet 行＋d1 の行＝読み手 `bodyRows` と同じ範囲）が1つでもあれば飛ばす（同じ値は DUP・違う値は SAME_DAY）。同じ表・別の依頼で何度流しても増えない。入れる行は origin='d1'・source_raw='import:self'/'import:inbody'・entered_by='import'・client_req_id='imp:<依頼>:<行>'。body_requests は使わない（channel の CHECK を変えない） | `body-import.test.js` 3-2・3-5・3-8〜3-13 |
 | I-BI4 | **取り消し（bodyImportUndo）は entered_by='import' かつ client_req_id が 'imp:<その依頼>:' で始まる生きている d1 の行だけを deleted_at で消す**（LIKE を使わない＝_ が当たらない）。GAS の claim は bodyImport・bodyImportUndo を受け取らない | `body-import.test.js` 5-1〜5-6・1-10・1-11 |
 | I-BI5 | **取り込みの結果に氏名・フルの会員ID・体重の値・日付を出さない**（件数・理由・行番号・会員の下4桁だけ・4字以下の ID は * だけ）。例外の文も固定の語だけ | `body-import.test.js` 3-7・5b-1 |
+| I-TRL1 | **直した人（トレーニングログの更新 D2・2026-12-03）は `k_training`（トレーナーの一覧と1件の読み直し）だけが `edited_by`・`edited_at` として付ける**：控え `karte_revisions`（table_name='karte_tr_sessions'・reason='edit'・before_json.replaced_by＝その session）の changed_by・changed_at。直していない回には鍵を付けない（画面は「担当」だけ）。会員のカルテ・お客様の見え方（buildMemberKarte）は通らない。読めなければ一覧ごと失敗（「直していない」と見せない）。★karte_revisions は索引なし＝1回の読みで表を1回なめる（ids は最大100＝D1 の bind の上限） | `karte-training-edit.test.js` E40、`liff-karte-trlog-step1.test.js` D2 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。

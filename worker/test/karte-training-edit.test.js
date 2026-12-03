@@ -353,5 +353,36 @@ env.KARTE_TRAINING_EDIT = 'on';
   d.prepare(`DELETE FROM karte_member_notes WHERE mnote_id = 'E32-M'`).run();
 }
 
+// ================= E40 直した人（トレーニングログの更新 D2・2026-12-03）：k_training の1回に edited_by・edited_at。会員のカルテには出ない =================
+{
+  clearRate();
+  const a = await add('U_t1', 'C4', dayOffset(-30), P1);
+  const t0 = findS(await tr('U_t1', 'C4'), a.sessionId);
+  ok('E40 ★直していない回には edited_by・edited_at が無い（担当だけ）', !!t0 && t0.author_trainer_id === 't1' && !('edited_by' in t0) && !('edited_at' in t0), JSON.stringify(t0 && Object.keys(t0)));
+  //   オーナーが直す（作者と違う人）→ 直した人＝オーナー・作者は t1 のまま
+  const r1 = await edit('U_OWN', { sessionId: a.sessionId, rev: 1, sessionDate: dayOffset(-30), items: P1.slice(1) });
+  const rv1 = q1(env, `SELECT changed_by, changed_at FROM karte_revisions WHERE row_id = ? AND reason = 'edit'`, a.sessionId);
+  const t1 = findS(await tr('U_t1', 'C4'), r1.sessionId);
+  ok('E40 ★直した回：edited_by＝控えの changed_by（オーナー）・edited_at＝changed_at・担当は元の作者のまま', r1.status === 200 && !!t1 && t1.edited_by === 'OWN' && t1.edited_at === Number(rv1.changed_at) && t1.author_trainer_id === 't1', JSON.stringify([r1, t1 && [t1.edited_by, t1.edited_at, t1.author_trainer_id], rv1]));
+  //   もう一度直す（作者本人）→ 最後に直した人
+  await new Promise((res) => setTimeout(res, 5));
+  const r2 = await edit('U_t1', { sessionId: r1.sessionId, rev: 1, sessionDate: dayOffset(-30), items: P1 });
+  const t2 = findS(await tr('U_t1', 'C4'), r2.sessionId);
+  const rv2 = q1(env, `SELECT changed_at FROM karte_revisions WHERE row_id = ? AND reason = 'edit'`, r1.sessionId);
+  ok('E40 ★2回直すと最後に直した人と時刻', r2.status === 200 && !!t2 && t2.edited_by === 't1' && t2.edited_at === Number(rv2.changed_at), JSON.stringify(t2 && [t2.edited_by, t2.edited_at]));
+  //   1件の読み直し（［編集］・設計62）にも付く。古い id から辿っても新しい回の直した人
+  const one = await call('U_t1', 'k_training', { customerId: 'C4', sessionId: a.sessionId });
+  ok('E40 ★1件の読み直し（古い id から辿る）の extra にも edited_by', one.status === 200 && one.extra && one.extra.session_id === r2.sessionId && one.extra.edited_by === 't1', JSON.stringify(one.extra && [one.extra.session_id, one.extra.edited_by]));
+  //   削除の控え（reason が edit でない）では付けない：別の回を消しても、他の回の直した人は変わらない
+  const b = await add('U_t1', 'C4', dayOffset(-31), P1);
+  const del = await call('U_t1', 'k_deleteTraining', { sessionId: b.sessionId, rev: 1, clientReqId: crid() });
+  const t3 = await tr('U_t1', 'C4');
+  ok('E40 削除した回は一覧に無く、他の回の直した人はそのまま', del.status === 200 && !findS(t3, b.sessionId) && findS(t3, r2.sessionId).edited_by === 't1', JSON.stringify(del));
+  //   ★会員のカルテ（お客様の画面・お客様の見え方の組み立て）には直した人も作者の ID も出さない
+  const mk = JSON.stringify(await buildMemberKarte(env, 'C4', {}));
+  const pv = JSON.stringify(await buildMemberKarte(env, 'C4', { includeIds: true }));
+  ok('E40 ★会員のカルテに edited_by・edited_at が出ない', !/edited_by|edited_at/.test(mk) && !/edited_by|edited_at/.test(pv), mk.slice(0, 300));
+}
+
 console.log(`${fail ? '❌' : '✅'} 保存した記録を直す（設計58・Worker） 検証: ${pass} passed / ${fail} failed`);
 if (fail) process.exit(1);
