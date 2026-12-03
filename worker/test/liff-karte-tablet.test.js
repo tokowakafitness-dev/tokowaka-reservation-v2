@@ -107,11 +107,18 @@ function boot(opt) {
 const R = (w) => w.document.getElementById('karteRoot');
 async function openAt(w, tab, cid) { w.KarteUI.open(cid || 'C1', cid === 'C2' ? NAME2 : NAME, tab); await settle(); }
 
+//   ★写しを採った後に、別の設計で意図して足したものだけを外してから比べる（写しは採り直さない＝SHA は今のまま）
+//     トレーニングログの更新 段1（2026-12-03）：D1 記録の画面のいちばん下の「この回の入力を捨てる」
+function intendedOut(root) {
+  const c = root.cloneNode(true);
+  c.querySelectorAll('.k-trdiscard').forEach((x) => x.remove());
+  return c;
+}
 //   スマホの DOM の写し：要素の順・タグ・全部の属性・文字（カルテの中身すべて）
 async function phoneDom(mm) {
   const out = {};
   for (const tab of ['summary', 'training', 'body', 'notes', 'contract']) { const { w } = boot({ mm }); await openAt(w, tab); out[tab] = R(w).innerHTML; }
-  { const { w } = boot({ mm, draft: true }); await openAt(w, 'training'); out.entry = R(w).innerHTML; }   // 下書きあり＝記録の画面が開く（種目を開いた状態）
+  { const { w } = boot({ mm, draft: true }); await openAt(w, 'training'); out.entry = intendedOut(R(w)).innerHTML; }   // 下書きあり＝記録の画面が開く（種目を開いた状態）
   return out;
 }
 

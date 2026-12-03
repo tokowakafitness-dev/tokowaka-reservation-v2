@@ -135,5 +135,60 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('D2 名簿に無い人は「トレーナー」と出す（空にしない）', !!eb && eb.textContent === '直した人 トレーナー・11/21 09:00', eb && eb.textContent);
 }
 
+// ================= D1 記入中の1回分をまるごと捨てる =================
+const TODAY = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+const st = (w0, r0, done) => ({ w: String(w0), r: String(r0), done: done });
+function seed(w, extra) { w.localStorage.setItem(DKEY, JSON.stringify(Object.assign({ v: 1, tid: 'T1', cid: 'C1', sessionDate: TODAY, reqId: 'kreq1', pending: null, at: Date.now(), openEi: 0,
+  items: [{ exercise: 'ベンチプレス', sets: [st(50, 10, true), st(50, 8, false)] }, { exercise: 'スクワット', sets: [st(60, 8, true)] }],
+  memo: '見本の社内メモ', member: { message: '見本のお客様への文', todo: ['', '', ''], tags: [] } }, extra || {}))); }
+async function openRecord(w) { w.KarteUI.open('C1', NAME, 'training'); await settle(); const b0 = btn(R(w), '記録の入力（途中）を開く') || btn(R(w), '＋ 今日の記録'); if (b0 && !R(w).classList.contains('k-entry')) { b0.click(); await settle(); } }
+const discard = (w) => R(w).querySelector('button.k-trdiscard');
+{
+  const { w, sent } = boot();
+  seed(w);
+  await openRecord(w);
+  const b = discard(w), form = R(w).querySelector('.k-trform');
+  ok('D1 前提：記録の画面に下書き（2種目・社内メモ・お客様へ）が戻っている', R(w).classList.contains('k-entry') && !!R(w).querySelector('textarea.k-memo') && R(w).querySelector('textarea.k-memo').value === '見本の社内メモ');
+  ok('D1 ★捨てるボタンは記録の画面の一番下（種目の欄の帯の直前）・保存は見出しの右上（離れている）・44px', !!b && b.parentElement === form && b.nextElementSibling && b.nextElementSibling.classList.contains('k-pickbar') && !!R(w).querySelector('.k-entryhead .k-hsave') && !b.closest('.k-entryhead') && /min-height:\s*44px/.test(b.style.cssText));
+  const n0 = sent.length;
+  b.click(); await settle();
+  ok('D1 ★確認は1回・文に「保存済みの記録は消えません」', w.confirms.length === 1 && w.confirms[0].includes('保存済みの記録は消えません'), JSON.stringify(w.confirms));
+  ok('D1 ★端末の下書きが消える', w.localStorage.getItem(DKEY) === null, w.localStorage.getItem(DKEY));
+  ok('D1 ★サーバーへの書き込み（削除・保存）を1件も送らない', writesSent(sent.slice(n0)).length === 0, JSON.stringify(sent.slice(n0).map((x) => x.action)));
+  ok('D1 ★トレーニングの画面に戻り「＋ 今日の記録」・保存済みの日別の記録はそのまま（3回）', !R(w).classList.contains('k-entry') && !!btn(R(w), '＋ 今日の記録') && R(w).querySelectorAll('.k-dayrow').length === 3);
+  btn(R(w), '＋ 今日の記録').click(); await settle();
+  ok('D1 ★開き直すと空（種目0・社内メモ空・お客様へ空）', R(w).querySelectorAll('[data-ei]').length === 0 && R(w).querySelector('textarea.k-memo').value === '' && R(w).querySelector('textarea[aria-label="お客様へ"]').value === '');
+}
+{
+  //   確認でやめる → 何も消えない
+  const { w, sent } = boot();
+  seed(w);
+  await openRecord(w);
+  w.confirm = (m) => { w.confirms.push(String(m)); return false; };
+  const before = w.localStorage.getItem(DKEY);
+  discard(w).click(); await settle();
+  ok('D1 ★確認でやめると下書きも画面もそのまま', w.localStorage.getItem(DKEY) === before && R(w).classList.contains('k-entry') && R(w).querySelectorAll('[data-ei]').length === 2 && writesSent(sent).length === 0);
+}
+{
+  //   ほかの画面で保存を押して結果待ち（pending）になった下書きは捨てない
+  const { w, sent } = boot();
+  seed(w);
+  await openRecord(w);
+  const D = JSON.parse(w.localStorage.getItem(DKEY)); D.pending = { payload: { customerId: 'C1', sessionDate: TODAY, items: [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 10 }] }] }, reqId: 'kreq1' };
+  w.localStorage.setItem(DKEY, JSON.stringify(D));
+  discard(w).click(); await settle();
+  ok('D1 ★結果待ちの下書きは捨てない（送り直しの控えを残す）', !!JSON.parse(w.localStorage.getItem(DKEY) || 'null') && !!JSON.parse(w.localStorage.getItem(DKEY)).pending && w.alerts.some((m) => m.includes('捨てられません')) && writesSent(sent).length === 0, JSON.stringify(w.alerts));
+}
+{
+  //   結果待ちの画面・直す画面には出さない
+  const { w } = boot();
+  seed(w, { pending: { payload: { customerId: 'C1', sessionDate: TODAY, items: [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 10 }] }] }, reqId: 'kreq1' } });
+  await openRecord(w);
+  ok('D1 結果待ちの画面に捨てるボタンは無い（今の「破棄して入れ直す」のまま）', !discard(w) && R(w).textContent.includes('前回の保存の結果を確かめられませんでした'));
+  const { w: w2 } = boot();
+  await startEdit(w2, 'S1');
+  ok('D1 ★直す画面（保存済みの記録を直す）には捨てるボタンを出さない', R(w2).querySelector('.k-entrytitle').textContent.includes('の記録を直す') && !discard(w2));
+}
+
 console.log(`${fail ? '❌' : '✅'} トレーニングログの更新 段1（liff） 検証: ${pass} passed / ${fail} failed`);
 if (fail) process.exit(1);
