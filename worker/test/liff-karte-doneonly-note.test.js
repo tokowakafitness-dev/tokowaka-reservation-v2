@@ -2,7 +2,7 @@
 //   実行: node worker/test/liff-karte-doneonly-note.test.js
 //   ★守ること：AI の下書き・読み取る・手で入れる記録の画面・直す画面・日別の記録で、数字の無い種目のメモはその種目に付く（社内メモに「種目名：」で回さない）
 //     ・exNote が無い（古い Worker・切替が閉じている）なら今どおり社内メモ（捨てない）・メモの欄を出さない
-//     ・セットを足したらメモは1セット目へ移る・「実施した」が無いと送られない＝保存前の確認で数える
+//     ・セットを足したらメモは1セット目へ移る・設計78：「実施した」の ✓ はやめた＝回数の無い種目は数字の無い種目として送る（セットのメモもつなぐ）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空（設計58 の検査の身代わりを写した）
 
 import { readFileSync } from 'node:fs';
@@ -145,7 +145,7 @@ async function viaAi(w) {
 async function openEx(w, n) { const b = R(w).querySelector('button.k-excol[aria-label="' + n + 'を開く"]'); if (b) { b.click(); await settle(); } }
 const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exercise === n);
 
-// ---- D1 AI の下書き：数字の無い種目（プランク）の種目のメモ → その種目に付く・社内メモに回らない → ✓ 実施した → 保存で送る ----
+// ---- D1 AI の下書き：数字の無い種目（プランク）の種目のメモ → その種目に付く・社内メモに回らない → 保存で送る（設計78：✓ 実施した は無い） ----
 {
   const { w, sent } = boot({ sessions: [], ai: true, draft: DRAFT() });
   await openRecord(w);
@@ -156,8 +156,7 @@ const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exerc
   await openEx(w, 'プランク');
   const inp = R(w).querySelector('input.k-exnote');
   ok('D1-3 記録の画面：プランクの ✎ の欄が開いていてメモが出る・真下に健康の1行（I55）', !!inp && inp.value === '架空：体幹を意識' && /痛み・診断・服薬/.test((inp.nextElementSibling || {}).textContent || ''));
-  const done = R(w).querySelector('button.k-donechk[aria-label^="プランク"]'); done.click(); await settle();
-  const ac = R(w).querySelector('button.k-allchk'); if (ac) { ac.click(); await settle(); }
+  ok('D1-3b 設計78：「✓ 実施した」「全部✓」のボタンは出ない', !R(w).querySelector('button.k-donechk') && !R(w).querySelector('button.k-allchk'));
   btn(R(w), '保存する').click(); await nav();
   const a = adds(sent).pop(), p = a && a.items.find((i) => i.exercise === 'プランク');
   ok('D1-4 ★保存の payload：プランク { doneOnly: true, note }', !!p && p.doneOnly === true && p.note === '架空：体幹を意識' && p.sets.length === 0, a && JSON.stringify(a.items));
@@ -195,13 +194,31 @@ const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exerc
   const it = itemOf(w, '腸腰筋ストレッチ');
   ok('D4-1 ★セットを足すと種目のメモは1セット目のメモへ・種目のメモは消える', it.sets.length === 1 && it.sets[0].note === '架空の移るメモ' && !('note' in it), JSON.stringify(it));
 }
-// ---- D5 「実施した」を付けずにメモだけ＝送られない → 保存前の確認で数える ----
+// ---- D5 設計78：「実施した」の ✓ は無い。回数の無い種目は数字の無い種目として送る（種目のメモ・セットのメモを「・」でつなぐ・同じ文は1回）。回数の空のセットは記録しないに数える ----
 {
   const { w, sent } = boot({ sessions: [] });
-  seed(w, [{ exercise: 'スクワット', sets: [{ w: '40', r: '10', done: true }] }, { exercise: '腸腰筋ストレッチ', sets: [], doneOnly: false, note: '架空の送られないメモ' }]);
+  seed(w, [{ exercise: 'スクワット', sets: [{ w: '40', r: '10' }] }, { exercise: '腸腰筋ストレッチ', sets: [], note: '架空の種目のメモ' }]);
   await openRecord(w);
   btn(R(w), '保存する').click(); await nav();
-  ok('D5-1 ★保存前の確認に「記録されない入力が 1 セット」（メモだけの数字の無い種目を数える）', w.confirms.some((c) => c.includes('記録されない入力が 1 セット')), JSON.stringify(w.confirms));
+  const a = adds(sent).pop(), p = a && a.items.find((i) => i.exercise === '腸腰筋ストレッチ');
+  ok('D5-1 ★メモだけの数字の無い種目も送る（doneOnly・note）・確認は出ない', !!p && p.doneOnly === true && p.note === '架空の種目のメモ' && p.sets.length === 0 && w.confirms.length === 0, JSON.stringify([a && a.items, w.confirms]));
+}
+{
+  const { w, sent } = boot({ sessions: [] });
+  seed(w, [{ exercise: 'プランク', sets: [{ w: '', r: '', note: '架空の1つ目' }, { w: '', r: '', note: '架空の2つ目' }, { w: '', r: '', note: '架空の1つ目' }], note: '架空の種目の文' }]);
+  await openRecord(w);
+  btn(R(w), '保存する').click(); await nav();
+  const p = (adds(sent).pop() || { items: [] }).items[0];
+  ok('D5-2 ★回数の無いセットだけの種目は数字の無い種目・メモは「種目の文・1つ目・2つ目」（同じ文は1回）', !!p && p.doneOnly === true && p.sets.length === 0 && p.note === '架空の種目の文・架空の1つ目・架空の2つ目', JSON.stringify(p));
+}
+{
+  const { w, sent } = boot({ sessions: [] });
+  seed(w, [{ exercise: 'スクワット', sets: [{ w: '40', r: '10' }, { w: '50', r: '' }, { w: '', r: '' }] }]);
+  await openRecord(w);
+  btn(R(w), '保存する').click(); await nav();
+  ok('D5-3 ★回数のある種目の中の、回数が空で重さのあるセットは記録しない 1 件（空のセットは数えない）', w.confirms.some((c) => c.includes('記録されない入力が 1 件')), JSON.stringify(w.confirms));
+  const p = (adds(sent).pop() || { items: [] }).items[0];
+  ok('D5-4 送るのは回数のあるセットだけ', !!p && p.sets.length === 1 && p.sets[0].weight === 40 && p.sets[0].reps === 10, JSON.stringify(p));
 }
 // ---- D6 読み取る：種目の下のメモを「直前の種目「プランク」のメモにする」→ プランクに付く ----
 {

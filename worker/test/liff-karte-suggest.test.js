@@ -72,7 +72,7 @@ const DKEY = 'karte_tr_draft_v1:T1:C1';
 const draftOf = (w) => JSON.parse(w.localStorage.getItem(DKEY) || 'null');
 const names = (w) => (draftOf(w) || { items: [] }).items.map((x) => x.exercise);
 const TODAY = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-const set = (w0, r0, done, extra) => Object.assign({ w: String(w0), r: String(r0), done: done }, extra || {});
+const set = (w0, r0, _done, extra) => Object.assign({ w: String(w0), r: String(r0) }, extra || {});   // 設計78：✓（done）は無い。第3引数は呼び出しの形を変えないために残す
 function seed(w, items, extra) { w.localStorage.setItem(DKEY, JSON.stringify(Object.assign({ v: 1, tid: 'T1', cid: 'C1', sessionDate: TODAY, items, reqId: 'kreq1', pending: null, at: Date.now(), openEi: 0 }, extra || {}))); }
 async function openRecord(w) { w.KarteUI.open('C1', '会員', 'training'); await settle(); const b0 = btn(R(w), '記録の入力（途中）を開く') || btn(R(w), '＋ 今日の記録'); if (b0) { b0.click(); await settle(); } }
 const ITEMS = () => [
@@ -187,11 +187,11 @@ async function openPicker(w) { await openRecord(w); btn(R(w), '＋ 種目を足�
   ok('G6 開いた種目の見出しは押せるボタン（aria-expanded=true・⌄・44px）', !!head() && head().getAttribute('aria-expanded') === 'true' && head().textContent.includes('⌄') && w.getComputedStyle(head()).minHeight === '44px');
   ok('G6 ★［外す］は見出しのボタンの外（押しても開閉しない）・≡ は出さない（2026-12-03 D6：長押しだけ）', !head().querySelector('button') && !!btn(exBlock(w, 0), '外す') && !head().contains(btn(exBlock(w, 0), '外す')) && !exBlock(w, 0).querySelector('.k-grip'));
   const wIn = exBlock(w, 0).querySelector('input[aria-label="2セット目の重量"]'); wIn.value = '52.5'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
-  exBlock(w, 0).querySelector('button[aria-label="2セット目を実施済みにする"]').click(); await settle();   // 休憩を数え始める
-  ok('G6 ★✓ を押しても閉じない（開いたまま）', !!head() && draftOf(w).openEi === 0);
+  exBlock(w, 0).querySelector('input[aria-label="2セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 休憩を数え始める（設計78：回数の欄の確定）
+  ok('G6 ★回数を確定しても閉じない（開いたまま）', !!head() && draftOf(w).openEi === 0);
   head().click(); await settle();
   ok('G6 ★同じ見出しを押すと閉じる＝どの種目も開いていない', R(w).querySelectorAll('.k-trform button.k-excol').length === 3 && !R(w).querySelector('button.k-exhead') && draftOf(w).openEi === -1 && !R(w).querySelector('input[aria-label="1セット目の重量"]'));
-  ok('G6 ★閉じても入力中の値・✓・下書きは残る', draftOf(w).items[0].sets[1].w === '52.5' && draftOf(w).items[0].sets[1].done === true);
+  ok('G6 ★閉じても入力中の値・下書きは残る', draftOf(w).items[0].sets[1].w === '52.5' && String(draftOf(w).items[0].sets[1].r) === '8');
   ok('G6 閉じても休憩は数え続ける（帯は一覧の上）', /休憩 \d:\d\d/.test((R(w).querySelector('.k-restbar') || {}).textContent || ''));
   const col = R(w).querySelector('.k-trform button.k-excol');
   ok('G6 畳んだ行は aria-expanded=false・› の印', col.getAttribute('aria-expanded') === 'false' && col.textContent.includes('›'));

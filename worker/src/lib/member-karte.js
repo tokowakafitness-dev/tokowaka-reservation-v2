@@ -15,6 +15,7 @@
 
 import { synthesizeBody, compareRows, sourceTag } from './body-series.js';
 import { readCalcInputStatus } from './remain-read-on.js';
+import { attachMemberSetNotes } from './member-set-remark.js';
 
 export const MEMBER_LIMITS = {
   SERIES: 500,      // 推移（古い→新しい）。会員の画面の期間の切替（1か月／3か月／全期間）に全期間を渡す（2026-12-01 オーナー決定・1日1点）
@@ -179,7 +180,7 @@ export function bestAllQuery(db, cid, limit) {
   ).bind(cid);
 }
 
-async function readTraining(db, cid) {
+async function readTraining(env, db, cid) {
   const ss = await db.prepare(
     `SELECT session_id, session_date FROM karte_tr_sessions
       WHERE customer_id = ? AND deleted_at IS NULL
@@ -237,6 +238,8 @@ async function readTraining(db, cid) {
     if (dropBy[s.set_id]) o.drops = dropBy[s.set_id];
     return o;
   };
+  //   設計78：会員に出してよい文は member-set-remark.js が付ける（新しい形の回の (ord, set_no)・数字の無い種目は set_no 0）
+  const refs = [];
   const tagsBy = {};
   for (const t of ((tg && tg.results) || [])) tagsBy[t.session_id] = strArray(t.tags_json);
   const out = sessions.map((se) => {
@@ -248,9 +251,19 @@ async function readTraining(db, cid) {
       const byOrd = {};
       for (const s of (setsBy[se.session_id] || [])) (byOrd[s.ord] = byOrd[s.ord] || []).push(s);
       for (const x of xl) {
-        if (x.done_only === 1) { items.push({ exercise: String(x.exercise), sets: [], done: true }); continue; }
+        if (x.done_only === 1) {
+          const it = { exercise: String(x.exercise), sets: [], done: true };
+          refs.push({ sid: se.session_id, ord: x.ord, setNo: 0, obj: it });
+          items.push(it); continue;
+        }
         const ss = byOrd[x.ord] || [];
-        if (ss.length) items.push({ exercise: String(x.exercise), sets: ss.map(setOut) });
+        if (ss.length) {
+          items.push({ exercise: String(x.exercise), sets: ss.map((s) => {
+            const o = setOut(s);
+            refs.push({ sid: se.session_id, ord: x.ord, setNo: numOrNull(s.set_no), obj: o });
+            return o;
+          }) });
+        }
       }
     } else {
       const at = {};
@@ -262,6 +275,7 @@ async function readTraining(db, cid) {
     }
     return { date: se.session_date, items, tags: tagsBy[se.session_id] || [] };
   });
+  await attachMemberSetNotes(db, env, refs);
   const best = ((bs && bs.results) || []).map((b) => ({
     exercise: String(b.exercise), weight: numOrNull(b.weight_kg), reps: numOrNull(b.reps), date: b.session_date,
   }));
@@ -373,7 +387,7 @@ export async function buildMemberKarte(env, customerId, opts) {
   const [goal, body, training, notes, contract] = await Promise.all([
     readGoal(db, cid),
     readBody(db, cid),
-    memberTrainingOn(env) ? readTraining(db, cid) : Promise.resolve(null),
+    memberTrainingOn(env) ? readTraining(env, db, cid) : Promise.resolve(null),
     memberNotesOn(env) ? readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId }) : Promise.resolve(null),
     o.includeContract === true ? readContract(env, cid, now) : Promise.resolve(null),
   ]);

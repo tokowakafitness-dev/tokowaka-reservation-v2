@@ -115,13 +115,11 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
     ok('M1-1b ★取り込んだ直後の下書き・退避に原文（行・全体）が無い（I63）', ['30×10 50×10+5', '0×10 10×10+0×10', '80×5(できない)', 'ルーマニアン片足\n9×10'].every((x) => !st0.includes(x)) && /karte_tr_draft_v1/.test(st0));
   }
   ok('M1-2 ★設計65：上は短い通知だけ（✓・保存の説明は出さない）・日付はメモの日付', !R(w).textContent.includes('保存されません') && !R(w).textContent.includes('✓を付けて保存') && R(w).querySelectorAll('.k-toast').length === 1 && draftOf(w).sessionDate === '2026-09-18');
-  //   全部✓（5種目）・実施した（2種目）を畳んだ行から押す
-  for (let i = 0; i < 5; i++) { const b = R(w).querySelector('button.k-allchk'); if (!b) break; b.click(); ops++; await settle(); }
-  for (let i = 0; i < 2; i++) { const b = R(w).querySelector('button.k-donechk[aria-pressed="false"]'); if (!b) break; b.click(); ops++; await settle(); }
-  ok('M1-3 全部✓・実施したを押し切った（残りなし）', !R(w).querySelector('button.k-allchk') && !R(w).querySelector('button.k-donechk[aria-pressed="false"]'));
+  //   設計78：✓ はやめた（全部✓・実施した のボタンは無い）＝取り込んだものはそのまま保存の対象
+  ok('M1-3 ★全部✓・実施した のボタンが無い（設計78）', !R(w).querySelector('button.k-allchk') && !R(w).querySelector('button.k-donechk'));
   btn(R(w), '保存する').click(); ops++; await settle();
   const tr = adds(sent);
-  ok('M1-4 ★§5-5 の例：11操作・確かめのダイアログなし', ops === 11 && w.confirms === 0, `ops=${ops} confirms=${w.confirms}`);
+  ok('M1-4 ★§5-5 の例：4操作（設計78 で ✓ の7操作が無くなった）・確かめのダイアログなし', ops === 4 && w.confirms === 0, `ops=${ops} confirms=${w.confirms}`);
   eq('M1-5 ★送られた本文が §3-3 の形で P1 の構造（印の無い鍵は送らない）', tr.length === 1 ? { d: tr[0].sessionDate, items: tr[0].items } : null, { d: '2026-09-18', items: [
     { exercise: '腸腰筋ストレッチ', sets: [], doneOnly: true }, { exercise: 'アーチスクワット', sets: [], doneOnly: true },
     { exercise: 'フロアアブ', sets: [{ weight: 0, reps: 10 }, { weight: 10, reps: 10, drops: [{ weight: 0, reps: 10 }] }, { weight: 10, reps: 10, drops: [{ weight: 0, reps: 10 }] }] },
@@ -242,30 +240,30 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   ok('M4-6 通知は取り込みの直後だけ（開き直したら出さない）', !R(w).querySelector('.k-trform .k-toast') && !R(w).querySelector('.k-trform .k-impdate'));
 }
 
-// ================= M5（I57）取り込んだ✓は全部 false・そのまま保存→送られない =================
+// ================= M5（設計78）取り込んだセットに done の鍵は無い・そのまま保存→送られる =================
 {
   const { w, sent } = boot();
   await openImport(w);
   paste(w, P1);
   btn(R(w), '読み取る').click(); await nav();
   const d = draftOf(w);
-  ok('M5-1 ★取り込んだセットの✓は全部 false・数字の無い種目の「実施した」も false・「メモから」の印', d.items.every((it) => it.sets.every((s) => s.done === false) && it.doneOnly !== true && it.fromMemo === true) && R(w).querySelectorAll('.k-frommemo').length === 7);
+  ok('M5-1 ★取り込んだセットに done の鍵は無い・数字の無い種目の印も立てない・「メモから」の印', d.items.every((it) => it.sets.every((s) => !('done' in s)) && it.doneOnly !== true && it.fromMemo === true) && R(w).querySelectorAll('.k-frommemo').length === 7);
   btn(R(w), '保存する').click(); await settle();
-  ok('M5-2 ★そのまま保存しても送らない', adds(sent).length === 0 && w.alerts.some((a) => a.includes('✓を付けるか')), JSON.stringify(w.alerts));
+  const tr5 = adds(sent);
+  ok('M5-2 ★設計78：そのまま保存すると送る（7種目・回数の無い種目は数字の無い種目）・確かめのダイアログなし', tr5.length === 1 && tr5[0].items.length === 7 && tr5[0].items.filter((x) => x.doneOnly === true).length === 2 && w.confirms === 0, JSON.stringify([tr5[0] && tr5[0].items, w.alerts]));
 }
 
-// ================= M6 ドロップは本セットの✓に従う・数字の無い種目は「実施した」が無いと送られない =================
+// ================= M6（設計78）ドロップは本セットと一緒に送る・回数の無い種目は数字の無い種目として送る =================
 {
   const { w, sent } = boot();
   await openImport(w);
   paste(w, 'フロアアブ\n10×10+0×10 20×10+5×10\n腸腰筋ストレッチ');
   btn(R(w), '読み取る').click(); await nav();
   ok('M6-a 取り込んだ最初の種目が開いている', !R(w).querySelector('button.k-excol[aria-label="フロアアブを開く"]') && !!R(w).querySelector('button.k-excol[aria-label="腸腰筋ストレッチを開く"]'));
-  R(w).querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
   ok('M6-0 印はセットの行の真下（✎ を閉じていても見える）', [...R(w).querySelectorAll('.k-marks')].map((x) => x.textContent).join('|') === 'ドロップ 自重 × 10|ドロップ 5kg × 10');
   btn(R(w), '保存する').click(); await settle();
   const tr = adds(sent);
-  eq('M6-1 ★✓の本セットのドロップだけ送る・✓の無い本セットのドロップは送らない・「実施した」の無い数字の無い種目は送らない', tr.length === 1 && tr[0].items, [{ exercise: 'フロアアブ', sets: [{ weight: 10, reps: 10, drops: [{ weight: 0, reps: 10 }] }] }]);
+  eq('M6-1 ★設計78：本セットは全部（ドロップも）送る・回数の無い種目は数字の無い種目として送る', tr.length === 1 && tr[0].items, [{ exercise: 'フロアアブ', sets: [{ weight: 10, reps: 10, drops: [{ weight: 0, reps: 10 }] }, { weight: 20, reps: 10, drops: [{ weight: 5, reps: 10 }] }] }, { exercise: '腸腰筋ストレッチ', sets: [], doneOnly: true }]);
 }
 
 // ================= M7 pending の間は取り込めない =================
@@ -312,7 +310,6 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const dr = R(w).querySelector('input[aria-label="1セット目のドロップ1段目の回数"]'); dr.value = '8'; dr.oninput(); dr.onchange(); await settle();
   ok('M9-1 印：＋補助3　ドロップ 20kg × 8　無理（ダイアログなし）', R(w).querySelector('.k-marks').textContent === '＋補助3　ドロップ 20kg × 8　無理' && w.confirms === 0, R(w).querySelector('.k-marks') && R(w).querySelector('.k-marks').textContent);
   ok('M9-2 無理やりは切り替え（aria-pressed）', R(w).querySelector('button[aria-label="1セット目を無理やりにする"]').getAttribute('aria-pressed') === 'true');
-  R(w).querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
   btn(R(w), '保存する').click(); await settle();
   const tr = adds(sent);
   eq('M9-3 ★送られる鍵：assist・forced・drops（印の無い鍵は送らない）', tr.length === 1 && tr[0].items, [{ exercise: 'スクワット', sets: [{ weight: 80, reps: 5, assist: 3, forced: true, drops: [{ weight: 20, reps: 8 }] }] }]);
@@ -394,7 +391,8 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const e = boot({ cfg: S32, ls: draftLS([{ exercise: 'スクワット', sets: [{ w: '40', r: '10', done: true, drops: [{ w: '20', r: '8' }] }] }]) });
   await openForm(e.w);
   btn(R(e.w), '保存する').click(); await settle();
-  ok('M18 ★doneOnly だけ・drops だけの payload も 32 では送らない', adds(sent).length === 0 && adds(e.sent).length === 0 && w.alerts.some((a) => a.includes('いまは使えません')) && e.w.alerts.some((a) => a.includes('いまは使えません')));
+  //   設計78：32 では回数の無い種目は送る中身に入らない（buildPayload が extOk を見る）＝送らずに止まる（文言は「種目を入れるか…」）
+  ok('M18 ★doneOnly だけ・drops だけの payload も 32 では送らない', adds(sent).length === 0 && adds(e.sent).length === 0 && w.alerts.length > 0 && e.w.alerts.some((a) => a.includes('いまは使えません')), JSON.stringify([w.alerts, e.w.alerts]));
 }
 {
   const items = [{ exercise: 'スクワット', sets: [{ weight: 40, reps: 10, drops: [{ weight: 20, reps: 8, assist: 2 }] }] }];
@@ -416,7 +414,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   R(w).querySelector('button.k-pickgo').click(); await settle();
   btn(R(w), '重量・回数ごと写す').click(); await nav();
   const d = draftOf(w);
-  eq('M20-1 ★新しい回：同じ名前の2つの ord は2つの種目（下書きの同じ名前にも混ぜない）・ドロップの形は写す・補助/無理やりは写さない・数字の無い種目はそのまま', d.items.map((x) => [x.exercise, x.sets.map((s) => [String(s.w), String(s.r), s.done, s.assist || null, s.forced || null, (s.drops || []).map((q) => q.w + 'x' + q.r).join()]), x.doneOnly === undefined ? null : x.doneOnly]),
+  eq('M20-1 ★新しい回：同じ名前の2つの ord は2つの種目（下書きの同じ名前にも混ぜない）・ドロップの形は写す・補助/無理やりは写さない・数字の無い種目はそのまま', d.items.map((x) => [x.exercise, x.sets.map((s) => [String(s.w), String(s.r), 'done' in s, s.assist || null, s.forced || null, (s.drops || []).map((q) => q.w + 'x' + q.r).join()]), x.doneOnly === undefined ? null : x.doneOnly]),
     [['スクワット', [['60', '10', false, null, null, ''], ['100', '3', false, null, null, '']], null], ['ベンチプレス', [['40', '10', false, null, null, '']], null], ['スクワット', [['50', '8', false, null, null, '30x10']], null], ['プランク', [], false]]);
   //   M20-2（古い回を下書きの同じ名前に足す）は入口を外した（2026-11-25：1件以上のときは前回から写すを出さない）
 }
@@ -455,9 +453,9 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   await openImport(w);
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]');
   ok('M22-1 貼る欄：16px・6行（設計55）・自動補完/大文字/綴りの確認を切る・クリップボードの API を使わない', /k-memo\{[^}]*font-size:16px/.test(SRC) && ta.getAttribute('rows') === '6' && ta.getAttribute('autocomplete') === 'off' && ta.getAttribute('autocapitalize') === 'off' && ta.getAttribute('spellcheck') === 'false' && !/navigator\.clipboard/.test(SRC));
-  ok('M22-2 ★新しいボタンは44px以上・「実施した」の✓は48px', /\.k-allchk\{[^}]*min-height:44px/.test(SRC) && /\.k-donechk\{[^}]*min-width:48px;min-height:48px/.test(SRC) && /\.k-dropadd\{[^}]*min-height:44px/.test(SRC) && /\.k-btn\{[^}]*min-height:44px/.test(SRC) && /\.k-rtg\{min-height:44px/.test(SRC));
+  ok('M22-2 ★新しいボタンは44px以上（設計78：全部✓・実施した のボタンは作らない）', !/class: 'k-allchk'/.test(SRC) && !/class: 'k-donechk'/.test(SRC) && /\.k-dropadd\{[^}]*min-height:44px/.test(SRC) && /\.k-btn\{[^}]*min-height:44px/.test(SRC) && /\.k-rtg\{min-height:44px/.test(SRC));
   ok('M22-3 「読み取る」は下に固定・決定待ちのボタンは縦に並べ間を8px', btn(R(w), '読み取る').parentNode.classList.contains('k-savebar') && /\.k-impbtns\{display:flex;flex-direction:column;gap:8px;\}/.test(SRC));
-  ok('M22-4 「全部✓」は見出しの「外す」と別の行（押し間違えない）', /前回の行の右に置く/.test(SRC));
+  ok('M22-4 設計78：「全部✓」「✓ 実施した」の文字は画面に出さない', !/text: '全部✓'/.test(SRC) && !/text: '✓ 実施した'/.test(SRC));
 }
 
 // ================= M23（I72）サーバーの切替が off：409 TRAINING_EXT_OFF =================

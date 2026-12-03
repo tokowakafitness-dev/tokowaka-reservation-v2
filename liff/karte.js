@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -259,12 +259,12 @@
     '#karteRoot .k-tl-dot{position:absolute;left:-21px;top:4px;width:12px;height:12px;border-radius:6px;background:var(--k-acc);}',
     '#karteRoot .k-bar{height:12px;border-radius:6px;background:#eeeeec;} #karteRoot .k-bar>div{height:12px;border-radius:6px;background:var(--k-acc);}',
     //   ★設計55：セットを消すボタンは全部の幅で ✎ の中（✎ の右 6px に × があると押し間違えて消えた）＝5列
-    '#karteRoot .k-setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 44px 44px;gap:6px;align-items:center;margin-bottom:6px;}',
+    '#karteRoot .k-setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px;}',   // 設計78：✓ の列をやめて4列
     '#karteRoot .k-setnote{margin:-2px 0 8px 28px;}',
     '#karteRoot .k-memochips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}',
     '#karteRoot .k-memochips button{min-height:44px;padding:0 12px;border-radius:999px;border:1px solid #8692a6;background:#fff;font-size:14px;font-family:inherit;color:#3f4550;}',
     //   幅の狭い端末（380px 以下＝iPhone SE・mini を含む）：数字の欄を広く取る
-    '@media (max-width:380px){#karteRoot .k-setrow{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 44px 44px;gap:4px;} #karteRoot .k-setrow input{padding:0 6px;} #karteRoot .k-setnote{margin-left:24px;}}',
+    '@media (max-width:380px){#karteRoot .k-setrow{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 44px;gap:4px;} #karteRoot .k-setrow input{padding:0 6px;} #karteRoot .k-setnote{margin-left:24px;}}',
     '#karteRoot .k-setnote input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;}',
     '#karteRoot .k-setrow input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;}',
     //   ★設計55：種目の欄の決定ボタンは下の帯（.k-savebar）の中に置く（76px に浮かせると保存の帯の裏に隠れた・2026-11-24 実機）
@@ -353,7 +353,7 @@
     '#karteRoot .k-edhint{margin:0 0 8px;}',
     '#karteRoot .k-toast{font-size:14px;font-weight:700;color:var(--k-acc);background:var(--k-acc-l);border-radius:10px;padding:8px 10px;margin:0 0 8px;}',
     //   ---- 設計38：メモから取り込む・補助/無理やり/ドロップ/実施
-    //   畳んだ種目の行：開くボタンの右に「全部✓」「実施した」（1種目1タップで確かめる）
+    //   畳んだ種目の行（設計78：「全部✓」「実施した」はやめた）
     '#karteRoot .k-lprow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',   // D6：長押しで iPhone の文字選択・メニューを出さない
     '#karteRoot .k-lprow input,#karteRoot .k-lprow textarea,#karteRoot .k-lprow select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}',   // ★入力欄は今までどおり選べる・打てる
     '#karteRoot .k-exline{display:flex;align-items:center;gap:6px;margin-bottom:10px;}',   // 2026-11-25 オーナー：つまみは左・全部✓は右・どちらも小さく（行の高さに伸ばさない）
@@ -1584,7 +1584,7 @@
 
   // ---------------------------------------------------------------- トレーニングの記録（設計33 第1回）
   //   ★守ること（関門①）
-  //     ・送る中身は送信の直前に「✓のセットだけ」から作り直す（前回の値を先に置くので、✓が無いとやっていないセットが残る）
+  //     ・送る中身は送信の直前に buildPayload で作り直す（設計78：✓ はやめた＝回数のあるセットは全部送る。前回の値を写したセットも、消さなければ送られる）
   //     ・下書きは localStorage（トレーナー×顧客）。編集中と「送ったが応答が分からない（pending）」を分け、pending は中身と送信番号を固定
   //     ・「前回」は入力中の日付より前の、session_id 単位の直近1回
   var TR_DRAFT_PREFIX = 'karte_tr_draft_v1:';
@@ -1623,11 +1623,11 @@
     if (Array.isArray(x.exercises) && x.exercises.some(function (e) { return e && e.doneOnly === true; })) return true;
     return (x.sets || []).some(function (st) { return st.assist_reps != null || st.forced === true || (Array.isArray(st.drops) && st.drops.length > 0); });
   }
-  /** k_training の1回 → 直す下書きの items（§4-4）。記録済みのセットは ✓ 済み（I57 の例外・I88）。印の無い鍵は作らない */
+  /** k_training の1回 → 直す下書きの items（§4-4）。記録済みのセットをそのまま（設計78：✓ はやめた）。印の無い鍵は作らない */
   function sessToItems(x) {
     function setOf(st, isDrop) {
       var o = { w: isBw(st.weight_kg) ? '' : st.weight_kg, r: String(st.reps) };
-      if (!isDrop) { o.done = true; if (st.note) o.note = String(st.note); }
+      if (!isDrop) { if (st.note) o.note = String(st.note); }
       if (st.assist_reps != null) o.assist = st.assist_reps;
       if (st.forced === true) o.forced = true;
       if (!isDrop && Array.isArray(st.drops) && st.drops.length) o.drops = st.drops.map(function (d) { return setOf(d, true); });
@@ -1727,15 +1727,33 @@
     return Object.keys(last).map(function (p) { var d = dayDiff(date, last[p]); return { part: p, days: d, text: d === 0 ? p + ' 今日実施済み' : p + ' ' + d + '日ぶり' }; })
       .sort(function (a, b) { return b.days - a.days; });
   }
-  /** 送る中身：✓のセットだけ（関門①-1）。★重量が空の✓は自重＝0 で送る（回数が空のセットは今までどおり送らない・2026-11-06） */
+  /** 送る中身（設計78・2026-12-03 オーナー回答 Q2「✓ をやめる。種目が書いてあれば保存する」）
+   *    ・種目名のある種目は保存する。回数のあるセットは全部送る（重さが空＝自重 0・今どおり）
+   *    ・どのセットにも回数が無い種目（セット0個も含む）は数字の無い種目（実施）として送る。セットのメモと種目のメモは「・」でつないで種目のメモに（同じ文は1回・200字まで）
+   *    ・回数のある種目の中の回数が空のセットは送らない（表が回数 1〜100 必須＝表せない）＝「記録しない」に数える（uncheckedCount）
+   *    ・受付が版 33 でない（extOk 偽）なら数字の無い種目は送れない＝送らずに数える */
   //   ★設計38：印の無い鍵は送らない（Worker は「値ではなく鍵があるか」で新しい形かを決める・null や空配列も新しい鍵の扱い）。
-  //     送る鍵は既知のものだけ（item: exercise/sets/doneOnly、set: weight/reps/note/assist/forced/drops、drop: weight/reps/assist/forced）
+  //     送る鍵は既知のものだけ（item: exercise/sets/doneOnly/note、set: weight/reps/note/assist/forced/drops、drop: weight/reps/assist/forced）
   function assistOf(v) { var t = String(v == null ? '' : v).trim(); if (!/^\d+$/.test(t)) return null; var n = Number(t); return n >= 1 && n <= 100 ? n : null; }
   function hasR(s) { return !!s && s.r !== '' && s.r != null; }
   function anyR(it) { return (it.sets || []).some(hasR); }
+  function hasW(s) { return !!s && s.w !== '' && s.w != null; }
+  function hasNote(s) { return !!s && String(s.note || '').trim() !== ''; }
+  function hasMarks(s) { return !!s && (String(s.assist == null ? '' : s.assist).trim() !== '' || s.forced === true || (Array.isArray(s.drops) && s.drops.length > 0)); }
+  function setHasInput(s) { return hasW(s) || hasR(s) || hasNote(s) || hasMarks(s); }
+  /** 数字の無い種目にするときの種目のメモ：種目のメモ＋各セットのメモ（同じ文は1回）。{ text（200字を超えたら空）, raw（何か書いてあったか）} */
+  function doneOnlyNote(it) {
+    var parts = [];
+    [it.note].concat((it.sets || []).map(function (s) { return s.note; })).forEach(function (v) { var t = String(v || '').trim(); if (t && parts.indexOf(t) < 0) parts.push(t); });
+    var t = parts.join('・');
+    return { text: t.length <= 200 ? t : '', raw: parts.length > 0 };
+  }
   function buildPayload(items) {
-    return items.map(function (it) {
-      var o = { exercise: String(it.exercise || '').trim(), sets: (it.sets || []).filter(function (s) { return s.done === true && s.r !== '' && s.r != null; })
+    var out = [];
+    items.forEach(function (it) {
+      var ex = String(it.exercise || '').trim();
+      if (!ex) return;
+      var o = { exercise: ex, sets: (it.sets || []).filter(hasR)
         .map(function (s) {
           var o = { weight: (s.w === '' || s.w == null) ? 0 : Number(s.w), reps: Number(s.r) }; var n = String(s.note || '').trim(); if (n) o.note = n.slice(0, 200);
           var a = assistOf(s.assist); if (a != null) o.assist = a;
@@ -1750,29 +1768,36 @@
           if (ds.length) o.drops = ds;
           return o;
         }) };
-      //   数字の無い種目：「実施した」の✓があり、回数のあるセットが1つも無いときだけ（両方は送らない）
-      if (!o.sets.length && it.doneOnly === true && !anyR(it)) {
+      if (!o.sets.length) {
+        if (!extOk()) return;   // 数字の無い種目は受付の版 33 だけ（送らずに「記録しない」に数える）
         o.doneOnly = true;
-        var en = String(it.note || '').trim(); if (en && exNoteOk()) o.note = en.slice(0, 200);   // 設計67：数字の無い種目のメモ（画面の欄も200字まで）
+        var en = doneOnlyNote(it).text; if (en && exNoteOk()) o.note = en;   // 設計67：数字の無い種目のメモ（Worker が受けるときだけ）
       }
-      return o;
-    }).filter(function (it) { return it.exercise && (it.sets.length || it.doneOnly === true); });
+      out.push(o);
+    });
+    return out;
   }
-  //   記録されない入力：✓が無い・回数が欠けている、のどちらかで、重量・回数・メモのどれかが入っているセット（重量の空は自重＝記録される）
-  //   ★設計38：「実施した」の✓が効いている種目（回数のあるセットが無い）は数えない。印（補助・無理やり・ドロップ）も入力として数える。
-  //     送られるセットの下の、回数が空のドロップの段は数える
+  //   記録しない入力（設計78）：送られない入力を1件ずつ数える（黙って落とさない）
+  //     ・回数のある種目の中の、回数が空で何か入っているセット／送るセットの下の回数が空のドロップの段
+  //     ・数字の無い種目にする種目で、打った重さ・印のあるセット（数字は残らない）・メモが送れない（200字超・exNote 偽）
+  //     ・受付が版 33 でない端末の、回数の無い種目（種目ごと送れない）
   function uncheckedCount(items) {
     var n = 0;
     items.forEach(function (it) {
-      if (String(it.note || '').trim() && ((it.sets || []).length || it.doneOnly !== true || !exNoteOk())) n++;   // 設計67：送られない種目のメモ（「実施した」が無い・セットがある・Worker が受けない）
-      if (it.doneOnly === true && !anyR(it)) return;   // 設計67：送られない種目のメモ（「実施した」が無い・セットがある）
-      (it.sets || []).forEach(function (s) {
-        var hasW = s.w !== '' && s.w != null, hasR = s.r !== '' && s.r != null, hasN = String(s.note || '').trim() !== '';
-        var hasX = String(s.assist == null ? '' : s.assist).trim() !== '' || s.forced === true || (Array.isArray(s.drops) && s.drops.length > 0);
-        var recorded = s.done === true && hasR;
-        if (!recorded && (hasW || hasR || hasN || hasX)) n++;
-        if (recorded && Array.isArray(s.drops)) s.drops.forEach(function (d) { if (d.r === '' || d.r == null) n++; });
-      });
+      if (!String(it.exercise || '').trim()) return;
+      var sets = it.sets || [];
+      if (anyR(it)) {
+        if (String(it.note || '').trim()) n++;   // 回数のある種目は種目のメモを持たない（セットを足したら1セット目へ移すので普段は無い）
+        sets.forEach(function (s) {
+          if (!hasR(s)) { if (setHasInput(s)) n++; return; }
+          if (Array.isArray(s.drops)) s.drops.forEach(function (d) { if (!hasR(d)) n++; });
+        });
+        return;
+      }
+      if (!extOk()) { var k = sets.filter(setHasInput).length + (String(it.note || '').trim() ? 1 : 0); n += Math.max(1, k); return; }
+      sets.forEach(function (s) { if (hasW(s) || hasMarks(s)) n++; });
+      var dn = doneOnlyNote(it);
+      if (dn.raw && (!dn.text || !exNoteOk())) n++;
     });
     return n;
   }
@@ -2670,6 +2695,7 @@
       box.innerHTML = '';
       if (!r || !r.success) { cur.wantDayView = null; box.appendChild(msg(errText(r), true)); return; }
       cur.trSchema = r.karteSchema;   // 指導メモのタグを送ってよいか（今日の記録の中の指導メモ）
+      cur.setNoteMember = r.setNoteMember === true;   // 設計78：いま書くセットのメモ・種目のメモが（公開されたら）お客様に見えるか。古い Worker は鍵が無い＝偽
       cur.exNote = r.exNote === true;   // 設計67：数字の無い種目のメモを Worker が受けるか（トレーナーごとの受付と同じ判定）
       cur.aiDraft = r.aiDraft === true;   // 設計39：AI の振り分けのボタンを出すか（Worker の切替が開き鍵があるときだけ真）
       cur.aiConsent = typeof r.aiConsent === 'string' ? r.aiConsent : 'unknown';   // 設計44：その会員の録音・AI の同意（画面の補助。関門は Worker）
@@ -2828,13 +2854,13 @@
     var o = exOrder(sess), cut = false;
     if (isNewSess(sess)) {
       //   ★新しい回：写す元の1つの ord ＝ 下書きの1つの種目（同じ名前が下書きにあっても混ぜない・後ろに足す）。
-      //     ドロップの形は写す・補助と無理やりは写さない（その日の結果）・数字の無い種目は数字の無い種目のまま（✓は外す）
+      //     ドロップの形は写す・補助と無理やりは写さない（その日の結果）・数字の無い種目は数字の無い種目のまま
       o.groups.forEach(function (g) {
         if (D.items.length >= 20) { cut = true; return; }
         if (g.doneOnly && !g.sets.length) { D.items.push({ exercise: g.exercise, sets: [], doneOnly: false }); return; }   // 設計67：種目のメモは写さない（セットのメモと同じ＝その日の出来事）
         var sets = [], room = TR_TOTAL - totalSets(D.items);
         g.sets.slice(0, 10).forEach(function (x) {
-          var st = withNums ? { w: isBw(x.weight_kg) ? '' : x.weight_kg, r: x.reps, done: false } : { w: '', r: '', done: false };
+          var st = withNums ? { w: isBw(x.weight_kg) ? '' : x.weight_kg, r: x.reps } : { w: '', r: '' };
           var ds = withNums && Array.isArray(x.drops) ? x.drops.map(function (d) { return { w: isBw(d.weight_kg) ? '' : d.weight_kg, r: d.reps }; }) : [];
           if (ds.length) st.drops = ds;
           if (1 + ds.length > room) { cut = true; return; }
@@ -2847,7 +2873,7 @@
       return cut;
     }
     o.order.forEach(function (ex) {
-      var sets = o.by[ex].map(function (x) { return withNums ? { w: isBw(x.weight_kg) ? '' : x.weight_kg, r: x.reps, done: false } : { w: '', r: '', done: false }; });   // 自重（0）は空で写す
+      var sets = o.by[ex].map(function (x) { return withNums ? { w: isBw(x.weight_kg) ? '' : x.weight_kg, r: x.reps } : { w: '', r: '' }; });   // 自重（0）は空で写す
       var same0 = noMerge ? null : D.items.filter(function (it) { return it.exercise === ex; })[0];   // ★同じ種目は1つにまとめる（1種目10セットまで・関門②）
       if (!same0 && D.items.length >= 20) { cut = true; return; }
       var cap = 10 - (same0 ? same0.sets.length : 0), room = TR_TOTAL - totalSets(D.items);
@@ -2927,7 +2953,7 @@
   //     ・貼った原文と決定待ちは、この関数の中の変数と画面の要素（メモリ）にだけ置く。localStorage・sessionStorage・送信・console に出さない（I63）
   //     ・この画面からは何も送らない（部位の登録も記録の画面へ回す）＝トークンの取り直しが起きない・原文が退避に乗らない
   //     ・autoKnown と完全一致しない名前・括弧書きは、トレーナーが選ぶまでどこにも入れない（I71）。最近の種目の候補は名前の欄に仮に入れるだけ
-  //     ・入れたセットの✓はすべて外す（I57・★B）
+  //     ・設計78：✓ はやめた（I57 の「✓ を外して入れる」は無くなった）
   var trImportMsg = null;   // 取り込んだ直後に記録の画面の上に出す1行（件数だけ・メモリだけ）
   var IMP_KIND = { name: '種目名の確かめが必要です', line: '読めなかった行', paren: '括弧書きのあるセット', tail: '行の残り（読めなかった部分）', limit: '上限を超えた分（20種目・1種目10セット・合計60・ドロップ3段）',
     second_date: '2つ目の日付から後ろ', bad_date: '日付として読めない行', no_exercise: '種目の無い数値', rule: '読めた数値（確かめてから足します）',
@@ -3014,8 +3040,8 @@
     if (c === 'AI_REFUSED' || c === 'AI_BAD_OUTPUT' || c === 'AI_TRUNCATED') return 'AIが下書きを作れませんでした。「読み取る」で取り込めます（もう一度押すと1日の回数を1回使います）。';
     return 'AIの振り分けに失敗しました（' + (c || '通信') + '）。もう一度押すと1日の回数を1回使います。「読み取る」でも取り込めます。';
   }
-  function impSet(st) {   // 読み取った形 → 下書きのセット（✓は外す・印の無い鍵は持たない）
-    var o = { w: st.w, r: st.r, done: false };
+  function impSet(st) {   // 読み取った形 → 下書きのセット（印の無い鍵は持たない・設計78：✓ はやめた＝入れたセットはそのまま保存の対象）
+    var o = { w: st.w, r: st.r };
     if (st.assist != null) o.assist = String(st.assist);
     if (st.forced === true) o.forced = true;
     var ds = (st.drops || []).map(function (d) { var x = { w: d.w, r: d.r }; if (d.assist != null) x.assist = String(d.assist); if (d.forced === true) x.forced = true; return x; });
@@ -3232,7 +3258,7 @@
       var sets = [], byOrig = {};
       rvTokens(ex, scope).forEach(function (k) {
         if (k.kind !== 'set') return;
-        var o = impSet(k.set);   // ★✓は外して入れる（I57）
+        var o = impSet(k.set);   // 設計78：✓ はやめた（入れたセットは消さなければ保存される・AI と読み取りは確認の画面で決めてから入る）
         if (k.oi != null) byOrig[k.oi] = o;
         if (k.src) o.src = k.src;
         if (k.srcEdited) o.srcEdited = true;
@@ -3639,7 +3665,7 @@
       function wrap(st) { var e = { sq: st.sq, s: impSet(st) }; if (st.note) e.s.note = String(st.note).slice(0, 200); return e; }
       var base = res.items.map(function (it) {
         var o = { exercise: it.exercise, sets: it.sets.map(wrap), fromMemo: true };
-        if (it.doneOnly) o.doneOnly = false;   // 数字の無い種目：「実施した」の✓は外して入れる
+        if (it.doneOnly) o.doneOnly = false;   // 数字の無い種目の印は外して入れる（設計78：保存のときに回数の有無で決める）
         return o;
       });
       var memos = [], named = [], exnotes = [], snotes = [], namedBy = {}, blocked = {}, nSet = 0, members = [], todos = [];
@@ -4535,7 +4561,7 @@
       }
       return out.slice(0, 2);
     }
-    function setOut(st) { var o = impSet(st); o.done = true; if (st.note) o.note = st.note; return o; }
+    function setOut(st) { var o = impSet(st); if (st.note) o.note = st.note; return o; }
     function build(D) {
       var out = { items: [], note: null, health: null, why: '' };
       if (!D.date) { out.why = '日付を直す'; return out; }
@@ -5253,27 +5279,23 @@
       if (D.openEi == null || D.openEi >= D.items.length || D.openEi < -1) D.openEi = D.items.length - 1;
       D.items.forEach(function (it, ei) {
         if (uNow && uNow.kind === 'ex' && uNow.ei === ei) { list.appendChild(undoBar(uNow)); uPlaced = true; }
-        if (ei !== D.openEi) {   // 畳んだ種目：押すと広げる（入力済み・✓の数を出す）
-          var nd = it.sets.filter(function (x) { return x.done === true; }).length;
+        if (ei !== D.openEi) {   // 畳んだ種目：押すと広げる（入力済みのセット数を出す）
           var colBtn = el('button', { type: 'button', class: 'k-excol', 'aria-expanded': 'false', 'aria-label': it.exercise + 'を開く', onclick: function () { D.openEi = ei; save(); draw(); } }, [
             el('span', { class: 'k-exname', style: 'font-weight:700;font-size:15px;text-align:left;', text: it.exercise }),
             it.fromMemo ? el('span', { class: 'k-frommemo', text: 'メモから' }) : null,
             el('span', { class: 'k-tag', text: partOf(it.exercise) }),
-            el('span', { class: 'k-sub', text: (it.sets.length ? it.sets.length + 'セット' + (nd ? '（✓' + nd + '）' : '') : (it.doneOnly === true ? '実施（✓）' : '数字なし')) + ' ›' })]);
+            el('span', { class: 'k-sub', text: (anyR(it) ? it.sets.filter(hasR).length + 'セット' : '実施') + ' ›' })]);   // 設計78：✓ の数は出さない
           //   ★畳んだままでも1タップで確かめられる（設計38 §5-5：例のメモが11操作）。印の無い今までの下書きでは何も足さない
-          var side = allChkBtn(it) || doneBtn(it);
           var gp = D.items.length > 1 ? trGrip(it, ei) : null;   // 設計53
-          var rowC = (!side && !gp) ? colBtn : el('div', { class: 'k-exline' }, [gp, colBtn, side]);
+          var rowC = !gp ? colBtn : el('div', { class: 'k-exline' }, [gp, colBtn]);
           rowC.setAttribute('data-ei', String(ei));
           trLongPress(rowC, it, ei);
           list.appendChild(rowC);
           if (udFor === ei) list.appendChild(gripUpDown(it.exercise, ei, D.items.length, reorderItems));
           return;
         }
-        var hasVal = it.sets.some(function (s) { return s.r !== '' && s.r != null; });   // 重量の空は自重
-        var noneDone = !it.sets.some(function (s) { return s.done === true; });
-        //   数字の無い種目で「実施した」が無い＝保存されない（設計38）。目で分かるように同じ色にする
-        var warn = (hasVal && noneDone) || (!it.sets.length && it.doneOnly !== true);
+        //   設計78：回数のある種目の中に、回数が空で何か入っているセットがある＝そのセットは保存されない。目で分かるように色を変える
+        var warn = anyR(it) && it.sets.some(function (s) { return !hasR(s) && setHasInput(s); });
         var blk = el('div', { style: 'border:1px solid ' + (warn ? '#f5c9bb' : 'var(--k-line)') + ';border-radius:12px;padding:10px;margin-bottom:10px;background:' + (warn ? '#fff7f4' : '#fff') + ';' });
         //   設計56：見出しの種目名・部位の部分を押すと閉じる（畳んだ行を押すと開く＝同じ場所で開閉）。［外す］［≡］はこのボタンの外＝押しても開閉しない
         blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
@@ -5287,36 +5309,38 @@
         blk.setAttribute('data-ei', String(ei));
         trLongPress(blk, it, ei);
         if (udFor === ei) blk.appendChild(gripUpDown(it.exercise, ei, D.items.length, reorderItems));
-        //   「全部✓」は見出しの「外す」から離し、前回の行の右に置く（押し間違えて種目を消さない・設計38 §5-4）
-        var ac = allChkBtn(it);
-        blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:2px 0 8px;' }, [el('div', { class: 'k-sub k-prev', style: 'flex:1;min-width:0;font-size:14px;color:var(--k-acc);', text: prevLabel(it.exercise) }), ac]));   // 設計55：実施中にいちばん見る行＝14px・ネイビー
-        var db = doneBtn(it);
-        //   設計67：数字の無い種目のメモ（✎ で開く・入っていれば開いたまま）。Worker が受けるときだけ（exNoteOk）
-        var exN = (db && exNoteOk() && !it.sets.length) ? el('button', { type: 'button', class: 'k-exnotebtn', 'aria-label': it.exercise + 'のメモ', 'aria-expanded': (it.note || it.memoOpen) ? 'true' : 'false',
+        //   前回の行（設計78：「全部✓」はやめた）
+        blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:2px 0 8px;' }, [el('div', { class: 'k-sub k-prev', style: 'flex:1;min-width:0;font-size:14px;color:var(--k-acc);', text: prevLabel(it.exercise) })]));   // 設計55：実施中にいちばん見る行＝14px・ネイビー
+        //   設計67：数字の無い種目のメモ（✎ で開く・入っていれば開いたまま）。Worker が受けるときだけ（exNoteOk）。設計78：セットが0個の種目に出す（「実施した」の ✓ はやめた）
+        var exN = (exNoteOk() && !it.sets.length) ? el('button', { type: 'button', class: 'k-exnotebtn', 'aria-label': it.exercise + 'のメモ', 'aria-expanded': (it.note || it.memoOpen) ? 'true' : 'false',
           style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (it.note ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
           text: '✎', onclick: function () { it.memoOpen = !(it.memoOpen || it.note); save(); draw(); var m = list.querySelector('input[data-exnote="' + ei + '"]'); if (m) { try { m.focus(); } catch (e) {} } } }) : null;
-        if (db) blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:0 0 8px;' }, [db, exN]));   // 設計65：説明の文は出さない（ボタンが示す）
+        if (exN) blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:0 0 8px;' }, [el('span', { class: 'k-sub k-doneonly', style: 'font-size:13px;', text: '実施' }), exN]));   // 設計65：説明の文は出さない
         if (exN && (it.note || it.memoOpen)) {
           var eni = el('input', { type: 'text', class: 'k-exnote', maxlength: '200', 'aria-label': it.exercise + 'のメモ（200字まで）', 'data-exnote': String(ei), enterkeyhint: 'done', autocomplete: 'off',
             style: 'box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;' });
           eni.value = String(it.note || '');
           eni.oninput = function () { var v = eni.value; if (String(v).trim()) it.note = v; else delete it.note; save(); };
           eni.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); eni.blur(); } };
-          blk.appendChild(el('div', { class: 'k-setnote', style: 'margin-left:0;' }, [eni,
-            el('div', { class: 'k-sub', style: 'margin-top:4px;color:var(--k-warn);', text: '痛み・診断・服薬はここに書かず「注意すること」へ' })]));   // I55：入力欄の真下
+          blk.appendChild(el('div', { class: 'k-setnote', style: 'margin-left:0;' }, [eni, noteHint()]));   // I55：入力欄の真下（設計78：お客様に見えるときは「お客様に見えます」＋?）
         }
         if (it.regPart && !registeredEx(it.exercise) && !MEMO_PII_WEAK.test(String(it.exercise || ''))) blk.appendChild(regCard(it));   // 設計52：名前らしい印の名前は登録の欄を出さない
-        if (it.sets.length) blk.appendChild(el('div', { class: 'k-setrow k-sethead', style: 'margin-bottom:2px;font-size:12px;color:var(--k-sub);' }, [el('span'), el('span', { text: '重量 kg' }), el('span', { text: '回数' }), el('span', { style: 'text-align:center;', text: '実施' }), el('span', { style: 'text-align:center;line-height:1.2;', text: extOk() ? 'メモ・補助' : 'メモ' })]));
+        if (it.sets.length) blk.appendChild(el('div', { class: 'k-setrow k-sethead', style: 'margin-bottom:2px;font-size:12px;color:var(--k-sub);' }, [el('span'), el('span', { text: '重量 kg' }), el('span', { text: '回数' }), el('span', { style: 'text-align:center;line-height:1.2;', text: extOk() ? 'メモ・補助' : 'メモ' })]));   // 設計78：「実施」の列はやめた
         it.sets.forEach(function (s, si) {
           if (uNow && uNow.kind === 'set' && uNow.ei === ei && uNow.si === si) { blk.appendChild(undoBar(uNow)); uPlaced = true; }
-          var chk = el('button', { type: 'button', 'aria-pressed': s.done ? 'true' : 'false', 'aria-label': (si + 1) + 'セット目を実施済みにする',
-            style: 'min-width:44px;min-height:44px;border-radius:12px;font-size:18px;font-weight:700;' + (s.done ? 'background:#243b66;color:#fff;border:1px solid #243b66;' : 'background:#fff;color:#8692a6;border:1px solid #8692a6;'),
-            text: '✓', onclick: function () { var go = !s.done && rOn(); s.done = !s.done; if (go) rest.pos = { ei: ei, si: si }; save(); draw(); if (go) restStart(restSecondsFor(it.exercise)); } });   // ★タイマーなしなら数えない
-          blk.appendChild(el('div', { class: 'k-setrow' }, [
+          //   設計78：休憩タイマー（いまは REST_UI で出していない）は、回数の欄を確定したとき（change・値あり）に数え始める（✓ の代わり）。描き直さない（次の欄へ移るフォーカスを奪わない）
+          var ri = numInput(s.r, '回', (si + 1) + 'セット目の回数', function (v) { s.r = v; });
+          var srow = null;
+          ri.onchange = function () {
+            if (!hasR(s) || !rOn()) return;   // ★タイマーなしなら数えない
+            rest.pos = { ei: ei, si: si }; save();
+            if (srow && srow.parentNode) srow.parentNode.insertBefore(restBar, srow.nextSibling);
+            restStart(restSecondsFor(it.exercise));
+          };
+          blk.appendChild(srow = el('div', { class: 'k-setrow' }, [
             el('span', { class: 'k-setno', style: 'color:var(--k-sub);font-size:15px;font-weight:700;text-align:center;', text: String(si + 1) }),
             numInput(s.w, 'kg', (si + 1) + 'セット目の重量', function (v) { s.w = v; }),
-            numInput(s.r, '回', (si + 1) + 'セット目の回数', function (v) { s.r = v; }),
-            chk,
+            ri,
             el('button', { type: 'button', 'aria-label': (si + 1) + 'セット目のメモ', 'aria-expanded': (s.note || s.memoOpen) ? 'true' : 'false',
               style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (s.note || hasExt(s) ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
               text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen || s.note); if (!s.memoOpen && !s.note) { save(); draw(); return; } save(); draw(); focusMemo(ei, si); } })]));   // 設計55：セットを消すのは ✎ の中（× を隣に置かない）
@@ -5343,19 +5367,19 @@
               } }));
             });
             blk.appendChild(el('div', { class: 'k-setnote' }, [mi, chips,
-              el('div', { class: 'k-sub', style: 'margin-top:4px;color:var(--k-warn);', text: '痛み・診断・服薬はここに書かず「注意すること」へ' }),
+              noteHint(),   // 設計78：お客様に見えるときは「お客様に見えます」＋?（見せたくないことは社内メモへ・健康のこと）
               extPanel(it, s, ei, si),
               el('button', { type: 'button', class: 'k-btn out small k-danger k-setdel2', 'aria-label': (si + 1) + 'セット目を消す', style: 'margin-top:6px;', text: 'このセットを消す', onclick: function () { rmSet(ei, si); } })]));
           }
           if (rOn() && rest.pos && rest.pos.ei === ei && rest.pos.si === si) { blk.appendChild(restBar); placed = true; }   // ★休憩の帯は✓を押したセットの真下（2026-11-05 オーナー：スクロールが煩わしい）
         });
         if (uNow && uNow.kind === 'set' && uNow.ei === ei && !uPlaced) { blk.appendChild(undoBar(uNow)); uPlaced = true; }   // 最後のセットを消した
-        //   セットを足す＝直前のセットを複製（✓は外す）
+        //   セットを足す＝直前のセットを複製（設計78：写した値は消さなければ保存される）
         var addBtn = el('button', { type: 'button', class: 'k-addset', style: 'flex:1;min-width:0;width:auto;margin-top:0;', text: '＋ セット', 'aria-label': 'セットを足す（前のセットを複製）', onclick: function () {
           if (totalSets(D.items) >= TR_TOTAL) { window.alert('1回の記録は合計60セットまでです。'); return; }
           if (it.sets.length >= 10) { window.alert('1種目10セットまでです。'); return; }
           var last = it.sets[it.sets.length - 1] || { w: '', r: '' };
-          var ns = { w: last.w, r: last.r, done: false };
+          var ns = { w: last.w, r: last.r };
           //   設計67：数字の無い種目にセットを足したら、種目のメモは1セット目のメモへ移す（数字のある種目は種目のメモを持たない＝黙って捨てない）
           if (!it.sets.length && String(it.note || '').trim()) { ns.note = String(it.note).trim().slice(0, 200); delete it.note; }
           it.sets.push(ns); save(); draw();
@@ -5376,9 +5400,9 @@
       drawStart();   // 設計56：種目が0件なら上に始め方の3つ・1件以上なら下に追加の取り込みと前回から写す
       var t = totalSets(D.items), rec = 0;
       buildPayload(D.items).forEach(function (x) { rec += x.sets.length; });
-      remain.textContent = '記録する ' + rec + 'セット・記録しない ' + uncheckedCount(D.items) + 'セット（合計 ' + t + '／' + TR_TOTAL + '）';
+      remain.textContent = '記録する ' + rec + 'セット・記録しない入力 ' + uncheckedCount(D.items) + '件（合計 ' + t + '／' + TR_TOTAL + '）';   // 設計78：記録しないものはセットとメモを1件ずつ数える
     }
-    //   ---- 設計38：補助・無理やり・ドロップ・実施（数字なし）・全部✓
+    //   ---- 設計38：補助・無理やり・ドロップ（設計78：実施（数字なし）・全部✓ の印はやめた）
     function hasExt(s) { return String(s.assist == null ? '' : s.assist).trim() !== '' || s.forced === true || (Array.isArray(s.drops) && s.drops.length > 0); }
     function dLabel(w) { return (w === '' || w == null) ? '自重' : wLabel(w); }
     function marksOf(s) {   // 「＋補助5」「ドロップ 自重 × 10」「無理」（→ は使わない・2026-11-27）
@@ -5388,18 +5412,13 @@
       if (s.forced === true) out.push('無理');
       return out.join('　');
     }
-    function allChkBtn(it) {   // 回数の入った✓なしのセットを全部✓に（回数が空のセットには付けない）
-      if (!it.sets.some(function (x) { return hasR(x) && x.done !== true; })) return null;
-      return el('button', { type: 'button', class: 'k-allchk', 'aria-label': it.exercise + 'のセットを全部✓にする', text: '全部✓', onclick: function () {
-        it.sets.forEach(function (x) { if (hasR(x)) x.done = true; }); save(); draw();
-      } });
-    }
-    function doneBtn(it) {   // 回数の入ったセットが1つも無い種目の「実施した」（できたら消える＝両方は送らない）
-      if (anyR(it) || !(extOk() || it.doneOnly === true)) return null;
-      var on = it.doneOnly === true;
-      return el('button', { type: 'button', class: 'k-donechk', 'aria-pressed': on ? 'true' : 'false', 'aria-label': it.exercise + 'を実施した（数字なし）', text: '✓ 実施した', onclick: function () {
-        it.doneOnly = !on; save(); draw();
-      } });
+    //   設計78：セットのメモ・種目のメモの欄の下。お客様に見える（Worker の setNoteMember が真）なら「お客様に見えます」＋［?］、そうでなければ今どおり健康の1行
+    function noteHint() {
+      if (cur.setNoteMember === true) {
+        return helpRow(el('span', { class: 'k-notevis', style: 'font-size:12px;font-weight:700;color:var(--k-acc);', text: 'お客様に見えます' }),
+          '見せたくないことは社内メモへ。痛み・診断・服薬はここに書かず「注意すること」へ（ここに書くとお客様に見えます）', 'k-notehelp');
+      }
+      return el('div', { class: 'k-sub', style: 'margin-top:4px;color:var(--k-warn);', text: '痛み・診断・服薬はここに書かず「注意すること」へ' });
     }
     //   ✎ の欄の補助・無理やり・ドロップ。33 のときだけ出す（I68）。33 でなくても印が入っていれば外せるように出す
     function extPanel(it, s, ei, si) {
@@ -5412,7 +5431,7 @@
       } });
       var box = el('div', { class: 'k-extpanel', style: 'margin-top:8px;' }, [
         el('div', { class: 'k-extrow' }, [el('span', { style: 'font-size:13px;', text: '補助 ＋' }), ai, el('span', { style: 'font-size:13px;', text: '回' }), fz]),
-        helpRow(el('span', { class: 'k-sub', text: '数え方' }), '補助は回数に足しません。ドロップは本セットの✓に含まれます', 'k-exthelp')]);
+        helpRow(el('span', { class: 'k-sub', text: '数え方' }), '補助は回数に足しません。ドロップは本セットに含まれます', 'k-exthelp')]);
       (Array.isArray(s.drops) ? s.drops : []).forEach(function (d, k) {
         var lb = n + 'セット目のドロップ' + (k + 1) + '段目の';
         var wi = numInput(d.w, 'kg', lb + '重量', function (v) { d.w = v; }); wi.onchange = function () { draw(); };
@@ -5463,10 +5482,10 @@
       names.forEach(function (ex) {
         if (D.items.length >= 20 || totalSets(D.items) >= TR_TOTAL) return;
         var p = prevOfExercise(sessions, ex, D.sessionDate);
-        var first = { w: '', r: '', done: false };
+        var first = { w: '', r: '' };
         //   前回の回の、その名前の全 ord の本セットのうち、無理やりでない最大（無ければ空・設計38 §6-1）
         var top = p ? p.sets.filter(function (x) { return x.forced !== true; }).sort(function (a, b) { return b.weight_kg - a.weight_kg || b.reps - a.reps; })[0] : null;
-        if (top) first = { w: isBw(top.weight_kg) ? '' : top.weight_kg, r: top.reps, done: false };
+        if (top) first = { w: isBw(top.weight_kg) ? '' : top.weight_kg, r: top.reps };
         D.items.push({ exercise: ex, sets: [first] });
       });
       D.openEi = D.items.length - 1;
@@ -5778,7 +5797,7 @@
     function badAssistIn(items) {
       return items.some(function (it) { return it.sets.some(function (s) {
         function bad(v) { var t = String(v == null ? '' : v).trim(); return t !== '' && assistOf(t) == null; }
-        return s.done === true && hasR(s) && (bad(s.assist) || (Array.isArray(s.drops) && s.drops.some(function (d) { return hasR(d) && bad(d.assist); })));
+        return hasR(s) && (bad(s.assist) || (Array.isArray(s.drops) && s.drops.some(function (d) { return hasR(d) && bad(d.assist); })));
       }); });
     }
     function editNoChange(items) {
@@ -5799,16 +5818,18 @@
       //   設計67 関門②（重大）：数字の無い種目のメモがある記録は、Worker が受けない（exNote が偽）間は直さない（置き換えで現行版からメモが消えるため）
       if (!exNoteOk() && D.items.some(function (it) { return String(it.note || '').trim(); })) { window.alert('この記録には種目のメモがあるため、いまは直せません（直すとメモが消えます）。'); return; }
       var items = buildPayload(D.items);
-      //   ★全部の ✓ を外した＝送らない（直すで記録を消さない。消すのは［削除］・I88）
+      //   ★送るものが無い＝送らない（直すで記録を消さない。消すのは［削除］・I88）
       if (!items.length) { window.alert('記録を全部消すときは、日別の記録の［削除］を使ってください。'); return; }
       if (badAssistIn(D.items)) { window.alert('補助の回数は1〜100の数で入れてください。'); return; }
       var n = uncheckedCount(D.items);
-      if (n && !window.confirm('記録されない入力が ' + n + ' セットあります（✓が無い・重量か回数が空）。保存すると、その入力（セットのメモも）は消えます。よいですか？')) return;
+      if (n && !window.confirm('記録されない入力が ' + n + ' 件あります（回数が空のセットなど）。保存すると、その入力（セットのメモも）は消えます。よいですか？')) return;
       var total = 0; items.forEach(function (it) { it.sets.forEach(function (st) { total += 1 + (st.drops ? st.drops.length : 0); }); });
       if (total > TR_TOTAL) { window.alert('1回の記録は合計60セットまでです。'); return; }
       //   2026-11-25 オーナー指示：変更が無くても「保存する」で閉じられる。★サーバーには送らない（空の置き換えで版を増やさない）。直しかけの下書きだけ片づけ、直したときと同じ完了の画面を出す
       if (edBase(D.sessionDate, D.items) === D.base) { editNoChange(items); return; }
-      sendEdit({ sessionId: String(D.editOf), rev: Number(D.editRev), sessionDate: D.sessionDate, items: items }, D.reqId);
+      var ep = { sessionId: String(D.editOf), rev: Number(D.editRev), sessionDate: D.sessionDate, items: items };
+      if (cur.setNoteMember === true) ep.noteMember = true;   // 設計78：「お客様に見えます」を出していた画面で直した（Worker は真のときだけ新しい文に時刻を付ける）
+      sendEdit(ep, D.reqId);
     }
     //   設計55：保存は見出しの右上（見出しが無いときだけ従来どおり下の帯）。中身・確認・送信は今までと同じ
     saveBtn = el('button', { type: 'button', class: hdr ? 'k-hsave' : 'k-btn', text: '保存する', onclick: function () {
@@ -5818,11 +5839,11 @@
       var memo = String(D.memo || '').trim();
       var mem = memberOf(D.member);
       if (!items.length) {
-        if (!memo && !mem) { window.alert('実施したセットに✓を付けるか、指導メモ・お客様に見える欄を書いてください。'); return; }
+        if (!memo && !mem) { window.alert(uncheckedCount(D.items) ? '回数を入れてください（この画面では、回数の無い種目はまだ保存できません）。' : '種目を入れるか、指導メモ・お客様に見える欄を書いてください。'); return; }
         //   ★トレーニングの無い日は、日のタグだけでは会員のどこにも出ない＝「お客様へ」か「次回までに」が要る（Codex 関門②）
         if (mem && !mem.message && !(mem.todo && mem.todo.length)) { window.alert('トレーニングの記録が無い日は、日のタグだけでは保存できません。「お客様へ」か「次回までに」を書いてください。'); return; }
         var n0 = uncheckedCount(D.items);
-        if (n0 && !window.confirm('✓の付いたセットが無いため、' + (mem ? 'お客様に見える欄' + (memo ? 'と指導メモ' : '') : '指導メモ') + 'だけを保存します。入力中の ' + n0 + ' セットは消えます。よいですか？')) return;
+        if (n0 && !window.confirm('保存できる種目が無いため、' + (mem ? 'お客様に見える欄' + (memo ? 'と指導メモ' : '') : '指導メモ') + 'だけを保存します。入力中の ' + n0 + ' 件は消えます。よいですか？')) return;
         if (sending) return;
         D.items = []; save();
         if (mem) { sendMember({ rev: 0, customerId: cid, sessionDate: D.sessionDate, message: mem.message, todo: mem.todo, tags: mem.tags }, D.mReqId); return; }
@@ -5832,14 +5853,15 @@
       //   補助の回数は1〜100（黙って捨てない・設計38）
       var badA = D.items.some(function (it) { return it.sets.some(function (s) {
         function bad(v) { var t = String(v == null ? '' : v).trim(); return t !== '' && assistOf(t) == null; }
-        return s.done === true && hasR(s) && (bad(s.assist) || (Array.isArray(s.drops) && s.drops.some(function (d) { return hasR(d) && bad(d.assist); })));
+        return hasR(s) && (bad(s.assist) || (Array.isArray(s.drops) && s.drops.some(function (d) { return hasR(d) && bad(d.assist); })));
       }); });
       if (badA) { window.alert('補助の回数は1〜100の数で入れてください。'); return; }
       var n = uncheckedCount(D.items);
-      if (n && !window.confirm('記録されない入力が ' + n + ' セットあります（✓が無い・重量か回数が空）。保存すると、その入力（セットのメモも）は消えます。よいですか？')) return;
+      if (n && !window.confirm('記録されない入力が ' + n + ' 件あります（回数が空のセットなど）。保存すると、その入力（セットのメモも）は消えます。よいですか？')) return;
       var total = 0; items.forEach(function (it) { it.sets.forEach(function (st) { total += 1 + (st.drops ? st.drops.length : 0); }); });   // ドロップも1つと数える
       if (total > TR_TOTAL) { window.alert('1回の記録は合計60セットまでです。'); return; }
       var payload = { customerId: cur.customerId, sessionDate: D.sessionDate, items: items };
+      if (cur.setNoteMember === true) payload.noteMember = true;   // 設計78：「お客様に見えます」を出していた画面で書いた（古い画面は送らない＝その文は出さない）
       if (mem) payload.member = mem;   // 空なら送らない（member なし＝今までと同じ形）
       send(payload, D.reqId);
     } });

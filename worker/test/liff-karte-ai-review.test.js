@@ -183,7 +183,7 @@ async function pickPart(w, name, part) {   // 設計52：部位はチップ（�
   ok('T3 ★記録の下書き：ベンチは直した値・元の色のセットは今と同じ出所・「直した」は根拠なしの警告（その種目の最も強い警告）を残す・? は入らない',
      JSON.stringify(sets('ベンチプレス')) === JSON.stringify([['50', '10', null, false], ['50', '8', 'inferred', false], ['60', '6', 'nobasis', true], ['20', '10', 'nobasis', true], ['45', '6', 'nobasis', true]]), JSON.stringify(sets('ベンチプレス')));
   ok('T3 自重は w が空（I61）・重さ不明だけの種目はセットなしで入る・部位を選んだ種目は regPart', JSON.stringify(sets('スクワット')) === JSON.stringify([['', '15', null, false]]) && JSON.stringify(sets('レッグプレス')) === '[]' && D.items.find((x) => x.exercise === 'スカルクラッシュ改').regPart === 'arm', JSON.stringify(D.items));
-  ok('T10 ★下書きのセットの ✓ は全部 false（I57）', D.items.every((it) => it.sets.every((s) => s.done === false)));
+  ok('T10 ★下書きのセットに done の鍵は無い（設計78：✓ はやめた）', D.items.every((it) => it.sets.every((s) => !('done' in s))));
   //   設計66：種目のメモとセットの備考は社内メモでなくベンチプレスの1セット目のメモへ（元の1セット目と対応が続いている）
   ok('T7 ★社内メモ：今日の流れ・状態・指導（お客様を含む）・ヒアリング・次回やること／種目のメモ・セットの備考は1セット目のメモ',
      /今日の流れ：ベンチプレスを50キロから始めた$/m.test(D.memo) && !/^ベンチプレス：/m.test(D.memo) && D.items.find((x) => x.exercise === 'ベンチプレス').sets[0].note === '肩甲骨を寄せる・フォーム良い' && /状態：睡眠不足で疲れ気味/.test(D.memo) && /\nお客様の肘を張りすぎない/.test(D.memo) && /ヒアリング：睡眠は5時間くらい/.test(D.memo) && /次回やること：次回はベンチプレスを52\.5キロで/.test(D.memo), D.memo);

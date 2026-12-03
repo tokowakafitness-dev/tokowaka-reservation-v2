@@ -70,15 +70,16 @@ const draftOf = (w) => JSON.parse(w.localStorage.getItem(DKEY) || 'null');
 const storeOf = (s) => { const o = {}; for (let i = 0; i < s.length; i++) o[s.key(i)] = s.getItem(s.key(i)); return o; };
 const R = (w) => w.document.getElementById('karteRoot');
 
-//   記録の画面を開いて「スクワット」（前回 40kg×10）を足し、1セット目に✓
+//   記録の画面を開いて「スクワット」（前回 40kg×10）を足す（設計78：✓ は無い＝1セット目の 40kg×10 がそのまま保存の対象）
 async function openWithSet(w) {
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   btn(R(w), '＋ 今日の記録').click(); await settle();
   btn(R(w), '＋ 種目を足す').click();
   pill(R(w), 'スクワット').click();
   btn(R(w), '選んだ 1 種目を足す').click(); await settle();
-  R(w).querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
 }
+//   設計78：休憩タイマーは回数の欄の確定（change）で数え始める（✓ の代わり）
+const repsChange = (w, n) => { const i = R(w).querySelector('input[aria-label="' + n + 'セット目の回数"]'); if (!i.value) { i.value = '10'; i.dispatchEvent(new w.Event('input')); } i.dispatchEvent(new w.Event('change')); return i; };
 const trResp = (extra) => async (b) => {
   if (b.action === 'k_training') return { success: true, karteSchema: 32, sessions: TR_HIST, best: [] };
   if (b.action === 'k_exercises') return { success: true, karteSchema: 32, exercises: [], truncated: false };
@@ -97,7 +98,7 @@ let S1store = null;
   const mark = Number(w.sessionStorage.getItem('karte_reauth') || 0);
   ok('S1-1 ★古いトークンでは送らない（k_addTraining を1回も送らない）', !sent.some((x) => x.action === 'k_addTraining'), JSON.stringify(sent.map((x) => x.action)));
   ok('S1-2 ★LINE アプリの中では logout せず読み直すだけ（logout すると最初のページに戻る・決定0142）', w.logouts === 0 && w.reloaded === 1, `logout=${w.logouts} reload=${w.reloaded}`);
-  ok('S1-3 ★入力は端末の下書きに残り、送信中（pending）にしない＝読み直し後に「結果が分からない」と出さない', d && d.items.length === 1 && d.items[0].sets[0].done === true && !d.pending, JSON.stringify(d));
+  ok('S1-3 ★入力は端末の下書きに残り、送信中（pending）にしない＝読み直し後に「結果が分からない」と出さない', d && d.items.length === 1 && String(d.items[0].sets[0].r) === '10' && !d.pending, JSON.stringify(d));
   ok('S1-4 退避（sessionStorage）は記録の画面へ戻る印だけ（中身・氏名を入れない）・読み直しの印に時刻', ss && ss.tab === 'training' && ss.draft && ss.draft.kind === 'training' && !JSON.stringify(ss).includes('スクワット') && !JSON.stringify(ss).includes('会員') && mark > Date.now() - 5000);
   S1store = { ls: storeOf(w.localStorage), ss: storeOf(w.sessionStorage) };
 }
@@ -105,11 +106,11 @@ let S1store = null;
   //   S2：読み直した後（新しいトークン）→ 入力が戻る → 保存すると新しいトークンで送れる → 読み直しの印を消す
   const { w, sent } = boot(trResp(), { token: jwt(5), ls: S1store.ls, ss: S1store.ss });
   await new Promise((r) => setTimeout(r, 30)); await settle();
-  ok('S2-1 読み直した後に記録の画面と入力（✓も）が戻る・もう一度押すよう案内', !!R(w) && R(w).querySelector('button[aria-label$="実施済みにする"]').getAttribute('aria-pressed') === 'true' && w.alerts.some((a) => a.includes('もう一度')));
+  ok('S2-1 読み直した後に記録の画面と入力（回数も）が戻る・もう一度押すよう案内', !!R(w) && R(w).querySelector('input[aria-label="1セット目の回数"]').value === '10' && w.alerts.some((a) => a.includes('もう一度')));
   ok('S2-2 戻しても読み直しの印はまだ残す（書けるまで）', !!w.sessionStorage.getItem('karte_reauth') && !w.sessionStorage.getItem('karte_draft_v1'));
   btn(R(w), '保存する').click(); await settle();
   const tr = sent.filter((x) => x.action === 'k_addTraining');
-  ok('S2-3 ★新しいトークンで送れる（✓の1セット）', tr.length === 1 && tr[0].idToken === w.idToken && tr[0].items[0].sets.length === 1, JSON.stringify(tr));
+  ok('S2-3 ★新しいトークンで送れる（回数のある1セット）', tr.length === 1 && tr[0].idToken === w.idToken && tr[0].items[0].sets.length === 1, JSON.stringify(tr));
   ok('S2-4 ★送れたら読み直しの印を消す・下書きも消える', !w.sessionStorage.getItem('karte_reauth') && !w.localStorage.getItem(DKEY) && w.reloaded === 0);
 }
 {
@@ -122,7 +123,7 @@ let S1store = null;
   ok('S3-1 ★読み直した直後は画面で止めずに送る（端末の時計のずれで読み直しが止まらない形を作らない）', sent.filter((x) => x.action === 'k_addTraining').length === 1);
   ok('S3-2 ★2回目の 401 では読み直さない（無限に読み直さない）', w.reloaded === 0 && w.logouts === 0);
   ok('S3-3 ★「LINE から開き直して」と出す（「うまくいきませんでした（STALE）」にしない）', w.alerts.some((a) => a.includes('LINE から開き直して')) && !w.alerts.some((a) => a.includes('（STALE）')), JSON.stringify(w.alerts));
-  ok('S3-4 入力は端末に残る（送信中を解き、編集に戻れる）', d && d.items.length === 1 && !d.pending && !!R(w).querySelector('button[aria-label$="実施済みにする"]'));
+  ok('S3-4 入力は端末に残る（送信中を解き、編集に戻れる）', d && d.items.length === 1 && !d.pending && !!R(w).querySelector('input[aria-label="1セット目の回数"]'));
 }
 {
   //   S4：トークンが読めない形でも、Worker の 401 が来たら同じ取り直し（logout → 読み直し）
@@ -435,9 +436,9 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
 {
   const { w } = boot(async () => ({ success: true }));
   const T = w.KarteUI._t;
-  ok('B1-1 ★重量が空の✓は 0（自重）で送る・回数が空のセットは送らない', JSON.stringify(T.buildPayload([{ exercise: 'ディップス', sets: [{ w: '', r: '12', done: true }, { w: '', r: '', done: true }, { w: '10', r: '', done: true }, { w: '', r: '8', done: false }] }]))
-     === JSON.stringify([{ exercise: 'ディップス', sets: [{ weight: 0, reps: 12 }] }]));
-  ok('B1-2 「記録されない入力」に重量の空は数えない（回数の空・✓なしは数える）', T.uncheckedCount([{ exercise: 'x', sets: [{ w: '', r: '12', done: true }, { w: '10', r: '', done: true }, { w: '', r: '8', done: false }] }]) === 2);
+  ok('B1-1 ★重量が空は 0（自重）で送る・回数のあるセットは全部送る（設計78：✓ は無い）・回数が空のセットは送らない', JSON.stringify(T.buildPayload([{ exercise: 'ディップス', sets: [{ w: '', r: '12' }, { w: '', r: '' }, { w: '10', r: '' }, { w: '', r: '8' }] }]))
+     === JSON.stringify([{ exercise: 'ディップス', sets: [{ weight: 0, reps: 12 }, { weight: 0, reps: 8 }] }]));
+  ok('B1-2 「記録されない入力」に重量の空は数えない（回数が空で重さのあるセットは数える・空のセットは数えない）', T.uncheckedCount([{ exercise: 'x', sets: [{ w: '', r: '12' }, { w: '10', r: '' }, { w: '', r: '8' }, { w: '', r: '' }] }]) === 1);
   ok('B1-3 0 は「自重」', T.wLabel(0) === '自重' && T.wLabel(40) === '40kg');
 }
 {
@@ -456,8 +457,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   btn(R(w), '選んだ 1 種目を足す').click(); await settle();
   const win = R(w).querySelector('input[aria-label="1セット目の重量"]');
   ok('B2-2 ★記録の画面：前回が自重なら重量は空・placeholder「自重なら空のまま」・前回の表示は「自重」', win.value === '' && win.getAttribute('placeholder') === '自重なら空のまま' && R(w).textContent.includes('前回 11/1：自重 × 12・10'), win.value + ' / ' + R(w).textContent.slice(0, 300));
-  R(w).querySelector('button[aria-label$="実施済みにする"]').click(); await settle();
-  ok('B2-3 ★重量が空でも✓があれば赤枠（未実施）にしない', !R(w).querySelector('div[style*="#fff7f4"]'));
+  ok('B2-3 ★重量が空でも回数があれば赤枠（保存されない）にしない', !R(w).querySelector('div[style*="#fff7f4"]'));
   btn(R(w), '保存する').click(); await settle();
   const tr = sent.filter((x) => x.action === 'k_addTraining');
   ok('B2-4 ★保存で weight 0 を送る・「記録されない入力」の確かめを出さない', tr.length === 1 && tr[0].items[0].sets[0].weight === 0 && tr[0].items[0].sets[0].reps === 12 && w.confirms === 0, JSON.stringify(tr[0] && tr[0].items));
@@ -471,7 +471,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   ok('B3-1 写す画面の中身も 0 は「自重」', R(w).textContent.includes('ディップス') && R(w).textContent.includes('自重 × 12・10'), R(w).textContent.slice(0, 300));
   btn(R(w), '重量・回数ごと写す').click(); await new Promise((r) => setTimeout(r, 40)); await settle();
   const d = draftOf(w);
-  ok('B3-2 写すと自重のセットは重量が空・回数はそのまま（✓は外す）', d && d.items[0].sets.every((s) => s.w === '' && s.done === false) && d.items[0].sets[0].r === 12, JSON.stringify(d && d.items));
+  ok('B3-2 写すと自重のセットは重量が空・回数はそのまま（done の鍵は無い・設計78）', d && d.items[0].sets.every((s) => s.w === '' && !('done' in s)) && d.items[0].sets[0].r === 12, JSON.stringify(d && d.items));
 }
 
 // ================= T. 休憩タイマーのオン/オフ =================
@@ -485,8 +485,8 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   btn(R(w), '＋ セット').click(); await settle();
   const tg = () => R(w).querySelector('button.k-rtg');
   ok('T1-1 既定は「あり」（今までの動き）・秒数と終了音の行がある', tg() && tg().textContent === '休憩タイマー：あり' && tg().getAttribute('aria-pressed') === 'true' && !!R(w).querySelector('select[aria-label$="休憩の秒数"]'));
-  R(w).querySelector('button[aria-label="1セット目を実施済みにする"]').click(); await settle();
-  ok('T1-2 ありなら✓で数える', /休憩 \d:\d\d/.test(R(w).querySelector('.k-restbar').textContent));
+  repsChange(w, 1); await settle();
+  ok('T1-2 ありなら回数の確定で数える（設計78）', /休憩 \d:\d\d/.test(R(w).querySelector('.k-restbar').textContent));
   tg().click(); await settle();
   ok('T2-1 ★なしにした瞬間に帯を消す', !R(w).querySelector('.k-restbar') || R(w).querySelector('.k-restbar').children.length === 0, R(w).querySelector('.k-restbar') && R(w).querySelector('.k-restbar').textContent);
   tg().click(); await settle();   // すぐありに戻す＝止めていなければ数え続けた帯が戻ってしまう
@@ -494,12 +494,12 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   ok('T2-1b ★なしにした瞬間に動いているタイマーを止めている（すぐありに戻しても数えていない）', !rb0 || rb0.children.length === 0, rb0 && rb0.textContent);
   tg().click(); await settle();
   ok('T2-2 ★なしなら秒数・終了音の行を出さない・端末に覚える', !R(w).querySelector('select[aria-label$="休憩の秒数"]') && !R(w).textContent.includes('終了音') && w.localStorage.getItem('karte_rest_on') === 'off' && tg().textContent === '休憩タイマー：なし');
-  R(w).querySelector('button[aria-label="2セット目を実施済みにする"]').click(); await settle();
+  const ri2 = repsChange(w, 2); await settle();
   const rb = R(w).querySelector('.k-restbar');
-  ok('T2-3 ★なしなら✓で数えない（帯が出ない）・✓そのものは付く', (!rb || (rb.children.length === 0 && w.getComputedStyle(rb).display === 'none')) && R(w).querySelector('button[aria-label="2セット目を実施済みにする"]').getAttribute('aria-pressed') === 'true');
-  tg().click(); await new Promise((r) => setTimeout(r, 20)); await settle();   // ありに戻す＝なしの間に✓で数え始めていれば、ここで帯に出てしまう
+  ok('T2-3 ★なしなら回数の確定で数えない（帯が出ない）・回数そのものは入る', (!rb || (rb.children.length === 0 && w.getComputedStyle(rb).display === 'none')) && ri2.value !== '');
+  tg().click(); await new Promise((r) => setTimeout(r, 20)); await settle();   // ありに戻す＝なしの間に回数の確定で数え始めていれば、ここで帯に出てしまう
   const rb2 = R(w).querySelector('.k-restbar');
-  ok('T2-3b ★なしの間の✓では内部でも数え始めていない（ありに戻しても帯は空）', !rb2 || rb2.children.length === 0, rb2 && rb2.textContent);
+  ok('T2-3b ★なしの間の回数の確定では内部でも数え始めていない（ありに戻しても帯は空）', !rb2 || rb2.children.length === 0, rb2 && rb2.textContent);
   tg().click(); await settle();
   //   開き直しても「なし」のまま
   w.KarteUI.open('C1', '会員', 'training'); await settle();

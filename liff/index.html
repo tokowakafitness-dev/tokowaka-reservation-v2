@@ -189,6 +189,7 @@
   .mk-trow > span:not(:first-child) { text-align:right; }
   .mk-exrow { display:flex; justify-content:space-between; gap:8px; font-size:14px; }
   .mk-exrow > span:last-child { color:var(--sub); text-align:right; }
+  .mk-remark { font-size:12px; color:var(--sub); margin:-2px 0 2px 8px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
   .mk-day { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:44px; border:0; background:transparent; padding:0; font-family:inherit; font-size:14px; color:var(--ink); cursor:pointer; text-align:left; }
   .mk-dayitem { display:flex; flex-direction:column; gap:6px; padding:6px 0 10px; border-bottom:1px solid var(--line); }
   .mk-dayitem:last-child { border-bottom:0; }
@@ -442,7 +443,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -544,7 +545,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_progress_title:'目標までの進み具合', mk_weight_goal:'体重 {w}kg（{d}まで）', mk_weight_goal_nodl:'体重 {w}kg', mk_now_rest:'いま {now}kg ／ あと {rest}kg', mk_since_join:'入会から {v}kg', mk_goal_to:'目標 {w}kg まで', mk_rest:'あと {v}', mk_achieved:'{p}% 達成', mk_goal_done:'目標達成', mk_unmeasured:'未測定', mk_r1m:'1か月', mk_r3m:'3か月', mk_rall:'全期間', mk_period_aria:'表示する期間',
       mk_weight:'体重', mk_fat:'体脂肪率', mk_muscle:'骨格筋量', mk_vs_prev:'前回比', mk_trend:'推移', mk_since:'入会 {d} から', mk_goal_line:'目標 {v}', mk_trend_aria:'{name}の推移 {a}から{b}',
       mk_recent:'最近の記録', mk_mdate:'測定日', mk_no_body:'体組成の記録はまだありません。', mk_src_store:'店舗で測定', mk_src_self:'ご自身で記録', mk_tag_store:'店舗', mk_tag_self:'ご自身',
-      mk_last:'前回（{date}）', mk_counts:'{e}種目・{s}セット', mk_by_ex:'種目ごとの推移', mk_best:'自己ベスト', mk_bw:'自重', mk_assist:'+補助{n}回', mk_drop:'ドロップ', mk_done:'実施', mk_days:'日別の記録', mk_ex_n:'{n}種目', mk_no_training:'トレーニングの記録はまだありません。', mk_training_soon:'現在準備中です',
+      mk_last:'前回（{date}）', mk_counts:'{e}種目・{s}セット', mk_by_ex:'種目ごとの推移', mk_best:'自己ベスト', mk_bw:'自重', mk_assist:'+補助{n}回', mk_drop:'ドロップ', mk_done:'実施', mk_set_remark:'{n}セット目：{t}', mk_days:'日別の記録', mk_ex_n:'{n}種目', mk_no_training:'トレーニングの記録はまだありません。', mk_training_soon:'現在準備中です',
       mk_todo_title:'次回までに', mk_todo_none:'次回までのことは、まだありません。', mk_pain:'痛みが出たら無理をせず、次回トレーナーにお伝えください', mk_notes_title:'指導の履歴', mk_no_notes:'指導の記録はまだありません。', mk_by:'担当 {name}',
       mk_remain:'残り回数', mk_contract_h:'契約', mk_contract_ask:'契約の内容は担当トレーナーにお尋ねください。', mk_live:'いま有効', mk_freq:'月{n}回', mk_tickets:'チケット{n}枚',
       mk_rules_h:'キャンセルと振替', mk_rules:'前日17時まで無料でキャンセルできます。それ以降のキャンセルは1回分の消化になります。', mk_consult:'契約の内容についてのご相談は担当トレーナーへ。',
@@ -644,7 +645,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_progress_title:'Progress to your goal', mk_weight_goal:'Weight {w}kg (by {d})', mk_weight_goal_nodl:'Weight {w}kg', mk_now_rest:'Now {now}kg / {rest}kg to go', mk_since_join:'{v}kg since joining', mk_goal_to:'To goal {w}kg', mk_rest:'{v} to go', mk_achieved:'{p}% there', mk_goal_done:'Goal reached', mk_unmeasured:'Not measured', mk_r1m:'1 month', mk_r3m:'3 months', mk_rall:'All', mk_period_aria:'Period',
       mk_weight:'Weight', mk_fat:'Body fat', mk_muscle:'Muscle', mk_vs_prev:'vs last', mk_trend:'Trend', mk_since:'Since {d}', mk_goal_line:'Goal {v}', mk_trend_aria:'{name} trend from {a} to {b}',
       mk_recent:'Recent records', mk_mdate:'Date', mk_no_body:'No body records yet.', mk_src_store:'Measured at the gym', mk_src_self:'Your own record', mk_tag_store:'Gym', mk_tag_self:'You',
-      mk_last:'Last session ({date})', mk_counts:'{e} exercises · {s} sets', mk_by_ex:'By exercise', mk_best:'Personal best', mk_bw:'Bodyweight', mk_assist:'+{n} assisted', mk_drop:'Drop set', mk_done:'Done', mk_days:'By day', mk_ex_n:'{n} exercises', mk_no_training:'No training records yet.', mk_training_soon:'Coming soon',
+      mk_last:'Last session ({date})', mk_counts:'{e} exercises · {s} sets', mk_by_ex:'By exercise', mk_best:'Personal best', mk_bw:'Bodyweight', mk_assist:'+{n} assisted', mk_drop:'Drop set', mk_done:'Done', mk_set_remark:'Set {n}: {t}', mk_days:'By day', mk_ex_n:'{n} exercises', mk_no_training:'No training records yet.', mk_training_soon:'Coming soon',
       mk_todo_title:'Before next time', mk_todo_none:'Nothing yet.', mk_pain:"If you feel pain, don't push yourself. Please tell your trainer next time.", mk_notes_title:'Coaching history', mk_no_notes:'No coaching notes yet.', mk_by:'with {name}',
       mk_remain:'Sessions left', mk_contract_h:'Plan', mk_contract_ask:'Please ask your trainer about your plan.', mk_live:'Active', mk_freq:'{n}/month', mk_tickets:'{n} tickets',
       mk_rules_h:'Cancellations & transfers', mk_rules:'You can cancel free of charge until 5 pm the day before. Later cancellations use one session.', mk_consult:'For questions about your plan, please ask your trainer.',
@@ -744,7 +745,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_progress_title:'目标进度', mk_weight_goal:'体重 {w}kg（{d}前）', mk_weight_goal_nodl:'体重 {w}kg', mk_now_rest:'现在 {now}kg ／ 还差 {rest}kg', mk_since_join:'入会以来 {v}kg', mk_goal_to:'距目标 {w}kg', mk_rest:'还差 {v}', mk_achieved:'已完成 {p}%', mk_goal_done:'已达成目标', mk_unmeasured:'未测量', mk_r1m:'1个月', mk_r3m:'3个月', mk_rall:'全部', mk_period_aria:'显示期间',
       mk_weight:'体重', mk_fat:'体脂肪率', mk_muscle:'骨骼肌量', mk_vs_prev:'比上次', mk_trend:'变化', mk_since:'自入会 {d}', mk_goal_line:'目标 {v}', mk_trend_aria:'{name}的变化 {a}到{b}',
       mk_recent:'最近记录', mk_mdate:'测量日', mk_no_body:'暂无体成分记录。', mk_src_store:'店内测量', mk_src_self:'自己记录', mk_tag_store:'店内', mk_tag_self:'自己',
-      mk_last:'上次（{date}）', mk_counts:'{e}个动作・{s}组', mk_by_ex:'各动作的变化', mk_best:'个人最佳', mk_bw:'自重', mk_assist:'+辅助{n}次', mk_drop:'递减组', mk_done:'已完成', mk_days:'每日记录', mk_ex_n:'{n}个动作', mk_no_training:'暂无训练记录。', mk_training_soon:'正在准备中',
+      mk_last:'上次（{date}）', mk_counts:'{e}个动作・{s}组', mk_by_ex:'各动作的变化', mk_best:'个人最佳', mk_bw:'自重', mk_assist:'+辅助{n}次', mk_drop:'递减组', mk_done:'已完成', mk_set_remark:'第{n}组：{t}', mk_days:'每日记录', mk_ex_n:'{n}个动作', mk_no_training:'暂无训练记录。', mk_training_soon:'正在准备中',
       mk_todo_title:'下次之前', mk_todo_none:'暂时没有。', mk_pain:'如果感到疼痛请不要勉强，下次请告诉教练', mk_notes_title:'指导记录', mk_no_notes:'暂无指导记录。', mk_by:'教练 {name}',
       mk_remain:'剩余次数', mk_contract_h:'合同', mk_contract_ask:'合同内容请咨询您的教练。', mk_live:'有效中', mk_freq:'每月{n}次', mk_tickets:'课券{n}张',
       mk_rules_h:'取消与改期', mk_rules:'前一天17点前可免费取消。之后取消将消耗一次。', mk_consult:'关于合同内容的咨询，请联系您的教练。',
@@ -844,7 +845,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_progress_title:'目標進度', mk_weight_goal:'體重 {w}kg（{d}前）', mk_weight_goal_nodl:'體重 {w}kg', mk_now_rest:'現在 {now}kg ／ 還差 {rest}kg', mk_since_join:'入會以來 {v}kg', mk_goal_to:'距目標 {w}kg', mk_rest:'還差 {v}', mk_achieved:'已完成 {p}%', mk_goal_done:'已達成目標', mk_unmeasured:'未測量', mk_r1m:'1個月', mk_r3m:'3個月', mk_rall:'全部', mk_period_aria:'顯示期間',
       mk_weight:'體重', mk_fat:'體脂肪率', mk_muscle:'骨骼肌量', mk_vs_prev:'比上次', mk_trend:'變化', mk_since:'自入會 {d}', mk_goal_line:'目標 {v}', mk_trend_aria:'{name}的變化 {a}到{b}',
       mk_recent:'最近記錄', mk_mdate:'測量日', mk_no_body:'尚無體組成記錄。', mk_src_store:'店內測量', mk_src_self:'自行記錄', mk_tag_store:'店內', mk_tag_self:'自行',
-      mk_last:'上次（{date}）', mk_counts:'{e}個動作・{s}組', mk_by_ex:'各動作的變化', mk_best:'個人最佳', mk_bw:'自重', mk_assist:'+輔助{n}次', mk_drop:'遞減組', mk_done:'已完成', mk_days:'每日記錄', mk_ex_n:'{n}個動作', mk_no_training:'尚無訓練記錄。', mk_training_soon:'正在準備中',
+      mk_last:'上次（{date}）', mk_counts:'{e}個動作・{s}組', mk_by_ex:'各動作的變化', mk_best:'個人最佳', mk_bw:'自重', mk_assist:'+輔助{n}次', mk_drop:'遞減組', mk_done:'已完成', mk_set_remark:'第{n}組：{t}', mk_days:'每日記錄', mk_ex_n:'{n}個動作', mk_no_training:'尚無訓練記錄。', mk_training_soon:'正在準備中',
       mk_todo_title:'下次之前', mk_todo_none:'暫時沒有。', mk_pain:'如果感到疼痛請不要勉強，下次請告訴教練', mk_notes_title:'指導記錄', mk_no_notes:'尚無指導記錄。', mk_by:'教練 {name}',
       mk_remain:'剩餘次數', mk_contract_h:'合約', mk_contract_ask:'合約內容請詢問您的教練。', mk_live:'有效中', mk_freq:'每月{n}次', mk_tickets:'課券{n}張',
       mk_rules_h:'取消與改期', mk_rules:'前一天17點前可免費取消。之後取消將消耗一次。', mk_consult:'關於合約內容的諮詢，請聯絡您的教練。',
@@ -3097,14 +3098,17 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _mkSetLine(sets){
     var st = _mkArr(sets).filter(function(x){ return x && typeof x === 'object'; }).slice().sort(function(a, b){ return (_mkNum(a.setNo) || 0) - (_mkNum(b.setNo) || 0); });
     if (!st.length) return '';
-    function reps(x){ var n = _mkNum(x.reps); return n == null ? '—' : String(n); }
+    function reps(x){ var n = _mkNum(x.reps); return n == null ? '' : String(n); }
+    //   設計78：回数の無い値は「—」を出さない（重さだけ／何も無ければ「実施」）
+    function wr(x, sep){ var r = reps(x); return r === '' ? (_mkNum(x.weight) == null ? t('mk_done') : _mkW(x.weight)) : _mkW(x.weight) + sep + r; }
     //   ★補助・ドロップのあるセットが1つでもあれば、まとめ書きをせず1セットずつ（設計38 §6-2：「50kg×10 +補助5回」「10kg×10 → 自重×10」）
     function asst(x){ var n = _mkNum(x && x.assist); return n == null ? '' : ' ' + t('mk_assist', { n: n }); }
     if (st.some(function(x){ return _mkNum(x.assist) != null || _mkArr(x.drops).length; })) {
-      return st.map(function(x){ return _mkW(x.weight) + '×' + reps(x) + asst(x) + _mkArr(x.drops).filter(function(d){ return d && typeof d === 'object'; }).map(function(d){ return ' → ' + _mkW(d.weight) + '×' + reps(d) + asst(d); }).join(''); }).join('・');
+      return st.map(function(x){ return wr(x, '×') + asst(x) + _mkArr(x.drops).filter(function(d){ return d && typeof d === 'object'; }).map(function(d){ return ' → ' + wr(d, '×') + asst(d); }).join(''); }).join('・');
     }
     var oneW = st.every(function(x){ return _mkNum(x.weight) === _mkNum(st[0].weight); });
-    return oneW ? _mkW(st[0].weight) + ' × ' + st.map(reps).join('・') : st.map(function(x){ return _mkW(x.weight) + '×' + reps(x); }).join('・');
+    if (oneW && st.every(function(x){ return reps(x) !== ''; })) return _mkW(st[0].weight) + ' × ' + st.map(reps).join('・');
+    return st.map(function(x){ return wr(x, '×'); }).join('・');
   }
   function _mkItems(sess){ return _mkArr(sess && sess.items).filter(function(it){ return it && typeof it === 'object'; }); }
   function _mkSetCount(sess){ var n = 0; _mkItems(sess).forEach(function(it){ n += _mkArr(it.sets).length; }); return n; }
@@ -3117,6 +3121,16 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       r.appendChild(nm);
       r.appendChild(_mkEl('span', '', (it.done === true && !_mkArr(it.sets).length) ? t('mk_done') : _mkSetLine(it.sets)));
       box.appendChild(r);
+      //   設計78：トレーナーがセット・種目に付けた文（Worker が「切り替えの日時より後に書いた文」だけを remark に載せる）。種目の行の下に小さく
+      var sets = _mkArr(it.sets).filter(function(x){ return x && typeof x === 'object'; });
+      var rm = [];
+      if (typeof it.remark === 'string' && it.remark.trim()) rm.push(it.remark.trim());
+      sets.forEach(function(x){
+        if (typeof x.remark !== 'string' || !x.remark.trim()) return;
+        var n = _mkNum(x.setNo);
+        rm.push(sets.length > 1 && n != null ? t('mk_set_remark', { n: n, t: x.remark.trim() }) : x.remark.trim());
+      });
+      rm.forEach(function(txt){ box.appendChild(_mkEl('div', 'mk-remark', txt)); });
     });
     return box;
   }
@@ -4560,7 +4574,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   boot();
 </script>
 <!-- 顧客カルテ（設計28・トレーナー画面だけ）。全体の変数（idToken・EDGE_URL・state）を使う -->
-<script src="karte.js?v=2026-12-03e"></script>
+<script src="karte.js?v=2026-12-03f"></script>
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 </body>

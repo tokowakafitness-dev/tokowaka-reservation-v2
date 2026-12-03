@@ -579,7 +579,7 @@ let dayNote, addNote;
   ok('13-1c ★MEMBER_KARTE_NOTES も [vars] に有効な行として書かない（指導の履歴は準備中・2026-12-01 オーナー決定）', !/^MEMBER_KARTE_NOTES\s*=/m.test(vars));
   const DOC = readFileSync(join(ROOT, 'ops/MODEL.md'), 'utf8');
   const rows = DOC.split('\n').filter((l) => /^\| I-M\d+ \|/.test(l));
-  ok('13-2 地図の §3 に I-M1〜I-M11', rows.length === 11 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
+  ok('13-2 地図の §3 に I-M1〜I-M12', rows.length === 12 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
   const have = new Set(readdirSync(HERE));
   const bad = rows.filter((l) => {
     const files = (l.match(/`([a-z0-9-]+\.test\.js)`/g) || []).map((x) => x.replace(/`/g, ''));

@@ -293,7 +293,7 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   await openLP(w);
   const blk = rowOf(w, 0);
   const inp = blk.querySelector('input[aria-label="1セット目の重量"]');
-  const cases = [['重量の入力欄', inp], ['外す', blk.querySelector('button.k-danger')], ['✓', blk.querySelector('button[aria-label="1セット目を実施済みにする"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')]];
+  const cases = [['重量の入力欄', inp], ['外す', blk.querySelector('button.k-danger')], ['回数の入力欄', blk.querySelector('input[aria-label="1セット目の回数"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')]];
   for (const [label, t] of cases) {
     const d = pev(w, t, 'pointerdown', 20);
     await wait(LP_WAIT);

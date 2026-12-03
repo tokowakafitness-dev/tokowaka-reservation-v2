@@ -162,9 +162,9 @@ const aiSends = (sent) => sent.filter((x) => x.body.action === 'k_aiDraft');
   ok('L2-10 全部決めると押せる', put && !put.disabled, R(w).textContent.slice(-200));
   put.click(); await nav();
   const D = draftOf(w);
-  ok('L2-11 ★下書き：ベンチ 20×10・30×5（メモ「フォーム良い」）・スカルクラッシュ改 10×12（部位 arm）・✓は全部 false',
-     D && D.items.length === 2 && D.items[0].exercise === 'ベンチプレス' && JSON.stringify(D.items[0].sets.map((s) => [s.w, s.r, s.done])) === '[["20","10",false],["30","5",false]]' && D.items[0].sets[1].note === 'フォーム良い'
-     && D.items[1].exercise === 'スカルクラッシュ改' && D.items[1].regPart === 'arm' && D.items[1].sets[0].done === false, JSON.stringify(D && D.items));
+  ok('L2-11 ★下書き：ベンチ 20×10・30×5（メモ「フォーム良い」）・スカルクラッシュ改 10×12（部位 arm）・done の鍵は無い（設計78）',
+     D && D.items.length === 2 && D.items[0].exercise === 'ベンチプレス' && JSON.stringify(D.items[0].sets.map((s) => [s.w, s.r, 'done' in s])) === '[["20","10",false],["30","5",false]]' && D.items[0].sets[1].note === 'フォーム良い'
+     && D.items[1].exercise === 'スカルクラッシュ改' && D.items[1].regPart === 'arm' && !('done' in D.items[1].sets[0]), JSON.stringify(D && D.items));
   ok('L2-12 ★お客様へ・次回までには下書きの member に入る（保存するまでお客様には出ない）', D.member && D.member.message === 'フォームが安定してきました。' && D.member.todo[0] === 'ストレッチ 2分');
   ok('L2-13 社内メモに指導のメモとヒアリング（体の状態・雑談は無い）', /肘を張りすぎない/.test(D.memo) && /ヒアリング：睡眠は5時間くらい/.test(D.memo) && /初回より安定/.test(D.memo) && !/腰が少し痛い/.test(D.memo));
   const st = storeText(w.localStorage) + storeText(w.sessionStorage), logT = w.logs.join('\n');

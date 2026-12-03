@@ -119,6 +119,19 @@ function intendedOut(root) {
   c.querySelectorAll('.k-entrytitle').forEach((x) => { if (/^(今日の記録|\d{1,2}\/\d{1,2} の記録)$/.test(x.textContent)) x.textContent = '今日の記録を入れる'; });
   return c;
 }
+//   設計78（2026-12-03 ✓ をやめた）：写しを採った後のわざとの変更。比べる前に今までの写しと今の両方から同じ所を落として揃える
+//     ・✓ のボタン・全部✓・✓ 実施した・セットの見出しの「実施」・畳んだ行の「（✓n）」「実施（✓）」・種目の枠の色（保存されない色の決まりが変わった）
+const STEP2_CSS = (r) => r.replace(/(k-setrow\{(?:display:grid;)?grid-template-columns:2[02]px minmax\(0,1fr\) minmax\(0,1fr\) 44px) 44px;/g, '$1;');
+function step2Dom(html) {
+  const d = new JSDOM('<div id="x"></div>').window.document;
+  const x = d.getElementById('x'); x.innerHTML = html;
+  x.querySelectorAll('button[aria-label$="実施済みにする"], .k-allchk, .k-donechk').forEach((e) => e.remove());
+  x.querySelectorAll('.k-sethead > span').forEach((e) => { if (e.textContent === '実施') e.remove(); });
+  x.querySelectorAll('.k-excol .k-sub').forEach((e) => { e.textContent = e.textContent.replace(/（✓\d+）/, '').replace(/^実施（✓）/, '実施').replace(/^数字なし/, '実施'); });
+  x.querySelectorAll('.k-exline').forEach((e) => { if (e.children.length === 1) e.replaceWith(e.firstElementChild); });
+  x.querySelectorAll('[data-ei]').forEach((e) => { if (/border-radius: 12px; padding: 10px/.test(e.getAttribute('style') || '')) e.removeAttribute('style'); });
+  return x.innerHTML;
+}
 //   スマホの DOM の写し：要素の順・タグ・全部の属性・文字（カルテの中身すべて）
 async function phoneDom(mm) {
   const out = {};
@@ -143,7 +156,7 @@ if (WRITE) {
   ok('T1a 写しは採ったときのまま（SHA-256）', sha(fx) === FX_CSS_SHA, sha(fx));
   const now = cssRules(SRC);
   const kept = now.filter((r) => !isNewRule(r) && !isLaterRule(r));
-  const old = fx.split('\n');
+  const old = fx.split('\n').map(STEP2_CSS);   // 設計78：セットの行の ✓ の列（44px）をやめた分だけ揃える
   const diff = old.map((r, i) => (r === kept[i] ? null : i + ': ' + r + '\n   → ' + kept[i])).filter(Boolean);
   ok('T1b ★既存の CSS の行が1文字も変わっていない（足したのは 768px 以上の @media か新しいクラスだけ）', kept.length === old.length && diff.length === 0, 'old=' + old.length + ' kept=' + kept.length + '\n' + diff.slice(0, 3).join('\n'));
   ok('T1c 足した行がある（2列の CSS）', now.some((r) => /^@media \(min-width:768px\)/.test(r)));
@@ -157,7 +170,7 @@ if (WRITE) {
   for (const mm of [undefined, 'none', 'throw', 'old']) {
     const now = await phoneDom(mm);
     for (const k of Object.keys(fx)) {
-      const a = fx[k], b = now[k];
+      const a = k === 'entry' ? step2Dom(fx[k]) : fx[k], b = k === 'entry' ? step2Dom(now[k]) : now[k];   // 設計78：✓ をやめた分だけ揃える
       let at = -1; for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) { at = i; break; }
       ok('T2 ★狭い画面の DOM が今と同じ：' + k + '（matchMedia=' + (mm || '狭い') + '）', at < 0, at < 0 ? '' : 'pos ' + at + '\n   今まで: ' + a.slice(Math.max(0, at - 80), at + 120) + '\n   いま　: ' + b.slice(Math.max(0, at - 80), at + 120));
     }
