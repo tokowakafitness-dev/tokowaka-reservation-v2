@@ -149,7 +149,9 @@ function step2Dom(html) {
 //   スマホの DOM の写し：要素の順・タグ・全部の属性・文字（カルテの中身すべて）
 async function phoneDom(mm) {
   const out = {};
-  for (const tab of ['summary', 'training', 'body', 'notes', 'contract']) { const { w } = boot({ mm }); await openAt(w, tab); out[tab] = R(w).innerHTML; }
+  //   2026-12-03（記録者の名前・オーナー）：畳んだ日別の記録・直近の指導に足した「記録者 ◯◯」（.k-recorder）は写しの後のわざとの追加＝外して比べる
+  const recOut = (root) => { const c = root.cloneNode(true); c.querySelectorAll('.k-recorder').forEach((x) => x.remove()); return c.innerHTML; };
+  for (const tab of ['summary', 'training', 'body', 'notes', 'contract']) { const { w } = boot({ mm }); await openAt(w, tab); out[tab] = WRITE ? R(w).innerHTML : recOut(R(w)); }
   { const { w } = boot({ mm, draft: true }); await openAt(w, 'training'); out.entry = intendedOut(R(w)).innerHTML; }   // 下書きあり＝記録の画面が開く（種目を開いた状態）
   return out;
 }
