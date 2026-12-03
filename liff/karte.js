@@ -5421,6 +5421,7 @@
       }
       if (u.kind === 'add') {   // 設計80：足したもの（同じオブジェクト）だけを消す
         u.items.forEach(function (it) { var k = D.items.indexOf(it); if (k >= 0) { restShift(k); D.items.splice(k, 1); } });
+        if (addHook) addHook(u.items);   // 続けて足している途中＝シートの ✓ と足した一覧からも外す
         D.openEi = u.openEi;
         if (!save()) window.alert('この端末に下書きを残せません（保存するまで画面を閉じないでください）。');
         draw();
@@ -5452,14 +5453,14 @@
       if (!name || name === from) return;
       var u = { kind: 'rename', it: it, from: from, to: name, regPart: it.regPart != null ? it.regPart : null, regReq: it.regReq != null ? it.regReq : null, text: '「' + from + '」→「' + name + '」に切り替えました' };
       it.exercise = name;
-      delete it.regPart; delete it.regReq;   // ★古い名前の登録の欄を新しい名前に出さない
+      delete it.regPart; delete it.regReq; delete it.regPend;   // ★古い名前の登録の欄を新しい名前に出さない（設計80：送っている途中の登録の印も）
       if (!save()) { it.exercise = from; if (u.regPart != null) it.regPart = u.regPart; if (u.regReq != null) it.regReq = u.regReq; window.alert('この端末に下書きを残せないため、切り替えられませんでした。'); draw(); return; }
       draw(); showUndo(u);
     }
-    var sheet = null;
+    var sheet = null, addHook = null;   // addHook：種目を足すシートが開いている間だけ（元に戻したものを ✓ から外す）
     function closeSheet() {
       if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet);
-      sheet = null; cur.sheetPlace = null;
+      sheet = null; cur.sheetPlace = null; addHook = null;
       if (cur.root) cur.root.classList.remove('k-sheeton');   // 設計80
       if (typeof addExBtn !== 'undefined' && addExBtn) addExBtn.setAttribute('aria-expanded', 'false');
     }
@@ -5683,19 +5684,21 @@
     //     ★送っている間は it.regPend（下書きに残る）。成功＝描き直さない。失敗・結果が分からない・読み直した後（送っている途中で消えた）＝行の登録の欄（regPart）に回す
     var regFlight = [];
     function regSendNew(it, part, had) {
-      var name = it.exercise;
-      it.regPend = part; it.regReq = newReqId(); save(); regFlight.push(it);
+      var name = it.exercise, reqId = newReqId();
+      it.regPend = part; it.regReq = reqId; save(); regFlight.push(it);
       function off() { var k = regFlight.indexOf(it); if (k >= 0) regFlight.splice(k, 1); }
+      //   ★応答を当てるのは、このフォームがまだ画面にあり（離れた後の古い D で今の下書きを上書きしない・関門②）、同じ行・同じ名前・同じ送信番号のときだけ
+      function mine() { return same() && c.isConnected && !edFrozen && D.items.indexOf(it) >= 0 && it.exercise === name && it.regReq === reqId; }
       function toCard(text, keepReq) {
         off();
         if (!had && exMaster[name] === part) delete exMaster[name];
-        if (D.items.indexOf(it) < 0 || it.exercise !== name) return;
+        if (!mine()) return;   // 離れた・消した・切り替えた＝何もしない（下書きに残った regPend は次に開いたとき行の登録の欄になる）
         delete it.regPend; it.regPart = part; if (!keepReq) delete it.regReq;
         save();
-        if (same()) { window.alert(text); if (c.isConnected) draw(); }
+        window.alert(text); draw();
       }
-      kWrite('k_saveExercise', { name: name, part: part }, it.regReq, trTag()).then(function (w) {
-        if (w && w.success) { off(); exMaster[name] = part; delete it.regPend; delete it.regReq; save(); return; }
+      kWrite('k_saveExercise', { name: name, part: part }, reqId, trTag()).then(function (w) {
+        if (w && w.success) { off(); exMaster[name] = part; if (mine()) { delete it.regPend; delete it.regReq; save(); } return; }   // ★描き直さない（重さの欄の focus を奪わない）
         if (!w || w.code === 'BAD_RESPONSE') { toCard('「' + name + '」の部位の保存の結果を確かめられませんでした。行の「登録する」をもう一度押してください（二重にはなりません）。', true); return; }
         toCard('「' + name + '」の部位を保存できませんでした（' + (w.code === 'BAD_STATE' ? ERR.EX_LIMIT : errText(w)) + '）。今日の記録には足しました。', false);
       }, function () { toCard('「' + name + '」の部位の保存の結果を確かめられませんでした。行の「登録する」をもう一度押してください（二重にはなりません）。', true); });
@@ -5788,6 +5791,11 @@
       sheet = el('div', { class: 'k-sheet k-addsheet', 'data-nodirty': '1' }, [box]);
       cur.root.appendChild(sheet);
       cur.root.classList.add('k-sheeton');   // 後ろの記録の画面を動かさない
+      addHook = function (items) {
+        addedItems = addedItems.filter(function (x) { return items.indexOf(x) < 0; });
+        items.forEach(function (x) { if (!addedItems.some(function (y) { return y.exercise === x.exercise && D.items.indexOf(y) >= 0; }) && pk.unmark) pk.unmark(x.exercise); });
+        drawHead();
+      };
       addExBtn.setAttribute('aria-expanded', 'true');
       cur.sheetPlace = placeSheet; placeSheet();
     }
@@ -6450,6 +6458,7 @@
       q.onfocus = function () { if (!fSearch) { fSearch = true; draw(); } };
       box = el('div', { class: 'k-addpk' }, [el('div', { class: 'k-addsearch' }, [q, fBack]), fTabs, el('div', { class: 'k-addlist' }, [area])]);
       box.addedNames = function () { return added.slice(); };
+      box.unmark = function (x) { var k = added.indexOf(x); if (k >= 0) { added.splice(k, 1); if (box.isConnected) draw(); } };   // 元に戻した種目の ✓ を外す
       draw();
       return box;
     }

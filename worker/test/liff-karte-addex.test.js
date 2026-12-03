@@ -84,6 +84,7 @@ function boot(o = {}) {
         : m === 'bad' ? { success: false, code: 'BAD_REQUEST', detail: 'SET_VALUE' }
         : { success: false, code: m };
     }
+    else if (body.action === 'k_saveExercise' && c.saveHold) { r = await new Promise((res) => { w.releaseSaveEx = res; }); }   // 設計80：登録の応答を止めておける
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
@@ -307,6 +308,71 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   ok('A7 ★直す画面の［＋ 種目を足す］も全画面のシート', !!addSheet(w));
   const act = clickSync(w, bigs(w)[0]);
   ok('A7 直す画面でも押すと足して重さの欄へ（直す下書きに入る）', !addSheet(w) && !!act && act.getAttribute('aria-label') === '1セット目の重量' && ed(w) && ed(w).items.length === 2, JSON.stringify(ed(w) && ed(w).items.map((x) => x.exercise)));
+}
+
+// ================= A8 続けて足すの途中で元に戻す＝✓ と［完了］の数からも外す（関門②） =================
+{
+  const { w } = boot();
+  await openWith(w);
+  await openAddSheet(w);
+  const cb = addSheet(w).querySelector('input.k-addcont'); cb.checked = true; cb.dispatchEvent(new w.Event('change')); await settle();
+  tabBtn(w, '胸').click(); await settle();
+  const nm = bigs(w).map((b) => b.getAttribute('data-name')).find((n) => n !== 'ベンチプレス');
+  big(w, nm).click(); await settle();
+  ok('A8 前提：✓ と［完了］', big(w, nm).classList.contains('on') && addSheet(w).querySelector('.k-adddone').style.display === '');
+  btn(undoEl(w), '元に戻す').click(); await settle();
+  ok('A8 ★元に戻すと ✓ が外れ、［完了］も消える（足した種目は無い）', !big(w, nm).classList.contains('on') && addSheet(w).querySelector('.k-adddone').style.display === 'none' && names(w).length === 3, JSON.stringify(names(w)));
+  big(w, nm).click(); await settle();
+  ok('A8 もう一度押せばまた足す（✓）', names(w).length === 4 && big(w, nm).classList.contains('on'));
+}
+
+// ================= A9 登録の応答を待っている間に画面を離れ、開き直して入力した＝古い応答で下書きを上書きしない（関門②） =================
+{
+  const { w, sent } = boot({ saveHold: true });
+  await openWith(w);
+  await openAddSheet(w);
+  qIn(w).dispatchEvent(new w.Event('focus')); qIn(w).value = 'みほんのしん'; qIn(w).dispatchEvent(new w.Event('input')); await settle();
+  addSheet(w).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(w).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
+  ok('A9 前提：登録を送って待っている（行に regPend）', sent.filter((b) => b.action === 'k_saveExercise').length === 1 && draft(w).items[3].regPend === 'core');
+  w.KarteUI.open('C1', NAME, 'notes'); await settle();
+  await openRecord(w);
+  await openAddSheet(w);
+  big(w, 'スクワット').click(); await settle();   // 開き直した画面で別の種目を足す
+  const after = JSON.stringify(draft(w).items.map((x) => x.exercise));
+  w.releaseSaveEx({ success: true, name: 'みほんのしん', part: 'core' }); await settle();
+  ok('A9 ★古いフォームの応答は今の下書きを上書きしない（開き直して足した種目が残る）', JSON.stringify(draft(w).items.map((x) => x.exercise)) === after && names(w).includes('スクワット') && names(w).length === 5, JSON.stringify([after, names(w)]));
+}
+
+// ================= A10 登録の応答を待っている間に、その種目を切り替えた＝応答を新しい名前の行に当てない（関門②） =================
+{
+  const { w } = boot({ saveHold: true });
+  await openWith(w);
+  await openAddSheet(w);
+  qIn(w).dispatchEvent(new w.Event('focus')); qIn(w).value = 'みほんのしん'; qIn(w).dispatchEvent(new w.Event('input')); await settle();
+  addSheet(w).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(w).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
+  rowOf(w, 3).querySelector('button.k-swbtn').click(); await settle();
+  const row = await pickInSheet(w, 'スクワット', 'スクワット'); row.click(); await settle();
+  ok('A10 前提：切り替えた（送る途中の印も消える）', names(w)[3] === 'スクワット' && !('regPend' in draft(w).items[3]));
+  const n0 = w.alerts.length;
+  w.releaseSaveEx({ success: false, code: 'FORBIDDEN' }); await settle();
+  ok('A10 ★失敗の応答を切り替えた行に当てない（登録の欄・知らせを出さない）', !R(w).querySelector('.k-exunreg') && w.alerts.length === n0 && !('regPart' in draft(w).items[3]), JSON.stringify(draft(w).items[3]));
+}
+
+// ================= A11 新しい名前の登録に失敗・結果が分からない＝その行の登録の欄（同じ送信番号） =================
+for (const [label, resp, keep] of [['失敗', { success: false, code: 'FORBIDDEN' }, false], ['結果が分からない', { success: false, code: 'BAD_RESPONSE' }, true]]) {
+  const { w, sent } = boot({ saveHold: true });
+  await openWith(w);
+  await openAddSheet(w);
+  qIn(w).dispatchEvent(new w.Event('focus')); qIn(w).value = 'みほんのしん'; qIn(w).dispatchEvent(new w.Event('input')); await settle();
+  addSheet(w).querySelector('button.k-sugnew').click(); await settle();
+  addSheet(w).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
+  const rq = draft(w).items[3].regReq;
+  w.releaseSaveEx(resp); await settle();
+  const card = R(w).querySelector('.k-exunreg[data-name="みほんのしん"]');
+  ok('A11 ' + label + '：その行に登録の欄（選んだ部位）・知らせ', !!card && card.querySelector('button[data-part="core"]').getAttribute('aria-checked') === 'true' && w.alerts.length === 1 && draft(w).items[3].regPart === 'core' && !('regPend' in draft(w).items[3]));
+  ok('A11 ' + label + '：送信番号は' + (keep ? '残す（送り直しても二重にならない）' : '捨てる'), keep ? draft(w).items[3].regReq === rq : !('regReq' in draft(w).items[3]));
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 種目を足す（設計80・liff） 検証: ${pass} passed / ${fail} failed`);
