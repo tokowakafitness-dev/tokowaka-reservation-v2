@@ -211,5 +211,190 @@ const discard = (w) => R(w).querySelector('button.k-trdiscard');
   ok('D10 直す画面の題名は今のまま（11/20(金) の記録を直す）', title(w3) === '11/20(金) の記録を直す', title(w3));
 }
 
+// ================= D6 種目の行を長押しすると浮いて指で動かせる =================
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const LP_WAIT = 520;   // 本番の LP_MS（450ms）より少し長く
+const pev = (w, el0, type, y, x) => { const ev = new w.MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, clientX: x || 20, button: 0 }); Object.defineProperty(ev, 'pointerId', { value: 3 }); el0.dispatchEvent(ev); return ev; };
+const ITEMS3 = () => [{ exercise: 'ベンチプレス', sets: [st(50, 10, true)] }, { exercise: 'スクワット', sets: [st(60, 8, true)] }, { exercise: 'レッグプレス', sets: [st(100, 12, true)] }];
+const order = (w) => JSON.parse(w.localStorage.getItem(DKEY)).items.map((x) => x.exercise);
+function stubRows(w) { [...R(w).querySelectorAll('[data-ei]')].forEach((r) => { const i = Number(r.getAttribute('data-ei')); r.getBoundingClientRect = () => ({ top: i * 60, bottom: i * 60 + 50, height: 50, left: 0, right: 300, width: 300 }); }); }
+const rowOf = (w, i) => R(w).querySelector('[data-ei="' + i + '"]');
+const nameIn = (w, i) => rowOf(w, i).querySelector('.k-exname');
+const lifted = (row) => row.style.zIndex === '5' && /rgba/.test(row.style.boxShadow);
+async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openEi: 0, memo: '', member: null }, extra || {})); await openRecord(w); stubRows(w); }
+{
+  //   長押し（動かさない）→ 浮く → 指で下へ → 離すと順が変わる・離した後の click で開閉しない
+  const { w } = boot();
+  await openLP(w);
+  ok('D6 ★≡ つまみはそのまま残る（3つ）・行に長押しの印', R(w).querySelectorAll('.k-grip').length === 3 && R(w).querySelectorAll('.k-lprow').length === 3);
+  const nm = nameIn(w, 1), row = rowOf(w, 1);
+  pev(w, nm, 'pointerdown', 80);
+  await wait(200);
+  ok('D6 押して 0.2 秒では浮かない', !lifted(row));
+  await wait(LP_WAIT - 200);
+  ok('D6 ★動かさずに押し続けると浮く', lifted(row), row.style.cssText);
+  const tmv = new w.Event('touchmove', { bubbles: true, cancelable: true }); nm.dispatchEvent(tmv);
+  ok('D6 ★浮いている間はページの縦の動き（touchmove）を止める＝指に付いて動く', tmv.defaultPrevented === true);
+  pev(w, nm, 'pointermove', 170); pev(w, nm, 'pointerup', 170);
+  //   離した直後の click は、指の下にある行（描き直した後の要素）に届く
+  nameIn(w, 1).closest('button').click(); await settle();
+  ok('D6 ★離すと順が変わる（スクワットを一番下へ）', JSON.stringify(order(w)) === '["ベンチプレス","レッグプレス","スクワット"]', JSON.stringify(order(w)));
+  ok('D6 ★離した直後の click で種目を開閉しない（開いている種目はベンチプレスのまま）', JSON.parse(w.localStorage.getItem(DKEY)).openEi === 0, String(JSON.parse(w.localStorage.getItem(DKEY)).openEi));
+  await wait(400);
+  const t2 = new w.Event('touchmove', { bubbles: true, cancelable: true }); R(w).dispatchEvent(t2);
+  ok('D6 ★離した後は touchmove を止めない（スクロールを戻す）', t2.defaultPrevented === false);
+  nameIn(w, 2).closest('button').click(); await settle();
+  ok('D6 離した後の次の軽く押す（開く）は効く', JSON.parse(w.localStorage.getItem(DKEY)).openEi === 2);
+}
+{
+  //   押している間に縦に動いた＝スクロール：浮かない・順も変わらない・touchmove を止めない
+  const { w } = boot();
+  await openLP(w);
+  const nm = nameIn(w, 1), row = rowOf(w, 1);
+  const d0 = pev(w, nm, 'pointerdown', 80);
+  ok('D6 ★長押しの待ちでは pointerdown を止めない（そのまま縦に動かせばスクロール）', d0.defaultPrevented === false);
+  const t0 = new w.Event('touchmove', { bubbles: true, cancelable: true }); nm.dispatchEvent(t0);
+  pev(w, nm, 'pointermove', 95);
+  await wait(LP_WAIT);
+  const lf = lifted(row);
+  pev(w, nm, 'pointerup', 95);
+  ok('D6 ★押している間に 8px より縦に動いた（スクロール）＝浮かない・順は変わらない・touchmove を止めない', !lf && JSON.stringify(order(w)) === '["ベンチプレス","スクワット","レッグプレス"]' && t0.defaultPrevented === false);
+}
+{
+  //   画面が動いた（慣性のスクロール）＝浮かない
+  const { w } = boot();
+  await openLP(w);
+  const nm = nameIn(w, 1), row = rowOf(w, 1);
+  pev(w, nm, 'pointerdown', 80);
+  R(w).scrollTop = 40; R(w).dispatchEvent(new w.Event('scroll'));
+  await wait(LP_WAIT);
+  ok('D6 ★押している間に画面がスクロールしたら浮かない', !lifted(row));
+  pev(w, nm, 'pointerup', 80);
+}
+{
+  //   軽く押す（0.45 秒より前に離す）は今までどおり開く
+  const { w } = boot();
+  await openLP(w);
+  const nm = nameIn(w, 2), row = rowOf(w, 2);
+  pev(w, nm, 'pointerdown', 140); await wait(100); pev(w, nm, 'pointerup', 140);
+  await wait(LP_WAIT);
+  const lf2 = lifted(row) || !!R(w).querySelector('[data-ei][style*="z-index"]');
+  nm.closest('button').click(); await settle();
+  ok('D6 ★軽く押す：浮かない・押した種目が開く（今までどおり）', !lf2 && JSON.parse(w.localStorage.getItem(DKEY)).openEi === 2);
+}
+{
+  //   入力欄・ボタンの上では長押しを始めない
+  const { w } = boot();
+  await openLP(w);
+  const blk = rowOf(w, 0);
+  const inp = blk.querySelector('input[aria-label="1セット目の重量"]');
+  const cases = [['重量の入力欄', inp], ['外す', blk.querySelector('button.k-danger')], ['✓', blk.querySelector('button[aria-label="1セット目を実施済みにする"]')], ['＋ セット', blk.querySelector('button.k-addset')], ['セットの行の番号', blk.querySelector('.k-setno')], ['畳んだ行のつまみ', rowOf(w, 1).querySelector('.k-grip')]];
+  for (const [label, t] of cases) {
+    const d = pev(w, t, 'pointerdown', 20);
+    await wait(LP_WAIT);
+    const anyLift = [...R(w).querySelectorAll('[data-ei]')].some(lifted);
+    pev(w, t, 'pointerup', 20); await settle();
+    ok('D6 ★' + label + 'の上では長押しを始めない', !!t && !anyLift, label);
+  }
+  ok('D6 入力欄の上の pointerdown は止めない（打てる）', !pev(w, inp, 'pointerdown', 20).defaultPrevented); pev(w, inp, 'pointerup', 20);
+  //   開いた種目の見出し（名前）は長押しできる
+  const blk2 = rowOf(w, 0);   // つまみを軽く押した＝描き直し（上へ／下へ）
+  pev(w, blk2.querySelector('.k-exhead .k-exname'), 'pointerdown', 20); await wait(LP_WAIT);
+  ok('D6 ★開いた種目の見出し（名前）を長押しすると浮く', lifted(blk2));
+  pev(w, blk2, 'pointerup', 20); await settle();
+}
+{
+  //   iPhone の長押しの文字選択・メニューを止める（入力欄は止めない）
+  const { w } = boot();
+  await openLP(w);
+  const fire = (el0, type) => { const ev = new w.Event(type, { bubbles: true, cancelable: true }); el0.dispatchEvent(ev); return ev.defaultPrevented; };
+  const inp = rowOf(w, 0).querySelector('input[aria-label="1セット目の回数"]');
+  ok('D6 ★行の上の contextmenu・selectstart を止める', fire(nameIn(w, 1), 'contextmenu') && fire(nameIn(w, 1), 'selectstart'));
+  ok('D6 ★入力欄の上の contextmenu・selectstart は止めない', !fire(inp, 'contextmenu') && !fire(inp, 'selectstart'));
+  const rule = (sel) => { const m = SRC.match(new RegExp("'#karteRoot " + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "\\{([^}]*)\\}'")); return m ? m[1] : ''; };
+  const r1 = rule('.k-lprow'), r2 = rule('.k-lprow input,#karteRoot .k-lprow textarea,#karteRoot .k-lprow select');
+  ok('D6 ★CSS：行は user-select:none・-webkit-touch-callout:none／入力欄は user-select:text', /-webkit-user-select:none/.test(r1) && /(^|;)user-select:none/.test(r1) && /-webkit-touch-callout:none/.test(r1) && /-webkit-user-select:text/.test(r2) && /(^|;)user-select:text/.test(r2), r1 + ' / ' + r2);
+  ok('D6 行に touch-action を付けない（スクロールを奪わない）', [...R(w).querySelectorAll('.k-lprow')].every((r) => !/touch-action/.test(r.style.cssText)) && !/k-lprow\{[^}]*touch-action/.test(SRC));
+}
+{
+  //   ドラッグの途中で保存 → 捨てる（つまみと同じ守り）・別の画面へ → 待ちも捨てる
+  const { w, sent } = boot();
+  await openLP(w);
+  const nm = nameIn(w, 1);
+  pev(w, nm, 'pointerdown', 80); await wait(LP_WAIT); pev(w, nm, 'pointermove', 170);
+  R(w).querySelector('.k-hsave').click(); await settle();
+  pev(w, nm, 'pointerup', 170); await settle();
+  const add = sent.filter((x) => x.action === 'k_addTraining');
+  ok('D6 ★長押しで動かしている途中に保存：送る中身は元の順', add.length === 1 && JSON.stringify(add[0].items.map((x) => x.exercise)) === '["ベンチプレス","スクワット","レッグプレス"]', JSON.stringify(add.map((x) => x.items.map((y) => y.exercise))));
+}
+{
+  const { w } = boot();
+  await openLP(w);
+  const nm = nameIn(w, 1), row = rowOf(w, 1);
+  pev(w, nm, 'pointerdown', 80);
+  R(w).querySelector('.k-back').click(); await wait(LP_WAIT + 40); await settle();
+  ok('D6 ★長押しの待ちの途中に画面を離れたら浮かせない・順も変わらない', !lifted(row) && JSON.stringify(order(w)) === '["ベンチプレス","スクワット","レッグプレス"]');
+}
+{
+  //   種目が1つ・送った結果待ちは長押しの印が無い
+  const { w } = boot();
+  seed(w, { items: [ITEMS3()[0]], memo: '', member: null }); await openRecord(w);
+  ok('D6 種目が1つなら長押しの印が無い', R(w).querySelectorAll('.k-lprow').length === 0);
+}
+{
+  //   ≡ を外す1行（TR_GRIP_HANDLE を false）でも長押しで動かせる
+  const SRC2 = SRC.replace("  var TR_GRIP_HANDLE = true;", "  var TR_GRIP_HANDLE = false;");
+  ok('D6 前提：外すための1行がある', SRC2 !== SRC);
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  const { w } = boot();
+  void dom;
+  //   同じ boot の身代わりで、ソースだけ差し替えて読み直す
+  const w2 = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true }).window;
+  Object.assign(w2, { idToken: w.idToken, EDGE_URL: w.EDGE_URL, state: w.state, alerts: [], alert: () => {}, confirms: [], confirm: () => true, __karteReload: () => {}, liff: w.liff, cfg: w.cfg, fetch: w.fetch });
+  w2.eval(SRC2);
+  await openLP(w2);
+  ok('D6 ★≡ を外すと つまみは0・長押しの印は3', w2.document.querySelectorAll('.k-grip').length === 0 && w2.document.querySelectorAll('.k-lprow').length === 3);
+  const nm = w2.document.querySelector('[data-ei="1"] .k-exname');
+  pev(w2, nm, 'pointerdown', 80); await wait(LP_WAIT); pev(w2, nm, 'pointermove', 10); pev(w2, nm, 'pointerup', 10); await settle();
+  ok('D6 ★≡ を外しても長押しで上へ動かせる（スクワットを一番上へ）', JSON.stringify(order(w2)) === '["スクワット","ベンチプレス","レッグプレス"]', JSON.stringify(order(w2)));
+}
+
+{
+  //   関門②：touchmove を止める受け口は、指が触れる前から行に passive:false で置いてある（触れた後に足すと iPhone がスクロールを先に決める）
+  const { w } = boot();
+  const reg = [];
+  const a0 = w.Element.prototype.addEventListener;
+  w.Element.prototype.addEventListener = function (t, f, o) { if (t === 'touchmove') reg.push({ el: this, passive: o && o.passive }); return a0.call(this, t, f, o); };
+  await openLP(w);
+  const rows = [...R(w).querySelectorAll('.k-lprow')];
+  ok('D6 ★関門②：長押しの行には、押す前から touchmove の受け口が passive:false で付いている', rows.length === 3 && rows.every((r) => reg.some((x) => x.el === r && x.passive === false)), String(reg.length));
+  const nm = nameIn(w, 1), row = rowOf(w, 1);
+  const t0 = new w.Event('touchmove', { bubbles: false, cancelable: true }); row.dispatchEvent(t0);
+  pev(w, nm, 'pointerdown', 80); await wait(LP_WAIT);
+  const t1 = new w.Event('touchmove', { bubbles: false, cancelable: true }); row.dispatchEvent(t1);
+  ok('D6 ★行の受け口：浮く前は止めない・浮いたら止める（document まで届かなくても）', t0.defaultPrevented === false && t1.defaultPrevented === true);
+  //   取り消し（pointercancel）でも document のポインタの受け口を残さない
+  const keys = new Map(); const ad = w.document.addEventListener.bind(w.document), rd = w.document.removeEventListener.bind(w.document);
+  void keys; void ad; void rd;
+  pev(w, nm, 'pointercancel', 80); await settle();
+  ok('D6 取り消しで浮きが戻る・順は変わらない', !lifted(row) && JSON.stringify(order(w)) === '["ベンチプレス","スクワット","レッグプレス"]');
+}
+{
+  //   関門②：取り消しの後に document のポインタ・クリックの受け口が残らない（数える）
+  const { w } = boot();
+  const live = new Map(); let seq = 0;
+  const a0 = w.document.addEventListener.bind(w.document), r0 = w.document.removeEventListener.bind(w.document);
+  w.document.addEventListener = (t, f, o) => { if (/^(pointer|click|touch)/.test(t)) live.set(++seq, [t, f, !!(o === true || (o && o.capture))]); return a0(t, f, o); };
+  w.document.removeEventListener = (t, f, o) => { const c = !!(o === true || (o && o.capture)); for (const [k, v] of live) if (v[0] === t && v[1] === f && v[2] === c) { live.delete(k); break; } return r0(t, f, o); };
+  await openLP(w);
+  const nm = nameIn(w, 1);
+  pev(w, nm, 'pointerdown', 80); await wait(LP_WAIT);
+  ok('D6 前提：浮いている間は受け口がある', live.size > 0);
+  pev(w, nm, 'pointercancel', 80); await settle();
+  ok('D6 ★関門②：取り消し（pointercancel）の後に document の受け口が1つも残らない', live.size === 0, JSON.stringify([...live.values()].map((v) => v[0] + (v[2] ? '(capture)' : ''))));
+  pev(w, nm, 'pointerdown', 80); await wait(LP_WAIT); pev(w, nm, 'pointerup', 80); await wait(400);
+  ok('D6 ★指を離した後（クリックの捨て待ち 350ms の後）も受け口が残らない', live.size === 0, JSON.stringify([...live.values()].map((v) => v[0] + (v[2] ? '(capture)' : ''))));
+}
+
 console.log(`${fail ? '❌' : '✅'} トレーニングログの更新 段1（liff） 検証: ${pass} passed / ${fail} failed`);
 if (fail) process.exit(1);

@@ -41,6 +41,8 @@ function cssRules(src) {
 //   §4-1：足してよい行＝768px 以上の @media の中／768px 未満では作られない新しいクラスだけを指す行
 const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
+//   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-lprow\b/.test(sel));
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -108,10 +110,11 @@ const R = (w) => w.document.getElementById('karteRoot');
 async function openAt(w, tab, cid) { w.KarteUI.open(cid || 'C1', cid === 'C2' ? NAME2 : NAME, tab); await settle(); }
 
 //   ★写しを採った後に、別の設計で意図して足したものだけを外してから比べる（写しは採り直さない＝SHA は今のまま）
-//     トレーニングログの更新 段1（2026-12-03）：D1 記録の画面のいちばん下の「この回の入力を捨てる」・D10 記録の画面の題名
+//     トレーニングログの更新 段1（2026-12-03）：D1 記録の画面のいちばん下の「この回の入力を捨てる」・D10 記録の画面の題名・D6 長押しの行の印（.k-lprow）
 function intendedOut(root) {
   const c = root.cloneNode(true);
   c.querySelectorAll('.k-trdiscard').forEach((x) => x.remove());
+  c.querySelectorAll('.k-lprow').forEach((x) => { x.classList.remove('k-lprow'); if (!x.getAttribute('class')) x.removeAttribute('class'); });   // D6
   //   D10：記録の画面の題名を選んだ日に（写しを採ったときは「今日の記録を入れる」の固定）
   c.querySelectorAll('.k-entrytitle').forEach((x) => { if (/^(今日の記録|\d{1,2}\/\d{1,2} の記録)$/.test(x.textContent)) x.textContent = '今日の記録を入れる'; });
   return c;
@@ -139,7 +142,7 @@ if (WRITE) {
   const fx = readFileSync(FX_CSS, 'utf8');
   ok('T1a 写しは採ったときのまま（SHA-256）', sha(fx) === FX_CSS_SHA, sha(fx));
   const now = cssRules(SRC);
-  const kept = now.filter((r) => !isNewRule(r));
+  const kept = now.filter((r) => !isNewRule(r) && !isLaterRule(r));
   const old = fx.split('\n');
   const diff = old.map((r, i) => (r === kept[i] ? null : i + ': ' + r + '\n   → ' + kept[i])).filter(Boolean);
   ok('T1b ★既存の CSS の行が1文字も変わっていない（足したのは 768px 以上の @media か新しいクラスだけ）', kept.length === old.length && diff.length === 0, 'old=' + old.length + ' kept=' + kept.length + '\n' + diff.slice(0, 3).join('\n'));
