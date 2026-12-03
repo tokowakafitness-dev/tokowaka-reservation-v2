@@ -16,6 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { swipeLeft, exRow, setRow } from './_swipe.mjs';
 // 2026-11-25：部位は開閉式の見出し（押すと中の種目）。見えていなければ部位を順に開いて探す
 const kPill = (root, t) => { const f = () => [...root.querySelectorAll('button.k-pill')].find((x) => x.textContent === t); let b = f(); if (b) return b; for (const g of [...root.querySelectorAll('button.k-partgroup')]) { const cur = [...root.querySelectorAll('button.k-partgroup')].find((x) => x.getAttribute('data-part') === g.getAttribute('data-part')); if (cur && cur.getAttribute('aria-expanded') !== 'true') cur.click(); b = f(); if (b) return b; } return undefined; };
 
@@ -106,11 +107,11 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   ok('U2 ★4列の幅の指定（22px 1fr 1fr 44px）が既定', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC));
   ok('U2 行のボタンは44px以上', rows.every((r) => [...r.querySelectorAll('button')].every((b) => /min-width:\s*44px/.test(b.style.cssText) && /min-height:\s*44px/.test(b.style.cssText))));
   exBlock(w, 0).querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
-  const del = btn(exBlock(w, 0), 'このセットを消す');
-  ok('U2 ★✎ を開くと「このセットを消す」が見える（どの幅でも）', shown(w, del), del && w.getComputedStyle(del).display);
+  //   2026-12-03 オーナー：✎ の中にも消すボタンは置かない（消すのは左へ滑らせる操作だけ・設計79）
+  ok('U2 ★✎ を開いても「このセットを消す」は無い', !btn(exBlock(w, 0), 'このセットを消す') && !R(w).querySelector('.k-setdel2') && ![...R(w).querySelectorAll('button')].some((b) => /セット目を消す$/.test(b.getAttribute('aria-label') || '')) && !!R(w).querySelector('input[aria-label^="2セット目のメモ"]'));
 }
 
-// ================= U3 外す → 元に戻す（種目） =================
+// ================= U3 消す（左へ滑らせる・2026-12-03 に［外す］は外した）→ 元に戻す（種目） =================
 {
   const { w } = boot();
   seed(w, ITEMS(), { openEi: 1 });
@@ -122,7 +123,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   btn(R(w), 'スクワット').click(); await settle();   // スクワットを開く
   const before = JSON.stringify(draftOf(w).items);
   const openBefore = draftOf(w).openEi;
-  btn(exBlock(w, 1), '外す').click(); await settle();
+  await swipeLeft(w, exRow(R(w), 1), settle);
   ok('U3 外すとすぐ消える（確認のダイアログを出さない）', JSON.stringify(names(w)) === '["ベンチプレス","レッグプレス"]' && w.confirms === 0 && w.alerts.length === 0, JSON.stringify(names(w)));
   ok('U3 休憩の帯は外した後も同じ種目（レッグプレス＝1番）', restHost(w) === '1', restHost(w));
   const ub = undoBar(w);
@@ -142,7 +143,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   await openRecord(w);
   exBlock(w, 2).querySelector('input[aria-label=\"1セット目の回数\"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   ok('U3b 前提：休憩を数えている', restHost(w) === '2' && /休憩 \d:\d\d/.test(R(w).querySelector('.k-restbar').textContent));
-  btn(exBlock(w, 2), '外す').click(); await settle();
+  await swipeLeft(w, exRow(R(w), 2), settle);
   ok('U3b 帯を持つ種目を外すと休憩は止まる（今までどおり）', restHost(w) === null);
   btn(undoBar(w), '元に戻す').click(); await settle();
   ok('U3b ★元に戻すと休憩の帯が戻り、数え続ける', restHost(w) === '2' && /休憩 \d:\d\d/.test(R(w).querySelector('.k-restbar').textContent), restHost(w));
@@ -154,13 +155,13 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   await openRecord(w);
   const before = itemsOf(w);
   exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
-  btn(exBlock(w, 0), 'このセットを消す').click(); await settle();
+  await swipeLeft(w, setRow(R(w), 0, 0), settle);
   ok('U3c セットを消すとすぐ消える', draftOf(w).items[0].sets.length === 1 && w.confirms === 0);
   ok('U3c ★「ベンチプレスの1セット目を消しました［元に戻す］」', !!undoBar(w) && undoBar(w).textContent.indexOf('ベンチプレスの1セット目を消しました') === 0, undoBar(w) && undoBar(w).textContent);
   btn(undoBar(w), '元に戻す').click(); await settle();
   ok('U3c ★元に戻すと同じ位置に・メモごと戻る', itemsOf(w) === before, itemsOf(w));
   exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]');   // 開いたまま
-  btn(exBlock(w, 0), 'このセットを消す').click(); await settle();
+  await swipeLeft(w, setRow(R(w), 0, 0), settle);
   btn(exBlock(w, 0), '＋ セット').click(); await settle();
   ok('U3c ★次の操作（＋ セット）をしたら案内は消える＝古い「元に戻す」を後から押せない', !undoBar(w));
 }
@@ -171,7 +172,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   await openRecord(w);
   const before = itemsOf(w);
   exBlock(w, 1).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
-  btn(exBlock(w, 1), 'このセットを消す').click(); await settle();
+  await swipeLeft(w, setRow(R(w), 1, 0), settle);
   ok('U3d 最後のセットを消すと種目ごと消える（今までどおり）', JSON.stringify(names(w)) === '["ベンチプレス","レッグプレス"]');
   btn(undoBar(w), '元に戻す').click(); await settle();
   ok('U3d ★元に戻すと種目ごと戻る', itemsOf(w) === before, itemsOf(w));
@@ -183,7 +184,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   seed(w, ITEMS());
   await openRecord(w);
   exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
-  btn(exBlock(w, 0), 'このセットを消す').click(); await settle();   // 50×10（✓・メモA）を消す → 残りは 50×8
+  await swipeLeft(w, setRow(R(w), 0, 0), settle);   // 50×10（✓・メモA）を消す → 残りは 50×8
   const wIn = exBlock(w, 0).querySelector('input[aria-label="1セット目の重量"]'), rIn = exBlock(w, 0).querySelector('input[aria-label="1セット目の回数"]');
   wIn.value = '55'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
   rIn.value = '9'; rIn.dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -204,8 +205,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   exBlock(w, 0).querySelector('input[aria-label=\"2セット目の回数\"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   const host = () => { const b = R(w).querySelector('.k-restbar'); return b && b.children.length && b.previousElementSibling ? b.previousElementSibling : null; };
   ok('U3f 前提：休憩の帯は2セット目の下', !!host() && !!host().querySelector('input[aria-label="2セット目の回数"]'));
-  exBlock(w, 0).querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
-  exBlock(w, 0).querySelector('button[aria-label="2セット目を消す"]').click(); await settle();   // 1セット目はメモがあり欄が開いている＝名前で選ぶ
+  await swipeLeft(w, setRow(R(w), 0, 1), settle);   // 2026-12-03：消すのは左へ滑らせる操作だけ
   ok('U3f 休憩中のセットを消すと休憩は止まる（今までどおり）', restHost(w) === null, String(restHost(w)) + ' ' + (R(w).querySelector('.k-restbar') || {}).textContent);
   btn(undoBar(w), '元に戻す').click(); await settle();
   const bar = R(w).querySelector('.k-restbar');

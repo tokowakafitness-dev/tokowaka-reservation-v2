@@ -8,6 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { swipeLeft, exRow, setRow } from './_swipe.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -210,7 +211,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   const labs = cols.map((c) => c.lastElementChild.textContent);
   ok('L33 ★直す画面の畳んだ行：種目のボタンだけ（≡・全部✓・実施した なし）・数は「nセット」、数字の無い種目は「実施」（✓n を出さない）', cols.length === 3 && R(w).querySelectorAll('.k-exline,.k-allchk,.k-donechk').length === 0
      && labs[0] === '実施 ›' && labs.slice(1).every((t) => /^\d+セット ›$/.test(t)) && !R(w).textContent.includes('✓'), labs.join(' / '));
-  ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・外すは右', !!head && head.parentNode.firstElementChild === head && head.parentNode.lastElementChild.textContent === '外す');
+  ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・［外す］は無い（2026-12-03 オーナー：消すのは左へ滑らせる）', !!head && head.parentNode.firstElementChild === head && ![...R(w).querySelectorAll('button')].some((b) => b.textContent === '外す'));
   const eiRows = [...R(w).querySelectorAll('[data-ei]')];
   ok('L33 ★直す画面も ≡ は0・種目の行（4）はどれも長押しで動かせる印（.k-lprow）', R(w).querySelectorAll('.k-grip').length === 0 && eiRows.length === 4 && eiRows.every((r) => r.classList.contains('k-lprow')), eiRows.length + ' / ' + R(w).querySelectorAll('.k-lprow').length);
 }
@@ -219,7 +220,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
 {
   const { w, sent } = boot();
   await startEdit(w, 'S2');
-  for (let i = 0; i < 5; i++) { const b = [...R(w).querySelectorAll('button')].find((x) => x.textContent === '外す'); if (!b) break; b.click(); await settle(); }
+  for (let i = 0; i < 5; i++) { const r = exRow(R(w), 0); if (!r) break; await swipeLeft(w, r, settle); }   // 2026-12-03：消すのは左へ滑らせる操作だけ
   saveBtn(w).click(); await settle();
   ok('L23 ★種目を全部外して保存＝削除の案内で送らない', w.alerts.some((a) => a.includes('［削除］')) && editsSent(sent).length === 0, w.alerts.join(' / '));
 }

@@ -140,6 +140,8 @@ function step2Dom(html) {
   const d = new JSDOM('<div id="x"></div>').window.document;
   const x = d.getElementById('x'); x.innerHTML = html;
   x.querySelectorAll('button[aria-label$="実施済みにする"], .k-allchk, .k-donechk').forEach((e) => e.remove());
+  //   2026-12-03 オーナー：種目の［外す］と ✎ の「このセットを消す」を外した（消すのは左へ滑らせる操作だけ）＝写しの側からも落として揃える
+  x.querySelectorAll('button[aria-label$="を外す"], .k-setdel2').forEach((e) => e.remove());
   x.querySelectorAll('.k-sethead > span').forEach((e) => { if (e.textContent === '実施') e.remove(); });
   x.querySelectorAll('.k-excol .k-sub').forEach((e) => { e.textContent = e.textContent.replace(/（✓\d+）/, '').replace(/^実施（✓）/, '実施').replace(/^数字なし/, '実施'); });
   x.querySelectorAll('.k-exline').forEach((e) => { if (e.children.length === 1) e.replaceWith(e.firstElementChild); });

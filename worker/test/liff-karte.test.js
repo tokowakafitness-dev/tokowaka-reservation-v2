@@ -14,6 +14,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { swipeLeft, exRow, setRow } from './_swipe.mjs';
 // 2026-11-25：部位は開閉式の見出し（押すと中の種目）。見えていなければ部位を順に開いて探す
 const kPill = (root, t) => { const f = () => [...root.querySelectorAll('button.k-pill')].find((x) => x.textContent === t); let b = f(); if (b) return b; for (const g of [...root.querySelectorAll('button.k-partgroup')]) { const cur = [...root.querySelectorAll('button.k-partgroup')].find((x) => x.getAttribute('data-part') === g.getAttribute('data-part')); if (cur && cur.getAttribute('aria-expanded') !== 'true') cur.click(); b = f(); if (b) return b; } return undefined; };
 
@@ -847,8 +848,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
   root.querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
-  const del2 = root.querySelector('.k-setdel2');
-  ok('14-13 ★設計55：広い画面でも「このセットを消す」はメモ欄の中に出る（行に × は無い）', del2 && w.getComputedStyle(del2).display !== 'none' && !root.querySelector('.k-setdel'), del2 && w.getComputedStyle(del2).display);
+  ok('14-13 ★広い画面でもセットを消すボタンは無い（行に × も、✎ の中の「このセットを消す」も無い・2026-12-03 オーナー）', !root.querySelector('.k-setdel2') && !root.querySelector('.k-setdel') && !btn(root, 'このセットを消す'));
 }
 
 {
@@ -998,13 +998,11 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   await fromPrev(root);   // スクワット 2セット
   btn(root, '＋ セット').click(); await settle();   // 3セット
   root.querySelector('input[aria-label="3セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
-  //   設計55：セットを消すのは ✎ の中（✎ を開いてから「このセットを消す」）
-  root.querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
-  root.querySelector('button[aria-label="1セット目を消す"]').click(); await settle();
+  //   設計55→2026-12-03：セットを消すのは左へ滑らせる操作だけ（✎ の中の「このセットを消す」は外した）
+  await swipeLeft(w, setRow(root, 0, 0), settle);   // 2026-12-03：消すのは左へ滑らせる操作だけ
   let bar = root.querySelector('.k-restbar');
   ok('17-8 ★休憩中に前のセットを消しても、帯は休憩中のセット（いまの2セット目）の下に残る', !!bar.previousElementSibling && !!bar.previousElementSibling.querySelector('input[aria-label="2セット目の回数"]') && bar.textContent.includes('休憩'), bar.previousElementSibling && bar.previousElementSibling.textContent);
-  root.querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
-  root.querySelector('button[aria-label="2セット目を消す"]').click(); await settle();
+  await swipeLeft(w, setRow(root, 0, 1), settle);
   bar = root.querySelector('.k-restbar');
   ok('17-9 ★休憩中のセットそのものを消したら止める（別のセットの下に出さない）', bar.children.length === 0 && w.getComputedStyle(bar).display === 'none');
   w.KarteUI.close && w.KarteUI.close();
@@ -1094,7 +1092,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
 ok('20-1 ★文字と余白は画面に合わせる（2026-11-05：カード余白12・間10・左右14・見出し14・主ボタン44/14・入力16/44）', /\.k-card\{[^}]*padding:12px;/.test(SRC) && /\.k-body\{padding:12px 14px 18px;[^}]*gap:10px;/.test(SRC) && /\.k-h\{font-size:14px;/.test(SRC) && /\.k-btn\{[^}]*min-height:44px;[^}]*font-size:14px;/.test(SRC) && /k-setrow input\{[^}]*min-height:44px;[^}]*font-size:16px;/.test(SRC));
 ok('20-2 ★下のタブは押せる高さを小さくしない（56px）・ラベルは11px で1行（設計55：14px では2行に折れた）', /\.k-tab\{min-height:56px;[^}]*font-size:11px;[^}]*white-space:nowrap;/.test(SRC));
 
-ok('20-3 ★見分けやすさ：入力の枠は白地に3:1以上（#8692a6）・カードは影で浮かす・2番目のボタンはネイビーの枠・消す操作はコーラル・選んだ選択肢は塗りつぶし', !/#c9ccd3|#aab4c3/.test(SRC) && /#8692a6/.test(SRC) && /\.k-card\{[^}]*box-shadow:/.test(SRC) && /\.k-btn\.out\{[^}]*border:1\.5px solid var\(--k-acc\)/.test(SRC) && /\.k-btn\.out\.k-danger\{color:var\(--k-warn\)/.test(SRC) && /\.k-pill\.on\{[^}]*background:var\(--k-acc\);color:#fff/.test(SRC) && (SRC.match(/k-danger/g) || []).length >= 9 && /'k-btn out k-danger', text: '破棄して入れ直す'/.test(SRC) && /'k-btn out small k-danger k-setdel2'/.test(SRC));   // 設計55：セットを消すのはメモ欄の中のコーラルのボタン
+ok('20-3 ★見分けやすさ：入力の枠は白地に3:1以上（#8692a6）・カードは影で浮かす・2番目のボタンはネイビーの枠・消す操作はコーラル・選んだ選択肢は塗りつぶし', !/#c9ccd3|#aab4c3/.test(SRC) && /#8692a6/.test(SRC) && /\.k-card\{[^}]*box-shadow:/.test(SRC) && /\.k-btn\.out\{[^}]*border:1\.5px solid var\(--k-acc\)/.test(SRC) && /\.k-btn\.out\.k-danger\{color:var\(--k-warn\)/.test(SRC) && /\.k-pill\.on\{[^}]*background:var\(--k-acc\);color:#fff/.test(SRC) && (SRC.match(/k-danger/g) || []).length >= 9 && /'k-btn out k-danger', text: '破棄して入れ直す'/.test(SRC) && !/k-setdel2/.test(SRC));   // 2026-12-03 オーナー：✎ の中の「このセットを消す」は外した（消すのは左へ滑らせる）
 
 // ================= 21. 今日の記録の中の指導メモ・見出しの戻る（2026-11-06 オーナー） =================
 {
