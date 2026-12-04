@@ -137,7 +137,8 @@ for (const snm of [true, false, undefined]) {
     ok('N1-2 ★案内は「?」の中：社内メモへ・痛み・診断・服薬は「注意すること」へ（欄の下に説明文を並べない）', !!help && help.textContent.includes('社内メモ') && help.textContent.includes('注意すること') && help.textContent.includes('お客様に見えます')
        && !box.textContent.replace(help.textContent, '').includes('痛み'), box && box.textContent);
   } else {
-    ok('N1-3 ★setNoteMember が偽・無い（' + snm + '）：「お客様に見えます」を出さない・今どおり健康の1行', vis.length === 0 && !!box && box.textContent.includes('痛み・診断・服薬はここに書かず「注意すること」へ'), box && box.textContent);
+    //   2026-12-04d 案A：健康の1行は欄の下でなく placeholder に（I55）
+    ok('N1-3 ★setNoteMember が偽・無い（' + snm + '）：「お客様に見えます」を出さない・健康の注意は placeholder', vis.length === 0 && !!box && !box.textContent.includes('痛み') && memo.getAttribute('placeholder') === 'メモ（痛み・服薬は「注意すること」へ）', box && box.textContent);
   }
   //   直して保存
   const wi = R(w).querySelector('input[aria-label="1セット目の重量"]');

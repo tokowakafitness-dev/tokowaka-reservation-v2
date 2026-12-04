@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -261,8 +261,6 @@
     //   ★設計55：セットを消すボタンは全部の幅で ✎ の中（✎ の右 6px に × があると押し間違えて消えた）＝5列
     '#karteRoot .k-setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px;}',   // 設計78：✓ の列をやめて4列
     '#karteRoot .k-setnote{margin:-2px 0 8px 28px;}',
-    '#karteRoot .k-memochips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}',
-    '#karteRoot .k-memochips button{min-height:44px;padding:0 12px;border-radius:999px;border:1px solid #8692a6;background:#fff;font-size:14px;font-family:inherit;color:#3f4550;}',
     //   幅の狭い端末（380px 以下＝iPhone SE・mini を含む）：数字の欄を広く取る
     '@media (max-width:380px){#karteRoot .k-setrow{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 44px;gap:4px;} #karteRoot .k-setrow input{padding:0 6px;} #karteRoot .k-setnote{margin-left:24px;}}',
     '#karteRoot .k-setnote input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;}',
@@ -364,8 +362,10 @@
     '#karteRoot .k-go{color:var(--k-sub);font-size:18px;line-height:1;}',
     '#karteRoot .k-excard .k-setcnt{color:var(--k-ink);font-weight:700;margin-right:6px;}',
     '#karteRoot .k-exline .k-excard{flex:1;min-width:0;}',
-    '#karteRoot .k-pghead{background:var(--k-acc);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:4;margin:-12px -14px 10px;}',
-    '#karteRoot .k-wide .k-pghead{position:static;margin:0 0 10px;border-radius:12px;}',   // iPad：上の見出し（保存）が残るので sticky にしない
+    //   ★2026-12-04d：帯はカードの列の幅に収める（左右の負の margin をやめた）。負の margin で k-body の余白まで広げると、上の .k-trform.k-pgmode の
+    //     overflow-x:clip がフォームの幅で切る＝帯の左右の余白 14px が消え、右端の「1/3」が切れていた（Android・Galaxy Fold の実機）。box-sizing も明示（index.html の * に頼らない）
+    '#karteRoot .k-pghead{box-sizing:border-box;background:var(--k-acc);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:4;margin:0 0 10px;border-radius:12px;}',
+    '#karteRoot .k-wide .k-pghead{position:static;}',   // iPad：上の見出し（保存）が残るので sticky にしない
     '#karteRoot .k-pgback{flex:none;min-height:44px;padding:0 10px;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.55);border-radius:12px;font-size:15px;font-family:inherit;white-space:nowrap;}',
     '#karteRoot .k-pgtitle{flex:1;min-width:0;display:flex;align-items:center;gap:6px;}',
     '#karteRoot .k-pgname{min-width:0;font-size:16px;font-weight:700;line-height:1.3;overflow-wrap:anywhere;}',
@@ -438,6 +438,10 @@
     '#karteRoot .k-extrow input{width:88px !important;}',
     '#karteRoot .k-setrow.k-droprow{grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 44px;margin:6px 0 0;}',
     '#karteRoot .k-dropadd{min-height:44px;padding:0 14px;border-radius:10px;border:1px dashed var(--k-acc);background:#fff;color:var(--k-acc);font-size:14px;font-family:inherit;margin-top:6px;}',
+    //   2026-12-04d 案A：✎ の［補助 ＿回］［無理やり］［ドロップ＋］を1行に（360px の幅でも折れない大きさ・狭すぎれば折り返す＝はみ出さない）
+    '#karteRoot .k-extone{gap:6px;}',
+    '#karteRoot .k-extone input{width:64px !important;}',
+    '#karteRoot .k-extone .k-rtg,#karteRoot .k-extone .k-dropadd{padding:0 10px;margin-top:0;}',
     '#karteRoot .k-imp textarea{font-size:16px;}',
     '#karteRoot .k-impcard{display:flex;flex-direction:column;gap:8px;}',
     '#karteRoot .k-impcard .k-imptext{white-space:pre-wrap;background:var(--k-cream);border:1px solid var(--k-line);border-radius:10px;padding:8px 10px;font-size:14px;}',
@@ -1689,9 +1693,9 @@
   var TR_DRAFT_PREFIX = 'karte_tr_draft_v1:';
   var TR_DRAFT_TTL = 24 * 3600 * 1000;
   var TR_TOTAL = 60;
-  //   よく使う短いメモ（押すだけで入る）。健康の言葉は入れない（I55）
-  var MEMO_PRESETS = ['補助あり', 'フォーム崩れ', '余裕あり', 'ギリギリ', '可動域を狭めた', 'テンポ遅め'];
-  var MEMO_STRUCTURED = ['補助あり', 'フォーム崩れ'];   // 補助・無理やりを構造で持てるとき（33）は出さない（設計38 §5-4）
+  //   2026-12-04d（オーナー決定 案A）：セットの ✎ の「よく使うメモ」の定型ボタンはやめた（入力1行＋補助・無理やり・ドロップ＋の1行だけ）
+  //   セットのメモの入力欄の placeholder（I55：健康の言葉は「注意すること」へ、を欄の中に置く）
+  var SET_MEMO_PH = 'メモ（痛み・服薬は「注意すること」へ）';
   var DROPS_MAX = 3;
   //   Worker の 400（BAD_REQUEST）の detail（設計38）
   var TR_DETAIL = { SET_VALUE: '重さは0.1kg刻み（0〜500）、回数・補助は1〜100で入れてください', DROPS: 'ドロップは1セット3段までです', DONE_ONLY: '「実施した」とセットの両方は送れません',
@@ -5840,22 +5844,14 @@
         if ((s.src && AI_SRC_TEXT[s.src]) || s.srcRenamed === true) blk.appendChild(el('div', { class: 'k-aisrc k-aisrc-' + (s.src && AI_SRC_TEXT[s.src] ? s.src : 'renamed'), style: 'font-size:12px;font-weight:700;' + (s.src === 'nobasis' ? 'color:var(--k-warn);' : 'color:#8a6d00;'), text: (s.src && AI_SRC_TEXT[s.src] ? AI_SRC_TEXT[s.src] : 'AIの数字') + (s.srcEdited ? '（直した）' : '') + (s.srcRenamed === true ? '（種目名を変更）' : '') }));
         //   セットのメモ（✎ で開く・入っていれば開いたまま）。痛み・診断は書かない（注意すること へ）
         if (s.note || s.memoOpen) {
-          var mi = el('input', { type: 'text', maxlength: '200', placeholder: '例：最後の2回は補助', 'aria-label': (si + 1) + 'セット目のメモ（200字まで）', 'data-memo': ei + ':' + si, enterkeyhint: 'done', autocomplete: 'off' });
+          var mi = el('input', { type: 'text', maxlength: '200', placeholder: SET_MEMO_PH, 'aria-label': (si + 1) + 'セット目のメモ（200字まで）', 'data-memo': ei + ':' + si, enterkeyhint: 'done', autocomplete: 'off' });
           if (s.note) mi.value = s.note;
           mi.oninput = function () { s.note = mi.value; save(); };
           mi.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); mi.blur(); } };
-          var chips = el('div', { class: 'k-memochips' });
-          //   ★補助・無理やりを構造で持てるとき（33）は「補助あり」「フォーム崩れ」を出さない（構造と自由文が二重になる・F10）。既存のメモの文字は変えない
-          MEMO_PRESETS.filter(function (tx) { return !extOk() || MEMO_STRUCTURED.indexOf(tx) < 0; }).forEach(function (tx) {
-            chips.appendChild(el('button', { type: 'button', text: tx, onclick: function () {
-              var v = String(s.note || '').trim();
-              if (v.indexOf(tx) >= 0) return;
-              s.note = (v ? v + '・' : '') + tx; if (s.note.length > 200) s.note = s.note.slice(0, 200);
-              mi.value = s.note; save();
-            } }));
-          });
-          blk.appendChild(el('div', { class: 'k-setnote' }, [mi, chips,
-            noteHint(),   // 設計78：お客様に見えるときは「お客様に見えます」＋?（見せたくないことは社内メモへ・健康のこと）
+          //   2026-12-04d 案A：入力1行＋補助・無理やり・ドロップ＋の1行だけ（定型のボタン・欄の下の注意書きはやめ、注意は placeholder に・I55）
+          //   ★お客様に見えるとき（setNoteMember）だけ「お客様に見えます」＋? を残す（誰が読むかの印＝設計78）
+          blk.appendChild(el('div', { class: 'k-setnote' }, [mi,
+            cur.setNoteMember === true ? noteHint() : null,
             extPanel(it, s, ei, si)]));   // 2026-12-03 オーナー：✎ の中に「このセットを消す」は置かない＝セットの行を左へ滑らせて消す（最後の1セットは種目ごと・設計79）
         }
         if (rOn() && rest.pos && rest.pos.ei === ei && rest.pos.si === si) { blk.appendChild(restBar); placed = true; }   // ★休憩の帯は✓を押したセットの真下（2026-11-05 オーナー：スクロールが煩わしい）
@@ -5907,9 +5903,9 @@
       var fz = el('button', { type: 'button', class: 'k-rtg', 'aria-pressed': s.forced === true ? 'true' : 'false', 'aria-label': n + 'セット目を無理やりにする', text: '無理やり', onclick: function () {
         if (s.forced === true) delete s.forced; else s.forced = true; save(); draw();
       } });
-      var box = el('div', { class: 'k-extpanel', style: 'margin-top:8px;' }, [
-        el('div', { class: 'k-extrow' }, [el('span', { style: 'font-size:13px;', text: '補助 ＋' }), ai, el('span', { style: 'font-size:13px;', text: '回' }), fz]),
-        helpRow(el('span', { class: 'k-sub', text: '数え方' }), '補助は回数に足しません。ドロップは本セットに含まれます', 'k-exthelp')]);
+      //   2026-12-04d 案A：［補助 ＿回］［無理やり］［ドロップ＋］を1行に（「数え方」の行はやめた）。足したドロップの段はこの行の下
+      var row = el('div', { class: 'k-extrow k-extone' }, [el('span', { style: 'font-size:13px;', text: '補助' }), ai, el('span', { style: 'font-size:13px;', text: '回' }), fz]);
+      var box = el('div', { class: 'k-extpanel', style: 'margin-top:8px;' }, [row]);
       (Array.isArray(s.drops) ? s.drops : []).forEach(function (d, k) {
         var lb = n + 'セット目のドロップ' + (k + 1) + '段目の';
         var wi = numInput(d.w, 'kg', lb + '重量', function (v) { d.w = v; }); wi.onchange = function () { draw(); };
@@ -5920,7 +5916,7 @@
             s.drops.splice(k, 1); if (!s.drops.length) delete s.drops; save(); draw();
           } })]));
       });
-      if (!s.drops || s.drops.length < DROPS_MAX) box.appendChild(el('button', { type: 'button', class: 'k-dropadd', text: 'ドロップを足す', 'aria-label': n + 'セット目にドロップを足す', onclick: function () {
+      if (!s.drops || s.drops.length < DROPS_MAX) row.appendChild(el('button', { type: 'button', class: 'k-dropadd', text: 'ドロップ＋', 'aria-label': n + 'セット目にドロップを足す', onclick: function () {
         if (totalSets(D.items) >= TR_TOTAL) { window.alert('1回の記録は合計60セットまでです（ドロップも1つと数えます）。'); return; }
         if (!Array.isArray(s.drops)) s.drops = [];
         s.drops.push({ w: '', r: '' }); save(); draw();

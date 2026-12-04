@@ -305,10 +305,10 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
   R(w).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
   const chips = [...R(w).querySelectorAll('.k-memochips button')].map((x) => x.textContent);
-  ok('M9-0 よく使うメモから「補助あり」「フォーム崩れ」を外す（33 のとき）', !chips.includes('補助あり') && !chips.includes('フォーム崩れ') && chips.includes('余裕あり'), chips.join(','));
+  ok('M9-0 定型のメモのボタンは出さない（2026-12-04d 案A）', chips.length === 0, chips.join(','));
   const ai = R(w).querySelector('input[aria-label="1セット目の補助の回数"]'); ai.value = '3'; ai.oninput(); ai.onchange(); await settle();
   R(w).querySelector('button[aria-label="1セット目を無理やりにする"]').click(); await settle();
-  btn(R(w), 'ドロップを足す').click(); await settle();
+  btn(R(w), 'ドロップ＋').click(); await settle();
   const dw = R(w).querySelector('input[aria-label="1セット目のドロップ1段目の重量"]'); dw.value = '20'; dw.oninput(); dw.onchange(); await settle();
   const dr = R(w).querySelector('input[aria-label="1セット目のドロップ1段目の回数"]'); dr.value = '8'; dr.oninput(); dr.onchange(); await settle();
   ok('M9-1 印：＋補助3　ドロップ 20kg × 8　無理（ダイアログなし）', R(w).querySelector('.k-marks').textContent === '＋補助3　ドロップ 20kg × 8　無理' && w.confirms === 0, R(w).querySelector('.k-marks') && R(w).querySelector('.k-marks').textContent);
