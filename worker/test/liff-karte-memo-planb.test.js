@@ -148,6 +148,19 @@ for (const [label, mem] of [['次回までにの3つ目だけ', { message: '', t
   const tr = w.sent.filter((b) => b.action === 'k_addTraining');
   ok('B4-4 tags に載る', tr.length === 1 && JSON.stringify(tr[0].member.tags) === '["脚","尻"]', tr[0] && JSON.stringify(tr[0].member));
 }
+// ---- B8 関門③（オーナー決定）：お客様へのタブの中だけ常に見える1行 ----
+{
+  const w = boot();
+  seed(w, ITEM());
+  await openRecord(w);
+  const warn = () => [...R(w).querySelectorAll('.k-memocard .k-memwarn')];
+  ok('B8-1 ★社内のタブを見ている間はその1行が見えない', warn().length === 1 && !shown(warn()[0]) && !R(w).querySelector('.k-internal').textContent.includes('痛み・診断・社内のことは書かない'));
+  tab(w, 'mem').click();
+  const ta = R(w).querySelector('textarea[aria-label="お客様へ"]');
+  ok('B8-2 ★お客様へのタブを開くと「痛み・診断・社内のことは書かない」が欄の真下に見える', shown(warn()[0]) && warn()[0].textContent === '痛み・診断・社内のことは書かない' && ta.nextElementSibling === warn()[0] && R(w).querySelector('.k-member').contains(warn()[0]));
+  typeIn(w, ta, '架空の文');
+  ok('B8-3 書き始めても消えない（placeholder と違う）', shown(warn()[0]));
+}
 // ---- B5 描き直すと社内から（お客様へを覚えない） ----
 {
   const w = boot();

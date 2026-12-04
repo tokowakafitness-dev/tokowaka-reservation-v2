@@ -215,7 +215,7 @@ let w3;
   const w = boot();
   seed(w, [{ exercise: 'プランク', sets: [] }]);
   await openRecord(w);
-  ok('L6-1 記録の画面に「数字の無い種目は…」「セッション中にそのまま書けます」「保存するとお客様の画面にそのまま出ます」が無い', !R(w).textContent.includes('数字の無い種目は') && !R(w).textContent.includes('セッション中にそのまま') && !R(w).textContent.includes('保存するとお客様の画面にそのまま出ます') && !R(w).textContent.includes('痛み・診断・社内のことは書かない') && R(w).querySelector('textarea[aria-label="お客様へ"]').getAttribute('placeholder').includes('痛み・診断・社内のことは書かない'));
+  ok('L6-1 記録の画面に「数字の無い種目は…」「セッション中にそのまま書けます」「保存するとお客様の画面にそのまま出ます」が無い', !R(w).textContent.includes('数字の無い種目は') && !R(w).textContent.includes('セッション中にそのまま') && !R(w).textContent.includes('保存するとお客様の画面にそのまま出ます') && R(w).querySelector('.k-member .k-memwarn').textContent === '痛み・診断・社内のことは書かない' && R(w).querySelector('textarea[aria-label="お客様へ"]').getAttribute('placeholder').includes('痛み・診断・社内のことは書かない'));
 }
 
 console.log(`liff-karte-less-text: ${pass} passed, ${fail} failed`);

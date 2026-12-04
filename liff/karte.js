@@ -1712,6 +1712,7 @@
   //   設計83（案B）：健康の帯は外し、欄の中（placeholder）と見出しの ? に置く（I55・セットのメモと同じ型）
   var MEMO_PH_INT = '話した内容・次回の課題（痛み・服薬は「注意すること」へ）';
   var MEMO_PH_MEM = '例：スクワットが前回より深くしゃがめていました（痛み・診断・社内のことは書かない）';
+  var MEM_WARN = '痛み・診断・社内のことは書かない';   // 設計83 関門③：お客様へのタブの中だけ常に見える1行
   var NOTE_PH = '話した内容・やったこと（痛み・服薬は「注意すること」へ）';
   var NEXT_PH = '次回やること（痛み・服薬は「注意すること」へ）';
   var IMP_PH = '痛み・診断・服薬は入れない（「注意すること」へ）\n\n9/18\nヒップリフト\n30×10 50×10+5';
@@ -6178,7 +6179,9 @@
     drawDayTags(); drawDayOpen();
     //   ★社内＝灰・お客様＝ネイビーの淡（設計35 C2）。見た目で取り違えないように色を分ける
     var pInt = el('div', { class: 'k-card k-internal', role: 'tabpanel', 'aria-label': '社内', style: 'display:flex;flex-direction:column;gap:8px;background:#f0f3f7;border-color:#e3e8ee;box-shadow:none;padding:10px;margin:0;' }, [memoTa, memoTags]);
-    var pMem = el('div', { class: 'k-card k-member', role: 'tabpanel', 'aria-label': 'お客様へ（見えます）', style: 'display:flex;flex-direction:column;gap:8px;background:#edf2fb;border-color:#d2ddf0;padding:10px;margin:0;' }, [mTa, mCount, todoBox, todoAdd,
+    var pMem = el('div', { class: 'k-card k-member', role: 'tabpanel', 'aria-label': 'お客様へ（見えます）', style: 'display:flex;flex-direction:column;gap:8px;background:#edf2fb;border-color:#d2ddf0;padding:10px;margin:0;' }, [mTa,
+      //   設計83 関門③（2026-12-04 オーナー決定）：お客様へのタブの中だけ、欄の真下に常に見える1行（社内のタブには出さない）
+      el('div', { class: 'k-sub k-memwarn', style: 'margin:0;font-size:12px;color:var(--k-warn);', text: MEM_WARN }), mCount, todoBox, todoAdd,
       el('div', { class: 'k-qrow k-dayrow2', style: 'gap:8px;' }, [el('span', { style: 'flex:none;font-size:13px;font-weight:700;color:var(--k-acc);', text: '日のタグ' }), dayPicked, dayBtn]), dayTags]);
     var memoTab = 'int';
     var tInt = el('button', { type: 'button', role: 'tab', class: 'k-mtab', 'data-tab': 'int', 'data-nodirty': '1', onclick: function () { memoTab = 'int'; drawMemoTabs(); } });
