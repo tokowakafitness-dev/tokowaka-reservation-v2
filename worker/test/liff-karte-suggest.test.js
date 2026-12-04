@@ -272,7 +272,7 @@ async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb
   await openRecord(w);
   const sb = R(w).querySelector('.k-start');
   const b3 = sb ? [...sb.querySelectorAll('button.k-startbtn')] : [];
-  ok('G9 ★0件：「どう始めますか？」と3つ（前回の記録から／メモ・音声から／手動で入れる）を縦に・44px 以上', !!sb && sb.textContent.includes('どう始めますか？') && JSON.stringify(b3.map((b) => b.textContent)) === '["前回の記録から","メモ・音声から","手動で入れる"]' && b3.every((b) => parseInt(b.style.minHeight, 10) >= 44), JSON.stringify(b3.map((b) => b.textContent)));
+  ok('G9 ★0件：「どう始めますか？」と3つ（前回の記録から／音声・メモから取り込む／手動で入れる・設計83）を縦に・44px 以上', !!sb && sb.textContent.includes('どう始めますか？') && JSON.stringify(b3.map((b) => b.textContent)) === '["前回の記録から","音声・メモから取り込む","手動で入れる"]' && b3.every((b) => parseInt(b.style.minHeight, 10) >= 44), JSON.stringify(b3.map((b) => b.textContent)));
   ok('G9 0件のときは下の「追加で取り込む」「前回から写す」を出さない・「＋ 種目を足す」も隠す', !R(w).querySelector('.k-more button') && !shown(w, btn(R(w), '＋ 種目を足す')));
   btn(sb, '手動で入れる').click(); await settle();
   //   設計80：「手動で入れる」も全画面のシート。開いた直後はキーボードを出さない（2026-11-27 の［← 始め方に戻る］はシートの［×］に置き換え）
@@ -289,7 +289,7 @@ async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb
   const pb = R(w).querySelector('.k-start button.k-pickgo');
   ok('G9 過去の記録が無ければ「前回の記録から」は押せない（理由つき）', !!pb && pb.disabled === true && pb.textContent.includes('過去の記録がありません'));
   R(w).querySelector('.k-start button.k-impgo').click(); await settle();
-  ok('G9 ★「メモ・音声から」で取り込みの画面へ', R(w).querySelector('.k-entrytitle').textContent === 'メモから取り込む');
+  ok('G9 ★「音声・メモから取り込む」で同じ名前の取り込みの画面へ（設計83）', R(w).querySelector('.k-entrytitle').textContent === '音声・メモから取り込む');
 }
 // ---- G9b 0件 → 手動で入れる → 種目を足す：今どおり1件以上の表示に移る（始め方・戻るは消える）----
 {
@@ -309,7 +309,7 @@ async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb
   seed(w, ITEMS());
   await openRecord(w);
   const vb = [...R(w).querySelectorAll('button.k-voicelog')];
-  ok('G10 ★1件以上：始め方の3つは出さない・上に［音声でセッションログを残す］が1つ（48px）', !R(w).querySelector('.k-start button.k-startbtn') && vb.length === 1 && vb[0].textContent.indexOf('音声でセッションログを残す') === 0 && parseInt(vb[0].style.minHeight, 10) >= 48 && !!(vb[0].compareDocumentPosition(R(w).querySelector('[data-ei="0"]')) & w.Node.DOCUMENT_POSITION_FOLLOWING));
+  ok('G10 ★1件以上：始め方の3つは出さない・上に［音声・メモから取り込む］が1つ（48px・設計83）', !R(w).querySelector('.k-start button.k-startbtn') && vb.length === 1 && vb[0].textContent === '音声・メモから取り込む' && parseInt(vb[0].style.minHeight, 10) >= 48 && !!(vb[0].compareDocumentPosition(R(w).querySelector('[data-ei="0"]')) & w.Node.DOCUMENT_POSITION_FOLLOWING));
   ok('G10 ★下に「＋ 音声・メモを追加で取り込む」「前回から写す」が無い', !R(w).querySelector('.k-more button') && !R(w).querySelector('button.k-pickgo') && !!btn(R(w), '＋ 種目を足す'));
   ok('G10 ★休憩タイマー・終了音の切り替えは出さない', ![...R(w).querySelectorAll('button')].some((b) => /^(休憩タイマー|終了音)/.test(b.textContent)) && !R(w).querySelector('select[aria-label$="の休憩の秒数"]'));
   vb[0].click(); await settle();

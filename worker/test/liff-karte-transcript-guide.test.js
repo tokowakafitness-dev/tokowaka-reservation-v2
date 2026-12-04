@@ -128,7 +128,7 @@ for (const [label, cfg, want] of [
   await openImport(w);
   const inp = R(w).querySelector('input[type=file]');
   inp.click = () => {};
-  btn(R(w), 'ファイルを添付').click();
+  R(w).querySelector('button.k-attach').click();
   const f = new w.File([new Uint8Array(Buffer.from(HEAD + '\nスクワット 30キロで10回', 'utf8'))], 'a.txt', { type: 'text/plain' });
   let sel = [f];
   Object.defineProperty(inp, 'files', { get: () => sel, configurable: true });
@@ -143,7 +143,7 @@ for (const [label, cfg, want] of [
   await openImport(w2);
   const inp2 = R(w2).querySelector('input[type=file]');
   inp2.click = () => {};
-  btn(R(w2), 'ファイルを添付').click();
+  R(w2).querySelector('button.k-attach').click();
   const f2 = new w2.File([new Uint8Array(Buffer.from(HEAD + '\nスクワット 30キロで10回\na\nb\n' + HEAD, 'utf8'))], 'a.txt', { type: 'text/plain' });
   let sel2 = [f2];
   Object.defineProperty(inp2, 'files', { get: () => sel2, configurable: true });

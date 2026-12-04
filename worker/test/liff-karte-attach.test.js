@@ -73,7 +73,7 @@ async function openImport(w) {
 const utf8 = (s) => new Uint8Array(Buffer.from(s, 'utf8'));
 //   ファイルを選ぶ：ボタンを押す（入力を開く）→ 選んだファイルを入れて change
 async function attach(w, bytes, name, type, opt = {}) {
-  const b = btn(R(w), 'ファイルを添付');
+  const b = R(w).querySelector('button.k-attach');
   let clicked = 0;
   const inp = R(w).querySelector('input[type=file]');
   inp.click = () => { clicked++; };
@@ -94,13 +94,13 @@ async function attach(w, bytes, name, type, opt = {}) {
 {
   const { w } = boot();
   await openImport(w);
-  const b = btn(R(w), 'ファイルを添付（文字起こしの .txt）');
+  const b = R(w).querySelector('button.k-attach');
   const inp = R(w).querySelector('input[type=file]');
-  //   設計65 関門②：貼り付け欄の真下は健康の1行（MODEL I55）、その次が添付のボタン
-  ok('T1-1 貼り付け欄の真下に健康の1行・その直後に添付のボタン（高さ48px・幅いっぱいの k-btn）', !!b && TA(w).nextElementSibling && TA(w).nextElementSibling.classList.contains('k-note-hint') && TA(w).nextElementSibling.nextElementSibling === b && /min-height:\s*48px/.test(b.getAttribute('style')) && b.classList.contains('k-btn'));
+  //   設計83：添付は貼り付け欄の右（同じ行の右の列・読み上げの名前は「ファイルを添付（文字起こしの .txt）」）。健康の1行（I55）は欄の中（placeholder）と ?
+  ok('T1-1 ★添付のボタンは貼り付け欄の右の列（k-impin の中・欄の次の列）・名前つき・健康の言葉は欄の placeholder', !!b && TA(w).nextElementSibling && TA(w).nextElementSibling.classList.contains('k-impside') && TA(w).nextElementSibling.contains(b) && TA(w).parentNode.classList.contains('k-impin') && b.getAttribute('aria-label') === 'ファイルを添付（文字起こしの .txt）' && b.classList.contains('k-btn') && /痛み・診断・服薬は入れない（「注意すること」へ）/.test(TA(w).getAttribute('placeholder')));
   ok('T1-2 ファイルの入力は隠し、受け付けは .txt/.srt/.vtt/text/plain だけ（音声を出さない）', !!inp && inp.style.display === 'none' && inp.getAttribute('accept') === '.txt,.srt,.vtt,text/plain');
   //   設計65：注記は見出しの ? の中（開くと出る）・AI のボタンの直下の「外部へ送る」1行は常に出る
-  ok('T1-3 ★注記：端末の中で読むだけ・どこにも送らない・音声は使えない（? の中）・「外部のAI（Anthropic）へ送ります」の1行は残る', !R(w).textContent.includes('音声のファイルは使えません') && (() => { R(w).querySelector('.k-imphelp .k-q').click(); const t = (R(w).querySelector('.k-imphelp .k-qbody') || {}).textContent || ''; return t.includes('添付したファイルは端末の中だけで読み、どこにも送りません') && t.includes('音声のファイルは使えません'); })() && R(w).textContent.includes('外部のAI（Anthropic）へ送ります'));
+  ok('T1-3 ★注記：端末の中で読むだけ・どこにも送らない・音声は使えない（? の中）・「外部のAI（Anthropic）へ送ります」の1行は残る', !R(w).textContent.includes('音声のファイルは使えません') && (() => { R(w).querySelector('.k-imphelp .k-q').click(); const t = (R(w).querySelector('.k-imphelpbody .k-qbody') || {}).textContent || ''; return t.includes('添付したファイルは端末の中だけで読み、どこにも送りません') && t.includes('音声のファイルは使えません'); })() && R(w).textContent.includes('外部のAI（Anthropic）へ送ります'));
   const clicked = await attach(w, utf8('スクワット\n30×10'), 'a.txt', 'text/plain');
   ok('T1-4 ボタンがファイルの選択を開く', clicked === 1);
 }

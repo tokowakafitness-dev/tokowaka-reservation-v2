@@ -98,7 +98,7 @@ const aiSends = (sent) => sent.filter((x) => x.body.action === 'k_aiDraft');
   const { w } = boot({ cfg: { ai: false } });
   await openImport(w);
   //   設計65：「何も送りません」は見出しの ? の中（開くと出る）。帯には説明を出さない
-  ok('L1-1 ★aiDraft が偽ならボタンを出さない・外部へ送る1行も無い・「端末の中だけ」は ? の中', !btn(R(w), 'AIで振り分ける') && !R(w).querySelector('.k-aiexplain') && !R(w).textContent.includes('この画面からは何も送りません') && (() => { R(w).querySelector('.k-imphelp .k-q').click(); return (R(w).querySelector('.k-imphelp .k-qbody') || {}).textContent.includes('端末の中だけで読み、どこにも送りません'); })());
+  ok('L1-1 ★aiDraft が偽ならボタンを出さない・外部へ送る1行も無い・「端末の中だけ」は ? の中', !btn(R(w), 'AIで振り分ける') && !R(w).querySelector('.k-aiexplain') && !R(w).textContent.includes('この画面からは何も送りません') && (() => { R(w).querySelector('.k-imphelp .k-q').click(); return (R(w).querySelector('.k-imphelpbody .k-qbody') || {}).textContent.includes('端末の中だけで読み、どこにも送りません'); })());
   const b = boot();
   await openImport(b.w);
   const ab = btn(R(b.w), 'AIで振り分ける');
