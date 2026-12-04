@@ -259,7 +259,7 @@ async function openImport(w) { await openRecord(w); R(w).querySelector('button.k
   const { w } = boot({ aiDraft: true, aiConsent: 'agreed' });
   await openImport(w);
   const ai = btn(R(w), 'AIで振り分ける'), rd = btn(R(w), '読み取る');
-  ok('U6 ★AI が使えて同意あり：「AIで振り分ける」が塗り・「読み取る」が枠', !!ai && !!rd && !ai.classList.contains('out') && ai.classList.contains('k-btn') && rd.classList.contains('out'), (ai && ai.className) + ' / ' + (rd && rd.className));
+  ok('U6 ★AI が使えて同意あり：主ボタンは「AIで振り分ける」1つ（塗り）・「読み取る（送らずに端末の中で）」は文字のリンクで外部へ送る1行の下（設計83）', !!ai && !!rd && !ai.classList.contains('out') && ai.classList.contains('k-btn') && rd.classList.contains('k-link') && !rd.classList.contains('k-btn') && rd.textContent === '読み取る（送らずに端末の中で）' && R(w).querySelectorAll('.k-savebar .k-btn').length === 1 && !!(R(w).querySelector('.k-aiexplain').compareDocumentPosition(rd) & 4), (ai && ai.className) + ' / ' + (rd && rd.className));
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]');
   ok('U6 ★入力欄は6行', !!ta && ta.getAttribute('rows') === '6');
 }

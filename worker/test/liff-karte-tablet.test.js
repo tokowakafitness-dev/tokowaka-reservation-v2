@@ -43,7 +43,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone)\b/.test(sel));   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread)\b/.test(sel));   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });

@@ -212,7 +212,7 @@ async function toReview(w, entrySel, text) {
   R(w).querySelector('button.k-rvput').click(); await nav();
   const pe = R(w).querySelector('.k-rvperr'), go = R(w).querySelector('button.k-rvput');
   ok('V7 ★理由が帯の中・ボタンの上に出る（role=alert）', !!pe && barOf(w).contains(pe) && pe.getAttribute('role') === 'alert' && before(pe, go) && pe.textContent.indexOf('前回の保存の結果を確かめるまで取り込めません') === 0, pe && pe.textContent);
-  ok('V7 確認画面のまま（下書きは変えない）', R(w).querySelector('.k-entrytitle').textContent === 'メモから取り込む' && !!R(w).querySelector('.k-rvex'));
+  ok('V7 確認画面のまま（下書きは変えない）', R(w).querySelector('.k-entrytitle').textContent === '音声・メモから取り込む' && !!R(w).querySelector('.k-rvex'));
   delete T.memoPending; T.items = [{ exercise: 'ラットプルダウン', sets: [] }]; w.localStorage.setItem(DKEY, JSON.stringify(T));
   R(w).querySelector('button.k-rvput').click(); await nav();
   ok('V7 原因が解けたら押せて「後ろに足す」へ・★前の理由は残さない', !!btn(R(w), 'いまの入力の後ろに足す') && !R(w).textContent.includes('前回の保存の結果を確かめるまで'));

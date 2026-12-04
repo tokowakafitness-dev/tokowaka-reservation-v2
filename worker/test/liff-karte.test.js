@@ -1121,7 +1121,7 @@ ok('20-3 ★見分けやすさ：入力の枠は白地に3:1以上（#8692a6）�
   const back = root.querySelector('.k-entryhead .k-back');
   const bcs = back && w.getComputedStyle(back);
   ok('21-1 ★見出しの左に戻る矢印（ネイビーの帯の上で見える＝背景は透明・矢印は白）', !!back && back.textContent === '←' && bcs.backgroundColor !== 'rgb(255, 255, 255)' && bcs.color === 'rgb(255, 255, 255)', bcs && (bcs.backgroundColor + ' / ' + bcs.color));
-  ok('21-2 ★今日の記録の中に指導メモ（社内メモ・お客様には見えません・タグは最初「トレーニング」）', !root.textContent.includes('セッション中にそのまま書けます') && [...root.querySelectorAll('.k-sub')].some((x) => x.textContent === '指導メモ') && !!root.querySelector('textarea[aria-label="社内メモ"]') && root.textContent.includes('お客様には見えません') && root.querySelector('.k-pill.on').textContent === 'トレーニング');
+  ok('21-2 ★今日の記録の中に「メモ」カード（設計83：タブの社内が開いて社内メモ・? にお客様には見えません・タグは最初「トレーニング」）', !root.textContent.includes('セッション中にそのまま書けます') && !!root.querySelector('.k-memocard .k-mtab.on[data-tab="int"]') && !!root.querySelector('textarea[aria-label="社内メモ"]') && (() => { root.querySelector('.k-memohelp .k-q').click(); const t = (root.querySelector('.k-memohelp .k-qbody') || {}).textContent || ''; root.querySelector('.k-memohelp .k-q').click(); return t.includes('社内メモはお客様には見えません'); })() && root.querySelector('.k-internal .k-pill.on').textContent === 'トレーニング');
   await fromPrev(root);
   root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   const ta = root.querySelector('textarea[aria-label="社内メモ"]');

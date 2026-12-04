@@ -275,8 +275,8 @@ function fillMember(w, root, msg, todo, tags) {
   });
   let root = await openForm(w);
   const mc = root.querySelector('.k-member'), ic = root.querySelector('.k-internal');
-  ok('6-1 ★お客様に見える欄：見出しに「お客様に見えます」・ネイビーの淡・社内メモは灰で分ける', !!mc && mc.textContent.includes('お客様に見える欄') && mc.textContent.includes('お客様に見えます') && /#edf2fb|237, 242, 251/.test(mc.style.background) && !!ic && /#f0f3f7|240, 243, 247/.test(ic.style.background));
-  ok('6-2 お客様へ（400字）・次回までに3行・日のタグ12個', root.querySelector('textarea[aria-label="お客様へ"]').maxLength === 400 && root.querySelectorAll('input[aria-label^="次回までに"]').length === 3 && mc.querySelectorAll('.k-pill').length === 12);
+  ok('6-1 ★お客様に見える欄：タブ「お客様へ（見えます）」の中身（aria-label も同じ・設計83）・ネイビーの淡・社内メモは灰で分ける', !!mc && mc.getAttribute('aria-label') === 'お客様へ（見えます）' && root.querySelector('.k-mtab[data-tab="mem"]').textContent.indexOf('お客様へ（見えます）') === 0 && /#edf2fb|237, 242, 251/.test(mc.style.background) && !!ic && /#f0f3f7|240, 243, 247/.test(ic.style.background));
+  ok('6-2 お客様へ（400字）・次回までに3行・日のタグ12個', root.querySelector('textarea[aria-label="お客様へ"]').maxLength === 400 && root.querySelectorAll('input[aria-label^="次回までに"]').length === 3 && mc.querySelectorAll('.k-daytags .k-pill').length === 12);
   ok('6-3 押す場所は44px（入力・タグ）', /min-height: ?44px/.test(root.querySelector('input[aria-label^="次回までに"]').style.cssText) && /\.k-pill\{min-height:44px/.test(KSRC));
   //   セットだけ＝member を付けない
   await withSet(w, root);
@@ -302,9 +302,9 @@ function fillMember(w, root, msg, todo, tags) {
   ok('6-8 ★応答に mnoteId が無い＝「お客様の欄は保存されていません」・欄は下書きに残す・セットは保存済み', w.alerts.some((a) => a.includes('お客様の欄は保存されていません')) && !!d && d.member && d.member.message === '残したい' && d.items.length === 0 && !d.pending && !root.textContent.includes('お客様に見える欄も保存しました'), JSON.stringify(d));
   //   日のタグは6つまで
   root = await openForm(w);
-  const pills = [...root.querySelectorAll('.k-member .k-pill')];
+  const pills = [...root.querySelectorAll('.k-member .k-daytags .k-pill')];
   pills.slice(0, 7).forEach((b) => b.click());
-  ok('6-9 日のタグは6つまで（7つ目は知らせて選ばない）', root.querySelectorAll('.k-member .k-pill.on').length === 6 && w.alerts.some((a) => a.includes('6つまで')));
+  ok('6-9 日のタグは6つまで（7つ目は知らせて選ばない）', root.querySelectorAll('.k-member .k-daytags .k-pill.on').length === 6 && w.alerts.some((a) => a.includes('6つまで')));
   w.KarteUI.close && w.KarteUI.close();
 }
 {

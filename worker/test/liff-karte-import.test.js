@@ -105,7 +105,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   let ops = 0;
   await openForm(w);
   R(w).querySelector('button.k-impgo').click(); ops++; await settle();
-  ok('M1-0 取り込みの画面（専用の画面・履歴は trimport）', R(w).querySelector('.k-entrytitle').textContent === 'メモから取り込む' && w.history.state.sub === 'trimport');
+  ok('M1-0 取り込みの画面（専用の画面・履歴は trimport）', R(w).querySelector('.k-entrytitle').textContent === '音声・メモから取り込む' && w.history.state.sub === 'trimport');
   paste(w, P1); ops++;
   btn(R(w), '読み取る').click(); ops++; await nav();
   //   設計56（CEO 判断）：日付の文だけでは確認画面で止めない＝記録の画面に戻った直後の上の1行で知らせる
