@@ -417,7 +417,8 @@ await snapshot();
   const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   const ui = readFileSync(new URL('../../liff/pay.js', import.meta.url), 'utf8');
   const live = (re) => toml.split('\n').filter((l) => !/^\s*#/.test(l) && re.test(l));
-  ok('wrangler.toml：PAY = "on" がちょうど1行', live(/^\s*PAY\s*=/).length === 1 && live(/^PAY = "on"$/).length === 1, JSON.stringify(live(/^\s*PAY\s*=/)));
+  //   ★2026-12-04 off に戻した（支払いの写しが D1 の1日の書き込み枠を食った）。on に戻すのは「変わったときだけ送る」を入れた後
+  ok('wrangler.toml：PAY = "off" がちょうど1行（2026-12-04 D1 の書き込み枠のため一旦止める）', live(/^\s*PAY\s*=/).length === 1 && live(/^PAY = "off"$/).length === 1, JSON.stringify(live(/^\s*PAY\s*=/)));
   ok('wrangler.toml：PAY_TRAINER は書かない（オーナー以外は 503）', live(/^\s*PAY_TRAINER\s*=/).length === 0);
   ok('liff/pay.js：PAY_UI_ON は false のまま（?pay=1 の端末だけ）', /^\s*var PAY_UI_ON = false;\s*$/m.test(ui) && !/PAY_UI_ON\s*=\s*true/.test(ui));
 }
