@@ -49,7 +49,7 @@ const ctx = world();
 const raw = ctx._ejRun('remaining', { payP1: true });
 const body = JSON.parse(raw.slice(raw.indexOf('\n') + 1));
 const col = body.method.columns[0];
-ok('入口（remaining {payP1}）から版の印つきで返る', /^\[job 2026-12-01a/.test(raw));
+ok('入口（remaining {payP1}）から版の印つきで返る', /^\[job [^\]]*2026-12-01a remaining \{payP1\}/.test(raw));
 ok('「支払」を含む見出しの列が1つ', body.method.columnCount === 1 && col.header === 'お支払い方法', JSON.stringify(body.method));
 ok('値ごとの件数', JSON.stringify(col.counts) === JSON.stringify([{ v: 'カード継続', n: 2 }, { v: '振込', n: 1 }]), JSON.stringify(col.counts));
 ok('名前らしい・メール・電話・長い自由文は伏せて数だけ', col.masked.name === 1 && col.masked.mail === 1 && col.masked.number === 1 && col.masked.long === 1, JSON.stringify(col.masked));

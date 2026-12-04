@@ -203,6 +203,10 @@ function ok(name, cond, extra) { cond ? pass++ : (fail++, console.log(`❌ ${nam
     return last === '' || last === '—';
   });
   //   ★I15（機密）だけは検査を書けない（人の運用）。それ以外は必須。
+  //   ★設計69 の I-BK*（予約の正本の形）も空欄を許さない
+  const bk = DOC.split('\n').filter((l) => /^\| I-BK\d+b? \|/.test(l));
+  ok('⑤設計69 の不変条件 I-BK が表にある', bk.length >= 13, `${bk.length}件`);
+  ok('⑤★I-BK の行は全部「守っている検査」がある', bk.every((l) => { const c = l.split('|').map((x) => x.trim()); const last = c[c.length - 2] || ''; return last !== '' && last !== '—'; }));
   ok('⑤★検査が紐付いていない不変条件は1つだけ（機密の運用）',
      noTest.length <= 1,
      `空欄: ${noTest.map((l) => l.split('|')[1].trim()).join(', ')}`);

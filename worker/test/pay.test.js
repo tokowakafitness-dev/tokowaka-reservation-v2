@@ -55,8 +55,8 @@ async function snapshot(opts = {}) {
   const expect = { m: members.size, r: crs.length, x: 3 };
   if (opts.lieExpect) expect.r += 1;
   const half = Math.ceil(rows.length / 2);
-  const a = await gas('/pay/snapshot', { batchId: batch, expect, rows: rows.slice(0, half), final: false });
-  if (opts.stopMidway) return a;
+  const a = await gas('/pay/snapshot', { batchId: batch, expect, ...(opts.fp ? { fp: opts.fp } : {}), rows: rows.slice(0, half), final: false });
+  if (opts.stopMidway || a.reused) return a;
   return gas('/pay/snapshot', { batchId: batch, rows: rows.slice(half), final: true });
 }
 const lineOf = (list, cid, kind) => { const c = list.customers.find((x) => x.customerId === cid); return c ? c.lines.find((l) => !kind || l.kind === kind) : null; };
@@ -131,6 +131,57 @@ L = await owner();
 ok('スナップショットにあるのに写しに無い → C1 は check（snapshot_mismatch）・一覧から消えない', !!lineOf(L, 'C1') && lineOf(L, 'C1').state === 'check' && lineOf(L, 'C1').reasons.includes('snapshot_mismatch'), JSON.stringify(lineOf(L, 'C1')));
 ok('そのとき C1 は unpaid に数えない', L.header.unpaid === 3, JSON.stringify(L.header));
 putRow('C1#1', 'C1', { freq: 4, price: 16500 });
+
+// ---------------- T3d 設計75 §16：中身が同じなら印だけ進める（D1 の書き込み枠） ----------------
+{
+  const FA = 'a'.repeat(64), FB = 'b'.repeat(64);
+  const cnt = () => q1('SELECT COUNT(*) AS n FROM pay_snapshot_rows').n;
+  const st = (k) => { const r = q1(`SELECT synced_at FROM sync_state WHERE key = '${k}'`); return r ? Number(r.synced_at) : null; };
+  const s1 = await snapshot({ fp: FA });
+  const b1 = batch;
+  ok('§16 指紋つきの最初の回は今までどおり入れて切り替える（データの回も同じ）', s1.final === true && !s1.reused && st('paySnapshot') === b1 && st('paySnapshotData') === b1, JSON.stringify(s1));
+  const rowsBefore = cnt();
+  const s2 = await snapshot({ fp: FA });
+  const b2 = batch;
+  ok('§16 同じ指紋の回は印だけ進める（行を入れない）', s2.reused === true && s2.data === b1 && st('paySnapshot') === b2 && st('paySnapshotData') === b1 && cnt() === rowsBefore, JSON.stringify(s2));
+  L = await owner();
+  ok('§16 印だけの回の後も門が通り・行はデータの回から読む（unpaid は前と同じ）', L.gate.ok === true && L.header.unpaid === 4 && lineOf(L, 'C1').state === 'unpaid', JSON.stringify({ g: L.gate, h: L.header }));
+  const s3 = await snapshot({ fp: FB });
+  const b3 = batch;
+  ok('§16 指紋が違えば入れて切り替える', !s3.reused && s3.stamped === b3 && st('paySnapshotData') === b3);
+  ok('§16 掃除は1つ前のデータの回（b1）を残す', q1('SELECT COUNT(*) AS n FROM pay_snapshot_batches WHERE batch_id = ?', b1).n === 1);
+  const s4 = await snapshot({ fp: FB, lieExpect: true });
+  ok('§16 指紋が同じでも期待の件数が違えば印だけにしない', !s4.reused, JSON.stringify(s4));
+  // 古い回の final が遅れて届く：印もデータの回も巻き戻さない・何も消さない
+  const nb = q1('SELECT COUNT(*) AS n FROM pay_snapshot_batches').n;
+  const late = await gas('/pay/snapshot', { batchId: b2 - 1, expect: { m: 0, r: 0, x: 0 }, rows: [], final: true });
+  ok('§16 古い回の final は切り替えない・消さない', late.ignored === 'OLDER_BATCH' && st('paySnapshotData') === b3 && q1('SELECT COUNT(*) AS n FROM pay_snapshot_batches WHERE batch_id IN (?, ?)', b1, b3).n === 2 && q1('SELECT COUNT(*) AS n FROM pay_snapshot_batches').n >= nb, JSON.stringify(late));
+  // データの回の行が欠けている（件数が合わない）なら印だけにしない
+  d.prepare('DELETE FROM pay_snapshot_rows WHERE batch_id = ? AND rowid IN (SELECT rowid FROM pay_snapshot_rows WHERE batch_id = ? LIMIT 1)').run(b3, b3);
+  const s5 = await snapshot({ fp: FB });
+  ok('§16 データの回の行が欠けていれば印だけにしない（入れ直す）', !s5.reused && s5.stamped === batch, JSON.stringify(s5));
+  // データの回の印が無い（§16 の前の形）なら、指紋が同じでも印だけにしない（印を進める条件で弾く）
+  const sp = await snapshot({ fp: 'c'.repeat(64) });
+  d.prepare(`DELETE FROM sync_state WHERE key = 'paySnapshotData'`).run();
+  const sq = await snapshot({ fp: 'c'.repeat(64) });
+  ok('§16 データの回の印が無ければ印だけにしない（入れ直す）', sp.stamped && !sq.reused && sq.stamped === batch && st('paySnapshotData') === batch, JSON.stringify(sq));
+  // final の競合（関門②）：データの回が既にこの回より新しい（同時に走った新しい回が先に勝った）→ 切り替えたと言わない・何も消さない
+  {
+    const B = Date.now() + (++S._n);
+    setSync(B);
+    d.prepare(`UPDATE sync_state SET synced_at = ? WHERE key = 'paySnapshotData'`).run(B + 10);
+    const nAll = q1('SELECT COUNT(*) AS n FROM pay_snapshot_batches').n;
+    await gas('/pay/snapshot', { batchId: B, expect: { m: 0, r: 0, x: 0 }, fp: 'd'.repeat(64), rows: [], final: false });
+    const lr = await gas('/pay/snapshot', { batchId: B, rows: [], final: true });
+    ok('§16 データの回を取れなかった final は LOST_RACE（stamped を返さない）・古い回を消さない', lr.ignored === 'LOST_RACE' && !lr.stamped && st('paySnapshotData') === B + 10 && q1('SELECT COUNT(*) AS n FROM pay_snapshot_batches').n === nAll + 1, JSON.stringify(lr));
+    d.prepare(`DELETE FROM sync_state WHERE key = 'paySnapshotData'`).run();   // 後の検査のため印の無い形へ戻す
+  }
+  // 指紋の形が違うものは指紋として扱わない
+  const s6 = await snapshot({ fp: 'XYZ' });
+  ok('§16 形の違う指紋は無視（入れて切り替える）', !s6.reused && s6.stamped === batch);
+  const s7 = await snapshot({ fp: 'XYZ' });
+  ok('§16 指紋の無い回の後は印だけにならない', !s7.reused);
+}
 
 // ---------------- トレーナーのポップアップ（PAY_TRAINER） ----------------
 //   ★PAY だけ on・PAY_TRAINER 未設定（2026-12-01 の本番の形）：トレーナー向けの5つは全部 503（オーナー以外に何も出ない）

@@ -453,7 +453,8 @@ for (const st of ['building', 'rejected']) {
      [byId.get('room').role, byId.get('room').effect, byId.get('room').trainerId],
      [CAL_ROLE.CAPACITY_B1, EV_KIND.ROOM_BUSY, null]);
   eq('列の名前と型（氏名・タイトルは無い）', Object.keys(byId.get('shiftA')).sort(),
-     ['allDay', 'calendarId', 'effect', 'endAt', 'eventId', 'reason', 'role', 'startAt', 'trainerId']);
+     ['allDay', 'calendarId', 'effect', 'endAt', 'eventId', 'reason', 'role', 'srcRid', 'startAt', 'trainerId']);
+  eq('★印の無い予定の srcRid は null（設計69 ⑥）', byId.get('shiftA').srcRid, null);
   eq('終日は1で返る', byId.get('allday').allDay, 1);
   ok('★氏名・タイトルを返さない', JSON.stringify(r).indexOf('title') < 0);
 }

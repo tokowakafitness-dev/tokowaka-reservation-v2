@@ -122,7 +122,7 @@ function _ejDateMs(text) {
 //   作業依頼の仕組み自体の版（★反映されたかを毎回の結果で見分けるため）。
 //     2026-10-09、PushToEdge.js の印を上げ忘れたために
 //     「反映済みの変更を未反映だと誤認」した。印は変更のたびに上げる。
-var LB_JOB_BUILD = '2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
+var LB_JOB_BUILD = '2026-12-04a quotaBuild {resv:export|reconcile|compare|owncopy|backfill|status|reset|truth}（設計69 S2）／2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
 
 function _ejRun(op, args) {
   return '[job ' + LB_JOB_BUILD + ']\n' + _ejRunInner(op, args);
@@ -214,7 +214,10 @@ function _ejRunInner(op, args) {
     //   args = { from:'2026-10', to:'2026-11', write:true }
     //   ★write を明示しない限り**書かない**（試すだけ）。
     //     枠はすべての残数の土台で、間違えると全員の残数が動く。
-    case 'quotaBuild':     return _ejScrub(quotaBuildText(args || {}));
+    //   設計69 S2：予約の正本を D1 へ移す前の取り込み・照合・比較・印の付け直し（args.resv）。
+    //     ★新しい op を足さない（許可一覧3か所を変えない）。quotaBuild は書き込みの op＝ScriptLock を持って走る（設計69 §3-5）
+    case 'quotaBuild':     if (args && args.resv) return _ejScrub(lbResvJob(args));
+                           return _ejScrub(quotaBuildText(args || {}));
     case 'pushAll':        return _ejScrub(pushToEdgeAllText());
     default: throw new Error('許可されていない作業です：' + op);
   }

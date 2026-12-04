@@ -95,7 +95,8 @@ SELECT a.generation   AS generation,
        e.reason       AS reason,
        e.start_at     AS start_at,
        e.end_at       AS end_at,
-       e.all_day      AS all_day
+       e.all_day      AS all_day,
+       e.src_rid      AS src_rid
   FROM calendar_active a
   LEFT JOIN calendar_snapshot s ON s.generation = a.generation
   LEFT JOIN calendar_events   e ON e.generation = a.generation
@@ -130,7 +131,7 @@ SELECT a.generation   AS generation,
 //                       呼び出し側は true なら計算せず退避する（slots.js がそうしている）。
 //
 //   events の1件
-//     { calendarId, eventId, role, trainerId, effect, reason, startAt, endAt, allDay }
+//     { calendarId, eventId, role, trainerId, effect, reason, startAt, endAt, allDay, srcRid }
 //     ★氏名・タイトルは無い（D1に持っていない）。
 //     ★role / effect / trainerId は必ず入る（欠けた情報を呼び出し側に推測させない）。
 //
@@ -226,6 +227,8 @@ export async function readCalendar(env, opts) {
       startAt: Number(r.start_at),
       endAt: Number(r.end_at),
       allDay: Number(r.all_day),
+      // 設計69 ⑥：自分が書いた予定の印（予定のタグ lbResId）。null＝印なし。★外すかは own-copy.js だけが決める（B-7）
+      srcRid: r.src_rid == null ? null : String(r.src_rid),
     });
   }
 

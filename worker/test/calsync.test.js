@@ -567,7 +567,7 @@ await rejectCase('全員の出勤が0件',
   const ev1 = cols('calendar_events');
   eq('★予定の表は分類の結果だけを持つ', ev1,
      ['generation', 'calendar_id', 'event_id', 'role', 'trainer_id', 'effect', 'reason',
-      'start_at', 'end_at', 'all_day']);
+      'start_at', 'end_at', 'all_day', 'src_rid']);   // src_rid＝設計69 ⑥ 予定のタグ（予約ID）だけ
   ok('★タイトルを入れる列が無い', !ev1.some((c) => /title|summary|name|member|customer/.test(c)));
   ok('★世代の表にもタイトルを入れる列が無い',
      !cols('calendar_snapshot').some((c) => /title|summary|name|member|customer/.test(c)));

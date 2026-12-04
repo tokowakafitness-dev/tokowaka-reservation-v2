@@ -472,3 +472,62 @@ B の理由：**状態は1か所**。払われるはずは契約から毎回出�
 | 4 | 中 | I-TASK の検査が空 | pay.test.js に T-TASK 節（member 行の全窓口拒否・popup／flags の除外・会員向け SQL に tasks 無し・二重 done／undo・期間外） |
 | 5 | 軽 | §7 に todos が残る | 3経路の読み出しを1つの関数で・各経路の範囲を明記 |
 - 改訂16 の実装（2026-12-01）：`pay_todos` を `shared_tasks`・`shared_task_marks` に差し替え（migration 0044 の中で置き換え・未反映なので移行は無い）。窓口は p_taskSave・p_taskDelete・p_taskDone。つながりの地図は `ops/SYSTEM-MAP.md`
+
+## 16. 支払いの写しの D1 書き込みを減らす（2026-12-04・段A の改訂）
+
+**目的（1行）**：支払いの写し（/pay/snapshot）が D1 の1日の書き込み枠（10万行）を食わないようにする。中身が前の回と同じなら、行を入れ直さず「回の印」だけ進める。
+
+### 16-1. 事実
+| # | 事実 | 根拠 |
+|---|---|---|
+| D1 | 1回の送信で、名簿の全員（M）・契約行の全部（R）・月3つを新しい batch_id で INSERT し、次の回の final で古い回を DELETE。主キーの自動索引込みで1回 ≒ 4×(M+R+4) 行 | `routes/pay.js` handlePaySnapshot（INSERT 482〜488・DELETE 509〜515） |
+| D2 | 呼ばれるのは15分ごと（pushToEdgeLight）＋4時の全件同期＝1日97回。推定6〜9万行/日。12/1 に PAY=on・12/4 に Cloudflare から「無料枠の83%」の通知が複数回 | `gas/PushToEdge.js` 1732・2155〜2158 |
+| D3 | ★門（payGate）は calcContracts・calcMeta・paySnapshot の3つの synced_at が**同じ回**で、45分以内のときだけ通す。だから「写しを送らない」と split／stale で月全体が check になる | `lib/pay-due.js` 276〜287 |
+| D4 | 写しの行を読むのは computeMonth だけで、`gate.batchId` で引く | `routes/pay.js` computeMonth 58〜60 |
+| D5 | 12/4 に PAY を off に戻した（Worker だけ・枝 claude/pay-off-d1-cap）。GAS は 503 PAY_OFF を見送る | `PushToEdge.js` _edgePayPost |
+
+### 16-2. 比べた手段
+| 手段 | 書き込み | 判定 |
+|---|---|---|
+| ア：GAS が指紋（Script Property）で「同じなら送らない」 | 0 | ✕ D3：paySnapshot の印が calcContracts と揃わず、15分後から月全体が check（split）。45分で stale |
+| イ：4時の全件同期でだけ送る | 1日1回 | ✕ D3：45分で stale |
+| **ウ：指紋は D1（その回の行）に持つ。同じなら Worker が「回の印」だけ進める** | 同じ回：1行（sync_state）／変わった回：今と同じ | ◎ 門の意味（3つが同じ回・45分以内）を変えない。状態は1か所（D1）。GAS が古くても Worker が古くても今の動きに倒れる |
+| エ：表を WITHOUT ROWID にする（migration で作り直し） | 1回あたり約半分 | 見送り：ウの後は入れ直しが「契約が変わった回」だけ（1日0〜数回・1回 約700行）。作り直しの手間と危険に見合わない（関門①で判定） |
+
+### 16-3. ウの形
+- **GAS**：最初のかたまりに `fp` を足す。`fp`＝SHA-256（members を c で並べた `c:n`・rows を `c|k` で並べたもの・月ごとの `mk:tot:un`）。応答が `reused:true` なら、残りのかたまりと final を送らない
+- **Worker（最初のかたまり・fp あり）**：いまの「データの回」D（`sync_state.paySnapshotData`、無ければ `paySnapshot`）の `pay_snapshot_batches.fp` が同じで、D の件数が期待の件数とすべて一致し、かつ `batchId` が今の `paySnapshot` より新しいとき → `sync_state.paySnapshot` の synced_at だけを `batchId` にする（1文・`WHERE excluded.synced_at > synced_at`）。行は1つも INSERT しない。`{success, reused:true, stamped, data:D}` を返す
+  - どれか1つでも違えば今までどおり（行を入れる・batches に fp を記録）
+- **Worker（final）**：今までどおり件数を確かめ、`paySnapshot` と `paySnapshotData` を同じ batch で `batchId` にする。古い回の掃除は「1つ前のデータの回」より古いもの（keep＝今の D）
+- **読む側（computeMonth）**：門は今のまま。写しの行は `paySnapshotData`（無ければ `gate.batchId`）で引く。データの回の行が無ければ今と同じく coverage_unknown／snapshot_mismatch＝check（答えない側）
+- **migration 0047**：`ALTER TABLE pay_snapshot_batches ADD COLUMN fp TEXT`（NULL 可）。既存の回は fp が NULL＝一致しない＝最初の1回は今までどおり入れ直し、以後は印だけになる（指紋を消す手順は要らない）
+- **反映の順番（Worker と GAS）はどちらが先でもよい**：古い Worker は fp を読まない（今と同じ）。古い GAS は fp を送らない（今と同じ）
+  - ★migration 0047 は Worker より先に流れる必要がある（新しい Worker は fp 列に INSERT する）。worker-deploy.yml は migration（82〜92行）を deploy（106行）より前に流し、失敗すれば deploy しない。かつ PAY は off のまま入る＝その間 /pay/snapshot は届かない
+- **final の競合（関門②）**：印は「今より新しいときだけ」、データの回は「この回が印も取ったときだけ」進め、実際にデータの回になったときだけ `stamped` を返す（負けた回は `ignored: LOST_RACE`＝GAS は「切り替えなし」に数える）
+- GAS は計算入力が送れず写しを見送った回も `noInput` として数える（点検が quiet と取り違えない）
+
+### 16-4. 静かに止まらないように（GAS の記録・日次点検）
+- Script Property `LB_PAY_SNAP_STAT`：`{ d: {日付: {sent, reused, off, notStamped, fail, noInput}}（3日分）, lastSentAt, lastReusedAt }`。送った（final で切り替え）・印だけ（reused）・PAY off・切り替えなし（負けた回）・失敗（例外）・計算入力なしで見送り を数える。数と時刻だけ（会員IDなし）
+- 日次点検に独立の段「支払いの写し」：昨日の数を `pay_snap_ok`（info）で出す。昨日 PAY off でなく `sent+reused==0` なら `pay_snap_quiet`・失敗か切り替えなしがあれば `pay_snap_fail`・記録が壊れていれば `pay_snap_stat_broken`（いずれも B）・点検の失敗は `pay_snap_check_fail`（AB）。LB_TRIAGE・振り分け表（booking-health-triage.md）・部隊の SQ_KEYS／段に足す（表に無い key は B の案件として毎日開いてしまうため）。記録がまだ無い（反映の直後）は何も出さない
+- 返り値（ログ）に「印だけ（同じ中身）」と出す
+
+### 16-5. 書き込みの見積もり（ウの後）
+- 同じ回：1行 × 97回 ≒ 100行/日。変わった回：約700行 × 0〜数回。合計 ≒ 0.1〜0.3万行/日（今の推定6〜9万行/日から）
+
+### 16-6. 判定できないとき
+- 指紋が一致しても D の件数が合わない・D の行が消えている → 入れ直し（今までどおり）
+- 印だけ進めた後に読む側がデータの回の行を見つけられない → 月全体 check（I-PAY2 のまま）
+
+### 16-7. PAY を on に戻す手順（4段）
+1. **②（この節）を入れる**：Worker（migration 0047 込み）は main へのマージで自動反映。GAS は S2 と同じ1回の反映に入れる。PAY は off のまま
+2. **Worker の `PAY = "on"` を単独の PR で出す**（pay.test.js の設定の検査を "on" に戻す）
+3. **次の15分の押し出しで確かめる**：作業依頼 remaining {writePerf} 等のログで「支払いの写し」が1回だけ「切り替え」、以後は「印だけ」。`LB_PAY_SNAP_STAT` の reused が増えている
+4. **翌日に確かめる**：D1 の書き込み行数（Cloudflare の D1 の Insights）が数万行の幅で下がったまま。オーナーの画面（?pay=1）で月全体が check になっていない（gate.ok）。日次点検の「支払いの写し」の行が info
+- 戻し方：どこかで食い違えば PAY を off に戻す（1行・GAS は見送るだけ）
+- ★PAY が off の間は会員の統合（MemberMerge）をしない：支払いの印の引き継ぎ（carry）が作られず、元の会員の印が孤児として一覧に出る（関門② 12/4 の指摘）
+
+### 16-8. 関門の記録（2026-12-04・Codex read-only）
+- 関門①：核（指紋は D1・印だけ進める）は問題なし。GAS の Script Property に指紋を置く案は門の split に倒れるので不可（同意）。WITHOUT ROWID の見送りは妥当。重大2件＝final の巻き戻し競合（条件付き更新・勝った回だけ掃除・keep はデータの回）／静かに止まる（全かたまりの PAY off・失敗・印だけ・切り替えを数える・記録の破損を warn）→ 実装に反映
+- 関門② 1周目：①migration より Worker が先だと fp 列で落ちる → worker-deploy.yml が migration を deploy より前に流す（失敗すれば deploy しない）＋PAY off のまま入る、で足りる（再審で同意） ②final が負けても stamped を返す・データの回だけ先へ進む → データの回は印も取ったときだけ・勝ったときだけ stamped（LOST_RACE） ③計算入力の失敗で写しを見送った日が quiet と誤報 → noInput を数えて fail に
+- 関門② 再審：重大な指摘なし（軽微：記録の例の欄を実装に合わせる → 直した）
+- 壊して確かめた：fp の比較・データの回で読む・keep・印を進める条件（changes）・GAS の reused で止める・日次点検の配線（add の1行）・LOST_RACE。★「データの回は印も取ったときだけ」の条件は、読みと batch の間の競合を順番の検査で作れず、外しても落ちる検査が無い（未検査）

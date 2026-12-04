@@ -591,3 +591,13 @@ CEO が根拠の行を確認済み（calread.js の FRESH_MS＝7分・`_lbEdgePe
 
 **本文との違い（記録）**：§1・§3-1-b の「ScriptLock は一切使わない」を改める。顧客の書き込みのロック（`_lbTakeWriteLock`・I81 は最大10秒待つ）を待たせうるのは、この合成の数ミリ秒（Script Property の読み1回・書き1〜3回）だけで、待ちの上限 500ms はその10秒に対して十分小さい。
 
+
+### 保護を置く処理の直し（2026-12-04・claude/ws-protect-fix・関門② Codex read-only スレッド 01a23eef／01a23ef3）
+2026-11-27 の作業依頼 wsProtect=setup で `Session.getEffectiveUser` が権限不足（userinfo.email が appsscript.json に無い）で投げ、保護を作った後に止まった（再実行で already）。権限は足さない。
+| # | 指摘 | 対処 |
+|---|---|---|
+| — | （本番の失敗） | `addEditor(getEffectiveUser())` を try で包む。検査 ④-f5 |
+| 中 | 既にあった印つきの保護を別の人が置いていると、removeEditors で実行者が外れうる（外れないのは置いた人と持ち主だけ） | 最後に `Protection.canEdit()`（今の実行者・権限不要）を見て、偽か例外なら置いた保護を外し blockedAt・`{ok:false, why:'self_not_editor'}`。検査 ④-f6・④-f7 |
+| 軽 | 形が整わない（after.ok 偽）でも protectedAt を書いていた（送る側は prot.ok を直接見るので送らない＝表示の誤認だけ） | after.ok のときだけ protectedAt、偽なら blockedAt |
+| 中（却下） | `_lbWsProtectionOf` は説明の印だけで選ぶので、他人が同じ印を付けた保護も外しうる | 却下：印 `LB_WS.PROTECT_DESC` は自社の固定の語で、`_lbWsUnprotect`（日次点検）も同じ前提。他人が同じ語を付ける経路が無い |
+| 中（却下） | 保護を外す `pr.remove()` が失敗すると、形の整った保護が残り送る判定（prot.ok）が通りうる | 却下（残りのリスクとして記録）：直前に同じ保護を書き換えられた直後に remove だけが失敗する経路は実測されていない。起きても実行者は booking_metrics に書けない＝`LB_METRICS_WRITE_FAIL` に数えられ、翌朝の日次点検が保護を外す（§3-1-e の既存の経路・最大約1日） |

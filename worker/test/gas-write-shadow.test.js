@@ -82,6 +82,7 @@ function world(opt = {}) {
       addEditor(u) { if (this.eds.indexOf(u) < 0) this.eds.push(u); return this; },
       removeEditors(list) { st.editorsRemoved++; this.eds = this.eds.filter((e) => e === 'owner' || e === 'me'); return this; },
       getEditors() { return this.eds.slice(); }, canDomainEdit() { return this.dom; }, setDomainEdit(b) { this.dom = b; return this; },
+      canEdit() { if (opt.canEditThrow) throw new Error('canEdit'); return !opt.selfNotEditor; },
       remove() { this.removed = true; st.protections = st.protections.filter((x) => x !== pr); } };
     return pr;
   };
@@ -100,7 +101,7 @@ function world(opt = {}) {
     }) },
     Utilities: { formatDate: fmt, parseDate: parse, getUuid: () => { if (opt.uuidThrow) throw new Error('uuid'); return (Math.random().toString(16).slice(2) + '00000000').slice(0, 8) + '-0000-4000-8000-000000000000'; } },
     SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET' } },
-    Session: { getEffectiveUser: () => 'me' },
+    Session: { getEffectiveUser: () => { if (opt.effUserThrow) throw new Error('Specified permissions are not sufficient to call Session.getEffectiveUser'); return 'me'; } },
     ScriptApp: { getProjectTriggers: () => (opt.triggers || ['lbCalSyncTick', 'dailyHealthCheck', 'edgeJobPoll', 'autoBookRecurringPatterns']).map((h) => ({ getHandlerFunction: () => h })) },
     UrlFetchApp: { fetch: (url, o) => {
       const body = JSON.parse(o.payload || '{}');
@@ -684,6 +685,17 @@ console.log('=== ④-f 保護 ===');
   const r4 = w3.ctx.setupMetricsProtection();
   ok('④-f3 確かめられる範囲が通れば置く（警告だけでない・ドメインの編集なし）・2回目は何もしない（保護は1つ）',
      r3.ok === true && r4.already === true && w3.st.protections.length === 1 && w3.st.protections[0].warn === false && w3.st.protections[0].dom === false, JSON.stringify([r3, r4]));
+  const w5 = world({ effUserThrow: true }); w5.st.props.LB_WS_STAT = JSON.stringify({ userSame: { v: 'same', at: Date.now() } });
+  let r5, e5 = null; try { r5 = w5.ctx.setupMetricsProtection(); } catch (e) { e5 = e; }
+  ok('④-f5 Session.getEffectiveUser が権限不足で投げても止まらずに置く（2026-11-27 本番の作業依頼で失敗した形）',
+     e5 === null && r5 && r5.ok === true && w5.st.protections.length === 1 && JSON.parse(w5.st.props.LB_WS_STAT).protectedAt > 0, String(e5 || JSON.stringify(r5)));
+  const w6 = world({ effUserThrow: true, selfNotEditor: true }); w6.st.props.LB_WS_STAT = JSON.stringify({ userSame: { v: 'same', at: Date.now() } });
+  const r6 = w6.ctx.setupMetricsProtection(); const s6 = JSON.parse(w6.st.props.LB_WS_STAT);
+  ok('④-f6 実行者が保護の後に書けない（別の人が置いた保護で外れた形）→ 置いた保護を外して元に戻す・protectedAt を書かない・blockedAt（関門② 2026-12-04）',
+     r6.ok === false && r6.why === 'self_not_editor' && w6.st.protections.length === 0 && !s6.protectedAt && s6.blockedAt > 0, JSON.stringify([r6, s6]));
+  const w7 = world({ canEditThrow: true }); w7.st.props.LB_WS_STAT = JSON.stringify({ userSame: { v: 'same', at: Date.now() } });
+  const r7 = w7.ctx.setupMetricsProtection();
+  ok('④-f7 canEdit が投げたら書けない側へ倒す（保護を外す）', r7.ok === false && w7.st.protections.length === 0, JSON.stringify(r7));
   w3.st.protections.push({ getDescription: () => 'someone-else', remove() {} });
   w3.ctx._lbWsUnprotect();
   ok('④-f4 外すのは印つきの保護だけ（ほかの保護は残す）', w3.st.protections.length === 1 && w3.st.protections[0].getDescription() === 'someone-else');
