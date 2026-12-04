@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -1730,7 +1730,7 @@ function _pushToEdgeAllImpl(withHome, full) {
   });
   //   ★設計75：支払いの写し。独立した段（失敗しても上の4つの入力は止まらない）・同じ batchId
   step('支払いの写し', function () {
-    if (!_payCr) return '見送り（計算入力が送れなかった）';
+    if (!_payCr) { _edgePayStat('noInput'); return '見送り（計算入力が送れなかった）'; }   // ★設計75 §16：数える（点検が「止まった」と取り違えない）
     return _edgePushPaySnapshot(batchId, customers, _payCr);
   });
   if (withHome) {
@@ -6107,12 +6107,64 @@ function _edgePushPaySnapshot(batchId, customers, cr) {
   var body = s.members.concat(s.rows);
   var expect = { m: s.members.length, r: s.rows.length, x: months.length };
   var first = body.slice(0, EDGE.CHUNK);
-  var r0 = _edgePayPost({ batchId: batchId, expect: expect, rows: first, final: false });
-  if (r0 && r0.payOff) return '見送り（PAY off）';
-  for (var i = EDGE.CHUNK; i < body.length; i += EDGE.CHUNK) _edgePayPost({ batchId: batchId, rows: body.slice(i, i + EDGE.CHUNK), final: false });
-  var cov = _edgePayCoverage(cr, months);
-  var fin = _edgePayPost({ batchId: batchId, rows: cov, final: true });
-  return '会員' + expect.m + ' / 行' + expect.r + ' / 名簿に無い行 ' + cov.map(function (x) { return x.mk + ':' + x.un; }).join(',') + (fin && fin.stamped ? '（切り替え）' : '');
+  try {
+    //   ★設計75 §16：月ごとの数は指紋に要るので先に作る（送るのは今までどおり final）。読めなければ何も送らずに失敗
+    var cov = _edgePayCoverage(cr, months);
+    var fp = _edgePayFingerprint(s, cov);
+    var r0 = _edgePayPost({ batchId: batchId, expect: expect, fp: fp, rows: first, final: false });
+    if (r0 && r0.payOff) { _edgePayStat('off'); return '見送り（PAY off）'; }
+    //   ★中身が今のデータの回と同じ：Worker が印だけ進めた。残りを送らない（D1 の書き込み1行）
+    if (r0 && r0.reused === true) { _edgePayStat('reused'); return '会員' + expect.m + ' / 行' + expect.r + '（印だけ・同じ中身）'; }
+    for (var i = EDGE.CHUNK; i < body.length; i += EDGE.CHUNK) {
+      var ri = _edgePayPost({ batchId: batchId, rows: body.slice(i, i + EDGE.CHUNK), final: false });
+      if (ri && ri.payOff) { _edgePayStat('off'); return '見送り（PAY off・途中）'; }
+    }
+    var fin = _edgePayPost({ batchId: batchId, rows: cov, final: true });
+    if (fin && fin.payOff) { _edgePayStat('off'); return '見送り（PAY off・最後）'; }
+    _edgePayStat(fin && fin.stamped ? 'sent' : 'notStamped');
+    return '会員' + expect.m + ' / 行' + expect.r + ' / 名簿に無い行 ' + cov.map(function (x) { return x.mk + ':' + x.un; }).join(',') + (fin && fin.stamped ? '（切り替え）' : '（切り替えなし）');
+  } catch (e) { _edgePayStat('fail'); throw e; }
+}
+// 設計75 §16：写しの中身の指紋（会員と行数・行の鍵・月ごとの数を並べ替えて SHA-256・16進64字）。氏名は入らない
+function _edgePayFingerprint(s, cov) {
+  var m = s.members.map(function (x) { return x.c + ':' + x.n; }).sort();
+  var r = s.rows.map(function (x) { return x.c + '|' + x.k; }).sort();
+  var x = cov.map(function (y) { return y.mk + ':' + y.tot + ':' + y.un; }).sort();
+  var raw = JSON.stringify([m, r, x]);
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  return b.map(function (v) { var h = ((v < 0 ? v + 256 : v)).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+}
+// 設計75 §16：送った・印だけ・PAY off・切り替えなし・失敗の数と時刻（数と時刻だけ・3日分）。記録の失敗で送信は止めない
+var LB_PAY_SNAP = { PROP: 'LB_PAY_SNAP_STAT', KEEP_DAYS: 3 };
+function _edgePayStat(kind) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var o = null; try { o = JSON.parse(p.getProperty(LB_PAY_SNAP.PROP) || 'null'); } catch (eP) { o = null; }
+    if (!o || typeof o !== 'object' || !o.d || typeof o.d !== 'object') o = { d: {} };
+    var now = Date.now(), day = Utilities.formatDate(new Date(now), 'Asia/Tokyo', 'yyyy-MM-dd');
+    var r = o.d[day] || (o.d[day] = {});
+    r[kind] = (Number(r[kind]) || 0) + 1;
+    if (kind === 'sent') o.lastSentAt = now;
+    if (kind === 'reused') o.lastReusedAt = now;
+    var days = Object.keys(o.d).sort();
+    while (days.length > LB_PAY_SNAP.KEEP_DAYS) delete o.d[days.shift()];
+    p.setProperty(LB_PAY_SNAP.PROP, JSON.stringify(o));
+  } catch (e) {}
+}
+// 日次点検の材料（純粋）。{ state: 'none'|'broken'|'quiet'|'fail'|'ok', n, line }。key を付けるのは日次点検（LB_TRIAGE と同じ所で add する・I-H10）
+//   PAY off でない日に送った・印だけが0なら quiet（静かに止まっていないか）
+function lbPaySnapDailyCheck(nowMs, get) {
+  var raw = get(LB_PAY_SNAP.PROP);
+  if (!raw) return { state: 'none', n: 0, line: '' };   // ★まだ1回も走っていない（反映の直後）。走れば PAY off でも off が数えられる
+  var o = null; try { o = JSON.parse(raw); } catch (e) { o = null; }
+  if (!o || typeof o !== 'object' || !o.d || typeof o.d !== 'object') return { state: 'broken', n: 1, line: '支払いの写しの記録（LB_PAY_SNAP_STAT）が壊れています' };
+  var y = o.d[Utilities.formatDate(new Date(nowMs - 86400000), 'Asia/Tokyo', 'yyyy-MM-dd')] || {};
+  var n = function (f) { return Number(y[f] || 0); };
+  var line = '支払いの写し：昨日 送った ' + n('sent') + '・印だけ ' + n('reused') + '・PAY off ' + n('off') + '・切り替えなし ' + n('notStamped') + '・失敗 ' + n('fail') + '・計算入力なしで見送り ' + n('noInput');
+  var bad = n('fail') + n('notStamped') + n('noInput');
+  if (n('off') === 0 && n('sent') + n('reused') === 0 && bad === 0) return { state: 'quiet', n: 1, line: line + '（PAY off でないのに1回も走っていない）' };
+  if (bad > 0) return { state: 'fail', n: bad, line: line };
+  return { state: 'ok', n: 1, line: line };
 }
 
 // ===== RESVTRUTH:BEGIN =====

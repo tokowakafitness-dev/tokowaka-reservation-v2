@@ -25,7 +25,7 @@ export const SQ_KEYS = [
   'metrics_write_fail', 'next_month_check_fail', 'next_month_open', 'next_month_slots_none',
   'next_month_slots_unknown', 'notify_alert_unsent', 'notify_fail', 'notify_queue_write_fail',
   'notify_retry_pending', 'notify_retry_read_fail', 'notify_retry_stalled', 'nudge_lock_miss', 'nudge_open_miss',
-  'orphan_fail', 'pace_fail', 'pending_payment_check_fail', 'pending_payment_overage',
+  'orphan_fail', 'pace_fail', 'pay_snap_check_fail', 'pay_snap_fail', 'pay_snap_ok', 'pay_snap_quiet', 'pay_snap_stat_broken', 'pending_payment_check_fail', 'pending_payment_overage',
   'pending_payment_overage_urgent', 'pending_payment_unknown', 'quota_exhausted', 'quota_near', 'register_fail',
   'reminder_stale', 'resv_dup_ev', 'resv_dup_slot', 'resv_future', 'resv_unlinked', 'selfheal_practice_long',
   'selfheal_stale', 'selfheal_watch_fail', 'shadow_diff', 'shadow_idle', 'shadow_incomplete', 'shadow_sweep_expired',
@@ -37,7 +37,7 @@ export const SQ_KEYS = [
 export const SQ_STAGES = [
   'トリガーの揃い', 'キャンセル理由', '定期処理の鮮度', '世代の追いつき', '通知', '会員データ', '予約データ', 'カレンダー', '支払い待ち', '二重書き', '枠のすぐ押し出し', '契約の入力',
   'うながしの取りこぼし', '翌月の解放', '空き枠のお知らせ', '押し出しの元栓', 'shadowの心拍', '作業依頼のロック', 'LINE通数', 'カルテのAI', '自己修理の見張り', '書き込みの比較',
-  '保全部隊の見張り'
+  '保全部隊の見張り', '支払いの写し'
 ];
 export const SQ_ACTIONS = [
   'add_trigger:multi', 'practice_add_trigger:multi', 'skip_no_config', 'skip_near_limit', 'skip_no_target',
@@ -64,7 +64,7 @@ export const SQ_FACT_EXCEPTION_KEYS = [
   'consec_read_fail', 'shadow_sweep_read_fail', 'trigger_check_fail', 'pending_payment_check_fail',
   'dualwrite_check_fail', 'calslots_check_fail', 'contract_input_check_fail', 'd1_allow_unreadable',
   'edge_defer_check_fail', 'notify_defer_check_fail', 'autobook_check_fail', 'lock_count_check_fail',
-  'karte_ai_check_fail', 'selfheal_watch_fail', 'ws_check_fail', 'next_month_check_fail', 'squad_check_fail'
+  'karte_ai_check_fail', 'selfheal_watch_fail', 'ws_check_fail', 'next_month_check_fail', 'squad_check_fail', 'pay_snap_check_fail'
 ];
 export const SQ_FACT_NAME_KEYS = [
   'member_broken', 'member_nocontract', 'resv_dup_ev', 'resv_dup_slot', 'resv_unlinked', 'cal_missing', 'cal_orphan',

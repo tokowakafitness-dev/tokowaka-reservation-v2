@@ -25,12 +25,20 @@ function reqOf(body) { const r = String(body.clientReqId || ''); return REQ_RE.t
 function byIdOf(who) { return String(who.trainerId || ''); }
 
 // ---------------------------------------------------------------- 読む（1か月ぶん・全会員）
+//   ★設計75 §16：写しの行が入っている回（データの回）。中身が同じ回は paySnapshot の印だけ進めるので、印の回と行の回が違うことがある
+const PAY_DATA_KEY = 'paySnapshotData';
 async function loadSyncs(env) {
-  const ph = PAY_GATE_KEYS.map(() => '?').join(',');
-  const r = await env.DB.prepare(`SELECT key, synced_at FROM sync_state WHERE key IN (${ph})`).bind(...PAY_GATE_KEYS).all();
+  const keys = PAY_GATE_KEYS.concat([PAY_DATA_KEY]);
+  const ph = keys.map(() => '?').join(',');
+  const r = await env.DB.prepare(`SELECT key, synced_at FROM sync_state WHERE key IN (${ph})`).bind(...keys).all();
   const out = {};
   for (const x of (r.results || [])) out[x.key] = Number(x.synced_at);
   return out;
+}
+/** 写しの行を引く回：paySnapshotData（§16）。無い・壊れている・印より新しいときは門の回（今までどおり） */
+export function payDataBatch(syncs, gateBatchId) {
+  const d = syncs ? syncs[PAY_DATA_KEY] : null;
+  return (Number.isSafeInteger(d) && d > 0 && d <= gateBatchId) ? d : gateBatchId;
 }
 
 /**
@@ -38,7 +46,9 @@ async function loadSyncs(env) {
  *   opts.skipCoverage：一括の範囲の確かめ（その会員の行があるかだけを見る）でだけ使う
  */
 export async function computeMonth(env, mk, nowMs, opts = {}) {
-  const gate = payGate(await loadSyncs(env), nowMs);
+  const syncs = await loadSyncs(env);
+  const gate = payGate(syncs, nowMs);
+  const dataBatch = gate.ok ? payDataBatch(syncs, gate.batchId) : null;
   const monthReasons = [];
   if (!gate.ok) monthReasons.push(gate.reason);
   const metaRow = await env.DB.prepare(`SELECT payload FROM calc_meta WHERE key = 'contract_cols'`).first();
@@ -55,9 +65,9 @@ export async function computeMonth(env, mk, nowMs, opts = {}) {
   let snapRows = null, snapMembers = null, cover = null;
   if (gate.ok) {
     const [sr, sm, sx] = await Promise.all([
-      env.DB.prepare('SELECT customer_id, row_key FROM pay_snapshot_rows WHERE batch_id = ?').bind(gate.batchId).all(),
-      env.DB.prepare('SELECT customer_id, row_count FROM pay_snapshot_members WHERE batch_id = ?').bind(gate.batchId).all(),
-      env.DB.prepare('SELECT total_rows, unlinked_rows FROM pay_snapshot_meta WHERE batch_id = ? AND month_key = ?').bind(gate.batchId, mk).first(),
+      env.DB.prepare('SELECT customer_id, row_key FROM pay_snapshot_rows WHERE batch_id = ?').bind(dataBatch).all(),
+      env.DB.prepare('SELECT customer_id, row_count FROM pay_snapshot_members WHERE batch_id = ?').bind(dataBatch).all(),
+      env.DB.prepare('SELECT total_rows, unlinked_rows FROM pay_snapshot_meta WHERE batch_id = ? AND month_key = ?').bind(dataBatch, mk).first(),
     ]);
     snapRows = new Set((sr.results || []).map((x) => x.customer_id + '\u0000' + x.row_key));
     snapMembers = new Map((sm.results || []).map((x) => [x.customer_id, Number(x.row_count)]));
@@ -475,12 +485,15 @@ export async function handlePaySnapshot(request, env) {
   const b = g.body;
   const batchId = Number(b.batchId);
   if (!Number.isSafeInteger(batchId) || batchId <= 0) return jres({ success: false, code: 'NO_BATCH_ID' }, 400);
+  const fp = (typeof b.fp === 'string' && /^[0-9a-f]{64}$/.test(b.fp)) ? b.fp : null;
   const sts = [];
   if (b.expect) {
     const e = b.expect;
     if (![e.m, e.r, e.x].every((v) => Number.isSafeInteger(v) && v >= 0)) return jres({ success: false, code: 'BAD_EXPECT' }, 400);
-    sts.push(env.DB.prepare('INSERT OR IGNORE INTO pay_snapshot_batches (batch_id, exp_m, exp_r, exp_x, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(batchId, e.m, e.r, e.x, Date.now()));
+    //   ★設計75 §16：中身（指紋）が今のデータの回と同じなら、行を入れず印だけ進める（D1 の書き込み1行）
+    if (fp) { const ru = await tryReuse(env, batchId, fp, e); if (ru) return ru; }
+    sts.push(env.DB.prepare('INSERT OR IGNORE INTO pay_snapshot_batches (batch_id, exp_m, exp_r, exp_x, created_at, fp) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(batchId, e.m, e.r, e.x, Date.now(), fp));
   }
   for (const r of (Array.isArray(b.rows) ? b.rows : [])) {
     if (r.t === 'm' && r.c && Number.isSafeInteger(r.n) && r.n >= 0) sts.push(env.DB.prepare('INSERT OR IGNORE INTO pay_snapshot_members (batch_id, customer_id, row_count) VALUES (?, ?, ?)').bind(batchId, String(r.c), r.n));
@@ -492,29 +505,71 @@ export async function handlePaySnapshot(request, env) {
   if (b.final !== true) return jres({ success: true, final: false });
 
   const ex = await env.DB.prepare('SELECT exp_m, exp_r, exp_x FROM pay_snapshot_batches WHERE batch_id = ?').bind(batchId).first();
-  const [m, r, x, cur] = await Promise.all([
-    env.DB.prepare('SELECT COUNT(*) AS n FROM pay_snapshot_members WHERE batch_id = ?').bind(batchId).first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM pay_snapshot_rows WHERE batch_id = ?').bind(batchId).first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM pay_snapshot_meta WHERE batch_id = ?').bind(batchId).first(),
+  const got = await countBatch(env, batchId);
+  const [cur, curData] = await Promise.all([
     env.DB.prepare(`SELECT synced_at FROM sync_state WHERE key = 'paySnapshot'`).first(),
+    env.DB.prepare(`SELECT synced_at FROM sync_state WHERE key = '${PAY_DATA_KEY}'`).first(),
   ]);
-  const got = { m: Number(m.n), r: Number(r.n), x: Number(x.n) };
   if (!ex || got.m !== ex.exp_m || got.r !== ex.exp_r || got.x !== ex.exp_x) {
     return jres({ success: false, code: 'INCOMPLETE', got, expect: ex ? { m: ex.exp_m, r: ex.exp_r, x: ex.exp_x } : null }, 409);
   }
   const curId = cur ? Number(cur.synced_at) : 0;
   if (batchId <= curId) return jres({ success: true, ignored: 'OLDER_BATCH' });   // ★古い回の final が遅れて届いても切り替えない
-  //   ★押すのと古い回の掃除を1つの batch で（今の回と1つ前だけ残す）
-  const keep = curId || batchId;
-  await env.DB.batch([
+  //   ★押すのと古い回の掃除を1つの batch で（今の回と1つ前のデータの回だけ残す）
+  //   ★設計75 §16・関門①：印もデータの回も「今より新しいときだけ」進める（同時に走った古い回の final が巻き戻さない）。
+  //     掃除は「この回がデータの回になったとき」だけ（負けた回は何も消さない）。keep は読んだ時点のデータの回（無ければ印の回）
+  const keep = (curData && Number(curData.synced_at) > 0) ? Number(curData.synced_at) : (curId || batchId);
+  const won = `EXISTS (SELECT 1 FROM sync_state WHERE key = '${PAY_DATA_KEY}' AND synced_at = ?)`;
+  const rs = await env.DB.batch([
     env.DB.prepare(`INSERT INTO sync_state (key, synced_at, rows, ok, message) VALUES ('paySnapshot', ?, ?, 1, NULL)
-      ON CONFLICT(key) DO UPDATE SET synced_at = excluded.synced_at, rows = excluded.rows, ok = 1, message = NULL`).bind(batchId, got.r),
-    env.DB.prepare('DELETE FROM pay_snapshot_rows WHERE batch_id < ?').bind(keep),
-    env.DB.prepare('DELETE FROM pay_snapshot_members WHERE batch_id < ?').bind(keep),
-    env.DB.prepare('DELETE FROM pay_snapshot_meta WHERE batch_id < ?').bind(keep),
-    env.DB.prepare('DELETE FROM pay_snapshot_batches WHERE batch_id < ?').bind(keep),
+      ON CONFLICT(key) DO UPDATE SET synced_at = excluded.synced_at, rows = excluded.rows, ok = 1, message = NULL
+      WHERE excluded.synced_at > sync_state.synced_at`).bind(batchId, got.r),
+    //   ★データの回は「この回が印も取ったとき」だけ進める（関門②：印だけの新しい回に負けた古い回の中身をデータの回にしない）
+    env.DB.prepare(`INSERT INTO sync_state (key, synced_at, rows, ok, message)
+      SELECT '${PAY_DATA_KEY}', ?, ?, 1, NULL WHERE EXISTS (SELECT 1 FROM sync_state WHERE key = 'paySnapshot' AND synced_at = ?)
+      ON CONFLICT(key) DO UPDATE SET synced_at = excluded.synced_at, rows = excluded.rows, ok = 1, message = NULL
+      WHERE excluded.synced_at > sync_state.synced_at`).bind(batchId, got.r, batchId),
+    env.DB.prepare(`DELETE FROM pay_snapshot_rows WHERE batch_id < ? AND ${won}`).bind(keep, batchId),
+    env.DB.prepare(`DELETE FROM pay_snapshot_members WHERE batch_id < ? AND ${won}`).bind(keep, batchId),
+    env.DB.prepare(`DELETE FROM pay_snapshot_meta WHERE batch_id < ? AND ${won}`).bind(keep, batchId),
+    env.DB.prepare(`DELETE FROM pay_snapshot_batches WHERE batch_id < ? AND ${won}`).bind(keep, batchId),
   ]);
+  //   ★実際にデータの回になったときだけ stamped を返す（負けた回を「切り替えた」と数えない・関門②）
+  const wonData = Number((rs && rs[1] && rs[1].meta && rs[1].meta.changes) || 0) === 1;
+  if (!wonData) return jres({ success: true, ignored: 'LOST_RACE', got });
   return jres({ success: true, final: true, stamped: batchId, got });
+}
+
+async function countBatch(env, id) {
+  const [m, r, x] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM pay_snapshot_members WHERE batch_id = ?').bind(id).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM pay_snapshot_rows WHERE batch_id = ?').bind(id).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM pay_snapshot_meta WHERE batch_id = ?').bind(id).first(),
+  ]);
+  return { m: Number(m.n), r: Number(r.n), x: Number(x.n) };
+}
+
+/**
+ * 設計75 §16：中身が今のデータの回と同じなら、paySnapshot の印だけをこの回へ進める（行は入れない）。
+ *   条件（全部）：データの回 D の指紋が同じ・D の期待の件数が今回の期待と同じ・D の行の数が期待どおり揃っている・
+ *   この回が今の印より新しい。どれかが違えば null（呼ぶ側が今までどおり行を入れる）
+ */
+async function tryReuse(env, batchId, fp, e) {
+  const syncs = await loadSyncs(env);
+  const d = Number.isSafeInteger(syncs[PAY_DATA_KEY]) && syncs[PAY_DATA_KEY] > 0 ? syncs[PAY_DATA_KEY] : syncs.paySnapshot;
+  if (!Number.isSafeInteger(d) || d <= 0) return null;
+  const cur = Number.isSafeInteger(syncs.paySnapshot) ? syncs.paySnapshot : 0;
+  if (batchId <= cur) return null;
+  const bx = await env.DB.prepare('SELECT exp_m, exp_r, exp_x, fp FROM pay_snapshot_batches WHERE batch_id = ?').bind(d).first();
+  if (!bx || bx.fp !== fp || bx.exp_m !== e.m || bx.exp_r !== e.r || bx.exp_x !== e.x) return null;
+  const got = await countBatch(env, d);
+  if (got.m !== bx.exp_m || got.r !== bx.exp_r || got.x !== bx.exp_x) return null;
+  const res = await env.DB.prepare(`UPDATE sync_state SET synced_at = ?, ok = 1, message = NULL
+      WHERE key = 'paySnapshot' AND synced_at < ?
+        AND EXISTS (SELECT 1 FROM sync_state WHERE key = '${PAY_DATA_KEY}' AND synced_at = ?)`).bind(batchId, batchId, d).run();
+  const changed = Number((res && res.meta && res.meta.changes) || 0);
+  if (changed !== 1) return null;   // ★データの回が入れ替わった・誰かが先に進めた → 今までどおり入れる（安全側）
+  return jres({ success: true, final: true, reused: true, stamped: batchId, data: d });
 }
 
 /**

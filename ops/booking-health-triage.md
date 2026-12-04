@@ -88,14 +88,20 @@ cal_manual・cancel_notify_slow・consec_counts・d1_read_served・gen_behind・
 | next_month_open | 記録 | 設計57：25日以降、翌月の顧客向けの枠のある日数（件数＝日数）と出勤のある日数。案件にしない |
 | squad_quiet | C | 保全部隊（会社の決定0208）：部隊（Mac の定時点検）が26時間以上 `/squad/status` を読んでいない（Mac が眠っている・電源・launchd の停止）。日次点検が `/quota/status?squad=1` で1日1回見る＝検知は線を越えてから最大約24時間遅れる。鍵の欄が空・SQUAD_READ=off（read_on=false）と、一度も読まれていない（設置前）は数えない。顧客に直接の害は無い＝C（オーナーが Mac を起こす） |
 | squad_check_fail | AB | 保全部隊：上の点検そのものが失敗した（Worker が読めない・応答の形が違う＝古い Worker）。facts は exception だけ。段は checked に付けない＝squad_quiet を閉じない |
+| pay_snap_quiet | B | 支払いの写し（設計75 §16）：昨日 PAY off でないのに、送った（切り替え）も印だけ（同じ中身）も0回。15分ごとの押し出しの段が止まっている・GAS が古い。顧客に直接の害は無い（オーナーの支払いの画面が check になる） |
+| pay_snap_fail | B | 支払いの写し：昨日、送信の失敗か「切り替えなし」があった（数は失敗＋切り替えなし） |
+| pay_snap_stat_broken | B | 支払いの写しの記録（LB_PAY_SNAP_STAT）が壊れている |
+| pay_snap_check_fail | AB | 支払いの写し：上の点検そのものが失敗した。facts は exception だけ |
+| pay_snap_ok | info | 支払いの写し：昨日の数（送った・印だけ・PAY off・切り替えなし・失敗）。何も出ない＝動いていない、と区別するための1行 |
 
-## 数え（97）
+## 数え（102）
 A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ 記録 8 ＝ **76**（抜き出した74 key ＋ `_ppKey` の2種）。
 ＋ P1 で足した 5（2026-11-24 に heal_save_fail・selfheal_watch_fail を足した）＝ 81。
 ＋ 設計54 S1a で足した 9（表の8・A→B の ws_check_fail）＝ 90（2026-11-24・ws_erase_stuck は関門② 再審3回目）。
 ＋ 設計57 で足した 4（表の3・A→B の next_month_check_fail）＝ 94（2026-11-25）。
 ＋ 設計37 改訂5 で足した 1（vacancy_stale）＝ 95（2026-11-26）。
-＋ 保全部隊で足した 2（squad_quiet・squad_check_fail）＝ **97**（2026-11-27）。
+＋ 保全部隊で足した 2（squad_quiet・squad_check_fail）＝ 97（2026-11-27）。
+＋ 設計75 §16 で足した 5（pay_snap_quiet・pay_snap_fail・pay_snap_stat_broken・pay_snap_check_fail・pay_snap_ok）＝ **102**（2026-12-04）。
 部隊だけが出す key（GAS は出さない＝この表の数えに入れない）：`squad_gas_quiet`（心拍・要約が届かない）・`squad_read_fail`（部隊が読めない）・`squad_not_completed`（未完走が続く）。Mac の台本が作り、報告（④）でオーナーへ届く。
 子の点検（calslots・karte_ai・contract_input）が出す細かい項目は未分類＝P1 で足す。
 

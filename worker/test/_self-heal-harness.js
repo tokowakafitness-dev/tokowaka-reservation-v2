@@ -205,7 +205,7 @@ export function makeCtx(w) {
     _edgeQuotaStatus: hook('_edgeQuotaStatus', (q) => (q === '?squad=1' ? (w.data.squad || { ok: true, squad: { read_on: false, last_read_at: null, quiet: false } }) : { syncVersion: { table: 'ok', stale: 0 }, remainRead: null, preflight: { mode: 'off' } })),
     lbWriteCoversDailyCheck: () => [],
     lbDwDailyCheck: hook('lbDwDailyCheck', () => w.data.dw || []),
-    lbCalSlotsDailyCheck: hook('lbCalSlotsDailyCheck', () => []), lbEdgeDeferDailyCheck: () => [], lbNotifyDeferDailyMaint: hook('lbNotifyDeferDailyMaint', () => {}), lbNotifyDeferDailyCheck: () => [],
+    lbCalSlotsDailyCheck: hook('lbCalSlotsDailyCheck', () => []), lbEdgeDeferDailyCheck: () => [], lbPaySnapDailyCheck: () => ({ state: 'none', n: 0, line: '' }), lbNotifyDeferDailyMaint: hook('lbNotifyDeferDailyMaint', () => {}), lbNotifyDeferDailyCheck: () => [],
     lbAutoBookHeldDailyCheck: () => [], lbLockCountDailyCheck: () => [], lbKarteAiDailyCheck: hook('lbKarteAiDailyCheck', () => []),
     lbContractInputCheck: hook('lbContractInputCheck', () => []),
     //   設計54 S1a：書き込みの比較（既定は何も無い）・保護を外す（呼ばれたら数える）
