@@ -832,3 +832,15 @@ release は他の回・reset の印を放せない（SQL_HOLD の完全一致・
 
 ### 関門② 6回目（Codex・read-only・スレッド 01a21c3f・2026-11-27）判定：**push してよい**
 5回目の対処は成り立ち、この修正が持ち込んだ不具合は無い。start の後のすべての経路（途中終了＝cont→release／final の失敗＝release／final の成功＝Worker が放す／例外＝外側の catch）で印を放す。1〜5回目の指摘で残るものは無い。
+
+### 最新 main への載せ直し（2026-12-04・claude/plan46-s2-main）
+元の枝 claude/plan46-s2 は main から155コミット遅れていた。S2 の実装（5d7686d〜3974971）を1つの差分として origin/main da774b8 の上に当て直した。衝突は版の印・PushToEdge の末尾（設計75 の支払いの写しと RESVTRUTH の両方を残す）・index.js の import・MODEL の表と語彙・expected-builds。版の印は GAS 2026-12-04a（LB_EDGE_BUILD・LB_JOB_BUILD）・Worker 2026-12-04c。gas-pay-p1 の版の印の検査を先頭固定から「payP1 の版を含む」に。S2 の枝の 78ead56（保護の権限不足）は設計54 の直し（claude/ws-protect-fix）として先に入れた。run-all 206本合格。壊して確かめた：own-copy.js の時刻の一致・booking-guard.js の write_token の条件・保護の canEdit をそれぞれ外すと落ちる。
+
+#### 関門②（Codex・read-only・スレッド 01a23efa・2026-12-04）判定：重0
+main 側の後から入った変更（同期・quotaBuild の body・payP1・/pay /line /squad /jobs/<id>/run）と意味の衝突なし。LB_CALSYNC_TAG・RESV_CALC_SOURCE が既定のとき顧客の答えは変わらない。GAS の反映後の最初の同期は中身の印が変わるので差分の経路に入るが、行の値が同じなら更新0件で世代を作り直さない。
+| # | 指摘 | 対処 |
+|---|---|---|
+| 中（却下） | 新しい D1 への初回の反映では schema.sql が src_rid を作った後に 0042 の ALTER が「列が既にある」で落ちる | 却下：0002〜0013 の列追加（例 0004 の book_type）と同じ既存の作法で、本番の D1 では schema.sql の CREATE TABLE IF NOT EXISTS が既存の表を変えず 0042 が1回だけ通る。新しい D1 を作り直す経路は今は無い（作るときはこの作法全体を直す） |
+
+#### 関門③の要否
+S2 が main に入っても、既定（LB_CALSYNC_TAG off・RESV_CALC_SOURCE 未設定・truth は ledger）では会員・トレーナーの画面・予約・空き枠の答えは変わらない（自分の予定の印を読むのは /resv/* だけ）。**関門③は S2 では要らない。S3 の切り替え（truth を D1 へ・RESV_CALC_SOURCE=d1）の前に通す。**
