@@ -5,6 +5,7 @@
 //     ・セットを足したらメモは1セット目へ移る・設計78：「実施した」の ✓ はやめた＝回数の無い種目は数字の無い種目として送る（セットのメモもつなぐ）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空（設計58 の検査の身代わりを写した）
 
+import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,7 +116,8 @@ async function openDay(w, sid) {
 const editBtn = (w) => R(w).querySelector('button.k-dayedit');
 async function startEdit(w, sid) { await openList(w); await openDay(w, sid || 'S1'); editBtn(w).click(); await settle(); }
 const saveBtn = (w) => R(w).querySelector('.k-hsave') || btn(R(w), '保存する');
-function setReps(w, label, v) { const i = R(w).querySelector('input[aria-label="' + label + '"]'); i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
+function setReps(w, label, v) { const i = inputOf(w, label);   // 設計81：欄が無ければ最後の種目のページを開く
+  i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
 const frozen = (w) => !!R(w).querySelector('.k-edfrozen');
 const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return f ? f.textContent : ''; };
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
@@ -142,7 +144,11 @@ async function viaAi(w) {
   btn(R(w), 'AIで振り分ける').click(); await nav();
   R(w).querySelector('button.k-rvput').click(); await nav();
 }
-async function openEx(w, n) { const b = R(w).querySelector('button.k-excol[aria-label="' + n + 'を開く"]'); if (b) { b.click(); await settle(); } }
+//   設計81：種目のページを開く（もう開いていれば何もしない）
+async function openEx(w, n) {
+  const pn = R(w).querySelector('.k-trform.k-pgmode .k-expage .k-pgname'); if (pn && pn.textContent === n) return;
+  const b = [...R(w).querySelectorAll('button.k-excard')].find((c) => c.querySelector('.k-exname').textContent === n); if (b) { b.click(); await settle(); }
+}
 const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exercise === n);
 
 // ---- D1 AI の下書き：数字の無い種目（プランク）の種目のメモ → その種目に付く・社内メモに回らない → 保存で送る（設計78：✓ 実施した は無い） ----
@@ -174,6 +180,7 @@ const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exerc
   const { w, sent } = boot({ sessions: [] });
   seed(w, [{ exercise: '腸腰筋ストレッチ', sets: [], doneOnly: true }]);
   await openRecord(w);
+  await openEx(w, '腸腰筋ストレッチ');
   const b = R(w).querySelector('button.k-exnotebtn');
   ok('D3-1 数字の無い種目の行に ✎（44px・閉じている）', !!b && /min-height:\s*44px/.test(b.style.cssText) && b.getAttribute('aria-expanded') === 'false' && !R(w).querySelector('input.k-exnote'));
   b.click(); await settle();
@@ -190,6 +197,7 @@ const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exerc
   const { w } = boot({ sessions: [] });
   seed(w, [{ exercise: '腸腰筋ストレッチ', sets: [], doneOnly: false, note: '架空の移るメモ' }]);
   await openRecord(w);
+  await openEx(w, '腸腰筋ストレッチ');
   btn(R(w), '＋ セット').click(); await settle();
   const it = itemOf(w, '腸腰筋ストレッチ');
   ok('D4-1 ★セットを足すと種目のメモは1セット目のメモへ・種目のメモは消える', it.sets.length === 1 && it.sets[0].note === '架空の移るメモ' && !('note' in it), JSON.stringify(it));

@@ -2,6 +2,7 @@
 //   実行: node worker/test/liff-karte-trlog-step3.test.js
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空。jsdom は本物の指（ブラウザのスクロールの決め方）を再現しない＝実機の確認は別に要る
 
+import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,7 +112,8 @@ async function openDay(w, sid) {
 const editBtn = (w) => R(w).querySelector('button.k-dayedit');
 async function startEdit(w, sid) { await openList(w); await openDay(w, sid || 'S1'); editBtn(w).click(); await settle(); }
 const saveBtn = (w) => R(w).querySelector('.k-hsave') || btn(R(w), '保存する');
-function setReps(w, label, v) { const i = R(w).querySelector('input[aria-label="' + label + '"]'); i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
+function setReps(w, label, v) { const i = inputOf(w, label);   // 設計81：欄が無ければ最後の種目のページを開く
+  i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
 const frozen = (w) => !!R(w).querySelector('.k-edfrozen');
 const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return f ? f.textContent : ''; };
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
@@ -153,7 +155,10 @@ async function openRecord(w) { w.KarteUI.open('C1', NAME, 'training'); await set
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const draft = (w) => JSON.parse(w.localStorage.getItem(DKEY) || 'null');
 const names = (w) => draft(w).items.map((x) => x.exercise);
-const rowOf = (w, i) => R(w).querySelector('.k-trform [data-ei="' + i + '"]');
+//   設計81：種目 i のページが開いていればページ、無ければ一覧のカードの包み
+const pageOf = (w, i) => (R(w).querySelector('.k-trform.k-pgmode') && R(w).querySelector('.k-expage[data-page="' + i + '"]')) || null;
+const rowOf = (w, i) => pageOf(w, i) || R(w).querySelector('.k-trform [data-ei="' + i + '"]');
+const listRow = (w, i) => R(w).querySelector('.k-trform > div > .k-sw[data-ei="' + i + '"]');
 const setW = (w, ei, si) => rowOf(w, ei).querySelector('.k-setsw[data-si="' + si + '"]');
 const undoEl = (w) => R(w).querySelector('.k-undo');
 const sheet = (w) => R(w).querySelector('.k-sheet');
@@ -174,7 +179,12 @@ const ITEMS = () => [
   { exercise: 'ベンチプレス', sets: [Object.assign(st(50, 10), { note: 'メモA', assist: '2' }), st(50, 8)] },
   { exercise: 'スクワット', sets: [st(60, 8)] },
   { exercise: 'レッグプレス', sets: [st(100, 12), st(100, 10)] }];
-async function openWith(w, extra) { seed(w, Object.assign({ items: ITEMS(), openEi: 0 }, extra || {})); await openRecord(w); }
+//   設計81：開き直したら一覧から。下書きの openEi（既定 0）は「その種目のページを開いてから確かめる」に読み替える（-1 は一覧のまま）
+async function openWith(w, extra) {
+  const d = Object.assign({ items: ITEMS(), openEi: 0 }, extra || {});
+  seed(w, d); await openRecord(w);
+  if (d.openEi >= 0 && R(w).querySelectorAll('button.k-excard')[d.openEi]) { R(w).querySelectorAll('button.k-excard')[d.openEi].click(); await settle(); }
+}
 async function saveAndGet(w, sent) { saveBtn(w).click(); await settle(); const a = sent.filter((b) => b.action === 'k_addTraining'); return a.length ? a[a.length - 1] : null; }
 async function pickInSheet(w, q, name) {
   const qi = sheet(w).querySelector('input[aria-label="種目を探す"]');
@@ -192,11 +202,11 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   const { w, sent } = boot();
   await openWith(w);
   const blk = rowOf(w, 0);
-  const head = blk.querySelector('button.k-exhead'), sb = blk.querySelector('button.k-swbtn');
-  ok('W1 ★⇄ は種目名（見出しの名前のボタン）のすぐ右・別のボタン（入れ子にしない）', !!head && !!sb && head.nextElementSibling === sb && !head.contains(sb) && /⇄/.test(sb.textContent));
+  const head = blk.querySelector('.k-pgname'), sb = blk.querySelector('.k-pghead button.k-swbtn');
+  ok('W1 ★⇄ は種目のページの見出しで種目名のすぐ右・別のボタン（入れ子にしない）', !!head && !!sb && head.nextElementSibling === sb && !head.contains(sb) && /⇄/.test(sb.textContent));
   ok('W1 ★⇄ の押せる範囲は 44px・見た目は小さな印（26px）', /k-swbtn\{[^}]*min-width:44px;min-height:44px/.test(SRC0) && /k-swmark\{[^}]*width:26px;height:26px/.test(SRC0) && !!sb.querySelector('.k-swmark'));
   sb.click(); await settle();
-  ok('W2 ★⇄ を押すと検索が開く・見出しの「閉じる」に届かない（開いた種目は開いたまま）', !!sheet(w) && draft(w).openEi === 0 && !!rowOf(w, 0).querySelector('button.k-exhead'));
+  ok('W2 ★⇄ を押すと検索が開く・ページは開いたまま', !!sheet(w) && draft(w).openEi === 0 && !!pageOf(w, 0));
   ok('W2 検索の1枚は［選んだ種目を足す］と「部位を直す」を出さない', ![...sheet(w).querySelectorAll('button')].some((b) => /^選んだ|部位を直す/.test(b.textContent) && b.style.display !== 'none'));
   const r1 = await pickInSheet(w, 'すく', 'スクワット');
   ok('W3 ★ひらがなでも候補・同じ回の別の種目に「この回にあり」', !!r1 && !!r1.querySelector('.k-sugin') && r1.querySelector('.k-sugin').textContent === 'この回にあり');
@@ -218,14 +228,13 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   ok('W8 ★保存の中身：1番目はヒップリフト（50×10 メモA 補助2・50×8）・他は同じ', !!p && p.items[0].exercise === 'ヒップリフト' && JSON.stringify(p.items[0].sets.map((x) => [x.weight, x.reps, x.note || null])) === '[[50,10,"メモA"],[50,8,null]]' && p.items[1].exercise === 'スクワット' && p.items[2].exercise === 'レッグプレス', p && JSON.stringify(p.items));
 }
 {
-  //   名前を押しても切り替えない（閉じる）・部位／⌄ の側を押しても閉じる
+  //   設計81：種目のページの見出しの名前を押しても何も起きない（切り替えは ⇄ だけ）・［← 一覧］で一覧へ
   const { w } = boot();
   await openWith(w);
-  rowOf(w, 0).querySelector('button.k-exhead').click(); await settle();
-  ok('W9 ★種目名を押すと今までどおり閉じる（検索は開かない）', draft(w).openEi === -1 && !sheet(w));
-  btn(R(w), 'ベンチプレス').click(); await settle();
-  rowOf(w, 0).querySelector('button.k-exrest').click(); await settle();
-  ok('W9 部位・⌄ の側を押しても閉じる', draft(w).openEi === -1 && !sheet(w));
+  R(w).querySelector('.k-expage .k-pgname').click(); await settle();
+  ok('W9 ★見出しの種目名を押しても検索は開かない・ページのまま', draft(w).openEi === 0 && !sheet(w) && !!pageOf(w, 0));
+  R(w).querySelector('.k-expage .k-pgback').click(); await settle();
+  ok('W9 ［← 一覧］で一覧へ', draft(w).openEi === -1 && !sheet(w) && !pageOf(w, 0));
 }
 {
   //   同じ回にある種目へ（まとめずに2つ並ぶ）・一覧に無い名前（登録して選ぶ）・閉じる
@@ -304,7 +313,10 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   if (memo) await swipe(w, memo);
   ok('S9 ★開いた枠のメモの欄から始めた指は種目もセットも消さない', !!memo && draft(w).items.length === 3 && draft(w).items[0].sets.length === 2);
   await swipe(w, rowOf(w, 0).querySelector('.k-prev'));
-  ok('S10 ★開いた枠の前回の行から左へ＝その種目が消える', JSON.stringify(names(w)) === '["スクワット","レッグプレス"]');
+  ok('S10a ★種目のページの前回の行から左へ滑らせても種目は消えない（ページで消せるのはセットだけ・設計81）', draft(w).items.length === 3 && !!pageOf(w, 0));
+  R(w).querySelector('.k-expage .k-pgback').click(); await settle(); await wait(30);
+  await swipe(w, listRow(w, 0));
+  ok('S10 ★一覧のカードを左へ＝その種目が消える', JSON.stringify(names(w)) === '["スクワット","レッグプレス"]');
   const p = await saveAndGet(w, sent);
   ok('S11 ★消した種目は保存の中身に入らない', !!p && JSON.stringify(p.items.map((x) => x.exercise)) === '["スクワット","レッグプレス"]', p && JSON.stringify(p.items.map((x) => x.exercise)));
 }
@@ -355,7 +367,9 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   tswipe(setW(w, 0, 0).querySelector('.k-setno'), 300, 150);
   ok('N1 ★種目の行・開いた枠・セットの行の上では画面の戻る／進むが起きない', navs === 0, String(navs));
   tswipe(R(w).querySelector('.k-trform'), 300, -150);
-  ok('N1 行の外では今までどおり進む（検査が飾りでない）', navs === 1, String(navs));
+  ok('N1 ★種目のページの中では、行の外でも右→左で進まない（設計81：種目も移らない）', navs === 0, String(navs));
+  tswipe(R(w).querySelector('.k-trform'), 300, 150);
+  ok('N1 行の外の左→右は今までどおり戻る（検査が飾りでない）', navs === 1, String(navs));
 }
 
 // ================= E 直す画面（同じ部品） =================
@@ -363,8 +377,8 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   const { w, sent } = boot();
   await startEdit(w, 'S1');
   const blk = R(w).querySelector('.k-trform [data-ei]');
-  ok('E1 直す画面にも ⇄ と滑らせて消す行がある', !!blk && !!R(w).querySelector('.k-swbtn') && !!R(w).querySelector('.k-setsw'));
-  const fa = R(w).querySelector('.k-trform button.k-excol[aria-label="フロアアブを開く"]'); if (fa) { fa.click(); await settle(); }
+  const fa = [...R(w).querySelectorAll('.k-trform button.k-excard')].find((b) => b.querySelector('.k-exname').textContent === 'フロアアブ'); if (fa) { fa.click(); await settle(); }   // 設計81：種目のページを開く
+  ok('E1 直す画面にも ⇄ と滑らせて消す行がある', !!blk && !!R(w).querySelector('.k-expage .k-swbtn') && !!R(w).querySelector('.k-expage .k-setsw'));
   const ei = 1;   // フロアアブ（2セット）
   const nm0 = ed(w).items[ei].exercise, n0 = ed(w).items[ei].sets.length;
   await swipe(w, setW(w, ei, 0));

@@ -6,6 +6,7 @@
 //   ★検査は定数を置き換えて trial・full・不正値の3通りを通す（本番の値は 2026-11-21 から full＝R0 で固定）
 //   ★文字起こしは架空（実在の会員・録音の内容を書かない）
 
+import { collectPages, inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,7 +146,8 @@ const one = (name, st = 'match') => ({ name, heard: name, note: '', sets: [{ sta
   const D = draftOf(w);
   const rp = (n) => (D.items.find((x) => x.exercise === n) || {}).regPart;
   ok('N1 ★入れた下書き：選んだ部位（腕）・推定の部位（脚・尻）を regPart に・一覧の種目には無い', rp('スカルクラッシュ改') === 'arm' && rp('ピストルスクワット') === 'legs' && rp('ベンチプレス') === undefined, JSON.stringify(D.items.map((x) => [x.exercise, x.regPart])));
-  ok('N1 記録の画面に登録の欄（任意・開いている種目の分）が出る', R(w).querySelectorAll('.k-exunreg').length >= 1, String(R(w).querySelectorAll('.k-exunreg').length));
+  const regN = (await collectPages(w, '.k-exunreg')).length;   // 設計81：登録の欄は種目のページの中
+  ok('N1 記録の画面（種目のページ）に登録の欄（任意）が出る', regN >= 1, String(regN));
 }
 // ---------- N11 名前らしい印の名前は登録の欄を出さない（関門① 4） ----------
 {

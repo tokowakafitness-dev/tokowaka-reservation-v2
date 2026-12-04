@@ -2,6 +2,7 @@
 //   実行: node worker/test/liff-karte-trlog-step2.test.js
 //   ★1枚：line-booking/ops/training-log-update-and-rollout.md（会社リポジトリ）。身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空
 
+import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,7 +110,8 @@ async function openDay(w, sid) {
 const editBtn = (w) => R(w).querySelector('button.k-dayedit');
 async function startEdit(w, sid) { await openList(w); await openDay(w, sid || 'S1'); editBtn(w).click(); await settle(); }
 const saveBtn = (w) => R(w).querySelector('.k-hsave') || btn(R(w), '保存する');
-function setReps(w, label, v) { const i = R(w).querySelector('input[aria-label="' + label + '"]'); i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
+function setReps(w, label, v) { const i = inputOf(w, label);   // 設計81：欄が無ければ最後の種目のページを開く
+  i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
 const frozen = (w) => !!R(w).querySelector('.k-edfrozen');
 const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return f ? f.textContent : ''; };
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
@@ -117,7 +119,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
 
 // ================= N1 お客様に見えるとき：「お客様に見えます」＋?・保存に noteMember =================
 async function openHip(w) {
-  const b = R(w).querySelector('button[aria-label="ヒップリフトを開く"]');
+  const b = [...R(w).querySelectorAll('button.k-excard')].find((c) => c.querySelector('.k-exname').textContent === 'ヒップリフト');   // 設計81：1つ目のヒップリフトのページ
   if (b) { b.click(); await settle(); }
 }
 for (const snm of [true, false, undefined]) {

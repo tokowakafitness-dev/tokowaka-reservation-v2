@@ -7,6 +7,7 @@
 //     ・社内メモに「種目名：」が入らない（入らない分＝数字の無い種目・200字超え・対応が切れたセット、だけは今どおり社内メモへ＝捨てない）
 //     ・保存の payload にセットのメモが乗る
 
+import { openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,7 +130,8 @@ const flowOf = (w) => (R(w).querySelector('.k-rvfield[data-field="flow"]') || {}
   ok('M1-6 ★今日の流れは記録に残らない事実だけ（種目の並び・数字の行は入らない）', memo.includes('今日の流れ：最初にストレッチ 膝の向きを見るため') && !memo.includes('→') && !memo.includes('50kg'), JSON.stringify(memo));
   ok('M1-7 ★置く先のセットが無い種目（プランク）のメモは捨てずに社内メモへ「種目名：」', memo.split('\n').includes('プランク：架空：体幹を意識'));
   ok('M1-8 片方にしか無い社内の欄の事実は残る（状態・指導・ヒアリング・次回）', ['状態：架空：少し疲れ気味', '架空：呼吸を止めない', 'ヒアリング：架空：最近は歩く量が増えた', '次回やること：架空：脚の日にする'].every((x) => memo.split('\n').includes(x)), JSON.stringify(memo));
-  const mi = R(w).querySelector('input[data-memo="0:0"]');
+  openEx(w, 'ベンチプレス');   // 設計81：種目のページを開いて確かめる
+  const mi = R(w).querySelector('.k-expage input[data-memo$=":0"]');
   ok('M1-9 記録の画面のベンチプレス1セット目の ✎ の欄にメモが出ている', !!mi && mi.value === '架空：肘を張りすぎない');
   //   全部✓ → 保存：セットのメモが payload に乗る
   for (let i = 0; i < 4; i++) { const b = R(w).querySelector('button.k-allchk'); if (!b) break; b.click(); await settle(); }

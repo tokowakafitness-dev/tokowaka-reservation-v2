@@ -186,25 +186,25 @@ async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb
 }
 
 
-// ---- G6 開いた種目の見出しを押すと閉じる（同じ場所で開閉）----
+// ---- G6 設計81：一覧のカードを押すと種目のページ・［← 一覧］で一覧（アコーディオンはやめた）----
 {
   const { w } = boot();
   seed(w, ITEMS(), { openEi: 0 });
   await openRecord(w);
-  const head = () => exBlock(w, 0) && exBlock(w, 0).querySelector('button.k-exhead');
-  ok('G6 開いた種目の見出しは押せるボタン（aria-expanded=true・⌄・44px）（設計79：⌄ は ⇄ の右の部位側のボタン）', !!head() && head().getAttribute('aria-expanded') === 'true' && (head().parentElement.querySelector('button.k-exrest') || {}).textContent.includes('⌄') && w.getComputedStyle(head()).minHeight === '44px');
-  ok('G6 ★見出しのボタンの中にボタンを入れない・［外す］は置かない（2026-12-03 オーナー：消すのは左へ滑らせる）・≡ は出さない（D6：長押しだけ）', !head().querySelector('button') && !btn(exBlock(w, 0), '外す') && !exBlock(w, 0).querySelector('.k-grip'));
-  const wIn = exBlock(w, 0).querySelector('input[aria-label="2セット目の重量"]'); wIn.value = '52.5'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
-  exBlock(w, 0).querySelector('input[aria-label="2セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 休憩を数え始める（設計78：回数の欄の確定）
-  ok('G6 ★回数を確定しても閉じない（開いたまま）', !!head() && draftOf(w).openEi === 0);
-  head().click(); await settle();
-  ok('G6 ★同じ見出しを押すと閉じる＝どの種目も開いていない', R(w).querySelectorAll('.k-trform button.k-excol').length === 3 && !R(w).querySelector('button.k-exhead') && draftOf(w).openEi === -1 && !R(w).querySelector('input[aria-label="1セット目の重量"]'));
-  ok('G6 ★閉じても入力中の値・下書きは残る', draftOf(w).items[0].sets[1].w === '52.5' && String(draftOf(w).items[0].sets[1].r) === '8');
-  ok('G6 閉じても休憩は数え続ける（帯は一覧の上）', /休憩 \d:\d\d/.test((R(w).querySelector('.k-restbar') || {}).textContent || ''));
-  const col = R(w).querySelector('.k-trform button.k-excol');
-  ok('G6 畳んだ行は aria-expanded=false・› の印', col.getAttribute('aria-expanded') === 'false' && col.textContent.includes('›'));
-  col.click(); await settle();
-  ok('G6 畳んだ行を押すと開く（今どおり）', draftOf(w).openEi === 0 && !!head());
+  ok('G6 ★下書きの openEi が 0 でも開き直したら一覧（カード・› の印・アコーディオンなし）', !R(w).querySelector('.k-trform.k-pgmode') && !R(w).querySelector('button.k-excol,button.k-exhead') && R(w).querySelectorAll('.k-trform button.k-excard').length === 3 && R(w).querySelector('button.k-excard').textContent.includes('›'));
+  R(w).querySelector('button.k-excard').click(); await settle();
+  const pg = () => R(w).querySelector('.k-trform.k-pgmode .k-expage');
+  ok('G6 ★カードを押すと種目のページ（← 一覧・44px）・見出しのボタンの中にボタンを入れない・［外す］・≡ は無い', !!pg() && draftOf(w).openEi === 0 && /min-height:44px/.test(SRC.match(/'#karteRoot \.k-pgback\{[^}]*\}'/)[0]) && !pg().querySelector('button button') && !btn(pg(), '外す') && !pg().querySelector('.k-grip'));
+  const wIn = pg().querySelector('input[aria-label="2セット目の重量"]'); wIn.value = '52.5'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
+  pg().querySelector('input[aria-label="2セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 休憩を数え始める（設計78：回数の欄の確定）
+  ok('G6 ★回数を確定してもページのまま', !!pg() && draftOf(w).openEi === 0);
+  pg().querySelector('.k-pgback').click(); await settle();
+  ok('G6 ★［← 一覧］で一覧＝どの種目のページも開いていない', !pg() && draftOf(w).openEi === -1 && !R(w).querySelector('input[aria-label="1セット目の重量"]'));
+  ok('G6 ★一覧に戻っても入力中の値・下書きは残る', draftOf(w).items[0].sets[1].w === '52.5' && String(draftOf(w).items[0].sets[1].r) === '8');
+  ok('G6 一覧に戻っても休憩は数え続ける（帯は一覧の上）', /休憩 \d:\d\d/.test((R(w).querySelector('.k-restbar') || {}).textContent || ''));
+  await new Promise((r) => setTimeout(r, 30));
+  R(w).querySelector('.k-trform button.k-excard').click(); await settle();
+  ok('G6 カードを押すとまたページ', draftOf(w).openEi === 0 && !!pg());
 }
 // ---- G7 下書きの日付が今日でない → 1行の案内［今日にする］----
 {
@@ -298,8 +298,10 @@ async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb
   btn(R(w).querySelector('.k-start'), '手動で入れる').click(); await settle();
   await typeQ(w, 'ベンチ');
   rows(w)[0].click(); await settle();
+  const onPg = !!R(w).querySelector('.k-trform.k-pgmode');   // 設計81：足した種目のページが開く
+  R(w).querySelector('.k-expage .k-pgback').click(); await settle();
   const st = R(w).querySelector('.k-start');
-  ok('G9b ★種目を足すと1件以上の表示（「どう始めますか？」が無く、「＋ 種目を足す」が出る・シートは閉じる）', names(w).length === 1 && !st.textContent.includes('どう始めますか？') && shown(w, btn(R(w), '＋ 種目を足す')) && !SH(w), JSON.stringify(names(w)) + ' ' + st.textContent);
+  ok('G9b ★足すと種目のページ・一覧に戻ると1件以上の表示（「どう始めますか？」が無く、「＋ 種目を足す」が出る・シートは閉じる）', names(w).length === 1 && !st.textContent.includes('どう始めますか？') && shown(w, btn(R(w), '＋ 種目を足す')) && !SH(w), JSON.stringify(names(w)) + ' ' + st.textContent);
 }
 // ---- G10 種目が1件以上（2026-11-25 オーナー）：下は「＋ 種目を足す」だけ・上に［音声でセッションログを残す］1つ・休憩タイマーの行は出さない ----
 {

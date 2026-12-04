@@ -43,7 +43,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore)\b/.test(sel));   // 設計80：種目を足すのシート
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend)\b/.test(sel));   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -192,6 +192,7 @@ if (WRITE) {
   for (const mm of [undefined, 'none', 'throw', 'old']) {
     const now = await phoneDom(mm);
     for (const k of Object.keys(fx)) {
+      if (k === 'entry') continue;   // 設計81（2026-12-04 オーナー承認）：記録の画面はアコーディオン→一覧⇄種目のページに作り替えた＝写しと比べない（スマホの記録の画面は liff-karte-expage の P12 で見る）
       const a = k === 'entry' ? step2Dom(fx[k]) : fx[k], b = k === 'entry' ? step2Dom(now[k]) : now[k];   // 設計78：✓ をやめた分だけ揃える
       let at = -1; for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) { at = i; break; }
       ok('T2 ★狭い画面の DOM が今と同じ：' + k + '（matchMedia=' + (mm || '狭い') + '）', at < 0, at < 0 ? '' : 'pos ' + at + '\n   今まで: ' + a.slice(Math.max(0, at - 80), at + 120) + '\n   いま　: ' + b.slice(Math.max(0, at - 80), at + 120));
@@ -249,11 +250,12 @@ await splitCheck('body', (x) => x.textContent.includes('測定を記録'), (x) =
 {
   const { w, mq, sent } = boot({ draft: true });
   await openAt(w, 'training');
+  R(w).querySelector('button.k-excard').click(); await settle();   // 設計81：種目のページ
   const inp = R(w).querySelector('.k-setrow input');
   inp.focus(); inp.value = '52'; inp.dispatchEvent(new w.Event('input', { bubbles: true }));
   const form = R(w).querySelector('.k-trform');
   const nReads = sent.filter((b) => /^k_training/.test(b.action)).length;
-  const openHead = () => !!R(w).querySelector('.k-exhead');
+  const openHead = () => !!R(w).querySelector('.k-trform.k-pgmode .k-expage .k-pghead');   // 設計81：種目のページが開いたまま
   ok('T4a 前提：狭い・参照の欄なし・種目が開いている', !R(w).querySelector('.k-side') && openHead() && w.document.activeElement === inp);
   mq.fire(true); await settle();
   ok('T4b ★狭い→広い：同じ入力欄・値・フォーカス・開いた種目が残る', R(w).querySelector('.k-setrow input') === inp && inp.value === '52' && w.document.activeElement === inp && openHead() && R(w).querySelector('.k-trform') === form);

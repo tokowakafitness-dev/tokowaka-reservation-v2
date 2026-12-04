@@ -3,6 +3,7 @@
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空
 //   ★ほかのタブは storage イベントを自分で投げて身代わりにする（jsdom の窓どうしは localStorage を共有しない）
 
+import { inputOf, openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,7 +113,8 @@ async function openDay(w, sid) {
 const editBtn = (w) => R(w).querySelector('button.k-dayedit');
 async function startEdit(w, sid) { await openList(w); await openDay(w, sid || 'S1'); editBtn(w).click(); await settle(); }
 const saveBtn = (w) => R(w).querySelector('.k-hsave') || btn(R(w), '保存する');
-function setReps(w, label, v) { const i = R(w).querySelector('input[aria-label="' + label + '"]'); i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
+function setReps(w, label, v) { const i = inputOf(w, label);   // 設計81：欄が無ければ最後の種目のページを開く
+  i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
 const frozen = (w) => !!R(w).querySelector('.k-edfrozen');
 const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return f ? f.textContent : ''; };
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
@@ -206,15 +208,15 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
 {
   const { w } = boot();
   await startEdit(w, 'S1');
-  //   2026-12-03 D6：≡ が無い・設計78：右端の印（全部✓／実施した）も無い＝畳んだ行は種目のボタンそのもの（.k-exline で包まない）
-  const cols = [...R(w).querySelectorAll('.k-excol')];
-  const head = R(w).querySelector('.k-exhead');
-  const labs = cols.map((c) => c.lastElementChild.textContent);
-  ok('L33 ★直す画面の畳んだ行：種目のボタンだけ（≡・全部✓・実施した なし）・数は「nセット」、数字の無い種目は「実施」（✓n を出さない）', cols.length === 3 && R(w).querySelectorAll('.k-exline,.k-allchk,.k-donechk').length === 0
-     && labs[0] === '実施 ›' && labs.slice(1).every((t) => /^\d+セット ›$/.test(t)) && !R(w).textContent.includes('✓'), labs.join(' / '));
-  ok('L33 ★直す画面の開いた種目の見出し：見出しが左端・［外す］は無い（2026-12-03 オーナー：消すのは左へ滑らせる）', !!head && head.parentNode.firstElementChild === head && ![...R(w).querySelectorAll('button')].some((b) => b.textContent === '外す'));
-  const eiRows = [...R(w).querySelectorAll('[data-ei]')];
+  //   設計81：一覧は種目のカード（≡・全部✓・実施した なし）。数は「nセット ＋ 書き方」、回数のある種目が無ければ「実施」（✓n を出さない）
+  const cs = [...R(w).querySelectorAll('.k-excard')];
+  const labs = cs.map((c) => c.querySelector('.k-setcnt').textContent);
+  ok('L33 ★直す画面も一覧から（種目のカード4つ・アコーディオンなし・≡・全部✓・実施した なし）・数字の無い種目は「実施」', cs.length === 4 && !R(w).querySelector('.k-excol,.k-exhead,.k-exline,.k-allchk,.k-donechk') && !R(w).querySelector('.k-trform.k-pgmode')
+     && labs[0] === '実施' && labs.slice(1).every((t) => /^\d+セット$/.test(t)) && !R(w).textContent.includes('✓'), labs.join(' / '));
+  const eiRows = [...R(w).querySelectorAll('.k-trform > div > .k-sw[data-ei]')];
   ok('L33 ★直す画面も ≡ は0・種目の行（4）はどれも長押しで動かせる印（.k-lprow）', R(w).querySelectorAll('.k-grip').length === 0 && eiRows.length === 4 && eiRows.every((r) => r.classList.contains('k-lprow')), eiRows.length + ' / ' + R(w).querySelectorAll('.k-lprow').length);
+  cs[1].click(); await settle();
+  ok('L33 ★直す画面の種目のページ：見出し（← 一覧・名前・2/4）・［外す］は無い（消すのは左へ滑らせる）', !!R(w).querySelector('.k-expage .k-pghead .k-pgback') && R(w).querySelector('.k-expage .k-pgno').textContent === '2/4' && ![...R(w).querySelectorAll('button')].some((b) => b.textContent === '外す'));
 }
 
 // ================= L23 送るものが無いと送らない（設計78：✓ はやめた＝種目を全部外したとき） =================
@@ -290,13 +292,14 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   //   L30b 1つのフォームで入力10回＋確定した失敗で reqId を作り直しても凍結しない
   const { w, sent } = boot({ editRes: 'bad' });
   await startEdit(w, 'S2');
+  inputOf(w, '1セット目の回数');   // 設計81：ページを開く（開くのも1回の書き込み＝数える前に開く）
   const v0 = ed(w).ver;
   for (let i = 0; i < 10; i++) setReps(w, '1セット目の回数', String(10 + i));
   ok('L30b ★入力10回（自分の書き込みの通知が10回）でも凍結しない・世代は10進む', !frozen(w) && ed(w).ver === v0 + 10, String(ed(w).ver - v0));
   const r0 = ed(w).reqId;
   saveBtn(w).click(); await settle();
   const E = ed(w);
-  ok('L30b ★確定した失敗：pending が解け、送信番号が新しく、画面は直す画面のまま（凍結しない）', E && !E.pending && E.reqId !== r0 && !frozen(w) && !!R(w).querySelector('input[aria-label="1セット目の回数"]') && editsSent(sent).length === 1);
+  ok('L30b ★確定した失敗：pending が解け、送信番号が新しく、画面は直す画面のまま（凍結しない）', E && !E.pending && E.reqId !== r0 && !frozen(w) && !!inputOf(w, '1セット目の回数') && editsSent(sent).length === 1);
   setReps(w, '1セット目の回数', '8');
   ok('L30b 失敗の後も入力できる（凍結しない・書ける）', !frozen(w) && ed(w).items[0].sets[0].r === '8');
 }
@@ -313,6 +316,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   //   L30c2 通知を受け取れなかった（鍵だけが消えた）→ 次の入力で気づいて凍結・鍵を生き返らせない
   const { w } = boot();
   await startEdit(w, 'S2');
+  inputOf(w, '1セット目の回数');   // 設計81：先にページを開く（開くのも書き込み＝ここで気づいて凍結するのも正しい）
   w.localStorage.removeItem(EKEY);   // 通知なし
   setReps(w, '1セット目の回数', '5');
   ok('L30c2 ★通知が無くても、次の入力で鍵が無いことに気づいて凍結・鍵を作り直さない', frozen(w) && !w.localStorage.getItem(EKEY));
@@ -367,7 +371,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   w.release(); await settle();
   const E = ed(w);
   ok('L30k ★後始末した元のフォームは、確定した失敗でも案内（alert）を出さない・画面を作り直さない', w.alerts.length === al0, JSON.stringify(w.alerts.slice(al0)));
-  ok('L30h ★同じタブ：確定した失敗の後、新しい画面は入力の画面になり、中身（9回）が残る', E && !E.pending && !frozen(w) && !!R(w).querySelector('input[aria-label="1セット目の回数"]') && E.items[0].sets[0].r === '9', JSON.stringify(E && E.items));
+  ok('L30h ★同じタブ：確定した失敗の後、新しい画面は入力の画面になり、中身（9回）が残る', E && !E.pending && !frozen(w) && !!inputOf(w, '1セット目の回数') && ed(w).items[0].sets[0].r === '9', JSON.stringify(E && E.items));
   setReps(w, '1セット目の回数', '7');
   ok('L30h 作り直した画面で入力しても凍結しない', !frozen(w) && ed(w).items[0].sets[0].r === '7');
 }
@@ -417,6 +421,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
      && sent.filter((b) => b.action === 'k_saveExercise').length === 0 && !!it0 && it0.regPend === 'core' && !!it0.regReq, JSON.stringify([sd && sd.draft, it0]));
   w.idToken = jwt(30);
   w.KarteUI.open(sd.customerId, '', sd.tab, sd.draft); await settle();
+  if (!R(w).querySelector('.k-exunreg[data-name="見本の新種目"]')) openEx(w, '見本の新種目');   // 設計81：開き直したら一覧から＝その種目のページで登録の欄
   const card = R(w).querySelector('.k-exunreg[data-name="見本の新種目"]');
   ok('L31c ★戻ると直す画面で、足した行に登録の欄（体幹）・今日の下書きは変わらない', R(w).textContent.includes('の記録を直す') && !!card && card.querySelector('button[data-part="core"]').getAttribute('aria-checked') === 'true'
      && w.localStorage.getItem(DKEY) === today0 && ed(w).editOf === 'S2', R(w).textContent.slice(0, 200));

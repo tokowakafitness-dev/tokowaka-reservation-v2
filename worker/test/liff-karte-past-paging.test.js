@@ -202,6 +202,7 @@ async function formAt(date, beforeRes) {
   const { w, sent } = boot((b) => (b.action === 'k_training' && b.before) ? beforeRes(b) : first({ more: true, nextCursor: '2026-11-10|80|S3' })(b));
   w.localStorage.setItem('karte_tr_draft_v1:T1:C1', JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: date, items: [{ exercise: 'スクワット', sets: [{ w: '', r: '', done: false }] }], reqId: 'rq1', pending: null, at: Date.now() }));
   await openTab(w); await settle();
+  const c0 = w.document.querySelector('#karteRoot button.k-excard'); if (c0) { c0.click(); await settle(); }   // 設計81：前回は種目のページに出る
   return { w, sent };
 }
 {
@@ -214,6 +215,7 @@ async function formAt(date, beforeRes) {
   const { w: w7, sent: s7 } = boot((b) => (b.action === 'k_training' && b.before) ? { success: true, karteSchema: 33, sessions: [S0()], best: [], more: false, nextCursor: null } : first({ sessions: [], boundary: '2026-10-01', more: false, older: true })(b));
   w7.localStorage.setItem('karte_tr_draft_v1:T1:C1', JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: '2026-10-01', items: [{ exercise: 'スクワット', sets: [{ w: '', r: '', done: false }] }], reqId: 'rq1', pending: null, at: Date.now() }));
   await openTab(w7); await settle();
+  w7.document.querySelector('#karteRoot button.k-excard').click(); await settle();   // 設計81
   ok('L6 ★直近3か月が0回で3か月より前がある → 読み足して前回を出す（読んだ回が無いことを「全部読んだ」と取り違えない）', s7.filter((b) => b.before === '2026-10-01').length === 1 && txt(w7).includes('前回 9/20：70kg × 5'));
   const n = await formAt('2026-11-19', () => ({ success: true, sessions: [] }));
   ok('L6 日付が読んだ回の中（11/19）なら読み足さない・前回は 11/18', n.sent.filter((b) => b.before).length === 0 && txt(n.w).includes('前回 11/18：60kg × 8'));

@@ -3,6 +3,7 @@
 //   ★jsdom は iPhone のキーパッドを再現しない。確かめるのは「押した click の中で同期して重さの欄に focus した」こと（実機の確認は別に要る）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空。jsdom は本物の指（ブラウザのスクロールの決め方）を再現しない＝実機の確認は別に要る
 
+import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,7 +114,8 @@ async function openDay(w, sid) {
 const editBtn = (w) => R(w).querySelector('button.k-dayedit');
 async function startEdit(w, sid) { await openList(w); await openDay(w, sid || 'S1'); editBtn(w).click(); await settle(); }
 const saveBtn = (w) => R(w).querySelector('.k-hsave') || btn(R(w), '保存する');
-function setReps(w, label, v) { const i = R(w).querySelector('input[aria-label="' + label + '"]'); i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
+function setReps(w, label, v) { const i = inputOf(w, label);   // 設計81：欄が無ければ最後の種目のページを開く
+  i.value = v; i.dispatchEvent(new w.Event('input')); return i; }
 const frozen = (w) => !!R(w).querySelector('.k-edfrozen');
 const frozenText = (w) => { const f = R(w).querySelector('.k-edfrozen'); return f ? f.textContent : ''; };
 function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage', { key: EKEY, oldValue: oldV, newValue: newV })); }
@@ -155,7 +157,8 @@ async function openRecord(w) { w.KarteUI.open('C1', NAME, 'training'); await set
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const draft = (w) => JSON.parse(w.localStorage.getItem(DKEY) || 'null');
 const names = (w) => draft(w).items.map((x) => x.exercise);
-const rowOf = (w, i) => R(w).querySelector('.k-trform [data-ei="' + i + '"]');
+//   設計81：種目 i のページが開いていればページ、無ければ一覧のカードの包み
+const rowOf = (w, i) => (R(w).querySelector('.k-trform.k-pgmode') && R(w).querySelector('.k-expage[data-page="' + i + '"]')) || R(w).querySelector('.k-trform [data-ei="' + i + '"]');
 const setW = (w, ei, si) => rowOf(w, ei).querySelector('.k-setsw[data-si="' + si + '"]');
 const undoEl = (w) => R(w).querySelector('.k-undo');
 const sheet = (w) => R(w).querySelector('.k-sheet');
@@ -225,12 +228,12 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   const d = draft(w);
   ok('A2 ★押すとすぐ足す（最後に・1セット）', d.items.length === 4 && d.items[3].exercise === name, JSON.stringify(names(w)));
   ok('A2 ★続けて足す OFF＝足して閉じる（後ろの止めも外す）', !addSheet(w) && !R(w).classList.contains('k-sheeton'));
-  ok('A2 ★ほかの種目は畳み、足した種目だけ開く', d.openEi === 3 && R(w).querySelectorAll('.k-trform button.k-exhead').length === 1 && rowOf(w, 3).querySelector('button.k-exhead') && !rowOf(w, 0).querySelector('button.k-exhead'));
+  ok('A2 ★足した種目のページを開く（設計81：4/4・見出しに名前）', d.openEi === 3 && !!R(w).querySelector('.k-trform.k-pgmode') && R(w).querySelector('.k-expage .k-pgname').textContent === name && R(w).querySelector('.k-expage .k-pgno').textContent === '4/4');
   ok('A2 ★同じ click の中で、足した種目の1セット目の重さの欄にフォーカス', !!act && act.getAttribute('aria-label') === '1セット目の重量' && rowOf(w, 3).contains(act), act && act.outerHTML.slice(0, 120));
   const ub = undoEl(w);
   ok('A2 ★下に「〇〇を足しました［元に戻す］」（元に戻すと同じ部品）', !!ub && ub.textContent.indexOf(name + 'を足しました') === 0 && !!btn(ub, '元に戻す'), ub && ub.textContent);
   btn(ub, '元に戻す').click(); await settle();
-  ok('A2 ★元に戻す＝足した種目だけを消し、開いていた種目に戻す', JSON.stringify(names(w)) === '["ベンチプレス","スクワット","レッグプレス"]' && draft(w).openEi === 0, JSON.stringify([names(w), draft(w).openEi]));
+  ok('A2 ★元に戻す＝足した種目だけを消し、一覧へ（設計81：開いていたページの種目が消えた）', JSON.stringify(names(w)) === '["ベンチプレス","スクワット","レッグプレス"]' && draft(w).openEi === -1 && !R(w).querySelector('.k-trform.k-pgmode'), JSON.stringify([names(w), draft(w).openEi]));
 }
 
 // ================= A3 続けて足す（✓・閉じない・［完了］で最後に足した種目へ） =================
@@ -247,7 +250,7 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   big(w, ns[1]).click(); await settle();
   ok('A3 2つ目も足す', names(w).length === 5 && names(w)[4] === ns[1]);
   const act = clickSync(w, addSheet(w).querySelector('.k-adddone'));
-  ok('A3 ★［完了］で閉じ、最後に足した種目を開いて重さの欄へ（同じ click の中）', !addSheet(w) && draft(w).openEi === 4 && !!act && act.getAttribute('aria-label') === '1セット目の重量' && rowOf(w, 4).contains(act), String(draft(w).openEi));
+  ok('A3 ★［完了］で閉じ、最初に足した種目のページを開いて重さの欄へ（同じ click の中・設計81）', !addSheet(w) && draft(w).openEi === 3 && !!act && act.getAttribute('aria-label') === '1セット目の重量' && rowOf(w, 3).contains(act) && R(w).querySelector('.k-expage .k-pgname').textContent === ns[0], String(draft(w).openEi));
 }
 
 // ================= A4 検索（押したときだけ・ひらがな・新しい名前・… で部位を直す） =================
