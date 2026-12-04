@@ -330,6 +330,7 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   start_at     INTEGER NOT NULL,       -- epoch ms
   end_at       INTEGER NOT NULL,
   all_day      INTEGER NOT NULL,
+  src_rid      TEXT,                   -- 設計69 ⑥ 予定のタグ lbResId（NULL＝印なし＝埋まりのまま）。既存の D1 には migration 0042 が足す
   PRIMARY KEY (generation, calendar_id, event_id)
 );
 -- トレーナー別に時間順で引く（空き枠の計算・出勤の有無の検査）

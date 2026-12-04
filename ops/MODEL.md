@@ -35,6 +35,7 @@ D1                      その写し ＋ D1で作った枠・引当
                         上書きするのは D1_OVERRIDE_FIELDS だけ（I36）。
                           振替権（transferCredits）など写しにしか無い値は写しのまま（§5）
 ```
+- ★設計69 S2（2026-11-27・claude/plan46-s2）：D1 に予約の正本の形の表（`bookings` ほか）と取り込み・照合の窓口（`/resv/*`）を置いた。**`booking_meta.truth` は 'ledger'＝正本は台帳のまま**。表を読む画面・判定は無い（I-BK1・I-BK7）。truth を 'd1' に変えるのは S3 の切り替えの手順の中だけ（I-BK10）。
 - 段階3-b（読み取りをD1へ）の段階2まで済み。**正本はまだ Google 側**（D1 は Google の表から作った写しと、そこから計算した枠・引当）。
   正本の移行（段階3-c）は未着手（ROADMAP）。
 - 切り替え後の様子（写しに落ちた回数・食い違い・both_fail）は **2026-11-11 の日次点検で確かめる予定＝この文書の更新時点で未確認**。
@@ -79,6 +80,8 @@ D1                      その写し ＋ D1で作った枠・引当
 | `write_shadow_log` / `write_shadow_stat` / `calendar_arrival_log` / `fresh_delay_log`（設計54 S1a・migration 0036） | n（GAS が作る8桁の乱数）／(day,key)／id | `/writeshadow`（GAS の送る段から・判定して記録）／calsync の差分（M2）／`/quota/rebuild`（M3）。★WRITE_SHADOW が厳密に "on" のときだけ書く | `/writeshadow/status`（日次点検・作業依頼）| 14日／30日で消す（status の呼び出しで1回50行まで）。★顧客ID・予約ID・予定ID・氏名の列が無い（I84） |
 | `line_wh_seen` / `line_wh_alert` / `line_body_testers` / `line_body_state` / `line_wh_stat` / `line_perf_log`（公式 LINE の受け口・migration 0043・設計72） | event_id（nonce UNIQUE）／kind／customer_id／k／(day,key)／id | `/line/webhook`（★署名が通った後・**オーナーの体重のイベントだけ**受付を応答の前に1つの batch。それ以外は何も置かず本文そのまま GAS へ）・体重の処理（`bodyWrite` を通る）・見回り（`scheduled`・5分ごと）・`/line/testers`（GAS・合言葉・丸ごと入れ替え） | `/line/webhook`（名簿×ONLY の解決・待ち）・見回り・`/quota/status?linewh=1` | seen 3日・stat／perf 30日・state は期限（最長300秒）。★LINE ID を置かない・customer_id は `line_body_*` だけ（I-LW8） |
 | `pay_marks` / `pay_groups` / `shared_tasks` / `shared_task_marks` / `pay_snapshot_*` / `pay_merge_holds`（支払いの記録・共通のタスク・migration 0044・設計75 段A／改訂16） | id（Worker）／group_id／task_id／id／(batch_id, …)／req_id | p_*（オーナー・トレーナー・入口で PAY・PAY_TRAINER）・`/pay/snapshot`（GAS・合言葉・回ごとに丸ごと切り替え）・`/pay/merge`（GAS・prepare→commit） | p_ownerList・p_popup・p_flags（★払われるはずは calc_contract_rows から毎回計算・I-PAY3。tasks は宛先 trainer・both だけ読む＝会員向けの窓口は読まない・I-TASK1） | 記録は消さない（追記だけ）。スナップショットは今の回と1つ前だけ残す。★氏名・LINE ID を置かない |
+| `bookings` ほか予約の正本の形の表（設計69 S2・migration 0041：`bookings`・`booking_ops`・`booking_member_rev`・`booking_guard`・`booking_outbox`・`booking_meta`・`booking_import_runs`・`booking_import_rows`・`booking_checks`・`booking_transfer_credits`・`booking_cancel_notes`） | reservation_id ほか | ★S2 では**取り込み `/resv/import` だけ**（origin ledger／calendar・作業依頼 quotaBuild {resv:'export'} の GAS から）と検査の保存 `/resv/check`・切り替え `/resv/truth`（S3 の手順の中でだけ呼ぶ）。`booking_ops`・`booking_member_rev`・`booking_outbox` は S3 の確定の batch が書く（S2 は誰も書かない） | ★**会員・トレーナーの経路は読まない**（S2）。読むのは `/resv/rows`（照合の GAS）・`/resv/compare-calc`・`/resv/owncopy-status`・`/resv/status` だけ | 既存の `reservations` に ALTER しない（別の表）。`op_log`（0009）は使わない。★会員の氏名・LINE ID の列が無い（未登録客の表示名 guest_name だけ・カレンダーから取り込んだ行は NULL）。手書きの備考は写さない（'?other'） |
+| `calendar_events.src_rid`（設計69 ⑥・migration 0042・schema.sql にも同じ列） | — | calsync（GAS の `LB_CALSYNC_TAG` が on のときだけ srcRid が来る・既定 off＝NULL） | `readCalendar` が `srcRid` として返す。外すかは `own-copy.js` の `ownCopyVerdict` だけ（I-BK7）。S2 で外して使うのは `/resv/owncopy-status` だけ | NULL＝印なし＝埋まりのまま |
 
 ### 2-3b. 顧客カルテ（設計28・★Worker だけが書く・D1 が唯一の正本）
 | 表 | 主キー | 書くのは | 読むのは | 備考 |
@@ -337,6 +340,20 @@ trg_alloc_return_pack       同
 | I-SQ7 | **要約の check_id は前進のみ**（snap_at が新しくても check_id が小さい要約は置き換えない） | `squad-read.test.js` I-SQ7 |
 | I-SQ8 | **部隊の鍵は AI に見せない**：Mac の台本は鍵を `IFS= read -r` で1行だけ読み（source しない・600／親700）、ヘッダを secrets/ の下の 600 の一時ファイルで curl に渡してすぐ消し、コマンドライン・出力・記録・inbox・claude の環境（env -i）に出さない。Worker には SHA-256 だけ（入れ替え用に _NEXT） | 会社リポジトリ 90_ops/maintenance-squad/test/test-squad.sh（I-SQ8）・`squad-read.test.js` I-SQ4-4/5 |
 | I-SQ9 | **部隊の報告（④）は列挙と件数だけ。GAS は心拍の応答で受け取り（ack が無いまま2時間たてば Worker が渡し直す・3回まで。GAS は同じ番号を二度送らない＝CacheService で番号を覚える）、もう一度列挙で確かめてから固定の文でオーナー（owner かつ active）へ `_lbPushOnce`（失敗はメール）で送り、結果を ack する**。SQUAD_REPORT が "on" でなければ受けない・渡さない。squad_quiet（部隊が26時間読まない・C）は read_on のときだけ・一度も読まれていなければ出さない | `squad-read.test.js` I-SQ9・`gas-squad.test.js` G3/G4 |
+| I-BK1 | **`bookings`（ほか設計69 の表）を書くのは S2 では取り込み（origin ledger／calendar）と検査の保存だけ。`booking_meta.truth = 'd1'` の後は取り込みは何も書かない**（start・part・final・reset の batch の頭に見張り `BOOKING_GUARD_LEDGER`） | `bookings-import.test.js` T7-3・T7-3b、`bookings-guard.test.js` T5b-11b |
+| I-BK2 | **取り込みは origin='worker' の行・origin の違う同じ ID を上書きしない**（読むだけの段で見つけたら part を丸ごと書かない `ORIGIN_COLLISION`＋UPSERT の条件 `bookings.origin = excluded.origin`） | `bookings-import.test.js` T7-2・T7-2b、`bookings-guard.test.js` T7-6・T7-7 |
+| I-BK3 | **確定の batch（S3）は「印・版・状態の変更と確認・予約・引当・見張り（引当・残数・施設・トレーナー）・操作ID」を全部か無か。版の見張りは UPDATE の前に「今の版＝読んだ版」を見る。重なりの見張りは変えた行が関わる重なりだけ。最後の砦（booking_ops.primary_rid の NOT NULL）はこの batch で書いた行（write_token = op_id）だけを指す**（S2 は形 `booking-guard.js` の confirm* と本物の SQLite の検査だけ） | `bookings-guard.test.js` T3-1〜T3-4・T3c-1〜T4-2・T5-1・T5-2 |
+| I-BK3b | **残数を使う paid の予約は引当なしで booked にならない。used・lent・overage・opening_used・行数が割当器の期待と違えば書かない**（見張り alloc・quota・S3 の契約） | `bookings-guard.test.js` T3b-0〜T3b-7 |
+| I-BK4 | **`bookings.trainer_id` は NOT NULL。'' は occupies_trainer=0 の行だけ**（CHECK）。取り込みで担当が空の行は、過去なら '' で記録・今以降なら `no_trainer_future` で書かない（決定0218 Q-B） | `bookings-guard.test.js` T2、`bookings-import.test.js` T6-7 |
+| I-BK5 | **payment_status・consumes_quota・占有2軸はサーバーが決める**。取り込んだ行は payment_status='unknown'・legacy_derived=1（CHECK で origin='worker' には許さない）。未来のオンラインは `unknown_occupancy` で書かない | `bookings-guard.test.js` T2、`bookings-import.test.js` T6-3・T6-8・T6-8b・T6-15 |
+| I-BK6 | **照合は逆変換（`resv-input.js` の bookings→台帳の形）で台帳の生のセルと比べる**（順変換 `booking-import.js` を使い回さない）。書かなかった行は `skipped:<理由>`、D1 だけの行は `d1_only` | `bookings-import.test.js` T8-1〜T8-4 |
+| I-BK7 | **自分が書いた予定を外すのは `ownCopyVerdict` だけ。印があるだけで外さない**（行が無い・予定ID・時刻・トレーナーが違う・値が壊れている→埋まりのまま。取消でも一致しなければ外さない）。bookings が読めなければ usable:false。★S2 は顧客・トレーナーの経路から呼ばない | `bookings-owncopy.test.js` T10-1〜T10-17 |
+| I-BK8 | **取り込み・照合・比較・owncopy の応答と作業依頼の結果は件数・理由のコード・台帳の行番号だけ**（予約ID・顧客ID・氏名を返さない。例外は照合の GAS にだけ渡す `/resv/rows`）。ログに行の中身を出さない。会員の氏名・LINE ID・トレーナー名を GAS から送らない | `bookings-import.test.js` T6-19・T6-20・T12-1〜T12-5・T8-1f、`bookings-compare.test.js` T9-1b |
+| I-BK9 | **作り直しの予約の入力の出どころは `RESV_CALC_SOURCE` で決め、値が無い・知らない値は ledger**（S2 ではどの経路も d1 を渡さない＝比べる窓口だけ） | `bookings-compare.test.js` T9-7 |
+| I-BK10 | **truth を d1 に変えるのは `/resv/truth` だけ。最新の完了した取り込みの回の照合・比較・owncopy が全部 ok（data_rev・指紋＝final の src_fp・通し番号・カレンダーの世代が今と同じ・60分以内・取り込みの印が空）のときだけ**（見張り ready）。戻す（ledger）は S3 まで作らない | `bookings-guard.test.js` T5b-11〜T5b-20 |
+| I-BK11 | **取り込みは同時に1回だけ（借りる印 booking_meta.active_run・15分）。part の中・D1 と重なる12/1 以降の booked は全部書かない（overlap_future・形を数える）。同じ回の中の同じ ID は両方書かない（送り直しの同じ行番号は重複にしない）。batch が落ちたら part を丸ごと書かない** | `bookings-import.test.js` T6-6・T6-10・T7-4・T7-5、`bookings-guard.test.js` T5b-1〜T5b-6・T5b-21 |
+| I-BK12 | **④の比較：材料（calc の3入力）が45分より古い・取り込みが途中なら not_compared。差は2回続けて同じときだけ mismatch（1回だけは moved）。どちらも ok にしない** | `bookings-compare.test.js` T9-1〜T9-6 |
+| I-BK13 | **カレンダー同期の印 src_rid：GAS は `LB_CALSYNC_TAG` が on のときだけ埋まりの予定のタグを読む（off なら getTag を呼ばない）。形の違う印は GAS が送らず、Worker も `BAD_SRC_RID` で世代を公開しない。差分の比較 EV_CMP と GAS の中身の印は同じ項目。★規則の版は上げない**（上げると Worker の CAL_RULE_VERSION と食い違い全員の空き枠が GAS へ落ちる） | `bookings-owncopy.test.js` T11-1〜T11-10 |
 
 | I-LW1 | **公式 LINE の受け口（/line/webhook・設計72）は署名（X-Line-Signature・生のバイト列の HMAC-SHA256・定数時間）が通るまで処理も転送もせず、D1 に触れない**。鍵 `LINE_CHANNEL_SECRET` が無ければ 503。空の events（検証）も D1 に触れない | `line-webhook.test.js` W1 |
 | I-LW2 | **Worker が自分で処理するのは、要求の全イベントが「テスター名簿（line_body_testers）かつ `LINE_BODY_WORKER_ONLY`（SHA-256(塩＋customer_id) の1つ）に一致する1人（オーナー）の体重のイベント」のときだけ**（2026-11-29 オーナー指示「絶対オーナー以外に反映されないように」）。スイッチ・トークン・ONLY のどれかが無い／形が違う・解決の失敗・webhookEventId なし・他人のイベントが1つでも混ざる → 全員を GAS へ | `line-webhook.test.js` W3・W8 |
@@ -387,6 +404,7 @@ trg_alloc_return_pack       同
 | 取消 | `cancelled` | `cancelled` | 同 |
 | 変更 | `changed` | `changed` | 同 |
 | 会員に見せるセット・種目の文（設計78） | — | 表は `karte_tr_sets.note`・`karte_tr_ex_notes.note`／**会員の応答は `remark`** | `worker/src/lib/member-set-remark.js`（`attachMemberSetNotes`） |
+| （設計69）予約の正本の形 `bookings.status` | 上と同じ4語 | 同じ D1 の語彙（booked…） | 順変換 `worker/src/lib/booking-import.js` STATUS_TO_D1／逆変換 `worker/src/lib/resv-input.js` D1_TO_LEDGER（照合が両方の一致を見る＝I-BK6） |
 ★2026-10-09、台帳の語彙で数えたため**通常の予約を1件も数えていなかった**。
 
 ### カルテの種目の部位・重量（★2026-11-06）

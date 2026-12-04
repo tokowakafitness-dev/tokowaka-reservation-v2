@@ -31,7 +31,7 @@ export function makeEnv(upto) {
     if (how === 'first') { const r = st.get(...args); return r === undefined ? null : Object.assign({}, r); }
     if (how === 'all') return { results: st.all(...args).map((r) => Object.assign({}, r)) };
     const r = st.run(...args);
-    return { meta: { changes: Number(r.changes) } };
+    return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };   // last_row_id＝calsync の世代の採番（設計69 T11）
   };
   const exec = (q, args, how) => {
     if (env._hook && how === 'run') {

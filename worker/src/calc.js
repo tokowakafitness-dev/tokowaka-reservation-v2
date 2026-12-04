@@ -11,6 +11,7 @@
 //     → _lbComputeRemaining(customerId, rows, sessions, nowKey, tMs, 繰越率, opening)
 
 import { _lbComputeRemaining, _lbResvValsToSessions } from './allocate.js';
+import { ledgerRowsFromBookings } from './lib/resv-input.js';
 
 const DAY = 86400000;
 
@@ -24,16 +25,25 @@ function monthKeyJst(ms) {
  * 計算に必要な材料を、写しから読み出す。
  * 足りないもの・古すぎるものがあれば null を返す＝画面はGASに聞き直す。
  */
-export async function loadCalcInput(env, customerId) {
+//   opts.source … 予約の入力の出どころ（設計69 §4・B-9）。'ledger'（既定・今と同じ＝calc_reservation_rows）／'d1'（bookings を逆変換）。
+//     ★S2 では本番のどの経路も 'd1' を渡さない（比べる窓口 /resv/compare-calc だけ）。切替は S3 の RESV_CALC_SOURCE
+export async function loadCalcInput(env, customerId, opts) {
+  const fromD1 = !!(opts && opts.source === 'd1');
   const [meta, contractRows, resvRows, opening, sync] = await Promise.all([
     env.DB.prepare("SELECT payload FROM calc_meta WHERE key = 'contract_cols'").first(),
     env.DB.prepare(
       `SELECT idx, row_json, start_ms, end_ms FROM calc_contract_rows
         WHERE customer_id = ? ORDER BY idx`                      // ★行順が束の見分けに効く
     ).bind(customerId).all(),
-    env.DB.prepare(
-      'SELECT row_json FROM calc_reservation_rows WHERE customer_id = ?'
-    ).bind(customerId).all(),
+    fromD1
+      ? env.DB.prepare(
+          `SELECT reservation_id, session_id, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
+                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin
+             FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`
+        ).bind(customerId).all()
+      : env.DB.prepare(
+          'SELECT row_json FROM calc_reservation_rows WHERE customer_id = ?'
+        ).bind(customerId).all(),
     env.DB.prepare('SELECT payload FROM member_opening WHERE customer_id = ?').bind(customerId).first(),
     env.DB.prepare("SELECT key, synced_at FROM sync_state WHERE key IN ('calcContracts','calcReservations','opening')").all(),
   ]);
@@ -48,12 +58,15 @@ export async function loadCalcInput(env, customerId) {
   const now = Date.now();
   const bykey = {};
   for (const r of (sync.results || [])) bykey[r.key] = Number(r.synced_at || 0);
-  for (const k of ['calcContracts', 'calcReservations', 'opening']) {
+  for (const k of (fromD1 ? ['calcContracts', 'opening'] : ['calcContracts', 'calcReservations', 'opening'])) {
     if (!bykey[k]) return { ok: false, reason: 'NOT_SYNCED:' + k };
     if (now - bykey[k] > 2 * 3600000) return { ok: false, reason: 'STALE:' + k };   // 2時間以上古い
   }
 
-  const asm = assembleCalcInput(customerId, cols, contractRows.results || [], resvRows.results || [],
+  const resvIn = fromD1
+    ? ledgerRowsFromBookings(resvRows.results || []).map((r) => ({ row_json: JSON.stringify(r) }))
+    : (resvRows.results || []);
+  const asm = assembleCalcInput(customerId, cols, contractRows.results || [], resvIn,
                                 opening ? opening.payload : null);
   if (!asm.ok) return asm;
   return { ...asm, syncedAt: Math.min(...Object.values(bykey)) };

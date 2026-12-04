@@ -45,7 +45,10 @@ const HASH_RE = /^[0-9a-f]{64}$/;        // §5：SHA-256（16進の小文字）
 const MAX_REASON_TEXT = 32;              // reason（埋まりの内訳）の文字数の上限
 
 const EV_COLS = ['generation', 'calendar_id', 'event_id', 'role', 'trainer_id',
-                 'effect', 'reason', 'start_at', 'end_at', 'all_day'];
+                 'effect', 'reason', 'start_at', 'end_at', 'all_day', 'src_rid'];
+// 設計69 ⑥：予定のタグ lbResId の値（任意の鍵 srcRid）。無ければ NULL＝印なし
+const SRC_RID_RE = /^[A-Za-z0-9_]{1,64}$/;
+function srcRidOf(e) { return (e == null || e.srcRid == null) ? null : String(e.srcRid); }
 const EV_SQL = `INSERT INTO calendar_events (${EV_COLS.join(', ')}) VALUES (${EV_COLS.map(() => '?').join(', ')})`;
 
 // 長さと中身の両方で時間差が出ない比較（合言葉の推測を助けない）
@@ -257,6 +260,8 @@ export function inspect(p, cals, now, prevCount) {
     if (e.allDay !== 0 && e.allDay !== 1) { add('BAD_ALL_DAY', at); continue; }
     const reason = typeof e.reason === 'string' ? e.reason : '';
     if (!reason || reason.length > MAX_REASON_TEXT) { add('REASON_MISSING', at); continue; }
+    //   ★印の形を見る。壊れた印を保存すると、読む側が「自分の予定」と取り違える余地が出る＝世代を公開しない
+    if (e.srcRid != null && (typeof e.srcRid !== 'string' || !SRC_RID_RE.test(e.srcRid))) { add('BAD_SRC_RID', at); continue; }
 
     // 地平とまったく重ならない予定（§6）。重なりの条件は calclass に統一させる。
     if (!overlaps(e.startAt, e.endAt, p.horizonStart, p.horizonEnd)) { add('OUT_OF_HORIZON', at); continue; }
@@ -452,7 +457,7 @@ async function calsync(request, env) {
       const tid = (e.trainerId == null || e.trainerId === '') ? null : String(e.trainerId);
       stmts.push(env.DB.prepare(EV_SQL).bind(
         gen, String(e.calendarId), String(e.eventId), String(e.role), tid,
-        String(e.effect), String(e.reason), e.startAt, e.endAt, e.allDay
+        String(e.effect), String(e.reason), e.startAt, e.endAt, e.allDay, srcRidOf(e)
       ));
     }
     if (stmts.length) await env.DB.batch(stmts);
@@ -495,13 +500,16 @@ async function calsync(request, env) {
 //   ★鍵は (calendar_id, event_id)。GAS の event_id は「予定ID#開始ms」なので、時刻が動いた予定は
 //     「消えて増えた」として扱われる（それで正しい）。
 const PATCH_MAX = 400;   // これを超える差分は新しい世代を作る（1つの batch を大きくしすぎない）
-const EV_CMP = ['role', 'trainer_id', 'effect', 'reason', 'start_at', 'end_at', 'all_day'];
+//   ★GAS の _calsyncHash と同じ項目（calendarId・eventId は鍵として比べ済み）。設計69 §3-6：両方を同じ項目にそろえた
+//     （それまで EV_CMP は role・trainer_id を見るが _calsyncHash は見なかった）。calsync.test.js が両方の項目を突き合わせる
+const EV_CMP = ['role', 'trainer_id', 'effect', 'reason', 'start_at', 'end_at', 'all_day', 'src_rid'];
 function evRow(e) {
   return {
     calendar_id: String(e.calendarId), event_id: String(e.eventId), role: String(e.role),
     trainer_id: (e.trainerId == null || e.trainerId === '') ? null : String(e.trainerId),
     effect: String(e.effect), reason: String(e.reason),
     start_at: Number(e.startAt), end_at: Number(e.endAt), all_day: Number(e.allDay ? 1 : 0),
+    src_rid: srcRidOf(e),
   };
 }
 function sameEv(a, b) {
@@ -513,7 +521,7 @@ function sameEv(a, b) {
 }
 async function tryPatch(env, gen, prevBuiltAt, p, calsJson, now, warnings) {
   const cur = await env.DB.prepare(
-    `SELECT calendar_id, event_id, role, trainer_id, effect, reason, start_at, end_at, all_day
+    `SELECT calendar_id, event_id, role, trainer_id, effect, reason, start_at, end_at, all_day, src_rid
        FROM calendar_events WHERE generation = ?`
   ).bind(gen).all();
   const have = new Map();
@@ -542,16 +550,16 @@ async function tryPatch(env, gen, prevBuiltAt, p, calsJson, now, warnings) {
   }
   for (const r of upd) {
     stmts.push(env.DB.prepare(
-      `UPDATE calendar_events SET role = ?, trainer_id = ?, effect = ?, reason = ?, start_at = ?, end_at = ?, all_day = ?
+      `UPDATE calendar_events SET role = ?, trainer_id = ?, effect = ?, reason = ?, start_at = ?, end_at = ?, all_day = ?, src_rid = ?
          WHERE generation = ? AND calendar_id = ? AND event_id = ? AND ${GUARD}`
-    ).bind(r.role, r.trainer_id, r.effect, r.reason, r.start_at, r.end_at, r.all_day,
+    ).bind(r.role, r.trainer_id, r.effect, r.reason, r.start_at, r.end_at, r.all_day, r.src_rid,
            gen, r.calendar_id, r.event_id, gen, prevBuiltAt));
   }
   for (const r of ins) {
     stmts.push(env.DB.prepare(
       `INSERT INTO calendar_events (${EV_COLS.join(', ')})
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${GUARD}`
-    ).bind(gen, r.calendar_id, r.event_id, r.role, r.trainer_id, r.effect, r.reason, r.start_at, r.end_at, r.all_day,
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${GUARD}`
+    ).bind(gen, r.calendar_id, r.event_id, r.role, r.trainer_id, r.effect, r.reason, r.start_at, r.end_at, r.all_day, r.src_rid,
            gen, prevBuiltAt));
   }
   //   最後に世代の情報（地平・規則・構成・中身の印・固定枠の設定）と確認時刻を進める。行数で競合を検知する
@@ -645,7 +653,7 @@ function sameNullableText(a, b) {
 
 export const _forTest = {
   safeEqual, inspect, normalizeCalendars, normalizeOwnerWindow, sameNullableText,
-  allowedEffects, cleanupGenerations, tryPatch, PATCH_MAX,
+  allowedEffects, cleanupGenerations, tryPatch, PATCH_MAX, EV_CMP, SRC_RID_RE,
   REQUIRED_TRAINER_CALENDARS, MAX_EVENTS_TOTAL, MAX_EVENTS_PER_CALENDAR,
   KEEP_READY, REJECTED_TTL_MS, BUILDING_STALE_MS, INSERT_CHUNK, MAX_PUSH_AGE_MS,
 };

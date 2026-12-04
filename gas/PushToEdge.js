@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -2269,7 +2269,12 @@ function _calsyncHash(rows) {
   var keys = [];
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
-    keys.push([r.calendarId, r.eventId, r.effect, r.reason, r.startAt, r.endAt, r.allDay].join('|'));
+    //   ★設計69 §3-6：Worker の差分の比較（calsync.js EV_CMP）と同じ項目にそろえた（role・trainerId・srcRid を足す）。
+    //     それまで EV_CMP は role・trainer_id を見るがここは見なかった。calsync.test.js が両方の項目を突き合わせる。
+    //     ★規則の版（LB_CALSYNC_RULE_VERSION）は上げない：上げると Worker の CAL_RULE_VERSION と食い違い、全員の空き枠が GAS へ落ちる。
+    //       中身の印が変わるので、反映後の最初の同期で差分（変わる行は0）として1回だけ書き直される
+    keys.push([r.calendarId, r.eventId, r.role, (r.trainerId == null ? '' : r.trainerId), r.effect, r.reason, r.startAt, r.endAt, r.allDay,
+               (r.srcRid == null ? '' : r.srcRid)].join('|'));
   }
   keys.sort();
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
@@ -2310,6 +2315,8 @@ function _calsyncUse1F() {
 //   送る前にこの関数だけを実行すれば、何を送ることになるかを確認できる。
 function buildCalSyncPayload(nowMs) {
   var _wsLu = (typeof _lbWsOn === 'function') && _lbWsOn();   // 設計54 M2：最終更新の時刻を足すか
+  //   設計69 ⑥：自分が書いた予定の印（タグ lbResId）を読むか（既定 off＝getTag を呼ばず、送り物に srcRid を足さない）
+  var _tagOn = (typeof _lbCalsyncTagOn === 'function') && _lbCalsyncTagOn();
   var now = (nowMs != null) ? new Date(nowMs) : new Date();
   var horizonEnd = _lbBookingHorizonEnd(now);
   // 地平の始まりは当日0時（設計書 §2）。過去の予定は空き枠に影響しないが、
@@ -2374,6 +2381,11 @@ function buildCalSyncPayload(nowMs) {
       //   ★設計54 M2：人が入れた予定（トレーナーの 出勤・休憩・ブロック）だけ最終更新の時刻を足す。
       //     中身の印（_calsyncHash）と Worker の差分の比べ方（EV_CMP）には入れない＝unchanged の判定と枠の押し出し（I74）を変えない
       //     ★LB_WS_ON が on のときだけ（スイッチを入れるまで同期の送り物も呼び出しも今と同じ）
+      //   ★設計69 ⑥：埋まり（busy／room_busy）の予定だけタグを読む（出勤・休憩には読まない＝呼ぶ回数を絞る）。
+      //     形の違う値は送らない（印なし＝埋まりのまま。Worker も壊れた印は BAD_SRC_RID で世代ごと公開しない）。外すかは Worker の own-copy.js だけが決める
+      if (_tagOn && (cls.effect === 'busy' || cls.effect === 'room_busy')) {
+        try { var _tg = ev.getTag('lbResId'); if (_tg && /^[A-Za-z0-9_]{1,64}$/.test(String(_tg))) _evOut.srcRid = String(_tg); } catch (eTg) {}
+      }
       if (_wsLu && cals[c].role === 'trainer' && (cls.reason === 'shift' || cls.reason === 'break' || cls.reason === 'block')) {
         try { var _lu = ev.getLastUpdated(); if (_lu && isFinite(_lu.getTime())) _evOut.updatedAt = _lu.getTime(); } catch (eLu) {}
       }
@@ -6014,8 +6026,7 @@ function lbWriteShadowStatusText() {
 }
 // ===== WRITESHADOW:END =====
 
-// ============================================================
-// 設計75：支払いの写し（いまのシートにある契約行と、名簿に無い行の数）
+// =====================================================// 設計75：支払いの写し（いまのシートにある契約行と、名簿に無い行の数）
 //   ★Worker の /pay/snapshot へ。最初のかたまりに期待の件数、最後のかたまりだけ final。
 //     Worker は全部そろったときだけ切り替える（途中で止まった回は使われない）
 //   ★送るのは customer_id・行の鍵（cid#idx）・月ごとの数だけ（氏名・行の中身を送らない）
@@ -6104,3 +6115,593 @@ function _edgePushPaySnapshot(batchId, customers, cr) {
   return '会員' + expect.m + ' / 行' + expect.r + ' / 名簿に無い行 ' + cov.map(function (x) { return x.mk + ':' + x.un; }).join(',') + (fin && fin.stamped ? '（切り替え）' : '');
 }
 
+// ===== RESVTRUTH:BEGIN =====
+// 設計69 S2：予約の正本を D1 へ移す前の取り込み・照合・自分の予定の印（2026-11-27・決定0217／0218）
+//
+//   ★作業依頼 quotaBuild {resv:'…'} からだけ呼ぶ（新しい op を足さない＝許可一覧3か所を変えない）。quotaBuild は書き込みの op＝
+//     ScriptLock を持って走る（設計69 §3-5：取り込み・reset・照合・比較・owncopy は全部書き込みの op）。トリガーを作らない。
+//   ★台帳・シートは書かない。書くのは Worker の D1（/resv/*）と、付け直し（backfill write）のときのカレンダーの予定のタグだけ。
+//   ★作業依頼の結果に出すのは件数・理由のコード・台帳の行番号だけ（予約ID・顧客ID・氏名を出さない・B-8）。
+//   ★会員の氏名（col1）・LINE ID（col3）・トレーナー名（col5）は送らない。未登録客（customer_id が空）の行の col1 だけ送る（guest_name）。
+//   ★予約の多い時間に走らせない（ScriptLock を持つ間、予約は BUSY で待つ）。夜に作業依頼で流す。
+var LB_RESV = {
+  BUILD: '2026-11-27a 設計69 S2',
+  PART_ROWS: 400,                 // 1回の送信の行数（Worker の上限は500）
+  TIME_BUDGET_MS: 3.5 * 60000,    // 作業依頼の4分半より前に切り上げ、続きの依頼の形を返す
+  PREP_BUDGET_MS: 2.5 * 60000,    // 読み取り・照らし合わせ（送る前の段）にかけてよい時間。超えたら送らずに止める（関門② 中）
+  LAST_RUN_PROP: 'LB_RESV_LAST_RUN',   // 最後に始めた取り込みの回（6分で切られても続きの runId を失わない・関門② 中）
+  TAG: 'lbResId',
+  SRC_RID_RE: /^[A-Za-z0-9_]{1,64}$/,
+  ROWNO_MAX: 50
+};
+
+function _lbResvPost(path, payload) {
+  var url = _edgeProp('EDGE_URL'), secret = _edgeProp('EDGE_SECRET');
+  if (!url || !secret) throw new Error('EDGE_URL / EDGE_SECRET が未設定です');
+  var res = UrlFetchApp.fetch(url.replace(/\/+$/, '') + path, {
+    method: 'post', contentType: 'application/json', headers: { 'X-Ingest-Secret': secret },
+    payload: JSON.stringify(payload), muteHttpExceptions: true
+  });
+  var j = null;
+  try { j = JSON.parse(res.getContentText()); } catch (e) { j = null; }
+  if (!j) throw new Error('resv ' + path + ' HTTP ' + res.getResponseCode());   // ★本文は出さない
+  j._http = res.getResponseCode();
+  return j;
+}
+
+// 'N'/'C' + base32hex(SHA-256(text)) の先頭26字。Worker の migrationId と同じ値（bookings-import.test.js が突き合わせる）
+function _lbResvMigId(prefix, text) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
+  var A = '0123456789ABCDEFGHIJKLMNOPQRSTUV', out = '', bits = 0, val = 0;
+  for (var i = 0; i < d.length; i++) {
+    val = ((val << 8) | ((d[i] + 256) % 256)); bits += 8;
+    while (bits >= 5) { out += A.charAt((val >>> (bits - 5)) & 31); bits -= 5; }
+    val &= 0xff;
+  }
+  if (bits > 0) out += A.charAt((val << (5 - bits)) & 31);
+  return prefix + out.slice(0, 26);
+}
+function _lbResvTrim(v) { return String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); }
+// セルを文字に（日付は getTime の十進）。col10（記録日時）と照合で使う
+function _lbResvCellText(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : String(v.getTime());
+  return String(v == null ? '' : v);
+}
+function _lbResvStartMs(v) { var d = _lbParseResvDate(v); return (d && !isNaN(d.getTime())) ? d.getTime() : null; }
+// 台帳の行の予約ID（col8 の '|' より前 → col11 → 'N'+ハッシュ）。Worker の ledgerRowId と同じ規則
+function _lbResvRowId(r) {
+  var rid8 = _lbResvTrim(String(r[8] == null ? '' : r[8]).split('|')[0]);
+  if (rid8) return rid8;
+  var sid = _lbResvTrim(r[11]);
+  if (sid) return sid;
+  var s = _lbResvStartMs(r[0]);
+  return _lbResvMigId('N', [_lbResvTrim(r[2]), s == null ? '' : String(s), _lbResvTrim(r[4]), _lbResvTrim(r[6]), _lbResvCellText(r[10])].join('|'));
+}
+// 台帳の行 → 送る形（col1・col3・col5 は空。未登録客の行だけ col1 を送る）
+function _lbResvLedgerCells(r) {
+  var cid = _lbResvTrim(r[2]);
+  var out = [_lbResvStartMs(r[0]), cid ? '' : _lbResvTrim(r[1]), _lbResvCellText(r[2]), '', _lbResvCellText(r[4]), '',
+             _lbResvCellText(r[6]), _lbResvCellText(r[7]), _lbResvCellText(r[8]), _lbResvCellText(r[9]), _lbResvCellText(r[10]),
+             _lbResvCellText(r[11]), _lbResvCellText(r[12]), _lbResvCellText(r[13]),
+             (r[14] === '' || r[14] == null) ? '' : (typeof r[14] === 'number' ? r[14] : _lbResvCellText(r[14]))];
+  return out;
+}
+function _lbResvSheetMs(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.getTime();
+  if (v === '' || v == null) return '';
+  if (typeof v === 'number') return v;
+  var d = new Date(v); return isNaN(d.getTime()) ? String(v) : d.getTime();
+}
+
+// 台帳（15列）・transfer_credits（6列）・cancel_notes（14列）を1回ずつ読む。読めないシートは null（0件ではない）
+function _lbResvReadSources() {
+  function read(name, cols) {
+    var sh = _lbSheet(name);
+    if (!sh) return null;
+    var last = sh.getLastRow();
+    if (last < 2) return [];
+    return sh.getRange(2, 1, last - 1, cols).getValues();
+  }
+  return { ledger: read(LINE_BOOKING.RESV_SHEET, 15), tc: read(LB_TCREDIT_SHEET, 6), cn: read(LB_CN.SHEET, 14) };
+}
+
+// 台帳とシート2枚の指紋（設計69 §5「台帳の指紋」・中身は送らない）
+//   ★符号化を固定：要素ごとに「型の印1バイト＋長さ4バイト（符号なし・BE）＋値の UTF-8」。
+//     シートごとに S（名前）・R（行数・null は -1）・C（列数）、続けて行の順・列の順にセル（E 空・T 文字・N 数・D 日付の getTime・B 真偽 1/0）
+function _lbResvFpBytes(src) {
+  var bytes = [];
+  function el(type, value) {
+    var b = Utilities.newBlob(String(value)).getBytes();
+    var n = b.length;
+    bytes.push(type.charCodeAt(0), (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+    for (var i = 0; i < n; i++) bytes.push((b[i] + 256) % 256);
+  }
+  var sheets = [['line_reservations', src.ledger, 15], ['transfer_credits', src.tc, 6], ['cancel_notes', src.cn, 14]];
+  for (var s = 0; s < sheets.length; s++) {
+    var vals = sheets[s][1];
+    el('S', sheets[s][0]); el('R', vals == null ? -1 : vals.length); el('C', sheets[s][2]);
+    if (!vals) continue;
+    for (var r = 0; r < vals.length; r++) {
+      for (var c = 0; c < sheets[s][2]; c++) {
+        var v = vals[r][c];
+        if (v === '' || v == null) el('E', '');
+        else if (v instanceof Date) el('D', isNaN(v.getTime()) ? 'NaN' : String(v.getTime()));
+        else if (typeof v === 'number') el('N', String(v));
+        else if (typeof v === 'boolean') el('B', v ? '1' : '0');
+        else el('T', String(v));
+      }
+    }
+  }
+  return bytes;
+}
+function _lbResvSourceFp(src) {
+  var bytes = _lbResvFpBytes(src).map(function (b) { return b > 127 ? b - 256 : b; });   // GAS の Byte[] は符号つき
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes);
+  var hex = '';
+  for (var i = 0; i < d.length; i++) { var x = (d[i] + 256) % 256; hex += (x < 16 ? '0' : '') + x.toString(16); }
+  return hex;
+}
+function _lbResvSeq() { var s = _lbDwCurrentSeqInLock(); return (s == null) ? -1 : s; }
+function _lbResvNormEv(id) { return String(id == null ? '' : id).replace(/^\s+|\s+$/g, '').replace(/@google\.com$/, ''); }
+function _lbResvToday0(now) { return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0); }
+
+// 今日以降の予定を読む（B1 とトレーナー個人）。読めないカレンダーは null（＝何も拾わない・安全側）
+function _lbResvReadCalendars(now) {
+  var from = _lbResvToday0(now), to = _lbBookingHorizonEnd(now);
+  var out = { b1: null, trainers: {} };
+  try { var b1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1); out.b1 = b1 ? b1.getEvents(from, to) : null; } catch (e) { out.b1 = null; }
+  for (var i = 0; i < CALENDAR_IDS.TRAINERS.length; i++) {
+    var tr = CALENDAR_IDS.TRAINERS[i];
+    try { var c = CalendarApp.getCalendarById(tr.email); out.trainers[tr.id] = c ? c.getEvents(from, to) : null; } catch (e2) { out.trainers[tr.id] = null; }
+  }
+  return out;
+}
+function _lbResvTagOf(ev) { try { return String(ev.getTag(LB_RESV.TAG) || ''); } catch (e) { return ''; } }
+
+// 既存の予定と台帳の行を照らす（★1か所・取り込みと付け直しの両方が使う・設計69 §3-6）
+//   B1 は col12 の予定ID が一致するものだけ。トレーナーは「同じトレーナー・同じ開始・✅ で始まる・台帳の生きた行がちょうど1件・
+//   その予定に別の印が無い」のときだけ。0件・複数は拾わない（＝埋まりのまま・安全側）
+//   返り値：{ byRow: { 行の位置: { rid, b1: ev|null, tr: ev|null } }, counts }
+function _lbResvMatchEvents(ledger, cals, now) {
+  var t0 = _lbResvToday0(now).getTime();
+  var byRow = {}, counts = { live: 0, b1_matched: 0, tr_matched: 0, tr_ambiguous: 0, tr_none: 0 };
+  var liveKey = {};
+  var rows = [];
+  for (var i = 0; i < (ledger || []).length; i++) {
+    var r = ledger[i];
+    if (_lbResvTrim(r[6]) !== 'confirmed') continue;
+    var s = _lbResvStartMs(r[0]);
+    if (s == null || s < t0) continue;
+    var tid = _lbResvTrim(r[4]);
+    rows.push({ i: i, s: s, tid: tid, rid: _lbResvRowId(r), b1: _lbResvNormEv(r[12]) });
+    var k = tid + '|' + s; liveKey[k] = (liveKey[k] || 0) + 1;
+  }
+  counts.live = rows.length;
+  var b1ById = {};
+  if (cals.b1) for (var b = 0; b < cals.b1.length; b++) { try { b1ById[_lbResvNormEv(cals.b1[b].getId())] = cals.b1[b]; } catch (e) {} }
+  var trByKey = {};
+  for (var t in cals.trainers) {
+    var evs = cals.trainers[t];
+    if (!evs) continue;
+    for (var e = 0; e < evs.length; e++) {
+      var title = '';
+      try { title = String(evs[e].getTitle() || ''); } catch (eT) { title = ''; }
+      if (title.indexOf('✅') !== 0) continue;
+      var st = evs[e].getStartTime(); if (!st) continue;
+      var key = t + '|' + st.getTime();
+      (trByKey[key] = trByKey[key] || []).push(evs[e]);
+    }
+  }
+  for (var j = 0; j < rows.length; j++) {
+    var x = rows[j], m = { rid: x.rid, b1: null, tr: null };
+    if (x.b1 && b1ById[x.b1]) { m.b1 = b1ById[x.b1]; counts.b1_matched++; }
+    var cand = (trByKey[x.tid + '|' + x.s] || []).filter(function (ev) { var g = _lbResvTagOf(ev); return !g || g === x.rid; });
+    if (x.tid && liveKey[x.tid + '|' + x.s] === 1 && cand.length === 1) { m.tr = cand[0]; counts.tr_matched++; }
+    else if (cand.length > 1 || liveKey[x.tid + '|' + x.s] > 1) counts.tr_ambiguous++;
+    else counts.tr_none++;
+    byRow[x.i] = m;
+  }
+  return { byRow: byRow, counts: counts };
+}
+
+// カレンダーにだけある予定（未登録客の仮押さえ・ブロック）。説明欄の固定の文で決める（タイトルの氏名は読まない）
+//   B1 の予定とトレーナーの予定（同じ種類・同じ開始と終わり）を1件にまとめる。台帳の生きた行と重なるものは取り込まない
+function _lbResvCalendarOnly(ledger, cals, now) {
+  function kindOf(ev) {
+    var d = ''; try { d = String(ev.getDescription() || ''); } catch (e) { d = ''; }
+    if (d.indexOf('channel：admin_hold') >= 0) return 'admin_hold';
+    if (d.indexOf('block：枠確保') >= 0) return 'block';
+    return null;
+  }
+  var t0 = _lbResvToday0(now).getTime(), liveB1 = {}, liveTr = {};
+  for (var i = 0; i < (ledger || []).length; i++) {
+    var r = ledger[i]; if (_lbResvTrim(r[6]) !== 'confirmed') continue;
+    var s = _lbResvStartMs(r[0]); if (s == null || s < t0) continue;
+    if (_lbResvTrim(r[12])) liveB1[_lbResvNormEv(r[12])] = 1;
+    liveTr[_lbResvTrim(r[4]) + '|' + s] = 1;
+  }
+  var groups = {}, order = [];
+  function add(ev, calId, trainerId) {
+    var k = kindOf(ev); if (!k) return;
+    var st = ev.getStartTime(), en = ev.getEndTime(); if (!st || !en) return;
+    var gk = k + '|' + st.getTime() + '|' + en.getTime() + '|' + (trainerId || '');
+    var id = ''; try { id = String(ev.getId() || ''); } catch (e) { id = ''; }
+    if (!groups[gk]) { groups[gk] = { kind: k, startAt: st.getTime(), endAt: en.getTime(), trainerId: trainerId || '', b1: null, tr: null }; order.push(gk); }
+    if (calId === CALENDAR_IDS.CAPACITY_B1) groups[gk].b1 = { id: id, calId: calId }; else groups[gk].tr = { id: id, calId: calId };
+  }
+  for (var t in cals.trainers) { var evs = cals.trainers[t]; if (!evs) continue; var tr = null;
+    for (var q = 0; q < CALENDAR_IDS.TRAINERS.length; q++) if (CALENDAR_IDS.TRAINERS[q].id === t) tr = CALENDAR_IDS.TRAINERS[q];
+    for (var e = 0; e < evs.length; e++) add(evs[e], tr ? tr.email : t, t); }
+  //   B1 の予定は、同じ種類・同じ時間のトレーナーの組に入れる（担当はトレーナーの予定で決まる）
+  if (cals.b1) for (var b = 0; b < cals.b1.length; b++) {
+    var ev = cals.b1[b], k = kindOf(ev); if (!k) continue;
+    var st = ev.getStartTime(), en = ev.getEndTime(); if (!st || !en) continue;
+    var hit = null;
+    for (var o = 0; o < order.length; o++) { var g = groups[order[o]]; if (g.kind === k && g.startAt === st.getTime() && g.endAt === en.getTime() && !g.b1) { hit = g; break; } }
+    var id = ''; try { id = String(ev.getId() || ''); } catch (eI) { id = ''; }
+    if (hit) hit.b1 = { id: id, calId: CALENDAR_IDS.CAPACITY_B1 };
+    else { var gk = k + '|' + st.getTime() + '|' + en.getTime() + '|'; groups[gk] = { kind: k, startAt: st.getTime(), endAt: en.getTime(), trainerId: '', b1: { id: id, calId: CALENDAR_IDS.CAPACITY_B1 }, tr: null }; order.push(gk); }
+  }
+  var items = [];
+  for (var n = 0; n < order.length; n++) {
+    var x = groups[order[n]];
+    if ((x.b1 && liveB1[_lbResvNormEv(x.b1.id)]) || (x.trainerId && liveTr[x.trainerId + '|' + x.startAt])) continue;
+    var key = x.b1 || x.tr;
+    items.push({ kind: x.kind, calendarId: key.calId, eventUid: key.id + '#' + x.startAt, trainerId: x.trainerId,
+                 startAt: x.startAt, endAt: x.endAt, b1EventId: x.b1 ? x.b1.id : '', trainerEventId: x.tr ? x.tr.id : '' });
+  }
+  return items;
+}
+
+function _lbResvFmtCounts(o) {
+  var ks = Object.keys(o || {}).sort(), out = [];
+  for (var i = 0; i < ks.length; i++) out.push(ks[i] + '=' + (typeof o[ks[i]] === 'object' ? JSON.stringify(o[ks[i]]) : o[ks[i]]));
+  return out.join(' ');
+}
+
+// ---- ⑤ 取り込み（設計69 §3-5）----------------------------------------------
+//   args：{ runId?, fromPart? }。時間が足りなければ「続きの依頼」を返す（同じ runId・fromPart で頼み直す）
+//   ★例外は種類だけを返す（下位の API の例外文を作業依頼の結果に出さない）
+function _lbResvErrName(e) { var n = String((e && e.name) || ''); return /^[A-Za-z]{1,40}$/.test(n) ? n : 'Error'; }
+//   ★start が通った後は、どの止まり方でも印を放す（例外も・関門② 3回目）。final が通った後は Worker が放している
+function lbResvExport(args) {
+  var held = { runId: null };
+  try { return _lbResvExportInner(args, held); }
+  catch (e) {
+    var rel = '';
+    if (held.runId) { try { var rr = _lbResvPost('/resv/import', { runId: held.runId, release: true }); rel = rr.success ? '・印を放した' : '・印は15分で切れる'; } catch (eR) { rel = '・印は15分で切れる'; } }
+    return '取り込み: 例外で止まりました（' + _lbResvErrName(e) + '）' + rel + '。同じ runId・fromPart で頼み直せる（' + LB_RESV.LAST_RUN_PROP + '）';
+  }
+}
+function _lbResvExportInner(args, held) {
+  var a = args || {}, t0 = Date.now(), now = new Date();
+  var runId = a.runId ? String(a.runId) : ('R' + Utilities.formatDate(now, SETTINGS.TIMEZONE, 'yyyyMMddHHmmss') + '_' + Utilities.getUuid().slice(0, 8));
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(runId)) return '取り込み: runId の形が違います';
+  var from = (a.fromPart == null) ? 0 : a.fromPart;
+  if (!(typeof from === 'number' && isFinite(from) && Math.floor(from) === from && from >= 0)) return '取り込み: fromPart の形が違います（0 以上の整数）';
+  //   ★回と進み（fromPart）を残す。残せなければ始めない（6分で切られたときに続きの runId を失わない・関門② 2回目）
+  function note(p) { PropertiesService.getScriptProperties().setProperty(LB_RESV.LAST_RUN_PROP, JSON.stringify({ runId: runId, at: Date.now(), fromPart: p })); }
+  try { note(from); } catch (eP) { return '取り込み: 回を残せないので始めません（' + _lbResvErrName(eP) + '）'; }
+  var st = _lbResvPost('/resv/import', { runId: runId, start: true });
+  if (!st.success) return '取り込み: 始められません（' + st.code + '）';
+  held.runId = runId;
+  //   途中で止めるときは印を放す（他の回・reset・truth を15分待たせない。続きは同じ runId の start で取り直す）
+  //   印を放す（結果を文にする。放せなければ15分で切れる＝そう書く）
+  var release = function () {
+    var ok = false;
+    try { ok = !!_lbResvPost('/resv/import', { runId: runId, release: true }).success; } catch (eR) { ok = false; }
+    held.runId = null;   // 放す試みは1回だけ（外側の catch でもう一度試さない）
+    return ok ? '印を放した' : '印を放せない（15分で切れる）';
+  };
+  var cont = function (p, why) {
+    try { note(p); } catch (eN) {}
+    var rel = release();
+    return '取り込み: 途中（' + why + '・' + rel + '）。続き：quotaBuild {"resv":"export","runId":"' + runId + '","fromPart":' + p + '}';
+  };
+  var src = _lbResvReadSources();
+  if (!src.ledger) return cont(from, '台帳が読めない・何も送っていない');
+  if (Date.now() - t0 > LB_RESV.PREP_BUDGET_MS) return cont(from, '台帳を読んだ時点で時間切れ・何も送っていない');
+  var cals = _lbResvReadCalendars(now);
+  if (Date.now() - t0 > LB_RESV.PREP_BUDGET_MS) return cont(from, 'カレンダーを読んだ時点で時間切れ・何も送っていない');
+  var match = _lbResvMatchEvents(src.ledger, cals, now);
+  var calItems = _lbResvCalendarOnly(src.ledger, cals, now);
+  if (Date.now() - t0 > LB_RESV.PREP_BUDGET_MS) return cont(from, '照らし合わせの時点で時間切れ・何も送っていない');
+  var ctx = { sessionMin: SETTINGS.SESSION_MINUTES, trialMin: SETTINGS.TRIAL_SESSION_MINUTES || SETTINGS.SESSION_MINUTES };
+  var parts = [], i, k;
+  for (i = 0; i < src.ledger.length; i += LB_RESV.PART_ROWS) {
+    var rows = [];
+    for (k = i; k < Math.min(i + LB_RESV.PART_ROWS, src.ledger.length); k++) {
+      var m = match.byRow[k];
+      var row = { rowNo: k + 2, cells: _lbResvLedgerCells(src.ledger[k]) };
+      if (m && m.tr) { try { row.trainerEventId = String(m.tr.getId()); } catch (eId) {} }
+      rows.push(row);
+    }
+    parts.push({ kind: 'ledger', rows: rows });
+  }
+  for (i = 0; i < calItems.length; i += LB_RESV.PART_ROWS) {
+    parts.push({ kind: 'calendar', rows: calItems.slice(i, i + LB_RESV.PART_ROWS).map(function (it, j) { return { rowNo: i + j + 1, item: it }; }) });
+  }
+  function sheetParts(kind, vals) {
+    for (var p = 0; p < (vals || []).length; p += LB_RESV.PART_ROWS) {
+      var rs = [];
+      for (var q = p; q < Math.min(p + LB_RESV.PART_ROWS, vals.length); q++) rs.push({ rowNo: q + 2, cells: vals[q].map(_lbResvSheetMs) });
+      parts.push({ kind: kind, rows: rs });
+    }
+  }
+  //   transfer_credits：customer_id と note は文字、日付は ms
+  sheetParts('tcredit', (src.tc || []).map(function (r) { return [_lbResvTrim(r[0]), r[1], r[2], r[3], _lbResvTrim(r[4]), String(r[5] == null ? '' : r[5])]; }));
+  sheetParts('cnote', (src.cn || []).map(function (r) {
+    return [_lbResvTrim(r[0]), r[1], r[2], _lbResvTrim(r[3]), _lbResvTrim(r[4]), String(r[5] == null ? '' : r[5]), String(r[6] == null ? '' : r[6]),
+            String(r[7] == null ? '' : r[7]), String(r[8] == null ? '' : r[8]), String(r[9] == null ? '' : r[9]), String(r[10] == null ? '' : r[10]),
+            _lbResvCellText(r[11]), String(r[12] == null ? '' : r[12]), _lbResvCellText(r[13])];
+  }));
+  if (from > parts.length) return cont(0, 'fromPart（' + from + '）が part の数（' + parts.length + '）より大きい・何も送っていない');
+  var skipped = {}, rowNos = {}, shapes = {}, written = 0, noteOther = 0, noSource = 0, rejected = [];
+  for (var p = from; p < parts.length; p++) {
+    if (Date.now() - t0 > LB_RESV.TIME_BUDGET_MS) {
+      return cont(p, p + '/' + parts.length + ' part') + '\n書いた ' + written + '・書かなかった ' + _lbResvFmtCounts(skipped);
+    }
+    var res = _lbResvPost('/resv/import', { runId: runId, part: p, kind: parts[p].kind, rows: parts[p].rows, ctx: ctx });
+    if (!res.success) {
+      if (res.code === 'TRUTH_IS_D1' || res.code === 'RUN_BUSY') return cont(p, '止めました ' + res.code + '・part ' + p);
+      //   ★丸ごと書かなかった part があれば、そこで止める（後ろの part を送って final にしない＝進みがその part を飛び越えない・関門② 3回目）
+      rejected.push(parts[p].kind + '#' + p + ':' + res.code + (res.constraint ? '(' + res.constraint + ')' : '') + (res.rows ? ' 行' + res.rows.join(',') : ''));
+      return cont(p, '丸ごと書かなかった part ' + rejected.join(' / ') + '・台帳を直してから頼み直す') + '\n書いた ' + written + '・書かなかった ' + (_lbResvFmtCounts(skipped) || 'なし');
+    }
+    written += res.written || 0; noteOther += res.noteOther || 0; noSource += res.noSource || 0;
+    for (var c in (res.skipped || {})) skipped[parts[p].kind + ':' + c] = (skipped[parts[p].kind + ':' + c] || 0) + res.skipped[c];
+    for (var c2 in (res.skipRows || {})) {
+      var key = parts[p].kind + ':' + c2; rowNos[key] = (rowNos[key] || []).concat(res.skipRows[c2]).slice(0, LB_RESV.ROWNO_MAX);
+    }
+    for (var s in (res.overlapShapes || {})) shapes[s] = (shapes[s] || 0) + res.overlapShapes[s];
+    //   進みを part ごとに残す（6分で切られても、そこから頼み直せる。送り直しは冪等）。残せなければ止める
+    try { note(p + 1); } catch (eN2) { return cont(p + 1, '進みを残せない（' + _lbResvErrName(eN2) + '）'); }
+  }
+  var byStatus = {};
+  for (i = 0; i < src.ledger.length; i++) { var sv = 'ledger_' + (_lbResvTrim(src.ledger[i][6]) || 'empty').replace(/[^a-z_]/g, '_'); byStatus[sv] = (byStatus[sv] || 0) + 1; }
+  var counts = Object.assign({ ledger_rows: src.ledger.length, tc_rows: (src.tc || []).length, cn_rows: (src.cn || []).length,
+    cal_items: calItems.length, trainer_ev_matched: match.counts.tr_matched, part_rejected: rejected.length }, byStatus);
+  var fin = _lbResvPost('/resv/import', { runId: runId, final: true, srcFp: _lbResvSourceFp(src), ledgerRows: src.ledger.length, counts: counts });
+  var finRel = '';
+  if (fin.success) held.runId = null;           // final が印を放した
+  else finRel = '・' + release();
+  var out = ['取り込み ' + LB_RESV.BUILD + ' run=' + runId + (fin.success ? ' 完了' : ' final 失敗（' + fin.code + finRel + '）'),
+    '送った: ' + _lbResvFmtCounts(counts),
+    '書いた行: ' + written + '・手書きの備考（?other）: ' + noteOther + '・source の無い振替権: ' + noSource,
+    '書かなかった: ' + (_lbResvFmtCounts(skipped) || 'なし'),
+    '重なりの形（12/1 以降）: ' + (_lbResvFmtCounts(shapes) || 'なし'),
+    '書かなかった行番号（理由ごと最大' + LB_RESV.ROWNO_MAX + '）: ' + (JSON.stringify(rowNos)),
+    '丸ごと書かなかった part: ' + (rejected.join(' / ') || 'なし')];
+  if (fin.success && fin.counts) out.push('D1 にあって今回出てこなかった台帳の行（stale_d1_only）: ' + fin.counts.stale_d1_only);
+  return out.join('\n');
+}
+
+// ---- ⑤ 照合（設計69 §5）：Worker の逆変換（/resv/rows）と台帳の生のセルを比べる -----------------
+function _lbResvFetchAll(what, deadline) {
+  var rows = [], head = null;
+  for (var p = 0; p < 200; p++) {
+    if (deadline && Date.now() > deadline) throw new Error('RESV_TIME_BUDGET');
+    var r = _lbResvPost('/resv/rows', { what: what, part: p });
+    if (!r.success) throw new Error('rows ' + what + ' ' + r.code);
+    if (!head) head = r;
+    rows = rows.concat(r.rows || []);
+    if (!r.more) break;
+  }
+  return { head: head, rows: rows };
+}
+// 台帳の1行と、D1 の逆変換の1行を比べ、違う列の番号を返す
+function _lbResvDiffCols(raw, d) {
+  var out = [], row = d.row;
+  if (_lbResvStartMs(raw[0]) !== row[0]) out.push(0);
+  if (_lbResvTrim(raw[2]) !== String(row[2])) out.push(2);
+  if (_lbResvTrim(raw[4]) !== String(row[4])) out.push(4);
+  if (_lbResvTrim(raw[6]) !== String(row[6])) out.push(6);
+  if (_lbResvCellText(raw[7]) !== String(row[7])) out.push(7);
+  if (d.noteOther) {   // 手書きの備考は写していない＝'|' より前（予約ID）だけ比べる
+    if (_lbResvTrim(_lbResvCellText(raw[8]).split('|')[0]) !== _lbResvTrim(String(row[8]).split('|')[0])) out.push(8);
+  } else if (_lbResvCellText(raw[8]) !== String(row[8])) out.push(8);
+  if (_lbResvCellText(raw[9]) !== String(row[9])) out.push(9);
+  if (_lbResvCellText(raw[10]) !== String(row[10])) out.push(10);
+  if (_lbResvTrim(raw[11]) !== String(row[11])) out.push(11);
+  if (_lbResvTrim(raw[12]) !== String(row[12])) out.push(12);
+  if (_lbResvCellText(raw[13]) !== String(row[13])) out.push(13);
+  var att = (raw[14] === '' || raw[14] == null) ? 1 : Number(raw[14]);
+  if (att !== Number(row[14])) out.push(14);
+  return out;
+}
+//   ★時間の予算（関門② 中）：読み取りの途中で予算を超えたら保存せずに止める（ok を残さない＝安全側・ScriptLock を長く持たない）
+function lbResvReconcile(args) {
+  try { return _lbResvReconcileInner(args, Date.now() + LB_RESV.TIME_BUDGET_MS); }
+  catch (e) {
+    if (String(e && e.message) === 'RESV_TIME_BUDGET') return '照合: 時間切れ（保存していない・ok を残していない）。行数が増えたら分けて照らす作りに直す';
+    return '照合: 例外で止まりました（' + _lbResvErrName(e) + '・保存していない）';
+  }
+}
+function _lbResvReconcileInner(args, deadline) {
+  var now = new Date(), seqS = _lbResvSeq();
+  function chk() { if (Date.now() > deadline) throw new Error('RESV_TIME_BUDGET'); }
+  var src = _lbResvReadSources();
+  if (!src.ledger) return '照合: 台帳が読めません';
+  chk();
+  var fpS = _lbResvSourceFp(src);
+  chk();
+  var B = _lbResvFetchAll('bookings', deadline), S = _lbResvFetchAll('skips', deadline), T = _lbResvFetchAll('tcredit', deadline), C = _lbResvFetchAll('cnote', deadline);
+  if (Date.now() > deadline) throw new Error('RESV_TIME_BUDGET');
+  var head = B.head;
+  if (!head.runId || !head.runFinished) return '照合: 完了した取り込みの回がありません（取り込みを先に）';
+  var counts = { match: 0, missing_in_d1: 0, d1_only: 0, dup_ledger_id: 0 }, rowNos = {};
+  function bump(k, rowNo) { counts[k] = (counts[k] || 0) + 1; if (rowNo != null) { var a = rowNos[k] = rowNos[k] || []; if (a.length < LB_RESV.ROWNO_MAX) a.push(rowNo); } }
+  var d1 = {}, skip = {};
+  for (var i = 0; i < B.rows.length; i++) d1[B.rows[i].rid] = B.rows[i];
+  for (i = 0; i < S.rows.length; i++) if (S.rows[i].kind === 'ledger') skip[S.rows[i].rid] = S.rows[i].code;
+  var seen = {}, t0 = _lbResvToday0(now).getTime();
+  var b1End = {};
+  var cals = _lbResvReadCalendars(now);
+  chk();
+  if (cals.b1) for (i = 0; i < cals.b1.length; i++) { try { b1End[_lbResvNormEv(cals.b1[i].getId())] = cals.b1[i].getEndTime().getTime(); } catch (e) {} }
+  for (i = 0; i < src.ledger.length; i++) {
+    if (i % 200 === 0) chk();
+    var raw = src.ledger[i], rid = _lbResvRowId(raw), rowNo = i + 2;
+    if (seen[rid]) { bump('dup_ledger_id', rowNo); continue; }
+    seen[rid] = 1;
+    var d = d1[rid];
+    if (!d || d.origin !== 'ledger') { if (skip[rid]) bump('skipped:' + skip[rid], rowNo); else bump('missing_in_d1', rowNo); continue; }
+    var diff = _lbResvDiffCols(raw, d);
+    if (d.noteOther) bump('note_other', null);
+    if (diff.length) { for (var q = 0; q < diff.length; q++) bump('field:' + diff[q], rowNo); continue; }
+    //   導出した列の性質（逆変換では戻せない列を別のコードで確かめる・関門① 指摘7）
+    var bt = String(raw[13] == null ? '' : raw[13]), ch = String(raw[9] == null ? '' : raw[9]);
+    var wantKind = bt.indexOf('体験') >= 0 ? 'trial' : (ch === 'transfer' ? 'transfer' : 'normal');
+    if (d.kind !== wantKind) bump('prop:kind', rowNo);
+    if (d.ps !== 'unknown') bump('prop:payment_status', rowNo);
+    var sMs = d.row[0], online = bt.indexOf('オンライン') >= 0;
+    if ((d.occF === 0) !== (online && sMs < now.getTime())) bump('prop:occupancy', rowNo);
+    if (sMs >= t0 && String(d.row[6]) === 'confirmed' && d.b1) {
+      var e = b1End[_lbResvNormEv(d.b1)];
+      if (e == null || e !== d.end) bump('prop:end_mismatch', rowNo);
+    }
+    bump('match', null);
+  }
+  for (var r2 in d1) if (d1[r2].origin === 'ledger' && !seen[r2]) bump('d1_only', null);
+  //   カレンダーにだけある予定：件数で比べる
+  chk();
+  var calItems = _lbResvCalendarOnly(src.ledger, cals, now), d1Cal = 0;
+  for (var r3 in d1) if (d1[r3].origin === 'calendar' && d1[r3].row[6] === 'confirmed' && d1[r3].row[0] >= t0) d1Cal++;
+  if (calItems.length === d1Cal) counts.cal_match = d1Cal; else counts.cal_count_diff = Math.abs(calItems.length - d1Cal);
+  //   振替権・キャンセルの記録
+  var tc = {}; for (i = 0; i < T.rows.length; i++) tc[T.rows[i].id] = T.rows[i];
+  var tcSeen = {};
+  for (i = 0; i < (src.tc || []).length; i++) {
+    var tr = src.tc[i], s4 = _lbResvTrim(tr[4]), id = s4 ? 'TC' + s4 : 'TC_ROW' + (i + 2);
+    if (!s4) bump('tc_no_source', null);
+    tcSeen[id] = 1;
+    var dt = tc[id];
+    if (!dt) { bump('tc_missing', i + 2); continue; }
+    var want = [_lbResvTrim(tr[0]), _lbResvSheetMs(tr[1]), _lbResvSheetMs(tr[2]), _lbResvSheetMs(tr[3]), s4, String(tr[5] == null ? '' : tr[5])];
+    if (JSON.stringify(want) !== JSON.stringify(dt.row)) bump('tc_field', i + 2); else bump('tc_match', null);
+  }
+  for (var t3 in tc) if (tc[t3].origin === 'sheet' && !tcSeen[t3]) bump('tc_d1_only', null);
+  var cn = {}; for (i = 0; i < C.rows.length; i++) cn[C.rows[i].id] = C.rows[i];
+  var cnSeen = {};
+  for (i = 0; i < (src.cn || []).length; i++) {
+    var cr = src.cn[i], cid0 = _lbResvTrim(cr[0]);
+    if (!cid0) { bump('cn_no_id', null); continue; }
+    cnSeen[cid0] = 1;
+    var dc = cn[cid0];
+    if (!dc) { bump('cn_missing', i + 2); continue; }
+    var wantC = [cid0, _lbResvSheetMs(cr[1]), _lbResvSheetMs(cr[2]), _lbResvTrim(cr[3]), _lbResvTrim(cr[4])];
+    for (var z = 5; z < 14; z++) wantC.push(z === 11 || z === 13 ? _lbResvCellText(cr[z]) : String(cr[z] == null ? '' : cr[z]));
+    if (JSON.stringify(wantC) !== JSON.stringify(dc.row)) bump('cn_field', i + 2); else bump('cn_match', null);
+  }
+  for (var c3 in cn) if (cn[c3].origin === 'sheet' && !cnSeen[c3]) bump('cn_d1_only', null);
+  //   引当の集合（Worker の SQL・/resv/rows の head.props）
+  var pr = head.props || {};
+  for (var pk in pr) counts[pk === 'cq_no_alloc' ? 'overage_diff' : 'prop:' + pk] = pr[pk];
+  chk();
+  var src2 = _lbResvReadSources();
+  chk();
+  var fpE = _lbResvSourceFp(src2), seqE = _lbResvSeq();
+  chk();
+  var nTotal = src.ledger.length;
+  var save = _lbResvPost('/resv/check', { kind: 'reconcile', runId: head.runId, dataRev: head.dataRev, seqStart: seqS, seqEnd: seqE,
+    fpStart: fpS, fpEnd: fpE, nTotal: nTotal, counts: counts });
+  return ['照合 ' + LB_RESV.BUILD + '（台帳 ' + nTotal + ' 行）' + (save.success ? ' ok=' + save.ok : ' 保存できず（' + save.code + '）'),
+    _lbResvFmtCounts(counts), '通し番号 ' + seqS + '→' + seqE + '・指紋 ' + (fpS === fpE ? '同じ' : '違う'),
+    '行番号（最大' + LB_RESV.ROWNO_MAX + '）: ' + JSON.stringify(rowNos)].join('\n');
+}
+
+// ---- ④ 比較・⑥ 自分の予定の数（Worker が数え、GAS が台帳の指紋と通し番号で挟んで保存する）-----------
+function lbResvCompare(args) {
+  var seqS = _lbResvSeq(), fpS = _lbResvSourceFp(_lbResvReadSources());
+  var counts = { match: 0, not_compared: 0, diff: 0 }, mm = {}, off = 0, head = null, total = 0;
+  for (var guard = 0; guard < 500 && off != null; guard++) {
+    var r = _lbResvPost('/resv/compare-calc', { offset: off, limit: 20 });
+    if (!r.success) return '比較: 止めました（' + r.code + '）';
+    if (!head) head = r;
+    if (r.dataRev !== head.dataRev || r.runId !== head.runId) counts.not_compared += 1;
+    total = r.nTotal;
+    for (var k in r.counts) counts[k] = (counts[k] || 0) + r.counts[k];
+    for (var h in (r.mm || {})) mm[h] = r.mm[h];
+    off = r.next;
+  }
+  if (!head || !head.runId) return '比較: 取り込みの回がありません';
+  var fpE = _lbResvSourceFp(_lbResvReadSources()), seqE = _lbResvSeq();
+  var save = _lbResvPost('/resv/check', { kind: 'compare', runId: head.runId, dataRev: head.dataRev, seqStart: seqS, seqEnd: seqE,
+    fpStart: fpS, fpEnd: fpE, nTotal: total, counts: counts, mm: mm });
+  return '比較 ' + LB_RESV.BUILD + '（会員 ' + total + '）' + (save.success ? ' ok=' + save.ok + ' ' + _lbResvFmtCounts(save.counts) : ' 保存できず（' + save.code + '）')
+    + '\n材料が揃っていた: ' + (head.ready ? 'はい' : 'いいえ') + '・通し番号 ' + seqS + '→' + seqE + '・指紋 ' + (fpS === fpE ? '同じ' : '違う');
+}
+function lbResvOwncopy(args) {
+  var seqS = _lbResvSeq(), fpS = _lbResvSourceFp(_lbResvReadSources());
+  var r = _lbResvPost('/resv/owncopy-status', {});
+  if (!r.success) return 'owncopy: 止めました（' + r.code + '）';
+  var fpE = _lbResvSourceFp(_lbResvReadSources()), seqE = _lbResvSeq();
+  if (!r.runId) return 'owncopy: 取り込みの回がありません ' + _lbResvFmtCounts(r.counts);
+  if (r.calGen == null) return 'owncopy: カレンダーの世代が読めません（' + r.reason + '）';
+  var save = _lbResvPost('/resv/check', { kind: 'owncopy', runId: r.runId, dataRev: r.dataRev, seqStart: seqS, seqEnd: seqE,
+    fpStart: fpS, fpEnd: fpE, calGen: r.calGen, nTotal: r.nTotal, counts: r.counts });
+  return 'owncopy ' + LB_RESV.BUILD + ' 予定 ' + r.nTotal + '・' + (r.usable ? '' : '使えない（' + r.reason + '）・') + _lbResvFmtCounts(r.counts)
+    + (save.success ? ' ok=' + save.ok : ' 保存できず（' + save.code + '）');
+}
+
+// ---- ⑥ 印の付け直し（既存の予定に予約ID のタグを付ける・既定は dry）-------------------------------
+//   args：{ write:true } で書く／{ clear:true, write:true } で当社のタグを外す
+function lbResvTagBackfill(args) {
+  var a = args || {}, now = new Date(), write = a.write === true;
+  var src = _lbResvReadSources();
+  if (!src.ledger) return '付け直し: 台帳が読めません';
+  var cals = _lbResvReadCalendars(now);
+  var n = { b1_set: 0, tr_set: 0, already: 0, cleared: 0, failed: 0 };
+  if (a.clear) {
+    var all = [].concat(cals.b1 || []);
+    for (var t in cals.trainers) all = all.concat(cals.trainers[t] || []);
+    for (var i = 0; i < all.length; i++) {
+      if (!_lbResvTagOf(all[i])) continue;
+      if (write) { try { all[i].deleteTag(LB_RESV.TAG); n.cleared++; } catch (e) { n.failed++; } } else n.cleared++;
+    }
+    return '付け直し（外す・' + (write ? '書いた' : 'dry') + '）: ' + _lbResvFmtCounts(n);
+  }
+  var m = _lbResvMatchEvents(src.ledger, cals, now);
+  for (var k in m.byRow) {
+    var x = m.byRow[k];
+    if (!LB_RESV.SRC_RID_RE.test(x.rid)) { n.failed++; continue; }
+    var evs = [['b1_set', x.b1], ['tr_set', x.tr]];
+    for (var j = 0; j < evs.length; j++) {
+      var ev = evs[j][1]; if (!ev) continue;
+      if (_lbResvTagOf(ev) === x.rid) { n.already++; continue; }
+      if (write) { try { ev.setTag(LB_RESV.TAG, x.rid); n[evs[j][0]]++; } catch (e2) { n.failed++; } } else n[evs[j][0]]++;
+    }
+  }
+  return '付け直し（' + (write ? '書いた' : 'dry') + '）: ' + _lbResvFmtCounts(n) + '・照らした結果: ' + _lbResvFmtCounts(m.counts);
+}
+
+function lbResvStatusText() {
+  var r = _lbResvPost('/resv/status', {});
+  if (!r.success) return '状態: 読めません（' + r.code + '）';
+  return ['状態 ' + LB_RESV.BUILD + ' / Worker ' + r.build, 'truth=' + r.truth + ' busy=' + r.busy + ' data_rev=' + r.dataRev,
+    '最新の回: ' + JSON.stringify(r.latest), '検査: ' + JSON.stringify(r.checks), 'bookings: ' + JSON.stringify(r.bookings)].join('\n');
+}
+
+// 作業依頼の入口（EdgeJob.js の quotaBuild から）。★名前から関数を引かない（switch で固定）
+function lbResvJob(args) {
+  var a = args || {};
+  switch (String(a.resv || '')) {
+    case 'export':    return lbResvExport(a);
+    case 'reconcile': return lbResvReconcile(a);
+    case 'compare':   return lbResvCompare(a);
+    case 'owncopy':   return lbResvOwncopy(a);
+    case 'backfill':  return lbResvTagBackfill(a);
+    case 'status':    return lbResvStatusText();
+    //   取り込んだ行を捨てる（truth が ledger のときだけ Worker が受ける）。★確かめの語が要る
+    case 'reset':     if (a.confirm !== 'reset') return 'reset: confirm:"reset" が要ります'; var rr = _lbResvPost('/resv/import', { reset: true }); return 'reset: ' + (rr.success ? '済み' : rr.code);
+    //   truth を d1 に変えるのは S3 の切り替えの手順の中だけ（受付を止めている間）。★確かめの語が要る
+    case 'truth':     if (a.confirm !== 'd1') return 'truth: confirm:"d1" が要ります'; var tr = _lbResvPost('/resv/truth', { to: 'd1' }); return 'truth: ' + (tr.success ? 'd1 に変えました' : tr.code + (tr.guard ? '(' + tr.guard + ')' : ''));
+    default:          return 'resv: 知らない作業です';
+  }
+}
+
+// ⑥ カレンダー同期でタグを読むスイッチ（既定 off）。on にすると同期の送り物に srcRid が載る
+function _lbCalsyncTagOn() { return _edgeProp('LB_CALSYNC_TAG') === 'on'; }
+function lbCalsyncTagSetOn() { PropertiesService.getScriptProperties().setProperty('LB_CALSYNC_TAG', 'on'); Logger.log('LB_CALSYNC_TAG=on'); }
+function lbCalsyncTagSetOff() { PropertiesService.getScriptProperties().deleteProperty('LB_CALSYNC_TAG'); Logger.log('LB_CALSYNC_TAG=off'); }
+// ===== RESVTRUTH:END =====
