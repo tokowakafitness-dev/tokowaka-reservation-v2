@@ -833,11 +833,12 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   for (const lab of ['2セット目の重量', '2セット目の回数']) { const x = root.querySelector('input[aria-label="' + lab + '"]'); x.value = ''; x.dispatchEvent(new w.Event('input', { bubbles: true })); }
   root.querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
   const note = root.querySelector('.k-setnote');
-  ok('14-8 ★メモ欄の真下に「痛み・診断・服薬は注意することへ」', note && note.textContent.includes('痛み・診断・服薬はここに書かず'));
-  [...note.querySelectorAll('.k-memochips button')].find((x) => x.textContent === '補助あり').click();
-  [...note.querySelectorAll('.k-memochips button')].find((x) => x.textContent === 'フォーム崩れ').click();
-  ok('14-9 よく使うメモを押すだけで入る（重ねられる）', root.querySelector('input[data-memo="0:1"]').value === '補助あり・フォーム崩れ');
-  ok('14-10 よく使うメモに健康の言葉を入れない', !/痛|しびれ|服薬|薬|診断|怪我|ケガ/.test(SRC.slice(SRC.indexOf('var MEMO_PRESETS'), SRC.indexOf('var MEMO_PRESETS') + 200)));
+  //   2026-12-04d 案A：注意は欄の下の行でなく入力欄の placeholder（I55）・定型のボタンはやめた
+  const memoIn = root.querySelector('input[data-memo="0:1"]');
+  ok('14-8 ★セットのメモの入力欄の placeholder に「痛み・服薬は「注意すること」へ」（I55）', !!memoIn && memoIn.getAttribute('placeholder') === 'メモ（痛み・服薬は「注意すること」へ）', memoIn && memoIn.getAttribute('placeholder'));
+  memoIn.value = 'テンポ遅め'; memoIn.oninput();
+  ok('14-9 メモは入力1行で入る', root.querySelector('input[data-memo="0:1"]').value === 'テンポ遅め');
+  ok('14-10 定型のメモのボタンは出さない（健康の言葉の選択肢も無い）', !note.querySelector('.k-memochips') && !/var MEMO_PRESETS/.test(SRC));
   btn(root, '保存する').click(); await settle();
   ok('14-11 ★回数の空のメモだけのセットは「記録されない入力」として保存の前に知らせる（やめたら送らない・設計78）', msgs.some((m) => m.includes('記録されない入力が 1 件')) && !sent.some((x) => x.action === 'k_addTraining'), msgs.join(' / '));
   //   設計55（2026-11-24）：セットを消すボタンは全部の幅でメモ欄の中（✎ の右に × を置かない）＝5列が既定。狭い端末は数字の欄をさらに広く取る
