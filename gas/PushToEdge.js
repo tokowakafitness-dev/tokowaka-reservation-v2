@@ -5479,8 +5479,19 @@ function setupMetricsProtection() {
   try { pr.addEditor(Session.getEffectiveUser()); } catch (eMe) {}
   pr.removeEditors(pr.getEditors());   // 置いた人と持ち主は外れない
   if (pr.canDomainEdit()) pr.setDomainEdit(false);
+  //   ★実行者が自分で書けるかを確かめる（canEdit は今の実行者を見る・権限を足さない）。既にあった印つきの保護を別の人が置いていた場合、
+  //     removeEditors で実行者が外れうる（外れないのは置いた人と持ち主だけ・関門② 2026-12-04）。書けなければ置いた保護を外して元に戻す
+  var selfOk = false;
+  try { selfOk = pr.canEdit() === true; } catch (eCe) { selfOk = false; }
+  if (!selfOk) {
+    try { pr.remove(); } catch (eRm) {}
+    _lbWsStatEdit(function (o) { o.blockedAt = now; });
+    return { ok: false, why: 'self_not_editor' };
+  }
   var after = _lbWsProtState(sh);
-  _lbWsStatEdit(function (o) { o.protectedAt = now; delete o.blockedAt; });
+  //   保護の形が整ったときだけ protectedAt（整わなければ blockedAt＝点検の metrics_protect_blocked。送る側は prot.ok を直接見るので送らない）
+  if (after.ok) _lbWsStatEdit(function (o) { o.protectedAt = now; delete o.blockedAt; });
+  else _lbWsStatEdit(function (o) { o.blockedAt = now; });
   return { ok: after.ok, editors: after.editors };
 }
 //   自分が置いた印つきの保護だけを外す（元に戻すだけ・日次点検が metrics_write_fail のときに呼ぶ）
