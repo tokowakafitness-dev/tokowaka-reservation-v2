@@ -28,7 +28,7 @@
   会員画面の同意（設計44・MEMBER_CONSENT=allow）／メモの新項目（設計38）       ✅
 
 設計中
-  🔄 トレーナーの数値タブ：設計中（2027-01 公開予定・設計84・claude/trainer-numbers-design）
+  🔄 トレーナーの数値タブ：設計中（2027-01 公開予定・設計84 改訂1＝正本 D1 から計算・billing は答え合わせ・claude/trainer-numbers-design）
 
 作ったがスイッチを入れていない
   キャンセル理由を会員画面に（CXL_DEFAULT_ON=false）＝取消が13〜18秒で上限20秒に近い  ⬜
