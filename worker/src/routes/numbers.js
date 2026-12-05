@@ -395,12 +395,15 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
     } else { pairPartial.add(b.reservation_id); partialSale += Number(c.sale) || 0; }
   }
   for (const [c, b] of rc.match) {
-    if (pairPartial.has(b.reservation_id)) { A('reward', c.trainer_key).match_n++; A('sales', '*').match_n++; continue; }
     const fx = pairFix.get(b.reservation_id);
     const rl = fx || rLine.get(b.reservation_id), sl = fx || sLine.get(b.reservation_id);
     const rt = A('reward', c.trainer_key), st = A('sales', '*');
     rt.match_n++; st.match_n++;
-    if (!rl || rl.reward == null || rl.reward !== Number(c.reward) || (b.trainer_id || '?') !== c.trainer_key) { rt.amount_diff_n++; reason(rt, 'amount_diff'); }
+    //   ★担当の照合は金額と別に必ず見る（人数の決まらないペアの partial でも飛ばさない・関門② 3周目）
+    if ((b.trainer_id || '?') !== c.trainer_key) { rt.amount_diff_n++; reason(rt, 'trainer_diff'); }
+    //   partial（明細の人数が読めないペア）は金額の比較だけを保留する
+    if (pairPartial.has(b.reservation_id)) continue;
+    if (!rl || rl.reward == null || rl.reward !== Number(c.reward)) { rt.amount_diff_n++; reason(rt, 'amount_diff'); }
     if (!sl || sl.sale == null || sl.sale !== Number(c.sale)) { st.amount_diff_n++; reason(st, 'amount_diff'); }
   }
   for (const c of rc.calendar_only) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'calendar_only'); });

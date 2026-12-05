@@ -222,6 +222,11 @@ const sumRows = (o = {}) => ['normal', 'monitor', 'rental', 'ticket', 'transfer'
   pr = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'reward' AND trainer_key = 't1'`, PREV);
   ps = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'sales' AND trainer_key = '*'`, PREV);
   ok('明細の人数が1・2でなければ partial（止めない）', pr.state === 'ok' && JSON.parse(pr.blocked_json).pair_partial === 1 && ps.state === 'ok', pr.blocked_json + ' / ' + ps.blocked_json);
+  // partial でも担当の照合は続ける：担当が違えば金額とは別の理由で blocked（関門② 3周目）
+  const pairRowsT2 = [okRows[0], okRows[1], closedRow(3, { k: 'EVPP', ty: 'ペア', a: 3, s: 10000, rw: 4000, t: 't2' }), ...sumRows({ normal: 10000, pair: 10000, total: 20000 })];
+  await gas('/numbers/closed', closedBody(pairRowsT2, { batchId: NOW - 2700 }));
+  const pt = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'reward' AND trainer_key = 't2'`, PREV);
+  ok('人数が決まらないペアで担当が違えば blocked（trainer_diff）', pt && pt.state === 'blocked' && JSON.parse(pt.blocked_json).reasons.trainer_diff === 1, pt && pt.blocked_json);
   d.prepare(`DELETE FROM bookings WHERE reservation_id = 'PP'`).run();
 
   // 入会金のまとめが違う → 売上が blocked（設計85 §4）
