@@ -54,11 +54,21 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   ok('見込みが確定より上（位置で分ける）', est.compareDocumentPosition(fix) & w.Node.DOCUMENT_POSITION_FOLLOWING);
   ok('種類別（通常＝通常＋モニター・体験＝体験＋HPB 体験・ペアは1回）', /通常 24 ・ 体験 4 ・ 振替 2 ・ ペア 2/.test(root.querySelector('[data-num="sessions"]').textContent));
   ok('前月同日との差', /前月同日 29\s+\(\+3\)/.test(root.textContent));
-  ok('確認中の数（? で1行）', /確認中 2/.test(est.textContent));
+  const amt = est.querySelector('[data-num="amount"]');
+  ok('確認中があるときは金額と同じ行に「確認中 2件は含まず」', amt && /〜¥412,000/.test(amt.textContent) && /確認中 2件は含まず/.test(amt.textContent), amt && amt.textContent);
+  ok('確認中があるときは見込みの札が確認中の色（num-chk）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff1cc/.test(SRC));
   ok('トレーナーには「全員」のタブを出さない', !root.querySelector('[data-num-tab="all"]') && !!root.querySelector('[data-num-tab="store"]'));
   root.querySelector('[data-num-tab="store"]').click(); await settle();
   ok('店舗のタブ：件数と会員だけ（金額の部品なし）', !doc.querySelector('[data-num="estimate"]') && !doc.querySelector('[data-num="closed"]') && /90/.test(doc.getElementById('numRoot').textContent));
   ok('店舗のタブ：1日の写しが無ければ増減は「—」', /今月 —/.test(doc.querySelector('[data-num="members"]').textContent));
+}
+// ---- 確認中が0なら「含まず」も確認中の色も出さない ----
+{
+  const zero = { ...MINE, estimate: { ...MINE.estimate, unresolved: 0 } };
+  const { w, doc } = win({ reply: () => zero });
+  w.NumbersUI.open('mine', zero); await settle();
+  const est = doc.querySelector('[data-num="estimate"]');
+  ok('確認中0：「含まず」を出さない・ふつうの見込みの色', !/含まず/.test(est.textContent) && !est.classList.contains('num-chk'));
 }
 // ---- 古い・隠す ----
 {

@@ -213,8 +213,8 @@ async function nMine({ env, ctx, who }) {
   const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
   let estimate = estimateOf(R, I);
   //   ★トレーナーに見込みの金額を出すのは、正本が D1 で・種別の分からない行が無く・前月の答え合わせが ok のときだけ（I-NUM12・§6・§13-1）
-  //   ★確認中（契約が無い・単価が空・報酬割合が空・顧客が紐付かない・ペアの人数・種別が分からない）が1件でもあれば出さない＝抜けた金額を見込みと呼ばない（I-NUM12・関門② 高1）
-  const trainerMay = I.truth === 'd1' && sumVals(R.store.unresolved) === 0 && await prevReconcileOk(env, mk, tid);
+  //   ★種別の分からない行があれば出さない（I-NUM12）。ほかの確認中（契約が無い 等）は質問5 のとおり出し、画面が金額の横に「確認中 N件は含まず」を出す（関門② 高1）
+  const trainerMay = I.truth === 'd1' && !(R.store.unresolved.type_unknown > 0) && await prevReconcileOk(env, mk, tid);
   if (estimate.state === 'ok' && !trainerMay) estimate = isOwner ? { ...estimate, ownerOnly: true, partial: I.truth !== 'd1' } : { state: 'hidden' };
   const res = { month: mk, now: nowMs, sessions: publicSessions(sessions, isOwner), estimate, closed, members };
   deferStat(ctx, env, 'n_mine:' + sessions.state + (sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);

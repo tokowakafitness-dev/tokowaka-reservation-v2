@@ -151,9 +151,13 @@ ok('トレーナーは n_all に届かない（403）', (await call('U_t1', 'n_a
   // 確認中（契約の行が無い予約）が1件でもあれば、トレーナーに見込みを出さない（I-NUM12・関門② 高1）
   bk('RX', 'C3', 't1', M0 + 300000);
   const tx = await call('U_t1', 'n_mine');
-  ok('確認中が1件でもあればトレーナーの見込みは hidden（抜けた金額を見込みと呼ばない）', tx.estimate.state === 'hidden' && tx.estimate.amount === undefined, JSON.stringify(tx.estimate));
+  ok('確認中（契約の行が無い）があっても出す・確認中の数を付ける（質問5）', tx.estimate.state === 'ok' && tx.estimate.amount === 6000 && tx.estimate.unresolved === 1, JSON.stringify(tx.estimate));
   d.prepare(`DELETE FROM bookings WHERE reservation_id = 'RX'`).run();
-  ok('確認中が消えれば戻る', (await call('U_t1', 'n_mine')).estimate.state === 'ok');
+  ok('確認中が消えれば 0', (await call('U_t1', 'n_mine')).estimate.unresolved === 0);
+  d.prepare(`INSERT INTO bookings (reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, end_at, kind, book_type, attendee_count, status, occupies_facility, occupies_trainer, consumes_quota, payment_status, legacy_derived, channel, payment_flag, note_suffix, recorded_at_raw, origin, created_at, updated_at)
+    VALUES ('RY', NULL, 'RY', NULL, 't1', ?, ?, 'admin_hold', '', 1, 'booked', 1, 1, 0, 'unknown', 1, 'admin_hold', '', '', '', 'calendar', 1, 1)`).run(M0 + 360000, M0 + 3960000);
+  ok('種別の分からない行があれば hidden（I-NUM12）', (await call('U_t1', 'n_mine')).estimate.state === 'hidden');
+  d.prepare(`DELETE FROM bookings WHERE reservation_id = 'RY'`).run();
   calcFresh(NOW - 50 * 60000);
   const t3 = await call('U_t1', 'n_mine');
   ok('契約の写しが古い（I53）：見込みは stale・金額なし（I-NUM2）', t3.estimate.state === 'stale' && t3.estimate.amount === undefined, JSON.stringify(t3.estimate));

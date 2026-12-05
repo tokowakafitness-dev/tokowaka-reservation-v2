@@ -47,6 +47,10 @@
     '.num-sub{font-size:13px;color:#556;margin-top:6px}',
     '.num-est{border:2px dashed #b9c0cc;background:#fbfbfc}',
     '.num-est .num-tag{background:#e6e8ec;color:#4a5160}',
+    '.num-est.num-chk{border-color:#d9a400;background:#fffaf0}',
+    '.num-est.num-chk .num-tag{background:#fff1cc;color:#6b4e00}',
+    '.num-amtrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}',
+    '.num-excl{font-size:15px;font-weight:700;color:#6b4e00}',
     '.num-fix{border:2px solid #243b66}',
     '.num-fix .num-tag{background:#243b66;color:#fff}',
     '.num-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700}',
@@ -143,16 +147,16 @@
   // 見込み：点線の枠・灰色の札・「〜」
   function estimateCard(w, mk, e) {
     if (!e || e.state === 'hidden') return;
-    var c = el('div', 'num-card num-est'); c.setAttribute('data-num', 'estimate');
+    var chk = e.state === 'ok' && e.unresolved > 0;
+    var c = el('div', 'num-card num-est' + (chk ? ' num-chk' : '')); c.setAttribute('data-num', 'estimate');
     var h = el('div', 'num-h'); h.appendChild(el('span', '', monthLabel(mk))); h.appendChild(el('span', 'num-tag', '見込み')); c.appendChild(h);
     if (e.state === 'ok') {
-      c.appendChild(el('div', 'num-amt', '〜' + yen(e.amount)));
+      //   ★確認中があるときは金額の同じ行に「確認中 N件は含まず」・札も確認中の色（抜けた金額をふつうの見込みと同じ見た目で出さない・関門② 高1）
+      var ar = el('div', 'num-amtrow'); ar.setAttribute('data-num', 'amount');
+      ar.appendChild(el('span', 'num-amt', '〜' + yen(e.amount)));
+      if (chk) ar.appendChild(el('span', 'num-excl', '確認中 ' + e.unresolved + '件は含まず'));
+      c.appendChild(ar);
       c.appendChild(el('div', 'num-sub', 'うち済み ' + yen(e.doneAmount)));
-      if (e.unresolved > 0) {
-        var q = el('button', 'num-q', '確認中 ' + e.unresolved + ' ?'); q.type = 'button';
-        q.onclick = function () { q.textContent = '契約の行に当たらない予約は金額に入っていません'; };
-        c.appendChild(q);
-      }
     } else c.appendChild(el('div', 'num-amt', '—'));
     w.appendChild(c);
   }
