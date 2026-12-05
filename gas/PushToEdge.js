@@ -6899,7 +6899,8 @@ function lbNumbersDailyCheck(st, nowMs, get) {
   var sum = function (re) { var n = 0; for (var k in s) if (re.test(k)) n += Number(s[k] || 0); return n; };
   var all = sum(/^n_/), stale = sum(/^n_(mine|store):(stale|none)/), fb = sum(/\+fb/);
   out.push({ key: 'numbers_ok', severity: 'info', count: 1, detail: '数値：昨日 開いた ' + all + ' 回・件数が古い/無い ' + stale + ' 回・billing へ倒れた ' + fb + ' 回' });
-  if (on && (!st.counts || st.counts.ageMin > 180)) out.push({ key: 'numbers_stale', severity: 'warn', count: 1, detail: '数値の件数が ' + (st.counts ? st.counts.ageMin + ' 分' : '一度も') + ' 届いていません（billing の numbersTick・送り元の登録）' });
+  //   ★billing の numbersTick は1時間ごと（オーナーがエディタのトリガー画面で置く）。2時間より古い＝トリガーが無い・止まった・中継が止まった
+  if (on && (!st.counts || st.counts.ageMin > 120)) out.push({ key: 'numbers_stale', severity: 'warn', count: 1, detail: '数値の件数が ' + (st.counts ? st.counts.ageMin + ' 分' : '一度も') + ' 届いていません（billing のトリガー画面の numbersTick・送り元の登録）' });
   var bad = (st.reconcile || []).filter(function (r) { return r.blocked > 0; });
   for (var i = 0; i < bad.length; i++) {
     var r = bad[i];

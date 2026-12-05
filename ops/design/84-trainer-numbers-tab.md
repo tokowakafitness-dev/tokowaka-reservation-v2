@@ -338,7 +338,7 @@ W1・W2 は並行。W3 は W2 の形が決まってから。W4 は W1・W3 の�
 ## 14. オーナーにしかできない操作（まとめて1回ずつ）
 
 1. billing の clasp push（billing は手で反映）
-2. billing のエディタで `numbersSetup()` を1回押す（件数のトリガー1本・権限の承認が出たら承認）
+2. billing の GAS エディタの「トリガー」画面で `numbersTick` を1本足す（時間主導型・1時間おき）＝§22 の15。`numbersSetup` は作らない
 3. billing のエディタで `numbersExportClosed(2026, 11)` を1回押す（11月の明細を氏名なしで書き出す・答え合わせ用）
 4. 予約 GAS のエディタで `lbNumbersSetSource()` を1回押す（請求管理 SS の場所を登録。値はコードとリポジトリに書かない）
 5. 予約 GAS の反映（**S3 など他の変更と同じ1回に入れる**）
@@ -603,7 +603,7 @@ F（S3 の取り込み）は塞がった・E の「まとめて書かない」�
 | 12 | 紹介報酬 | 見込みに入れない（質問13）。答え合わせでは止めず額だけ残す（`referral_yen`） | 「フォームの回答 1」に紹介者の列があるかは未確認のまま |
 | 13 | billing の件数（§4） | 消化で種別が空の予定は件数では `?`（顧客マスタを読まない）。前月同日比は billing が `same_day` を書く | — |
 | 14 | — | `calc_contract_rows` に完全同期まで古い idx の行が残ることがある（支払いの記録と同じ事情）。報酬・売上は同じ顧客の候補が1つ増えるだけ（開始日が新しい行を選ぶ） | 影響の実測は未（答え合わせで差が出れば分かる） |
-| 15 | — | billing の `numbersSetup` は `ScriptApp` を使う＝**billing の権限に script.scriptapp が加わる**（appsscript.json に範囲の指定が無い＝自動判定）。反映のあと権限の承認が出る | 権限の範囲の変更＝CEO の領分（会社の憲法 §10） |
+| 15 | §14 の2「billing のエディタで `numbersSetup()` を1回押す（トリガー1本）」 | **トリガーをコードで置かない**（billing.gs に ScriptApp を1つも使わない＝権限 script.scriptapp を足さない・検査 `numbers-export.test.js` で0件）。**オーナーが GAS エディタの「トリガー」画面で `numbersTick` を1本足す**（時間主導型・時間ベースのタイマー・1時間おき）。止めるときはその画面で消す。置かれていない・止まったは、予約 GAS の日次点検が numbers_counts の1行目の時刻で気づく（2時間より古い・一度も無い＝numbers_stale・warn） | 権限を広げる変更はオーナーの承認が要る（会社の憲法 §10）＝広げずに済ませた |
 | 16 | — | D1 の1文に渡す値は100個までと置き、行をまとめて INSERT（締め 8行・件数 14行ずつ） | — |
 
 **検査**：`worker/test/` の reward・sales・contract-pick・calc-inputs・countable・numbers・gas-numbers-forward・liff-numbers（＋既存の self-heal-triage・model-doc・gas-squad などの一致）。会社 repo の billing は numbers-export・countable・countable-sync・numbers-answer。

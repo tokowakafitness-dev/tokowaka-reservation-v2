@@ -29,7 +29,7 @@
 
 設計中
   🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
-      → オーナー操作（billing の clasp push・numbersSetup・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜
+      → オーナー操作（billing の clasp push・トリガー画面で numbersTick を1本・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜
       スイッチは全部既定オフ（NUMBERS・NUMBERS_TRAINER 未設定＝誰にも出ない／件数・確定は billing）。自動の締め（設計85 §14〜）は作らない＝実装の前に関門① をもう一度
       billing の変更は会社 repo の claude/trainer-numbers-billing
 

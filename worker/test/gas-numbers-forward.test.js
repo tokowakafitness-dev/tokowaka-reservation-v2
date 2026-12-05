@@ -113,6 +113,9 @@ const CLOSED = [['numbers_closed', '2026-11', 5000, 'v1', '', 0, '', 3, 'close']
   ok('F5 日次点検の key（古い・差・件数の差・上限・統計の失敗・不完全）', ['numbers_ok', 'numbers_stale', 'numbers_reconcile_diff', 'numbers_count_diff', 'numbers_write_cap', 'numbers_stat_fail', 'numbers_stat_capped'].every((k) => keys.includes(k)), JSON.stringify(keys));
   ok('F5 答え合わせの差の文（月・円・行）', items.find((x) => x.key === 'numbers_reconcile_diff').detail === '11月 報酬の差：2 件の区分・合計 1200円・行 3件');
   ok('F5 統計の失敗は「少なくとも」', /少なくとも 2 回/.test(items.find((x) => x.key === 'numbers_stat_fail').detail));
+  const st2 = (age) => ctx.lbNumbersDailyCheck({ stat: {}, counts: { ageMin: age }, reconcile: [] }, Date.now(), (k) => (k === 'NUMBERS_SRC_SS_ID' ? 'SS1' : null)).some((x) => x.key === 'numbers_stale');
+  ok('F5 billing の件数が2時間より古ければ warn（numbersTick のトリガーが無い・止まった）・2時間以内なら出さない', st2(121) && !st2(120));
+  ok('F5 一度も届いていなければ warn', ctx.lbNumbersDailyCheck({ stat: {}, counts: null, reconcile: [] }, Date.now(), (k) => (k === 'NUMBERS_SRC_SS_ID' ? 'SS1' : null)).some((x) => x.key === 'numbers_stale'));
   ok('F5 倒れた回数と母数を1行に', /開いた 8 回・件数が古い\/無い 2 回・billing へ倒れた 1 回/.test(items[0].detail), items[0].detail);
 }
 console.log(`gas-numbers-forward: ${pass} 通過 / ${fail} 失敗`);

@@ -199,7 +199,7 @@ forecastMonthD1({ contractRows, contractCols, prevSales, monthKey }) → 見込�
 ---
 
 ## 11. オーナー操作
-設計84 §14 と同じもの（billing の push・`numbersSetup`・`numbersExportClosed(2026, 11)`・予約 GAS の反映・Worker のマージ）に含める。**設計85 のために増える操作は無い。**
+設計84 §14 と同じもの（billing の push・トリガー画面で `numbersTick` を1本（設計84 §22 の15）・`numbersExportClosed(2026, 11)`・予約 GAS の反映・Worker のマージ）に含める。**設計85 のために増える操作は無い。**
 
 ---
 
