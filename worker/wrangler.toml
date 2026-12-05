@@ -42,6 +42,13 @@ WRITE_SHADOW = "on"
 #     Worker 2026-12-04c と GAS（S2 と同じ1回の反映）に入った。推定 0.1〜0.3万行/日。食い違えば off に戻す（1行・GAS は見送るだけ）
 PAY = "on"
 
+# ---- 設計84 段1：トレーナーの数値（n_mine・n_store・n_all）------------------------
+#   NUMBERS = "on"            … n_* を受ける（オーナーだけ）。書かない（既定）＝全部 503（誰にも出ない）
+#   NUMBERS_TRAINER = "on"    … トレーナーにも出す。書かない（既定）＝オーナーだけ。★on にするのは関門③の後の単独の PR
+#   NUMBERS_COUNT_SRC = "d1"  … セッション数を D1 の bookings から（truth が d1 のときだけ・I-NUM7）。書かない（既定）＝billing の件数
+#   NUMBERS_CLOSED_SRC        … 段2 まで作らない（何を書いても確定は billing の締め・I-NUM3）
+#   ★/numbers/closed・/numbers/counts（GAS の合言葉）は NUMBERS が off でも受ける（オーナーだけが読む答え合わせを溜める）
+
 # ---- ★読み取りの肩代わりを全部止めるための一行（2026-10-03）-----------------
 #   EDGE_READS = "off"  … 画面が呼ぶ窓口（c_ で始まるもの）をすべてGASへ戻す。
 #                         画面に一切触れずに全員が元の経路に戻る。1分ほどで効く。

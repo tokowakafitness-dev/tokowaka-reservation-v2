@@ -93,15 +93,25 @@ cal_manual・cancel_notify_slow・consec_counts・d1_read_served・gen_behind・
 | pay_snap_stat_broken | B | 支払いの写しの記録（LB_PAY_SNAP_STAT）が壊れている |
 | pay_snap_check_fail | AB | 支払いの写し：上の点検そのものが失敗した。facts は exception だけ |
 | pay_snap_ok | info | 支払いの写し：昨日の数（送った・印だけ・PAY off・切り替えなし・失敗）。何も出ない＝動いていない、と区別するための1行 |
+| numbers_ok | info | トレーナーの数値（設計84）：昨日 n_* を開いた数・件数が古い/無い数・billing の件数へ倒れた数（倒れた回数と母数） |
+| numbers_stale | B | 数値：送り元（NUMBERS_SRC_SS_ID）を登録しているのに、billing の件数が3時間より古い・一度も届いていない（billing の numbersTick が止まった・予約 GAS の中継が止まった）。トレーナーの件数は「—」になる |
+| numbers_reconcile_diff | B | 数値：締めた月の答え合わせ（billing の締め × D1 の計算）に差が残る（月×報酬/売上ごと・区分の数・円・行）。確定は billing のままなので顧客・トレーナーに誤った数字は出ない |
+| numbers_count_diff | B | 数値：正本が D1 の間、billing の件数と D1 の件数が違う（S3 の後の切り替えの判断の材料） |
+| numbers_write_cap | B | 数値：numbers_* の書き込みが1日の上限（10,000行）に当たって書かなかった |
+| numbers_stat_fail | B | 数値：統計の書き込みの失敗（少なくとも N 回）＝その日の数は不完全 |
+| numbers_stat_capped | info | 数値：統計の数が上限（2,000）に達した鍵がある＝不完全 |
+| numbers_fwd_fail | B | 数値：予約 GAS の中継（_lbNumbersForward_）の送信の失敗（件数・締め） |
+| numbers_check_fail | AB | 数値：上の点検そのものが失敗した（Worker が読めない・古い Worker）。facts は exception だけ |
 
-## 数え（102）
+## 数え（111）
 A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ 記録 8 ＝ **76**（抜き出した74 key ＋ `_ppKey` の2種）。
 ＋ P1 で足した 5（2026-11-24 に heal_save_fail・selfheal_watch_fail を足した）＝ 81。
 ＋ 設計54 S1a で足した 9（表の8・A→B の ws_check_fail）＝ 90（2026-11-24・ws_erase_stuck は関門② 再審3回目）。
 ＋ 設計57 で足した 4（表の3・A→B の next_month_check_fail）＝ 94（2026-11-25）。
 ＋ 設計37 改訂5 で足した 1（vacancy_stale）＝ 95（2026-11-26）。
 ＋ 保全部隊で足した 2（squad_quiet・squad_check_fail）＝ 97（2026-11-27）。
-＋ 設計75 §16 で足した 5（pay_snap_quiet・pay_snap_fail・pay_snap_stat_broken・pay_snap_check_fail・pay_snap_ok）＝ **102**（2026-12-04）。
+＋ 設計75 §16 で足した 5（pay_snap_quiet・pay_snap_fail・pay_snap_stat_broken・pay_snap_check_fail・pay_snap_ok）＝ 102（2026-12-04）。
+＋ 設計84 で足した 9（numbers_ok・numbers_stale・numbers_reconcile_diff・numbers_count_diff・numbers_write_cap・numbers_stat_fail・numbers_stat_capped・numbers_fwd_fail・numbers_check_fail）＝ **111**（2026-12-05）。
 部隊だけが出す key（GAS は出さない＝この表の数えに入れない）：`squad_gas_quiet`（心拍・要約が届かない）・`squad_read_fail`（部隊が読めない）・`squad_not_completed`（未完走が続く）。Mac の台本が作り、報告（④）でオーナーへ届く。
 子の点検（calslots・karte_ai・contract_input）が出す細かい項目は未分類＝P1 で足す。
 

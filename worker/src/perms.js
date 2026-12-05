@@ -134,6 +134,12 @@ const TABLE = {
   'p_undoOwn':          ['trainer'],   // 自分が付けた記録を10分以内だけ
   'p_taskDone':         ['trainer'],   // 今の回の済・取り消し（宛先 trainer の task だけ）
 
+  // ---- トレーナーの数値（設計84 段1）----
+  //   ★customer・guest には何も載せない。他の担当の金額は n_all（オーナー）だけ。入口で NUMBERS・NUMBERS_TRAINER・役割の鮮度
+  'n_mine':             ['trainer'],   // 自分のセッション数・見込み・確定・担当会員（SQL で trainer_id = 本人）
+  'n_store':            ['trainer'],   // 店舗の合計（件数と会員数だけ・金額なし）
+  'n_all':              ['owner'],     // 全員分・答え合わせの差・件数の差
+
   // ---- 顧客マスタ ----
   'customerCreate':   ['trainer'],
   'customerUpdate':   ['trainer'],

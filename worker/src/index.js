@@ -28,6 +28,7 @@ import { handleResv } from './routes/resv.js';
 import { handleSquadDigest, handleSquadStatus, handleSquadReport, handleSquadReportAck } from './routes/squad.js';
 import { KARTE_HANDLERS, isKarteWrite, KARTE_LIMITS } from './routes/karte.js';
 import { KARTE_AI_HANDLERS, AI_LIMITS, AI_PATH } from './routes/karte-ai.js';
+import { NUMBERS_HANDLERS, handleNumbersClosed, handleNumbersCounts, runNumbersCron } from './routes/numbers.js';
 import { PAY_HANDLERS, PAY_TRAINER_ACTIONS, isPayWrite, handlePaySnapshot, handlePayMerge } from './routes/pay.js';
 import { handleBodyWrite, handleBodyFreeze, handleBodySeries } from './routes/body.js';
 import { handleLineWebhook, handleLineTesters, runLineCron } from './routes/line-webhook.js';
@@ -41,7 +42,7 @@ import { compatMemberStatus, compatTrainers, compatTrainerReservations,
 
 // 版の印（/health に載せる・認証不要・個人情報なし）。★Worker を変えて出すたびに上げる。
 //   無いと「反映したつもりで入っていない」を外から見分けられない（2026-11-07・設計38 の設置で気づいた）
-export const WORKER_BUILD = '2026-12-04c 設計69 S2 予約の正本の形の表（bookings ほか・誰も読まない）・/resv/*（取り込み・照合の材料・比較・自分の予定の数・検査・truth）・calendar_events.src_rid／2026-12-04b k_summary の customer に trainerName（担当の名簿の表示名・名簿に無ければ null）・k_safety の healthNotes に byName（書いた人の表示名）／2026-12-04a トレーナーのカルテの k_training・k_notes・k_summary の lastNote に author_name（回・枚の author_trainer_id の名簿の表示名・名簿に無ければ null）／2026-12-03g 会員のカルテのトレーニングの各回に trainerName（回を最初に保存したトレーナーの名簿の表示名・同じ文で trainers を LEFT JOIN・ID は返さない・名簿に無ければ null）／2026-12-03f 設計78 セットのメモ・種目のメモを会員に（karte_tr_note_at の時刻が MEMBER_SET_NOTE_SINCE 以後の文だけ remark で返す・未設定は1件も出さない・取り込みと古い画面の文は時刻を付けない・直すときは文で引き継ぐ・k_training に setNoteMember）／2026-12-02b 公式 LINE：体脂肪率のカードの後に打った数字を体重にしない（［記録する］で待ち f・体重の記録の後は問いの待ち a＝体脂肪率にも読める数字は書かない・数える ask_num_skip）／2026-12-02a 公式 LINE の体重・体脂肪率のカードを会員ページの配色に（入力カード・確認カード・記録の返事をカードに＝altText は今の文・前回比の色は目標体重で・最後のカードからカルテへ）／2026-12-01e 体脂肪率（addFat）は店舗の行を書き換えない（その日の自己の行だけを更新・無ければ自己の行を作る・店舗の日は体脂肪率だけ）／2026-12-01d 会員のカルテの体重を店舗／ご自身に分ける（body.series に weightStore・weightSelf・weightSource・body.recent は日×出所の行で source・出所の振り分けは sourceTag だけ）／2026-12-01c 設計72 段C 公式 LINE の体重を会員全員へ（LINE_BODY_WORKER_SCOPE=members・/body/reassign・書く瞬間の見張り）／2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
+export const WORKER_BUILD = '2026-12-05a 設計84 段1 トレーナーの数値（n_mine・n_store・n_all・既定は NUMBERS 未設定で 503）・/numbers/closed・/numbers/counts・答え合わせ（設計85 売上を含む）・担当会員の写し・?numbers=1／2026-12-04c 設計69 S2 予約の正本の形の表（bookings ほか・誰も読まない）・/resv/*（取り込み・照合の材料・比較・自分の予定の数・検査・truth）・calendar_events.src_rid／2026-12-04b k_summary の customer に trainerName（担当の名簿の表示名・名簿に無ければ null）・k_safety の healthNotes に byName（書いた人の表示名）／2026-12-04a トレーナーのカルテの k_training・k_notes・k_summary の lastNote に author_name（回・枚の author_trainer_id の名簿の表示名・名簿に無ければ null）／2026-12-03g 会員のカルテのトレーニングの各回に trainerName（回を最初に保存したトレーナーの名簿の表示名・同じ文で trainers を LEFT JOIN・ID は返さない・名簿に無ければ null）／2026-12-03f 設計78 セットのメモ・種目のメモを会員に（karte_tr_note_at の時刻が MEMBER_SET_NOTE_SINCE 以後の文だけ remark で返す・未設定は1件も出さない・取り込みと古い画面の文は時刻を付けない・直すときは文で引き継ぐ・k_training に setNoteMember）／2026-12-02b 公式 LINE：体脂肪率のカードの後に打った数字を体重にしない（［記録する］で待ち f・体重の記録の後は問いの待ち a＝体脂肪率にも読める数字は書かない・数える ask_num_skip）／2026-12-02a 公式 LINE の体重・体脂肪率のカードを会員ページの配色に（入力カード・確認カード・記録の返事をカードに＝altText は今の文・前回比の色は目標体重で・最後のカードからカルテへ）／2026-12-01e 体脂肪率（addFat）は店舗の行を書き換えない（その日の自己の行だけを更新・無ければ自己の行を作る・店舗の日は体脂肪率だけ）／2026-12-01d 会員のカルテの体重を店舗／ご自身に分ける（body.series に weightStore・weightSelf・weightSource・body.recent は日×出所の行で source・出所の振り分けは sourceTag だけ）／2026-12-01c 設計72 段C 公式 LINE の体重を会員全員へ（LINE_BODY_WORKER_SCOPE=members・/body/reassign・書く瞬間の見張り）／2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
 
 // このオリジンからだけ受ける。ワイルドカードは使わない。
 const ALLOWED_ORIGINS = [
@@ -86,6 +87,8 @@ const HANDLERS = {
   ...KARTE_AI_HANDLERS,
   // 支払いの記録・毎月のやること（設計75 段A）。入口で PAY・PAY_TRAINER・鮮度・Origin・トークンの新しさを通ってから届く
   ...PAY_HANDLERS,
+  // トレーナーの数値（設計84）。入口で NUMBERS・NUMBERS_TRAINER・役割の鮮度を通ってから届く。GAS へ落とさない
+  ...NUMBERS_HANDLERS,
   // 会員画面の同意（設計44）。m_＝Worker だけの会員の窓口（GAS に対応が無い・FALLBACK を返さない）
   ...MEMBER_CONSENT_HANDLERS,
 };
@@ -174,6 +177,11 @@ export default {
       if (String((env && env.PAY) || '') !== 'on') return json({ success: false, code: 'PAY_OFF' }, origin, 503);
       return url.pathname === '/pay/snapshot' ? handlePaySnapshot(request, env) : handlePayMerge(request, env);
     }
+
+    // 設計84：締めた月の明細・退避用の件数（予約 GAS の10分ごとの処理から・合言葉・CORS を返さない）。
+    //   ★NUMBERS が off でも受ける（画面に出す前から件数と答え合わせを溜める・オーナーだけが読む）
+    if (url.pathname === '/numbers/closed') return handleNumbersClosed(request, env);
+    if (url.pathname === '/numbers/counts') return handleNumbersCounts(request, env);
 
     // GASからの押し出し。LINEのID Tokenではなく合言葉で確かめる別経路。
     //   お客様のブラウザからは呼ばせないので、CORSも許さない（Originを返さない）。
@@ -314,6 +322,12 @@ export default {
       return json({ success: false, code: 'FORBIDDEN', detail: 'ORIGIN' }, origin, 403);
     }
 
+    //   ★トレーナーの数値の停止スイッチ（wrangler.toml の NUMBERS・設計84 §8）。**'on' でなければ必ず 503**＝既定で誰にも出ない。認可や D1 より前に止める
+    const isNumbers = /^n_/.test(action);
+    if (isNumbers && String((env && env.NUMBERS) || '') !== 'on') {
+      return json({ success: false, code: 'NUMBERS_OFF' }, origin, 503);
+    }
+
     //   ★カルテの停止スイッチ（wrangler.toml の KARTE = "off"）。認可や D1 より前に止める
     const isKarte = /^k_/.test(action);
     if (isKarte && String((env && env.KARTE) || '') === 'off') {
@@ -367,8 +381,9 @@ export default {
     //   ★guest も落とす。「まだ登録していない」も役割の判定だから。
     //   ★カルテ（k_）にも掛ける（設計28 4-1）。k_ には GAS へ落とす道が無いので、古ければ何も返さず403
     //   ★m_（会員の同意・設計44）にも掛ける。GAS に対応が無いので FALLBACK にせず 503（関門① 1周目 重大2）
-    if (/^(c_|k_|m_|p_)/.test(action) && await rolesTooOld(env)) {
-      if (isKarte || isPay) return json({ success: false, code: 'FORBIDDEN', detail: 'ROLES_STALE' }, origin, 403);
+    //   ★n_（トレーナーの数値・設計84）にも掛ける。GAS に対応が無いので何も返さず403
+    if (/^(c_|k_|m_|p_|n_)/.test(action) && await rolesTooOld(env)) {
+      if (isKarte || isPay || isNumbers) return json({ success: false, code: 'FORBIDDEN', detail: 'ROLES_STALE' }, origin, 403);
       if (isMemberAction(action)) return json({ success: false, code: 'ROLES_STALE' }, origin, 503);
       return json({ success: false, code: 'FALLBACK', detail: 'ROLES_STALE' }, origin, 200,
                   { 'X-Worker-Ms': String(Date.now() - t0) });
@@ -382,6 +397,11 @@ export default {
     //   ★トレーナー向けの支払いの窓口は PAY_TRAINER が 'on' のときだけ（既定オフ＝オーナー先行の1か月・設計75 §10）
     if (isPay && PAY_TRAINER_ACTIONS.has(action) && who.role !== 'owner' && String((env && env.PAY_TRAINER) || '') !== 'on') {
       return json({ success: false, code: 'PAY_TRAINER_OFF' }, origin, 503);
+    }
+
+    //   ★トレーナーに数値を出すのは NUMBERS_TRAINER が 'on' のときだけ（既定オフ＝オーナーだけ・設計84 §8）
+    if (isNumbers && who.role !== 'owner' && String((env && env.NUMBERS_TRAINER) || '') !== 'on') {
+      return json({ success: false, code: 'NUMBERS_TRAINER_OFF' }, origin, 503);
     }
 
     // 他人の顧客IDを指定できるのは trainer / owner だけ
@@ -423,7 +443,7 @@ export default {
     } catch (e) {
       //   ★k_aiDraft は message を出さない（文字起こし・AI の文が乗り得る・設計39 改訂1 重大3）
       //   ★p_ も message を出さない（やることの本文が乗り得る・I-PAY8）
-      if (action === 'k_aiDraft' || isMemberAction(action) || /^p_/.test(action)) console.error(action, 'INTERNAL');
+      if (action === 'k_aiDraft' || isMemberAction(action) || /^(p_|n_)/.test(action)) console.error(action, 'INTERNAL');
       else console.error(action, e && e.message);
       return json({ success: false, code: 'INTERNAL' }, origin, 500);
     }
@@ -452,5 +472,7 @@ export default {
   // 5分ごとの見回り（設計72 §7-4・wrangler.toml の [triggers] crons）。公式 LINE の受け口の止まった受付・掃除・オーナーへの警報
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runLineCron(env, Date.now()));
+    //   設計84：担当会員の写し（1日1回）・答え合わせの再点検（1日1回 JST 7時〜）。失敗しても公式 LINE の見回りを止めない
+    ctx.waitUntil(runNumbersCron(env, Date.now()).catch(() => console.error('numbers', 'CRON_FAILED')));
   },
 };

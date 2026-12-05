@@ -280,6 +280,12 @@ export async function quotaStatus(request, env) {
     try { return json(await lineWhStatus(env, Date.now())); }
     catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
   }
+  //   ★トレーナーの数値（設計84）の前日の数・件数の鮮度・答え合わせの差。日次点検（GAS dailyHealthCheck「数値」）が1日1回読む。数と時刻だけ・名前なし
+  if (u.searchParams.get('numbers') === '1') {
+    const { numbersStatus } = await import('./numbers.js');
+    try { return json(await numbersStatus(env, Date.now())); }
+    catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
+  }
   //   ★カルテの AI 振り分け（設計39）の前日の記録。日次点検（GAS dailyHealthCheck）が1日1回読む。数だけ・名前なし
   if (u.searchParams.get('karteai') === '1') {
     const { buildKarteAiHealth } = await import('../lib/karte-ai-health.js');

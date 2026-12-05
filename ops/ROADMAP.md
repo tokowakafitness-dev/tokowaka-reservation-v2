@@ -2,7 +2,7 @@
 
 > **これは「いまどこにいるか」を1枚で見るための図。** 作業のたびにCEOが更新する。
 > オーナーから「いまどこ？」と聞かれたら、まずこれを見せる。
-> 最終更新：2026-12-05
+> 最終更新：2026-12-05（設計84・85 の実装）
 
 ## ■ 全体像（2026-11-24・まずここを見る）
 ```
@@ -28,7 +28,10 @@
   会員画面の同意（設計44・MEMBER_CONSENT=allow）／メモの新項目（設計38）       ✅
 
 設計中
-  🔄 トレーナーの数値タブ：設計中（2027-01 公開予定・設計84 改訂2＝正本 D1 から計算・最終的に計算は Worker だけ・claude/trainer-numbers-design）
+  🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
+      → オーナー操作（billing の clasp push・numbersSetup・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜
+      スイッチは全部既定オフ（NUMBERS・NUMBERS_TRAINER 未設定＝誰にも出ない／件数・確定は billing）。自動の締め（設計85 §14〜）は作らない＝実装の前に関門① をもう一度
+      billing の変更は会社 repo の claude/trainer-numbers-billing
 
 作ったがスイッチを入れていない
   キャンセル理由を会員画面に（CXL_DEFAULT_ON=false）＝取消が13〜18秒で上限20秒に近い  ⬜

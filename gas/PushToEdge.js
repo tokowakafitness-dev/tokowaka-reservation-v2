@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-05a 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -6757,3 +6757,162 @@ function _lbCalsyncTagOn() { return _edgeProp('LB_CALSYNC_TAG') === 'on'; }
 function lbCalsyncTagSetOn() { PropertiesService.getScriptProperties().setProperty('LB_CALSYNC_TAG', 'on'); Logger.log('LB_CALSYNC_TAG=on'); }
 function lbCalsyncTagSetOff() { PropertiesService.getScriptProperties().deleteProperty('LB_CALSYNC_TAG'); Logger.log('LB_CALSYNC_TAG=off'); }
 // ===== RESVTRUTH:END =====
+
+// ===== NUMBERSFWD:BEGIN =====
+// 設計84 段1：billing（請求管理 SS）が書いた2枚のシートを読み、担当名を trainer_id に置き換えて Worker へ送る（2026-12-05）
+//   numbers_counts … 退避用の件数（billing が1時間ごと）→ /numbers/counts（中身の指紋が同じなら Worker は印だけ進める）
+//   numbers_closed … 締めた月の明細（billing の締めの最後・numbersExportClosed）→ /numbers/closed（同じ回は送らない）
+//   ★warmupCache の末尾に相乗り（トリガーを増やさない）。開始から3分を過ぎていたら見送る。例外を外へ出さない
+//   ★送るのは担当（trainer_id か '?'）・種別・件数・金額・予定 ID だけ。シートに氏名の列は無い（billing が書かない）
+//   ★止める：Script Property NUMBERS_SRC_SS_ID を消す（次の10分から送らない）
+var LB_NUMBERS = { SRC_PROP: 'NUMBERS_SRC_SS_ID', SENT_PROP: 'LB_NUMBERS_SENT', STAT_PROP: 'LB_NUMBERS_STAT', BUDGET_MS: 3 * 60 * 1000, KEEP_DAYS: 3,
+  COUNTS_SHEET: 'numbers_counts', CLOSED_SHEET: 'numbers_closed' };
+
+/** オーナーが1回押す：請求管理 SS（＝契約の SS）を送る元として登録する。値は実行ログに末尾4文字だけ */
+function lbNumbersSetSource() {
+  var id = LINE_BOOKING.CONTRACT_SS_ID;
+  PropertiesService.getScriptProperties().setProperty(LB_NUMBERS.SRC_PROP, id);
+  Logger.log('数値の送り元を登録しました（末尾 ' + String(id).slice(-4) + '）。止めるときは lbNumbersClearSource()');
+}
+function lbNumbersClearSource() { PropertiesService.getScriptProperties().deleteProperty(LB_NUMBERS.SRC_PROP); Logger.log('数値の送り元を消しました'); }
+
+/** billing の担当名（予定名の担当＝トレーナー名の最初の語）→ trainer_id。完全一致だけ・同じ名前が2人なら当てない */
+function _lbNumbersTrainerMap(trainers) {
+  var map = {}, dup = {};
+  for (var i = 0; i < trainers.length; i++) {
+    var k = String(trainers[i].name || '').split(' ')[0];
+    if (!k) continue;
+    if (map.hasOwnProperty(k)) dup[k] = true;
+    map[k] = String(trainers[i].id);
+  }
+  for (var d in dup) delete map[d];
+  return map;
+}
+function _lbNumbersTid(map, name) { var k = String(name == null ? '' : name).trim(); return map.hasOwnProperty(k) ? map[k] : '?'; }
+
+function _lbNumbersPost(path, body) {
+  var url = _edgeProp('EDGE_URL'), secret = _edgeProp('EDGE_SECRET');
+  if (!url || !secret) throw new Error('EDGE_URL / EDGE_SECRET が未設定です');
+  var res = UrlFetchApp.fetch(url.replace(/\/+$/, '') + path, {
+    method: 'post', contentType: 'application/json', headers: { 'X-Ingest-Secret': secret }, payload: JSON.stringify(body), muteHttpExceptions: true
+  });
+  var code = res.getResponseCode(), text = res.getContentText();
+  var j = null; try { j = JSON.parse(text); } catch (e) { j = null; }
+  if (code !== 200) throw new Error(path + ' が失敗（HTTP ' + code + '）' + (j && j.code ? '：' + j.code : ''));
+  return j || {};
+}
+function _lbNumbersFp(rows) {
+  var raw = JSON.stringify(rows.map(function (r) { return [r.mk, r.t, r.ty, r.d, r.u, r.sd].join('|'); }).sort());
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  return b.map(function (v) { var h = ((v < 0 ? v + 256 : v)).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+}
+/** 件数の行：担当を置き換えてから同じ (月・担当・種別) を足し合わせる（当たらない担当は '?' にまとまる） */
+function _lbNumbersCountRows(vals, map) {
+  var by = {}, out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var v = vals[i]; if (!v[0]) continue;
+    var r = { mk: String(v[0]), t: _lbNumbersTid(map, v[1]), ty: String(v[2]), d: Number(v[3]) || 0, u: Number(v[4]) || 0, sd: Number(v[5]) || 0 };
+    var k = r.mk + '|' + r.t + '|' + r.ty;
+    if (by[k]) { by[k].d += r.d; by[k].u += r.u; by[k].sd += r.sd; } else { by[k] = r; out.push(r); }
+  }
+  return out;
+}
+function _lbNumbersClosedRows(vals, map) {
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var v = vals[i];
+    var rk = String(v[0]);
+    out.push({ n: i + 1, rk: rk, kk: String(v[1] || ''), k: String(v[2] || ''), sa: (v[3] === '' || v[3] == null) ? null : Number(v[3]),
+      t: rk === 's' ? '?' : _lbNumbersTid(map, v[4]), ty: String(v[5]), a: Number(v[6]) || 1, s: Number(v[7]) || 0, rw: Number(v[8]) || 0 });
+  }
+  return out;
+}
+function _lbNumbersStat(kind) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var o = null; try { o = JSON.parse(p.getProperty(LB_NUMBERS.STAT_PROP) || 'null'); } catch (e) { o = null; }
+    if (!o || typeof o !== 'object' || !o.d) o = { d: {} };
+    var day = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    var y = o.d[day] || (o.d[day] = {});
+    y[kind] = (y[kind] || 0) + 1;
+    var days = Object.keys(o.d).sort(); while (days.length > LB_NUMBERS.KEEP_DAYS) delete o.d[days.shift()];
+    o.at = Date.now();
+    p.setProperty(LB_NUMBERS.STAT_PROP, JSON.stringify(o));
+  } catch (e) {}
+}
+
+/** warmupCache の末尾から。返り値は記録の語（off／skip／done） */
+function _lbNumbersForward_(startMs) {
+  var id = _edgeProp(LB_NUMBERS.SRC_PROP);
+  if (!id) return 'off';
+  if (startMs && Date.now() - startMs > LB_NUMBERS.BUDGET_MS) { _lbNumbersStat('skip'); return 'skip'; }
+  var props = PropertiesService.getScriptProperties();
+  var sent = {}; try { sent = JSON.parse(props.getProperty(LB_NUMBERS.SENT_PROP) || '{}') || {}; } catch (e) { sent = {}; }
+  var ss = SpreadsheetApp.openById(id);
+  var map = _lbNumbersTrainerMap(CALENDAR_IDS.TRAINERS);
+  // ---- 件数 ----
+  try {
+    var cs = ss.getSheetByName(LB_NUMBERS.COUNTS_SHEET);
+    if (cs && cs.getLastRow() >= 2) {
+      var h = cs.getRange(1, 1, 1, 4).getValues()[0];
+      var at = Number(h[1]);
+      if (String(h[0]) === 'numbers_counts' && at > 0 && String(at) !== String(sent.counts || '')) {
+        var n = cs.getLastRow() - 2;
+        var rows = _lbNumbersCountRows(n > 0 ? cs.getRange(3, 1, n, 6).getValues() : [], map);
+        var r = _lbNumbersPost('/numbers/counts', { batchId: at, fp: _lbNumbersFp(rows), rows: rows });
+        sent.counts = at;
+        _lbNumbersStat(r.reused ? 'counts_reused' : (r.ignored ? 'counts_ignored' : 'counts_sent'));
+      }
+    }
+  } catch (e) { _lbNumbersStat('counts_fail'); Logger.log('数値の件数の送信で例外: ' + String((e && e.name) || 'Error')); }
+  // ---- 締めた月の明細 ----
+  try {
+    var ch = ss.getSheetByName(LB_NUMBERS.CLOSED_SHEET);
+    if (ch && ch.getLastRow() >= 2) {
+      var hd = ch.getRange(1, 1, 1, 9).getValues()[0];
+      var mark = String(hd[1]) + '|' + String(hd[2]);
+      if (String(hd[0]) === 'numbers_closed' && Number(hd[2]) > 0 && mark !== String(sent.closed || '')) {
+        var want = Number(hd[7]), m = ch.getLastRow() - 2;
+        if (m !== want) { _lbNumbersStat('closed_partial'); }   // 書きかけ（行の数が1行目と違う）＝次の回にもう一度読む
+        else {
+          var crow = _lbNumbersClosedRows(m > 0 ? ch.getRange(3, 1, m, 9).getValues() : [], map);
+          _lbNumbersPost('/numbers/closed', { monthKey: String(hd[1]), batchId: Number(hd[2]), billingVersion: String(hd[3]), cutover: String(hd[4] || ''),
+            apply: Number(hd[5]) === 1 ? 1 : 0, closeId: String(hd[6] || ''), source: String(hd[8]) === 'export' ? 'export' : 'close', rows: crow });
+          sent.closed = mark;
+          _lbNumbersStat('closed_sent');
+        }
+      }
+    }
+  } catch (e2) { _lbNumbersStat('closed_fail'); Logger.log('数値の締めの送信で例外: ' + String((e2 && e2.name) || 'Error')); }
+  try { props.setProperty(LB_NUMBERS.SENT_PROP, JSON.stringify(sent)); } catch (e3) {}
+  return 'done';
+}
+
+/**
+ * 日次点検の「数値」の段（dailyHealthCheck から）。st＝/quota/status?numbers=1 の応答・get＝Script Property の読み手
+ *   返り値 [{ key, severity, count, detail }]（数と時刻だけ・名前なし）
+ */
+function lbNumbersDailyCheck(st, nowMs, get) {
+  var out = [];
+  var on = !!get(LB_NUMBERS.SRC_PROP);
+  var s = (st && st.stat) || {};
+  var sum = function (re) { var n = 0; for (var k in s) if (re.test(k)) n += Number(s[k] || 0); return n; };
+  var all = sum(/^n_/), stale = sum(/^n_(mine|store):(stale|none)/), fb = sum(/\+fb/);
+  out.push({ key: 'numbers_ok', severity: 'info', count: 1, detail: '数値：昨日 開いた ' + all + ' 回・件数が古い/無い ' + stale + ' 回・billing へ倒れた ' + fb + ' 回' });
+  if (on && (!st.counts || st.counts.ageMin > 180)) out.push({ key: 'numbers_stale', severity: 'warn', count: 1, detail: '数値の件数が ' + (st.counts ? st.counts.ageMin + ' 分' : '一度も') + ' 届いていません（billing の numbersTick・送り元の登録）' });
+  var bad = (st.reconcile || []).filter(function (r) { return r.blocked > 0; });
+  for (var i = 0; i < bad.length; i++) {
+    var r = bad[i];
+    out.push({ key: 'numbers_reconcile_diff', severity: 'warn', count: r.blocked, detail: Number(r.month.split('-')[1]) + '月 ' + (r.kind === 'reward' ? '報酬' : '売上') + 'の差：' + r.blocked + ' 件の区分・合計 ' + r.yen + '円・行 ' + r.rows + '件' });
+  }
+  if (st.countDiff && (st.countDiff.done !== 0 || st.countDiff.upcoming !== 0)) out.push({ key: 'numbers_count_diff', severity: 'warn', count: 1, detail: '件数の差（D1−billing）：済み ' + st.countDiff.done + '・予約済み ' + st.countDiff.upcoming });
+  if (st.writeCapHit > 0) out.push({ key: 'numbers_write_cap', severity: 'warn', count: st.writeCapHit, detail: '数値の書き込みが1日の上限に当たり ' + st.writeCapHit + ' 回書きませんでした' });
+  if (st.statFailAtLeast > 0) out.push({ key: 'numbers_stat_fail', severity: 'warn', count: st.statFailAtLeast, detail: '統計の書き込みの失敗 少なくとも ' + st.statFailAtLeast + ' 回＝その日の数は不完全' });
+  if ((st.capped || []).length) out.push({ key: 'numbers_stat_capped', severity: 'info', count: st.capped.length, detail: '統計は不完全（上限）：' + st.capped.length + ' 個の数' });
+  var raw = get(LB_NUMBERS.STAT_PROP), o = null; try { o = JSON.parse(raw || 'null'); } catch (e) { o = null; }
+  var y = (o && o.d && o.d[Utilities.formatDate(new Date(nowMs - 86400000), 'Asia/Tokyo', 'yyyy-MM-dd')]) || {};
+  var fails = Number(y.counts_fail || 0) + Number(y.closed_fail || 0);
+  if (fails > 0) out.push({ key: 'numbers_fwd_fail', severity: 'warn', count: fails, detail: '数値の送信の失敗：件数 ' + Number(y.counts_fail || 0) + '・締め ' + Number(y.closed_fail || 0) + '・見送り ' + Number(y.skip || 0) });
+  return out;
+}
+// ===== NUMBERSFWD:END =====
