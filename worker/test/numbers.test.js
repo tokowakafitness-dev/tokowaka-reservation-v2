@@ -148,6 +148,12 @@ ok('トレーナーは n_all に届かない（403）', (await call('U_t1', 'n_a
   const u = await call('U_t2', 'n_mine');
   ok('他の担当の金額が入らない（I-NUM1：t2 は 6,000×50%＝3,000 だけ）', u.estimate.amount === 3000, JSON.stringify(u.estimate));
   ok('応答に顧客の氏名・ID が無い', !/見本会員|"C1"|"C2"/.test(JSON.stringify(t2)));
+  // 確認中（契約の行が無い予約）が1件でもあれば、トレーナーに見込みを出さない（I-NUM12・関門② 高1）
+  bk('RX', 'C3', 't1', M0 + 300000);
+  const tx = await call('U_t1', 'n_mine');
+  ok('確認中が1件でもあればトレーナーの見込みは hidden（抜けた金額を見込みと呼ばない）', tx.estimate.state === 'hidden' && tx.estimate.amount === undefined, JSON.stringify(tx.estimate));
+  d.prepare(`DELETE FROM bookings WHERE reservation_id = 'RX'`).run();
+  ok('確認中が消えれば戻る', (await call('U_t1', 'n_mine')).estimate.state === 'ok');
   calcFresh(NOW - 50 * 60000);
   const t3 = await call('U_t1', 'n_mine');
   ok('契約の写しが古い（I53）：見込みは stale・金額なし（I-NUM2）', t3.estimate.state === 'stale' && t3.estimate.amount === undefined, JSON.stringify(t3.estimate));
@@ -270,12 +276,24 @@ const sumRows = (o = {}) => ['normal', 'monitor', 'rental', 'ticket', 'transfer'
   ok('1日の写しが無い月：会員数は出し、増減は出さない（partial）', t0.members.state === 'partial' && t0.members.count === 1 && t0.members.plus === undefined, JSON.stringify(t0.members));
   await runNumbersCron(env, NOW);
   ok('見回りが今日の写しを作る（1日1回）', qa('SELECT customer_id FROM numbers_member_snap WHERE day = ?', today).length === 3);
-  d.prepare(`INSERT INTO numbers_member_snap (day, customer_id, trainer_id, status) SELECT ?, customer_id, trainer_id, status FROM numbers_member_snap WHERE day = ?`).run(CUR + '-01', today);
+  // 1日に見回りが走らなかった月：その月の最初の写しを基準にする（関門② 中2）
+  d.prepare(`DELETE FROM numbers_member_snap`).run();
+  d.prepare(`INSERT INTO numbers_member_snap (day, customer_id, trainer_id, status) VALUES (?, 'C1', 't1', '')`).run(CUR + '-03');
+  const tb = await call('U_t1', 'n_mine');
+  ok('1日の写しが無くても、その月の最初の写し（3日）を基準に増減を出す・基準の日を返す', tb.members.state === 'ok' && tb.members.baseDay === CUR + '-03' && tb.members.plus === 0 && tb.members.minus === 0, JSON.stringify(tb.members));
+  d.prepare(`INSERT INTO numbers_member_snap (day, customer_id, trainer_id, status) SELECT ?, customer_id, COALESCE(default_trainer_id, ''), COALESCE(contract_status, '') FROM customers`).run(CUR + '-01');
   d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, contract_status, created_at, updated_at) VALUES ('C9', '見本会員九', NULL, 't1', 'active', 1, 1), ('C8', '見本会員八', NULL, 't1', '休会', 1, 1)`);
   const t1 = await call('U_t1', 'n_mine');
   ok('今月の増減（＋1・休会は数えない）', t1.members.state === 'ok' && t1.members.count === 2 && t1.members.plus === 1 && t1.members.minus === 0, JSON.stringify(t1.members));
   const st = await call('U_t1', 'n_store');
   ok('店舗の会員数は全員（担当なしも）', st.members.count === 4, JSON.stringify(st.members));
+  // 写しの片付け：30日より古い日は消すが、各月の最初の写し（基準）は残す
+  d.prepare(`INSERT INTO numbers_member_snap (day, customer_id, trainer_id, status) VALUES ('2020-01-05', 'C1', 't1', ''), ('2020-01-09', 'C1', 't1', '')`).run();
+  const far = Date.UTC(2030, 5, 10, 3, 0);
+  d.prepare(`UPDATE sync_state SET synced_at = ? WHERE key = 'customers'`).run(far - 60000);
+  await runNumbersCron(env, far);
+  ok('片付け：各月の最初の写しは残し、ほかの古い日は消す', !!q1(`SELECT 1 AS x FROM numbers_member_snap WHERE day = '2020-01-05'`) && !q1(`SELECT 1 AS x FROM numbers_member_snap WHERE day = '2020-01-09'`));
+  S.fresh();
 }
 
 // ================================================================ 本番の設定（既定オフ）

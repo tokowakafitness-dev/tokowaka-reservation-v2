@@ -605,6 +605,10 @@ F（S3 の取り込み）は塞がった・E の「まとめて書かない」�
 | 14 | — | `calc_contract_rows` に完全同期まで古い idx の行が残ることがある（支払いの記録と同じ事情）。報酬・売上は同じ顧客の候補が1つ増えるだけ（開始日が新しい行を選ぶ） | 影響の実測は未（答え合わせで差が出れば分かる） |
 | 15 | §14 の2「billing のエディタで `numbersSetup()` を1回押す（トリガー1本）」 | **トリガーをコードで置かない**（billing.gs に ScriptApp を1つも使わない＝権限 script.scriptapp を足さない・検査 `numbers-export.test.js` で0件）。**オーナーが GAS エディタの「トリガー」画面で `numbersTick` を1本足す**（時間主導型・時間ベースのタイマー・1時間おき）。止めるときはその画面で消す。置かれていない・止まったは、予約 GAS の日次点検が numbers_counts の1行目の時刻で気づく（2時間より古い・一度も無い＝numbers_stale・warn） | 権限を広げる変更はオーナーの承認が要る（会社の憲法 §10）＝広げずに済ませた |
 | 16 | — | D1 の1文に渡す値は100個までと置き、行をまとめて INSERT（締め 8行・件数 14行ずつ） | — |
+| 17 | 質問5「顧客が紐付かない予定があっても見込みを出して『確認中 N』」 | **関門② 高1**：確認中（契約が無い・単価が空・報酬割合が空・顧客が紐付かない・ペアの人数・種別が分からない）が1件でもあれば、トレーナーの見込みは hidden（オーナーは ownerOnly の印つきで見られる） | 抜けた金額を「見込み」と呼ばない（I-NUM12）。★質問5 の確定（出して印を付ける）と食い違う＝CEO がオーナーに確かめる点 |
+| 18 | 担当会員の増減は月の1日の写しが基準 | **関門② 中2**：その月の最初にある写しを基準にし、基準の日（baseDay）を返す。片付けは各月の最初の写しを残す | 1日に見回りが走らなかった月が月末まで「—」のままになるため |
+| 19 | 振替の顧客が契約に無いとき金額を出さない（transfer_unmatched） | **関門② 中3**：billing と同じ暫定の額（店舗 5,500・報酬 1,000）で計上し、`transferProvisional`（暫定の振替 N件）として見込み・オーナーの一覧・答え合わせの記録に出す。止める理由にしない | 答え合わせを一致させる側に寄せた。billing は氏名で別の契約に当てられることがあり、そのときは金額の違いとして blocked になる（隠れない） |
+| 20 | ペアの人数は bookings.attendee_count | **関門② 中4**：ペアで人数が1（台帳の人数の欄が空でも1）の行は金額を決めない（`pair_attendees_unknown`・件数は数える）＝見込みと確定から外す | billing は説明欄・連名から人数を推定するが、D1 には説明欄も氏名も無く同じ推定ができない。推定を真似ると誤った額を出しうるので、決めない側に倒した。S3 で人数を明示して入れれば解ける。本当に1名で来たペアの回も確認中になる（答え合わせは blocked） |
 
 **検査**：`worker/test/` の reward・sales・contract-pick・calc-inputs・countable・numbers・gas-numbers-forward・liff-numbers（＋既存の self-heal-triage・model-doc・gas-squad などの一致）。会社 repo の billing は numbers-export・countable・countable-sync・numbers-answer。
 **答えの表の突き合わせ**：会社 repo の `billing/test/numbers-answer.test.js` が、予約 repo の `worker/test/fixtures/numbers-cases.json` の全件を本物の billing.gs（vm）で計算し直し、Worker の期待の値と1円単位で一致することを確かめた（46件）。

@@ -21,7 +21,7 @@ export function salesForMonth(inp) {
   const byCust = mc.ok ? masterByCustomer((contracts && contracts.rows) || [], mc.cols) : new Map();
   const summary = { normal: 0, monitor: 0, rental: 0, ticket: 0, transfer: 0, hpb: 0, pair: 0, admission: 0, total: 0 };
   const unresolved = {}, byCustomer = {}, rows = [], lines = [];
-  let unitFallback = 0, rentalN = 0;
+  let unitFallback = 0, rentalN = 0, transferProvisional = 0;
   const bump = (k) => { unresolved[k] = (unresolved[k] || 0) + 1; };
   for (const b of (bookings || [])) {
     const L = priceLine(b, byCust, monthKey);
@@ -29,6 +29,7 @@ export function salesForMonth(inp) {
     if (L.verdict === 'unknown') { bump(L.countReason); lines.push({ b, ...L, sale: null }); continue; }
     if (!mc.ok) { L.sale = null; L.saleReason = 'schema'; }
     if (L.unitFallback) unitFallback++;
+    if (L.provisional) transferProvisional++;
     if (L.type === 'レンタル') rentalN++;
     if (L.sale == null) bump(L.saleReason);
     else {
@@ -50,5 +51,5 @@ export function salesForMonth(inp) {
     }
   }
   summary.total = summary.normal + summary.monitor + summary.rental + summary.ticket + summary.transfer + summary.hpb + summary.pair + summary.admission;
-  return { state: mc.ok ? 'ok' : 'schema', rows, summary, byCustomer, unresolved, unitFallback, lines, version: SALES_VERSION };
+  return { state: mc.ok ? 'ok' : 'schema', rows, summary, byCustomer, unresolved, unitFallback, transferProvisional, lines, version: SALES_VERSION };
 }

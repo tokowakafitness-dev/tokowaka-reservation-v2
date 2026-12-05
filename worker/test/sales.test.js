@@ -28,6 +28,7 @@ ok('入会金は開始日の月だけ（10月開始の 22,000 は入らない）
 ok('入会金は11月開始の行（ISO の日付でも日本時間の11/1）', salesForMonth({ bookings: [], contracts, monthKey: '2026-10' }).summary.admission === 22000);
 ok('確認中の理由と数（no_price・no_customer・no_contract・type_unknown）', S.unresolved.no_price === 1 && S.unresolved.no_customer === 1 && S.unresolved.no_contract === 1 && S.unresolved.type_unknown === 1 && Object.keys(S.unresolved).length === 4, JSON.stringify(S.unresolved));
 ok('unit_fallback の件数を出す（質問17）', S.unitFallback === 1);
+ok('暫定の振替の件数を出す（関門② 中3）', S.transferProvisional === 1 && S.rows.find((r) => r.rid === 'B23').unit_price === 5500);
 ok('顧客ごとの売上（紹介報酬の元・通常/モニター/チケット/ペア）', S.byCustomer.C1 === 5500 * 3 + 6000 && S.byCustomer.C8 === 3300 && S.byCustomer.C7 === 8000 && !S.byCustomer.C4, JSON.stringify(S.byCustomer));
 ok('出力に氏名が無い（customer_id だけ）', !JSON.stringify(S.rows).includes('テスト'));
 console.log(`sales: ${pass} 通過 / ${fail} 失敗`);

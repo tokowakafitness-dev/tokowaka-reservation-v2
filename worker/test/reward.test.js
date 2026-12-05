@@ -40,9 +40,18 @@ for (const [tid, e] of Object.entries(F.expectTrainers)) {
   ok(tid + ' 予約済みの件数と金額', g.upcoming && g.upcoming.count === e.upcoming.count && g.upcoming.amount === e.upcoming.amount, JSON.stringify(g.upcoming));
   ok(tid + ' 確認中の理由と数（I-NUM8）', JSON.stringify(Object.entries(g.unresolved || {}).sort()) === JSON.stringify(Object.entries(e.unresolved).sort()), JSON.stringify(g.unresolved));
   ok(tid + ' unit_fallback の数', g.unitFallback === e.unitFallback);
+  ok(tid + ' 暫定の振替の数（関門② 中3）', g.transferProvisional === e.transferProvisional, String(g.transferProvisional));
 }
-ok('店舗の合計＝担当の和（済み）', R.store.done.count === 18 && R.store.done.amount === 10670 + 11020, JSON.stringify(R.store.done));
+ok('店舗の合計＝担当の和（済み）', R.store.done.count === 19 && R.store.done.amount === 11670 + 11020, JSON.stringify(R.store.done));
 ok('種類別の件数（ペアは1回）', R.byTrainer.t2.done.byType['ペア'] === 1 && R.byTrainer.t1.done.byType['通常'] === 5, JSON.stringify(R.byTrainer.t1.done.byType));
+// ---- ペアの人数が決まらない（1）行は金額を決めない（関門② 中4）----
+{
+  const b = { ...F.cases.find((c) => c.booking.book_type === 'ペア').booking, reservation_id: 'BP1', attendee_count: 1 };
+  const L = priceLine(b, byCust, F.monthKey);
+  ok('ペアで人数が1：金額を決めず pair_attendees_unknown（件数は数える）', L.verdict === 'count' && L.reward === null && L.sale === null && L.rewardReason === 'pair_attendees_unknown', JSON.stringify(L));
+  const r = rewardForMonth({ bookings: [b], contracts, monthKey: F.monthKey, nowMs: F.nowMs });
+  ok('ペアの人数が決まらない行は確認中に数える', r.store.done.count === 1 && r.store.unresolved.pair_attendees_unknown === 1);
+}
 // ---- 担当の無い行は '?'（I-NUM4）----
 {
   const b = { ...F.cases[0].booking, reservation_id: 'BX', trainer_id: '' };

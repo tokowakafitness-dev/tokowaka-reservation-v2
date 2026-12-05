@@ -161,7 +161,7 @@ function estimateOf(R, I) {
   if (I.bookings.state !== 'ok') return { state: 'none', updatedAt: null };
   if (I.contracts.state !== 'ok' || R.state !== 'ok') return { state: 'stale', reason: I.contracts.state !== 'ok' ? I.contracts.state : R.state, updatedAt: null };
   const s = R.store;
-  return { state: 'ok', amount: s.done.amount + s.upcoming.amount, doneAmount: s.done.amount, unresolved: sumVals(s.unresolved), unitFallback: s.unitFallback, updatedAt: Date.now() };
+  return { state: 'ok', amount: s.done.amount + s.upcoming.amount, doneAmount: s.done.amount, unresolved: sumVals(s.unresolved), unitFallback: s.unitFallback, transferProvisional: s.transferProvisional, updatedAt: Date.now() };
 }
 
 // ================================================================ 確定（billing の締め）
@@ -185,16 +185,17 @@ async function membersFor(env, mk, trainerId) {
   const args = trainerId != null ? [String(trainerId)] : [];
   const cur = await env.DB.prepare(`SELECT customer_id FROM customers WHERE ${where}COALESCE(contract_status, '') NOT IN (${ex})`).bind(...args, ...MEMBER_EXCLUDE).all();
   const now = new Set((((cur || {}).results) || []).map((r) => r.customer_id));
-  const first = mk + '-01';
+  //   ★基準＝その月の最初にある写し（1日に見回りが走らなかった月も、その月の最初の写しから数える・基準の日を返す・関門② 中2）
+  const base = await env.DB.prepare('SELECT MIN(day) AS d FROM numbers_member_snap WHERE day >= ? AND day < ?').bind(mk + '-01', addMonths(mk, 1) + '-01').first();
+  const first = base && base.d ? String(base.d) : null;
+  if (!first) return { state: 'partial', count: now.size };   // その月の写しが1つも無い＝増減は「—」
   const sw = trainerId != null ? 'trainer_id = ? AND ' : '';
   const snap = await env.DB.prepare(`SELECT customer_id FROM numbers_member_snap WHERE day = ? AND ${sw}status NOT IN (${ex})`).bind(first, ...args, ...MEMBER_EXCLUDE).all();
-  const any = await env.DB.prepare('SELECT 1 AS x FROM numbers_member_snap WHERE day = ? LIMIT 1').bind(first).first();
-  if (!any) return { state: 'partial', count: now.size };   // 月の途中で始めて1日の写しが無い＝増減は「—」
   const was = new Set((((snap || {}).results) || []).map((r) => r.customer_id));
   let plus = 0, minus = 0;
   for (const c of now) if (!was.has(c)) plus++;
   for (const c of was) if (!now.has(c)) minus++;
-  return { state: 'ok', count: now.size, plus, minus };
+  return { state: 'ok', count: now.size, plus, minus, baseDay: first };
 }
 
 // ================================================================ 窓口
@@ -212,7 +213,8 @@ async function nMine({ env, ctx, who }) {
   const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
   let estimate = estimateOf(R, I);
   //   ★トレーナーに見込みの金額を出すのは、正本が D1 で・種別の分からない行が無く・前月の答え合わせが ok のときだけ（I-NUM12・§6・§13-1）
-  const trainerMay = I.truth === 'd1' && !(R.store.unresolved.type_unknown > 0) && await prevReconcileOk(env, mk, tid);
+  //   ★確認中（契約が無い・単価が空・報酬割合が空・顧客が紐付かない・ペアの人数・種別が分からない）が1件でもあれば出さない＝抜けた金額を見込みと呼ばない（I-NUM12・関門② 高1）
+  const trainerMay = I.truth === 'd1' && sumVals(R.store.unresolved) === 0 && await prevReconcileOk(env, mk, tid);
   if (estimate.state === 'ok' && !trainerMay) estimate = isOwner ? { ...estimate, ownerOnly: true, partial: I.truth !== 'd1' } : { state: 'hidden' };
   const res = { month: mk, now: nowMs, sessions: publicSessions(sessions, isOwner), estimate, closed, members };
   deferStat(ctx, env, 'n_mine:' + sessions.state + (sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
@@ -242,7 +244,7 @@ async function nAll({ env, ctx }) {
     const [s, m] = await Promise.all([sessionCounts(env, mk, nowMs, k), k === '?' ? Promise.resolve(null) : membersFor(env, mk, k)]);
     const T = R.byTrainer[k];
     const est = (I.bookings.state === 'ok' && I.contracts.state === 'ok' && R.state === 'ok' && T)
-      ? { state: 'ok', amount: T.done.amount + T.upcoming.amount, doneAmount: T.done.amount, unresolved: sumVals(T.unresolved), unresolvedBy: T.unresolved, unitFallback: T.unitFallback, partial: I.truth !== 'd1' }
+      ? { state: 'ok', amount: T.done.amount + T.upcoming.amount, doneAmount: T.done.amount, unresolved: sumVals(T.unresolved), unresolvedBy: T.unresolved, unitFallback: T.unitFallback, transferProvisional: T.transferProvisional, partial: I.truth !== 'd1' }
       : (I.contracts.state !== 'ok' ? { state: 'stale' } : (T ? { state: 'none' } : { state: 'ok', amount: 0, doneAmount: 0, unresolved: 0, unitFallback: 0, partial: I.truth !== 'd1' }));
     const name = k === '?' ? '?' : String((trs.find((t) => t.trainer_id === k) || {}).name || '');
     rows.push({ trainerId: k, name, sessions: publicSessions(s, true), estimate: est,
@@ -414,7 +416,7 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
       for (const gr of global) reason(o, gr);
       const isBlocked = Object.keys(o.reasons).length > 0;
       if (isBlocked) blocked++;
-      const bj = JSON.stringify({ reasons: o.reasons, referral_yen: o.referral_yen || 0, unit_fallback: kind === 'reward' ? ((R.byTrainer[k] || {}).unitFallback || 0) : S.unitFallback, source: bt.source });
+      const bj = JSON.stringify({ reasons: o.reasons, referral_yen: o.referral_yen || 0, unit_fallback: kind === 'reward' ? ((R.byTrainer[k] || {}).unitFallback || 0) : S.unitFallback, transfer_provisional: kind === 'reward' ? ((R.byTrainer[k] || {}).transferProvisional || 0) : S.transferProvisional, source: bt.source });
       sts.push(env.DB.prepare(`INSERT INTO numbers_reconcile (month_key, kind, trainer_key, batch_id, state, match_n, worker_only_n, billing_only_n, amount_diff_n, no_key_n, worker_yen, billing_yen, diff_yen, blocked_json, first_blocked_at, last_checked_at, resolved_at, check_run)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
         ON CONFLICT(month_key, kind, trainer_key) DO UPDATE SET batch_id = excluded.batch_id, state = excluded.state, match_n = excluded.match_n, worker_only_n = excluded.worker_only_n,
@@ -446,7 +448,8 @@ export async function runNumbersCron(env, nowMs) {
         const old = dayJst(nowMs - NUMBERS_LIMITS.MEMBER_SNAP_KEEP_DAYS * 86400000);
         await env.DB.batch([
           env.DB.prepare(`INSERT OR IGNORE INTO numbers_member_snap (day, customer_id, trainer_id, status) SELECT ?, customer_id, COALESCE(default_trainer_id, ''), COALESCE(contract_status, '') FROM customers`).bind(day),
-          env.DB.prepare(`DELETE FROM numbers_member_snap WHERE day < ? AND substr(day, 9, 2) <> '01'`).bind(old),
+          //   ★各月の最初の写し（増減の基準）は残す
+          env.DB.prepare(`DELETE FROM numbers_member_snap WHERE day < ? AND day <> (SELECT MIN(s2.day) FROM numbers_member_snap s2 WHERE substr(s2.day, 1, 7) = substr(numbers_member_snap.day, 1, 7))`).bind(old),
           writesStmt(env, Number(n.n), nowMs),
         ]);
       }

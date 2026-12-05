@@ -28,7 +28,8 @@
   "C5": "テスト 四郎",
   "C6": "テスト 五郎",
   "C7": "テスト 六郎",
-  "C8": "テスト 七郎"
+  "C8": "テスト 七郎",
+  "C9": "テスト 九郎"
  },
  "trainers": {
   "t1": "テスト甲",
@@ -729,6 +730,29 @@
     "reason": "",
     "unitFallback": false
    }
+  },
+  {
+   "name": "振替（顧客の契約が無い＝billing と同じ暫定の額）",
+   "booking": {
+    "reservation_id": "B23",
+    "session_id": null,
+    "b1_event_id": "EVB23",
+    "external_event_id": null,
+    "customer_id": "C9",
+    "trainer_id": "t1",
+    "kind": "transfer",
+    "book_type": "振替",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794366000000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": 1000,
+    "reason": "",
+    "unitFallback": false,
+    "provisional": true
+   }
   }
  ],
  "trialJuly": {
@@ -756,17 +780,17 @@
   "monitor": 4400,
   "rental": 2000,
   "ticket": 13000,
-  "transfer": 7500,
+  "transfer": 13000,
   "hpb": 3300,
   "pair": 8000,
   "admission": 11000,
-  "total": 81100
+  "total": 86600
  },
  "expectTrainers": {
   "t1": {
    "done": {
-    "count": 10,
-    "amount": 10670
+    "count": 11,
+    "amount": 11670
    },
    "upcoming": {
     "count": 1,
@@ -776,7 +800,8 @@
     "no_reward_rate": 1,
     "no_customer": 1
    },
-   "unitFallback": 1
+   "unitFallback": 1,
+   "transferProvisional": 1
   },
   "t2": {
    "done": {
@@ -792,7 +817,8 @@
     "no_contract": 1,
     "type_unknown": 1
    },
-   "unitFallback": 0
+   "unitFallback": 0,
+   "transferProvisional": 0
   }
  }
 }

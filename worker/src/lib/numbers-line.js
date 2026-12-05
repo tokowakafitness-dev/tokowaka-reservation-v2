@@ -16,10 +16,13 @@ import {
  */
 export function priceLine(b, byCust, monthKey) {
   const cv = countable(b);
-  const out = { verdict: cv.verdict, type: cv.type, att: 1, sale: null, reward: null, saleReason: '', rewardReason: '', unitFallback: false, countReason: cv.reason };
+  const out = { verdict: cv.verdict, type: cv.type, att: 1, sale: null, reward: null, saleReason: '', rewardReason: '', unitFallback: false, provisional: false, countReason: cv.reason };
   if (cv.verdict !== 'count') return out;
   const type = cv.type;
   out.att = (type === 'ペア' && Number(b.attendee_count) === 2) ? 2 : 1;
+  //   ★ペアで人数が1（台帳の人数の欄が空でも1になる）の行は、billing が説明欄・連名から人数を推定する。
+  //     D1 には説明欄も連名（氏名）も無い＝同じ推定ができない → 金額を決めない（見込みと確定から外す・関門② 中4）
+  if (type === 'ペア' && out.att !== 2) { out.saleReason = out.rewardReason = 'pair_attendees_unknown'; return out; }
   const trial = trialFeeFor(monthKey);
   if (type === 'レンタル') { out.sale = 0; out.reward = -RENTAL_FEE; return out; }
   if (type === 'HPB体験') { out.sale = HPB_TRIAL_PRICE; out.reward = trial; return out; }
@@ -28,7 +31,8 @@ export function priceLine(b, byCust, monthKey) {
   const rows = b.customer_id ? (byCust.get(b.customer_id) || []) : null;
   if (type === '振替') {
     const mt = transferMasterType(rows);
-    if (mt == null) { out.saleReason = out.rewardReason = 'transfer_unmatched'; return out; }   // billing は暫定5,500で計上して警告する
+    //   ★顧客の契約が分からない振替は、billing と同じ暫定の額（店舗 5,500・報酬 1,000）で計上し、provisional に数える（関門② 中3）
+    if (mt == null) { out.sale = TRANSFER_STORE_PRICE; out.reward = TRANSFER_STORE_REWARD; out.provisional = true; return out; }
     if (mt.indexOf('レンタル') >= 0) { out.sale = TRANSFER_RENTAL_PRICE; out.reward = 0; }
     else { out.sale = TRANSFER_STORE_PRICE; out.reward = TRANSFER_STORE_REWARD; }
     return out;

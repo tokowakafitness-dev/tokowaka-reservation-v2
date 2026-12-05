@@ -8,7 +8,7 @@ import { priceLine } from './numbers-line.js';
 export const REWARD_VERSION = 'reward-2026-12-05a';
 
 function slot() { return { count: 0, amount: 0, byType: {} }; }
-function bucket() { return { done: slot(), upcoming: slot(), unresolved: {}, unitFallback: 0 }; }
+function bucket() { return { done: slot(), upcoming: slot(), unresolved: {}, unitFallback: 0, transferProvisional: 0 }; }
 
 /**
  * { bookings, contracts: { rows: [{customer_id, idx, row}], headers }, monthKey, nowMs }
@@ -40,6 +40,7 @@ export function rewardForMonth(inp) {
       if (L.reward != null) s.amount += L.reward;
       else x.unresolved[L.rewardReason] = (x.unresolved[L.rewardReason] || 0) + 1;
       if (L.unitFallback) x.unitFallback++;
+      if (L.provisional) x.transferProvisional++;
     }
     lines.push({ b, tid, done, ...L });
   }

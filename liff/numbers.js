@@ -184,7 +184,7 @@
       row.appendChild(el('span', 'nm', t.trainerId === '?' ? '担当不明' : t.name));
       var s = t.sessions || {};
       row.appendChild(el('span', '', s.state === 'ok' ? '済 ' + s.done + ' ・ 予約 ' + s.upcoming : '—'));
-      if (t.estimate && t.estimate.state === 'ok') row.appendChild(el('span', '', '見込み 〜' + yen(t.estimate.amount) + (t.estimate.unresolved ? '（確認中 ' + t.estimate.unresolved + '）' : '')));
+      if (t.estimate && t.estimate.state === 'ok') row.appendChild(el('span', '', '見込み 〜' + yen(t.estimate.amount) + (t.estimate.unresolved ? '（確認中 ' + t.estimate.unresolved + '）' : '') + (t.estimate.transferProvisional ? '（暫定の振替 ' + t.estimate.transferProvisional + '）' : '')));
       if (t.closed && t.closed.state === 'ok') row.appendChild(el('span', '', '確定 ✓' + yen(t.closed.amount)));
       if (t.members) row.appendChild(el('span', '', '会員 ' + t.members.count));
       c.appendChild(row);
