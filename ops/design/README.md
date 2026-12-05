@@ -53,6 +53,7 @@
 | 76 | `76-member-open.md` | 会員カルテを会員に開く（MEMBER_KARTE=on）。トレーニングの記録は MEMBER_KARTE_TRAINING が "on" でなければ Worker が training=null（SQL を出さない）・画面はタブを出さない（I-M9）。契約の種別・コースに値段に見える文字があれば伏せる。体重の記録の会員公開は GAS ではなく Worker の経路（設計72 段C）で行う |
 | 77 | `77-body-import.md` | 過去の体重を裏側から取り込む（作業依頼 bodyImport・画面なし）：表は公開リポジトリに載せず job.json には塩つきハッシュだけ・CEO が /jobs/<id>/run で直接送る・既定は dry-run・commit は全部か無か・既存の日は飛ばす・取り消しは印の行だけ。関門① 1周（高2・中4・低1 を反映） |
 | 84 | `84-trainer-numbers-tab.md` | トレーナーの「数値」タブ（優先1・2027-01 公開予定・**改訂2**・最終形は計算を reward.js の1つに＝段2で billing は書き出すだけ）：自分のセッション数・報酬（見込みと確定を位置・枠・札・記号で分ける）・担当会員数＋店舗の合計。出どころは正本（D1）：件数は S3 の後の bookings（truth='d1' のときだけ・遅れたらスイッチ1つで billing の件数へ）、報酬は Worker の純粋関数 reward.js（契約の行は既存の calc_contract_rows を読む＝新しい写しなし）。billing は締めた月の明細（氏名なし）で1円単位の答え合わせ・一致が確かめられるまで確定は billing。S3 の外部の予定の取り込みに4つの依頼。関門① 前 |
+| 85 | `85-accounting-on-d1.md` | 会計（売上）を D1 で計算し billing は答え合わせの相手に（設計84 と同じ型）：billing の売上（通常・モニター・チケット・ペア・体験・HPB 体験・レンタル・振替・入会金・店舗のまとめ・compareMonths・forecastMonth）を Worker の純粋関数 sales.js へ。入力の組み立て calcInputs と契約行の選び方 contract-pick.js を設計84 と共通に。単価の列の意味（1回分か月額か）は billing と同じ決まりで計算し「月額に見える行」を数える。締めの明細に売上の列を足し行ごと・まとめで1円一致・2か月連続でオーナーの判断で締めを Worker に。新しい写しなし。関門① 前 |
 | P1 | `self-heal-p1.md` | 予約システムが自分で直す（AI なし）P1：点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印・lbSelfHeal は lbNudgeDaily の最後に相乗りし trigger_missing（足すだけ・足した後18本以下）と cancel_notes_unready だけを直す・既定 practice（第8版・関門① 4回・関門② 5回で push 可・決定0201・不変条件 I-H1〜I-H31） |
 
 ## 書き方
