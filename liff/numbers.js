@@ -51,6 +51,7 @@
     '.num-est.num-chk .num-tag{background:#fff1cc;color:#6b4e00}',
     '.num-amtrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}',
     '.num-excl{font-size:15px;font-weight:700;color:#6b4e00}',
+    '.num-esttxt.num-chk{background:#fff1cc;color:#6b4e00;border-radius:6px;padding:0 6px}',
     '.num-fix{border:2px solid #243b66}',
     '.num-fix .num-tag{background:#243b66;color:#fff}',
     '.num-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700}',
@@ -155,6 +156,7 @@
       var ar = el('div', 'num-amtrow'); ar.setAttribute('data-num', 'amount');
       ar.appendChild(el('span', 'num-amt', '〜' + yen(e.amount)));
       if (chk) ar.appendChild(el('span', 'num-excl', '確認中 ' + e.unresolved + '件は含まず'));
+      if (e.transferProvisional > 0) ar.appendChild(el('span', 'num-excl', '暫定の振替 ' + e.transferProvisional + '件'));
       c.appendChild(ar);
       c.appendChild(el('div', 'num-sub', 'うち済み ' + yen(e.doneAmount)));
     } else c.appendChild(el('div', 'num-amt', '—'));
@@ -188,7 +190,14 @@
       row.appendChild(el('span', 'nm', t.trainerId === '?' ? '担当不明' : t.name));
       var s = t.sessions || {};
       row.appendChild(el('span', '', s.state === 'ok' ? '済 ' + s.done + ' ・ 予約 ' + s.upcoming : '—'));
-      if (t.estimate && t.estimate.state === 'ok') row.appendChild(el('span', '', '見込み 〜' + yen(t.estimate.amount) + (t.estimate.unresolved ? '（確認中 ' + t.estimate.unresolved + '）' : '') + (t.estimate.transferProvisional ? '（暫定の振替 ' + t.estimate.transferProvisional + '）' : '')));
+      if (t.estimate && t.estimate.state === 'ok') {
+        //   ★確認中があれば同じ場所に「確認中 N件は含まず」・確認中の色（トレーナーの見込みと同じ区別）
+        var es = el('span', 'num-esttxt' + (t.estimate.unresolved > 0 ? ' num-chk' : ''), '見込み 〜' + yen(t.estimate.amount));
+        es.setAttribute('data-num', 'est-row');
+        if (t.estimate.unresolved > 0) es.appendChild(el('span', 'num-excl', ' 確認中 ' + t.estimate.unresolved + '件は含まず'));
+        if (t.estimate.transferProvisional > 0) es.appendChild(el('span', 'num-excl', ' 暫定の振替 ' + t.estimate.transferProvisional + '件'));
+        row.appendChild(es);
+      }
       if (t.closed && t.closed.state === 'ok') row.appendChild(el('span', '', '確定 ✓' + yen(t.closed.amount)));
       if (t.members) row.appendChild(el('span', '', '会員 ' + t.members.count));
       c.appendChild(row);

@@ -18,6 +18,8 @@ import { calcInputs } from '../lib/calc-inputs.js';
 import { rewardForMonth } from '../lib/reward.js';
 import { salesForMonth } from '../lib/sales.js';
 import { countable, reconcileCountable, COUNT_TYPES } from '../lib/countable.js';
+import { priceLine } from '../lib/numbers-line.js';
+import { masterCols, masterByCustomer } from '../lib/contract-pick.js';
 import { monthKeyJst, addMonths, monthStartMs, isMonthKey } from '../lib/pay-due.js';
 
 export const NUMBERS_LIMITS = {
@@ -377,8 +379,25 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
   const reason = (o, k, n = 1) => { o.reasons[k] = (o.reasons[k] || 0) + n; };
   const both = (fn) => { fn('reward'); fn('sales'); };
   for (const c of detail) { A('reward', c.trainer_key).billing_yen += Number(c.reward); A('sales', '*').billing_yen += Number(c.sale); }
+  //   ★人数の決まらないペア（pair_attendees_unknown）は、鍵で結べた billing の明細の人数を当てて計算し直して比べる（関門② 2周目 1・billing の人数を使った数を残す）。
+  //     明細の人数が1・2でなければ partial（止めない・比べない）
+  const byCust = masterCols(I.contracts.headers || []).ok ? masterByCustomer(I.contracts.rows || [], masterCols(I.contracts.headers).cols) : new Map();
+  const pairFix = new Map(), pairPartial = new Set();
+  let pairFromBilling = 0, partialSale = 0, fixedSale = 0;
   for (const [c, b] of rc.match) {
-    const rl = rLine.get(b.reservation_id), sl = sLine.get(b.reservation_id);
+    const rl0 = rLine.get(b.reservation_id);
+    if (!rl0 || rl0.rewardReason !== 'pair_attendees_unknown') continue;
+    const a = Number(c.attendees);
+    if (a === 1 || a === 2) {
+      const L2 = priceLine(b, byCust, mk, { pairAttendees: a });
+      pairFix.set(b.reservation_id, L2); pairFromBilling++;
+      if (L2.sale != null) fixedSale += L2.sale;
+    } else { pairPartial.add(b.reservation_id); partialSale += Number(c.sale) || 0; }
+  }
+  for (const [c, b] of rc.match) {
+    if (pairPartial.has(b.reservation_id)) { A('reward', c.trainer_key).match_n++; A('sales', '*').match_n++; continue; }
+    const fx = pairFix.get(b.reservation_id);
+    const rl = fx || rLine.get(b.reservation_id), sl = fx || sLine.get(b.reservation_id);
     const rt = A('reward', c.trainer_key), st = A('sales', '*');
     rt.match_n++; st.match_n++;
     if (!rl || rl.reward == null || rl.reward !== Number(c.reward) || (b.trainer_id || '?') !== c.trainer_key) { rt.amount_diff_n++; reason(rt, 'amount_diff'); }
@@ -390,12 +409,16 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
   for (const c of rc.unknown) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'unknown'); });
   for (const b of rc.ledger_only) both((k) => { const o = A(k, k === 'reward' ? (b.trainer_id || '?') : '*'); o.worker_only_n++; reason(o, 'ledger_only'); });
   // Worker の側の金額と「確認中」（フォールバックは止めない・質問17）
-  for (const l of R.lines) {
+  for (const l0 of R.lines) {
+    if (pairPartial.has(l0.b.reservation_id)) continue;
+    const l = pairFix.has(l0.b.reservation_id) ? { ...l0, ...pairFix.get(l0.b.reservation_id) } : l0;
     const o = A('reward', l.tid);
     if (l.reward != null) o.worker_yen += l.reward;
     else if (!BLOCK_REASONS_IGNORED.includes(l.rewardReason || l.countReason)) reason(o, 'unresolved:' + (l.rewardReason || l.countReason));
   }
-  for (const l of S.lines) {
+  for (const l0 of S.lines) {
+    if (pairPartial.has(l0.b.reservation_id)) continue;
+    const l = pairFix.has(l0.b.reservation_id) ? { ...l0, ...pairFix.get(l0.b.reservation_id) } : l0;
     const o = A('sales', '*');
     if (l.sale != null) o.worker_yen += l.sale;
     else if (!BLOCK_REASONS_IGNORED.includes(l.saleReason || l.countReason)) reason(o, 'unresolved:' + (l.saleReason || l.countReason));
@@ -404,8 +427,9 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
   const sumRows = new Map(cr.filter((r) => r.row_kind === 's').map((r) => [r.type, Number(r.sale)]));
   const so = A('sales', '*');
   if (!sumRows.size) reason(so, 'summary_missing');
-  for (const k of SUMMARY_KEYS) if (sumRows.size && sumRows.get(k) !== S.summary[k]) reason(so, 'summary:' + k);
-  so.worker_yen = S.summary.total; so.billing_yen = sumRows.has('total') ? sumRows.get('total') : so.billing_yen;
+  const adj = (k) => (k === 'pair' || k === 'total' ? 1 : 0);
+  for (const k of SUMMARY_KEYS) if (sumRows.size && (sumRows.get(k) - adj(k) * partialSale) !== (S.summary[k] + adj(k) * fixedSale)) reason(so, 'summary:' + k);
+  so.worker_yen = S.summary.total + fixedSale; so.billing_yen = sumRows.has('total') ? sumRows.get('total') : so.billing_yen;
   // 紹介報酬は見込みに入れない（質問13）＝止めないが額を残す
   for (const r of cr.filter((x) => x.row_kind === 'r')) { const o = A('reward', r.trainer_key); o.referral_yen = (o.referral_yen || 0) + Number(r.reward); }
 
@@ -416,7 +440,7 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
       for (const gr of global) reason(o, gr);
       const isBlocked = Object.keys(o.reasons).length > 0;
       if (isBlocked) blocked++;
-      const bj = JSON.stringify({ reasons: o.reasons, referral_yen: o.referral_yen || 0, unit_fallback: kind === 'reward' ? ((R.byTrainer[k] || {}).unitFallback || 0) : S.unitFallback, transfer_provisional: kind === 'reward' ? ((R.byTrainer[k] || {}).transferProvisional || 0) : S.transferProvisional, source: bt.source });
+      const bj = JSON.stringify({ reasons: o.reasons, referral_yen: o.referral_yen || 0, unit_fallback: kind === 'reward' ? ((R.byTrainer[k] || {}).unitFallback || 0) : S.unitFallback, transfer_provisional: kind === 'reward' ? ((R.byTrainer[k] || {}).transferProvisional || 0) : S.transferProvisional, source: bt.source, pair_from_billing: pairFromBilling, pair_partial: pairPartial.size });
       sts.push(env.DB.prepare(`INSERT INTO numbers_reconcile (month_key, kind, trainer_key, batch_id, state, match_n, worker_only_n, billing_only_n, amount_diff_n, no_key_n, worker_yen, billing_yen, diff_yen, blocked_json, first_blocked_at, last_checked_at, resolved_at, check_run)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
         ON CONFLICT(month_key, kind, trainer_key) DO UPDATE SET batch_id = excluded.batch_id, state = excluded.state, match_n = excluded.match_n, worker_only_n = excluded.worker_only_n,

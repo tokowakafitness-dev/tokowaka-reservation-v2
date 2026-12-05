@@ -211,6 +211,19 @@ const sumRows = (o = {}) => ['normal', 'monitor', 'rental', 'ticket', 'transfer'
   const srec = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'sales' AND trainer_key = '*'`, PREV);
   ok('売上：明細とまとめが一致なら ok', srec && srec.state === 'ok' && srec.worker_yen === 10000, JSON.stringify(srec));
 
+  // 人数の決まらないペア：billing の明細の人数を当てて比べる（関門② 2周目 1）
+  BK.run('PP', 'PP', 'C1', 't1', P0 + 86400000 * 3, P0 + 86400000 * 3 + 3600000, 'ペア', 'booked', 'EVPP');
+  const pairRows = (a) => [okRows[0], okRows[1], closedRow(3, { k: 'EVPP', ty: 'ペア', a, s: 10000, rw: 4000 }), ...sumRows({ normal: 10000, pair: 10000, total: 20000 })];
+  await gas('/numbers/closed', closedBody(pairRows(2), { batchId: NOW - 2900 }));
+  let pr = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'reward' AND trainer_key = 't1'`, PREV);
+  let ps = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'sales' AND trainer_key = '*'`, PREV);
+  ok('人数の決まらないペア：billing の人数（2）を当てて一致なら ok・使った数を残す', pr.state === 'ok' && JSON.parse(pr.blocked_json).pair_from_billing === 1 && pr.worker_yen === 8000 && ps.state === 'ok', pr.blocked_json + ' / ' + ps.blocked_json);
+  await gas('/numbers/closed', closedBody(pairRows(3), { batchId: NOW - 2800 }));
+  pr = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'reward' AND trainer_key = 't1'`, PREV);
+  ps = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'sales' AND trainer_key = '*'`, PREV);
+  ok('明細の人数が1・2でなければ partial（止めない）', pr.state === 'ok' && JSON.parse(pr.blocked_json).pair_partial === 1 && ps.state === 'ok', pr.blocked_json + ' / ' + ps.blocked_json);
+  d.prepare(`DELETE FROM bookings WHERE reservation_id = 'PP'`).run();
+
   // 入会金のまとめが違う → 売上が blocked（設計85 §4）
   await gas('/numbers/closed', closedBody([...okRows.slice(0, 2), ...sumRows({ normal: 10000, admission: 11000, total: 21000 })], { batchId: NOW - 2500 }));
   const s2 = q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'sales' AND trainer_key = '*'`, PREV);

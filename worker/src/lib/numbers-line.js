@@ -14,15 +14,17 @@ import {
  *   verdict が 'count' 以外は計上しない（'unknown' は countReason に理由）
  *   sale はその行の明細の単価（レンタルは0・まとめで件数×2,000）
  */
-export function priceLine(b, byCust, monthKey) {
+export function priceLine(b, byCust, monthKey, opts) {
   const cv = countable(b);
   const out = { verdict: cv.verdict, type: cv.type, att: 1, sale: null, reward: null, saleReason: '', rewardReason: '', unitFallback: false, provisional: false, countReason: cv.reason };
   if (cv.verdict !== 'count') return out;
   const type = cv.type;
-  out.att = (type === 'ペア' && Number(b.attendee_count) === 2) ? 2 : 1;
+  //   opts.pairAttendees（1|2）：答え合わせで billing の明細の人数を当てるときだけ（見込みでは渡さない＝人数を決めない）
+  const forced = opts && (opts.pairAttendees === 1 || opts.pairAttendees === 2) ? opts.pairAttendees : null;
+  out.att = (type === 'ペア' && (forced || Number(b.attendee_count)) === 2) ? 2 : 1;
   //   ★ペアで人数が1（台帳の人数の欄が空でも1になる）の行は、billing が説明欄・連名から人数を推定する。
   //     D1 には説明欄も連名（氏名）も無い＝同じ推定ができない → 金額を決めない（見込みと確定から外す・関門② 中4）
-  if (type === 'ペア' && out.att !== 2) { out.saleReason = out.rewardReason = 'pair_attendees_unknown'; return out; }
+  if (type === 'ペア' && out.att !== 2 && !forced) { out.saleReason = out.rewardReason = 'pair_attendees_unknown'; return out; }
   const trial = trialFeeFor(monthKey);
   if (type === 'レンタル') { out.sale = 0; out.reward = -RENTAL_FEE; return out; }
   if (type === 'HPB体験') { out.sale = HPB_TRIAL_PRICE; out.reward = trial; return out; }

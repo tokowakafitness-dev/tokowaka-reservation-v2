@@ -29,7 +29,7 @@ function win(opt) {
 const NOW = Date.UTC(2026, 11, 14, 5, 0);
 const MINE = { success: true, month: '2026-12', now: NOW,
   sessions: { state: 'ok', src: 'billing', updatedAt: NOW, done: 32, upcoming: 18, byType: { '通常': 20, 'モニター': 4, '体験': 3, 'HPB体験': 1, '振替': 2, 'ペア': 2 }, prevSameDay: 29 },
-  estimate: { state: 'ok', amount: 412000, doneAmount: 250000, unresolved: 2, unitFallback: 0 },
+  estimate: { state: 'ok', amount: 412000, doneAmount: 250000, unresolved: 2, unitFallback: 0, transferProvisional: 1 },
   closed: { state: 'ok', month: '2026-11', amount: 380000, closedAt: Date.UTC(2026, 11, 3, 1, 0) },
   members: { state: 'ok', count: 18, plus: 2, minus: 1 } };
 
@@ -56,6 +56,7 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   ok('前月同日との差', /前月同日 29\s+\(\+3\)/.test(root.textContent));
   const amt = est.querySelector('[data-num="amount"]');
   ok('確認中があるときは金額と同じ行に「確認中 2件は含まず」', amt && /〜¥412,000/.test(amt.textContent) && /確認中 2件は含まず/.test(amt.textContent), amt && amt.textContent);
+  ok('暫定の振替の数を見込みの金額の行に（関門② 2周目 4）', /暫定の振替 1件/.test(amt.textContent));
   ok('確認中があるときは見込みの札が確認中の色（num-chk）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff1cc/.test(SRC));
   ok('トレーナーには「全員」のタブを出さない', !root.querySelector('[data-num-tab="all"]') && !!root.querySelector('[data-num-tab="store"]'));
   root.querySelector('[data-num-tab="store"]').click(); await settle();
@@ -83,6 +84,7 @@ const MINE = { success: true, month: '2026-12', now: NOW,
 // ---- オーナー：全員のタブ ----
 {
   const ALL = { success: true, month: '2026-12', now: NOW, trainers: [{ trainerId: 't1', name: '<b>テスト</b>甲', sessions: { state: 'ok', done: 1, upcoming: 2 }, estimate: { state: 'ok', amount: 1000, unresolved: 0 }, closed: { state: 'ok', amount: 900 }, members: { count: 3 } },
+    { trainerId: 't2', name: 'テスト乙', sessions: { state: 'ok', done: 1, upcoming: 0 }, estimate: { state: 'ok', amount: 500, unresolved: 3 } },
     { trainerId: '?', name: '?', sessions: { state: 'ok', done: 2, upcoming: 0 } }], reconcile: [{ month_key: '2026-11', kind: 'reward', trainer_key: 't1', state: 'blocked', diff_yen: -500, amount_diff_n: 1, worker_only_n: 0, billing_only_n: 0, no_key_n: 0 }] };
   const { w, doc } = win({ owner: true, reply: (b) => (b.action === 'n_all' ? ALL : MINE) });
   w.NumbersUI.open('mine', MINE); await settle();
@@ -90,6 +92,10 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   const r1 = doc.querySelector('[data-tid="t1"]');
   ok('オーナーには全員のタブ・名前は文字として入る', r1 && r1.textContent.includes('<b>') && !r1.querySelector('b'));
   ok('担当不明の行', /担当不明/.test(doc.querySelector('[data-tid="?"]').textContent));
+  const er = doc.querySelector('[data-tid="t2"] [data-num="est-row"]');
+  ok('全員の一覧：確認中があれば同じ場所に「確認中 N件は含まず」・確認中の色（関門② 2周目 3）', er && er.classList.contains('num-chk') && /確認中 3件は含まず/.test(er.textContent), er && er.outerHTML);
+  const e1 = doc.querySelector('[data-tid="t1"] [data-num="est-row"]');
+  ok('全員の一覧：確認中0なら色も文言も無し', e1 && !e1.classList.contains('num-chk') && !/含まず/.test(e1.textContent));
   ok('答え合わせの差（オーナーだけ）', /差 ¥-500/.test(doc.querySelector('[data-num="reconcile"]').textContent));
 }
 // ---- 44px・配線 ----
