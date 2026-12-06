@@ -40,7 +40,8 @@ const PARTS = [
   'var _LB_CN_READY = null;',
   'var _LB_PUSH_LAST_MS = 0; var LB_PUSH_MIN_GAP_MS = 260;',
   ...['_lbCnReady', '_lbNormLang', '_lbFmtResvLabel', '_lbParseResvDate', '_lbOverlapsBusy', '_lbPushOnce', '_lbPushCode', '_lbPushBody',
-      'handleLineWebhook', '_lbVacIsPostbackSafe', '_lbReply', '_lbProp'].map((n) => pluck(LB, n)),
+      'handleLineWebhook', '_lbVacIsPostbackSafe', '_lbReply', '_lbProp',
+      '_lbHealOwnerIds', '_lbHealMail', '_lbAlertEmail', '_lbTruthy'].map((n) => pluck(LB, n)),
   pluck(CODE, 'warmupCache'), pluck(CODE, 'sanitizeCell'),
   VAC,
 ].join('\n');
@@ -122,10 +123,12 @@ function world(o = {}) {
   sheets.set('cancel_notes', makeSheet('cancel_notes', [CN_HEAD.slice()].concat(cancels), { readThrows: () => failing.cn }));
   sheets.set('nudge_log', makeSheet('nudge_log', [['送信日時', '種別', 'customer_id', '対象キー', '結果', '詳細']].concat(o.logRows || []),
     { readThrows: () => failing.log, insertThrows: () => failing.logInsert }));
+  if (o.owners) sheets.set('trainer_master', makeSheet('trainer_master', [['line_user_id', 'trainer_id', 'name', 'role', 'active', 'name_en']].concat(o.owners)));   // 設計88
   if (o.optout) sheets.set('vacancy_optout', makeSheet('vacancy_optout', [['customer_id', 'opted_out_at', 'via']].concat(o.optout.map((c) => [c, 1, 'postback'])), { readThrows: () => failing.optout }));
   if (failing.optoutAppend) sheets.set('vacancy_optout', makeSheet('vacancy_optout', [['customer_id', 'opted_out_at', 'via']], { appendThrows: () => true }));
   const props = new Map(Object.entries(Object.assign({ LINE_MESSAGING_TOKEN: 'tok', LB_SLOTS_READ_START: String(NOW - 60000), LINE_WEBHOOK_TOKEN: 'wh' }, o.props || {})));
   for (const [k, v] of [...props]) if (v === null) props.delete(k);
+  const mails = [];
   const fetches = [], replies = [], logs = [], calls = { options: 0, slots: 0, free: 0, gate: 0, meal: 0, warm: 0, retry: 0, b1: 0 };
   const lockState = { held: false, pushedWhileHeld: 0 };
   const b1Events = o.b1Events || [];
@@ -177,11 +180,13 @@ function world(o = {}) {
     _lbNotifyDeferDrain: () => {},
     _lbSs: () => ss,
     _lbSheet: (n) => sheets.get(n) || null,
+    GmailApp: { sendEmail: (to, subj, body) => { if (o.mailThrows) throw new Error('mail'); mails.push({ to, subj, body }); } },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.invalid' }) },
   };
   const ss = { getSheetByName: (n) => sheets.get(n) || null, insertSheet: (n) => { const s = makeSheet(n, []); sheets.set(n, s); return s; } };
   vm.createContext(ctx);
   vm.runInContext(PARTS, ctx);
-  return { ctx, clock, sheets, props, fetches, replies, logs, calls, lockState,
+  return { ctx, clock, sheets, props, fetches, replies, logs, calls, lockState, mails,
     tick: (wc) => ctx.lbVacancyTick(wc != null ? wc : clock.now),
     notice: () => { const s = sheets.get('vacancy_notice'); if (!s) return []; const h = s.data[0]; return s.data.slice(1).map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]]))); },
     log: () => sheets.get('nudge_log').data.slice(1) };
@@ -754,6 +759,79 @@ ok('V-19 お知らせの区画に newTrigger・everyMinutes・everyHours が無�
   }
   ok('V-22 予約確定は最初に _lbBookingGate を通す（お知らせもロックの中で通す）', core.indexOf('_lbBookingGate(') >= 0 && /var g = _lbBookingGate\(mb\.customerId, 'line'\);/.test(pluck(NUDGE, '_lbVacSendOne')));
   ok('V-22 締め切りは予約入口と同じ設定（_lbBookingCfg(SETTINGS)）', /_lbBookingDeadlineMs\(startMs, _lbBookingCfg\(SETTINGS\)\)/.test(pluck(NUDGE, '_lbVacDeadline')));
+}
+
+// ===== V-23 送った回をオーナーへ（設計88）=====
+{
+  const OWNERS = [['Uowner-0001', 'T0', 'オーナー 一', 'owner', true, ''], ['Uadmin-0002', 'T9', '管理 二', 'admin', true, ''], ['Uowner-0003', 'T8', 'オーナー 三', 'owner', false, '']];
+  const toOwner = (w) => w.fetches.filter((f) => f.to.indexOf('Uowner') === 0 || f.to.indexOf('Uadmin') === 0);
+  const toCust = (w) => w.fetches.filter((f) => f.to.indexOf('Utest') === 0);
+  const textOf = (f) => f.messages[0].text;
+  const w = world({ props: ON, owners: OWNERS });
+  w.tick();
+  const ow = toOwner(w);
+  ok('V-23 on で3名に送った回 → オーナー（owner かつ active）へ1通だけ・admin と active でない owner には送らない', ow.length === 1 && ow[0].to === 'Uowner-0001', JSON.stringify(ow.map((f) => f.to)));
+  ok('V-23 ★オーナーへの1通はお客様への送信の後', toCust(w).length === 3 && w.fetches.indexOf(ow[0]) === 3, JSON.stringify(w.fetches.map((f) => f.to.slice(0, 6))));
+  const tx = ow[0] ? textOf(ow[0]) : '';
+  ok('V-23 文：送りました・枠の日時・担当の trainer_id・届いた3／届かなかった0／不明0・合計3・版', /お客様へ送りました/.test(tx) && tx.indexOf(w.ctx._lbFmtResvLabel(new Date(S), 'ja')) >= 0 && /担当 T1）/.test(tx)
+    && /届いた：3名／届かなかった：0名／届いたか不明：0名/.test(tx) && /この枠で送った合計：3名（上限3名）/.test(tx) && /版 2026-12-07a/.test(tx), tx);
+  ok('V-23 ★文に氏名・LINE ID・顧客ID（下4桁も）が無い', !/テスト|太郎|Utest|C000|\*000|トレーナー 一/.test(tx), tx);
+  ok('V-23 オーナーへは文字だけ（Flex・ボタン無し）', ow[0] && ow[0].messages.length === 1 && ow[0].messages[0].type === 'text');
+  const o1 = JSON.parse(w.props.get('LB_VACANCY_OWNER') || 'null');
+  ok('V-23 記録 LB_VACANCY_OWNER（n=1・line=1）', o1 && o1.n === 1 && o1.line === 1 && o1.code === 'line_ok', JSON.stringify(o1));
+  ok('V-23 nudge_log にオーナー宛ての行を書かない', w.log().every((r) => r[2] !== 'T0' && String(r[1]) === 'nudge_vacancy'));
+  w.tick();
+  ok('V-23 終わった枠の次の tick では知らせない', toOwner(w).length === 1);
+  ok('V-23 作業依頼の状態に知らせた回の数', /オーナーへの知らせ: 知らせた回 1（LINE 1・メール 0・届かず 0）/.test(w.ctx.lbVacancyStatusText(14)), w.ctx.lbVacancyStatusText(14));
+}
+{
+  const OW = [['Uowner-0001', 'T0', 'オーナー 一', 'owner', true, '']];
+  const toOwner = (w) => w.fetches.filter((f) => f.to.indexOf('Uowner') === 0);
+  // list では知らせない
+  const wl = world({ props: LIST, owners: OW });
+  wl.tick();
+  ok('V-23 ★list（記録だけ）ではオーナーにも送らない', wl.fetches.length === 0 && wl.mails.length === 0 && !wl.props.has('LB_VACANCY_OWNER'));
+  // 送信を試みなかった回（候補0）では知らせない
+  const w0 = world({ props: ON, owners: OW, resvRows: visitsRows('C0001', 4) });
+  w0.tick();
+  ok('V-23 候補0（送信を試みない）回は知らせない', w0.fetches.length === 0 && w0.mails.length === 0, JSON.stringify(w0.notice()[0]));
+  // 失敗の回
+  const wf = world({ props: ON, owners: OW, pushCode: (to) => (to.indexOf('Utest') === 0 ? 400 : 200) });
+  wf.tick();
+  const tf = toOwner(wf).map((f) => f.messages[0].text);
+  ok('V-23 ★全員に届かなかった回も1通（送れませんでした・候補4人とも届かなかった）', tf.length === 1 && /送れませんでした/.test(tf[0]) && /届いた：0名／届かなかった：4名／届いたか不明：0名/.test(tf[0]), JSON.stringify(tf));
+  // 不明の回
+  const wu = world({ props: ON, owners: OW, pushThrows: (to) => to === 'Utest-c002' });
+  wu.tick();
+  const tu = toOwner(wu).map((f) => f.messages[0].text);
+  ok('V-23 届いたか不明の人がいた回：届いた2・不明1・合計3', tu.length === 1 && /届いた：2名／届かなかった：0名／届いたか不明：1名/.test(tu[0]) && /合計：3名/.test(tu[0]), JSON.stringify(tu));
+  // 宛先なし → メール
+  const wm = world({ props: ON });
+  wm.tick();
+  const om = JSON.parse(wm.props.get('LB_VACANCY_OWNER') || 'null');
+  ok('V-23 ★オーナーの表が無い → メール（_lbAlertEmail）で1通・記録 no_recipient_mail_ok', wm.mails.length === 1 && /届いた：3名/.test(wm.mails[0].body) && om && om.code === 'no_recipient_mail_ok' && om.mail === 1, JSON.stringify(om));
+  // LINE が届かない → メール
+  const wlf = world({ props: ON, owners: OW, pushCode: (to) => (to.indexOf('Uowner') === 0 ? 500 : 200) });
+  wlf.tick();
+  const ol = JSON.parse(wlf.props.get('LB_VACANCY_OWNER') || 'null');
+  ok('V-23 オーナーへの LINE が届かない → メール・line_fail_mail_ok', wlf.mails.length === 1 && ol.code === 'line_fail_mail_ok', JSON.stringify(ol));
+  ok('V-23 ★オーナーへの失敗は通知の積み直しに入れない（_lbPush を使わない）', !/_lbPush\(/.test(pluck(NUDGE, '_lbVacOwnerNotify')));
+  // どちらも届かない → fail を数え、お客様への記録は変わらない
+  const wx = world({ props: ON, mailThrows: true });
+  wx.tick();
+  const ox = JSON.parse(wx.props.get('LB_VACANCY_OWNER') || 'null');
+  ok('V-23 LINE もメールも届かない → fail に数える・お客様への記録は sent のまま', ox && ox.fail === 1 && ox.code === 'no_recipient_mail_fail' && wx.notice()[0].state === 'sent' && Number(wx.notice()[0].sent_n) === 3, JSON.stringify(ox));
+  // 続きの回（sent_partial）では前の回のぶんを二度知らせない
+  let budgetHit = false;
+  const wp = world({ props: ON, owners: OW });
+  const origPush = wp.ctx._lbPushOnce;
+  wp.ctx._lbVacSendOne = ((orig) => function (mb, c, tr, key, t0) { if (!budgetHit && wp.fetches.filter((f) => f.to.indexOf('Utest') === 0).length === 1) { budgetHit = true; return { stop: 'budget' }; } return orig(mb, c, tr, key, t0); })(wp.ctx._lbVacSendOne);
+  wp.tick();
+  wp.clock.now += 600000; wp.props.set('LB_SLOTS_READ_START', String(wp.clock.now - 60000));
+  wp.tick();
+  const tp = toOwner(wp).map((f) => f.messages[0].text);
+  ok('V-23 ★続きの回は「この回のぶん」だけ（1回目 届いた1・2回目 届いた2・合計3）', tp.length === 2 && /届いた：1名/.test(tp[0]) && /合計：1名/.test(tp[0]) && /届いた：2名/.test(tp[1]) && /合計：3名/.test(tp[1]), JSON.stringify(tp));
+  void origPush;
 }
 
 console.log(`\n空き枠のお知らせ（設計37 改訂5）: ${pass} 合格 / ${fail} 不合格`);

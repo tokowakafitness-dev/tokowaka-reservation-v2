@@ -1691,11 +1691,12 @@ function _lbNudgePreviewNamedText(nowMs) {
 //   ⑤ 判定できないものは送らない。倒れた理由は vacancy_notice の why・skip_json と LB_VACANCY_LAST に数える。
 //   ⑥ 文面に他の会員の行動（誰が・何人・理由）と名前を出さない。ログ・作業依頼には顧客IDの下4桁だけ。
 // ============================================================
-var LB_VACANCY_BUILD = '2026-11-26a 設計37 改訂5：過去の予約者へ自動（登録なし）・3日前以降・最大3名・空きました・受け取らないボタン';
+var LB_VACANCY_BUILD = '2026-12-07a 設計88：送った回ごとにオーナーへ LINE（枠・担当・届いた／届かなかった／不明の人数・氏名なし）／前版 2026-11-26a 設計37 改訂5：過去の予約者へ自動（登録なし）・3日前以降・最大3名・空きました・受け取らないボタン';
 
 var LB_VAC = {
   MODE_PROP: 'LB_VACANCY_MODE',
   LAST_PROP: 'LB_VACANCY_LAST',         // {at, result, n, build}（見張り・§5-13）
+  OWNER_PROP: 'LB_VACANCY_OWNER',       // オーナーへの知らせ {n, line, mail, fail, at, code}（設計88）
   LEASE_PROP: 'LB_VACANCY_LEASE',       // 同時に1本（期限 ms）
   READ_START_PROP: 'LB_SLOTS_READ_START', // buildAndCacheSlots が残す「カレンダーを読み始めた時刻」（§5-24）
   NUDGE_DONE_PROP: 'LB_NUDGE_DAILY_DONE',
@@ -2143,15 +2144,15 @@ function _lbVacProcess(mode, c, rec, nowMs, wcStartMs, t0, getShared) {
   //   ---- 送る（§5-23-4・5-24・5-25・関門② 1周目）----
   //   ★候補を順に1人ずつ確かめて送る。直前に外れた人（名簿・残数・ゲート）は飛ばして次の人へ＝下位の候補を塞がない。
   //     1枠3名に届くか、候補が尽きるか、止まる（予算・夜・ロック・判定できない）まで
-  var sent = 0, stop = '', stopAll = '', idx = 0, retry = 0;
+  var sent = 0, stop = '', stopAll = '', idx = 0, retry = 0, failedNow = 0, unknownNow = 0;   // ★この回の数（オーナーへの知らせ・設計88）
   //   下4桁が重なった別の人も飛ばす（送らない側）。60人分まで（セルを太らせない）
   function addTried(cid) { var t = String(rec.tried || ''); var mk = _lbNudgeMask(cid); if ((',' + t + ',').indexOf(',' + mk + ',') < 0 && t.split(',').length < 60) rec.tried = t ? t + ',' + mk : mk; }
   for (idx = 0; idx < cands.length; idx++) {
     if (Number(rec.sent_n || 0) >= LB_VAC.MAX_PER_SLOT) break;
     var r2 = _lbVacSendOne(cands[idx].m, c, trainer, key, t0);
     if (r2.sent) { sent++; rec.sent_n = Number(rec.sent_n || 0) + 1; }
-    else if (r2.failed) rec.failed_n = Number(rec.failed_n || 0) + 1;
-    else if (r2.unknown) { rec.unknown_n = Number(rec.unknown_n || 0) + 1; rec.sent_n = Number(rec.sent_n || 0) + 1; }
+    else if (r2.failed) { failedNow++; rec.failed_n = Number(rec.failed_n || 0) + 1; }
+    else if (r2.unknown) { unknownNow++; rec.unknown_n = Number(rec.unknown_n || 0) + 1; rec.sent_n = Number(rec.sent_n || 0) + 1; }
     if (r2.skip) bump(r2.skip);
     if (r2.done) addTried(cands[idx].m.customerId);   // 名簿・残数なし・ゲート＝この枠では次の回も外れる
     if (r2.retry) retry++;                              // 残数が判定できない＝後の回で確かめ直す
@@ -2165,7 +2166,55 @@ function _lbVacProcess(mode, c, rec, nowMs, wcStartMs, t0, getShared) {
   else if (stop) fin(total > 0 ? 'sent_partial' : 'wait', stop);   // night・frozen・budget・lock_busy・slot_unknown → 次の tick で続き
   else if (retry > 0) wait('remain_unknown', true);                // 判定できない人がいた → 後の回（6回まで）
   else fin(total > 0 ? 'sent' : 'no_target', total > 0 ? 'no_more' : 'no_candidate');   // 候補を全員確かめ終えた（§5-25-3）
+  //   ★送信を1回でも試みた回だけ、オーナーへ1通（設計88）。数はこの回の返り値だけ（累積は合計の行だけ）。例外を外へ出さない
+  if (sent + failedNow + unknownNow > 0) {
+    try { _lbVacOwnerNotify(S, c.trainerId, sent, failedNow, unknownNow, Number(rec.sent_n || 0)); } catch (eO) { Logger.log('空き枠のお知らせ：オーナーへの知らせで例外'); }
+  }
   return { sent: sent, stopAll: stopAll };
+}
+
+// ============================================================
+// 送った回をオーナーへ（設計88）。宛先は trainer_master の owner かつ active（I-H14 と同じ _lbHealOwnerIds）。
+//   _lbPush を使わない（失敗を通知の積み直しに入れない・I-H19 と同じ）。LINE が1通も届かなければメール。
+//   ★本文は固定の文と数・時刻・trainer_id だけ。氏名・LINE ID・顧客ID・応答本文・例外の文字列を入れない
+// ============================================================
+function _lbVacOwnerText(startMs, trainerId, sent, failed, unknown, total) {
+  return '【空き枠のお知らせ】' + (sent > 0 ? 'お客様へ送りました' : (unknown > 0 ? '送りました（届いたか不明）' : '送れませんでした')) + '\n'
+    + '枠：' + _lbFmtResvLabel(new Date(startMs), 'ja') + '〜（担当 ' + String(trainerId).replace(/[^\w-]/g, '').slice(0, 20) + '）\n'
+    + '届いた：' + sent + '名／届かなかった：' + failed + '名／届いたか不明：' + unknown + '名\n'
+    + 'この枠で送った合計：' + total + '名（上限' + LB_VAC.MAX_PER_SLOT + '名）\n'
+    + '版 ' + LB_VACANCY_BUILD.slice(0, 11);
+}
+function _lbVacOwnerNotify(startMs, trainerId, sent, failed, unknown, total) {
+  var text = _lbVacOwnerText(startMs, trainerId, sent, failed, unknown, total);
+  var code = 'failed', line = 0;
+  var rc = { ok: false, ids: [] };
+  try { rc = _lbHealOwnerIds(); } catch (e) { rc = { ok: false, ids: [] }; }
+  if (rc.ok && rc.ids.length) {
+    for (var k = 0; k < rc.ids.length; k++) {
+      var res = null;
+      try { res = _lbPushOnce(rc.ids[k], text, { purpose: 'owner_vacancy', noInlineRetry: true }); } catch (eP) { res = null; }
+      if (res && res.ok) line++;
+    }
+  }
+  if (line > 0) code = 'line_ok';
+  else {
+    var m = false;
+    try { m = _lbHealMail('【空き枠のお知らせ】送った回', text); } catch (eM) { m = false; }
+    code = (rc.ok && rc.ids.length ? 'line_fail_' : 'no_recipient_') + (m ? 'mail_ok' : 'mail_fail');
+  }
+  //   倒れた回数と母数（n＝知らせようとした回・fail＝LINE もメールも届かなかった回）
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var o = {}; try { o = JSON.parse(p.getProperty(LB_VAC.OWNER_PROP) || '{}') || {}; } catch (eJ) { o = {}; }
+    o.n = Number(o.n || 0) + 1;
+    if (code === 'line_ok') o.line = Number(o.line || 0) + 1;
+    else if (/mail_ok$/.test(code)) o.mail = Number(o.mail || 0) + 1;
+    else o.fail = Number(o.fail || 0) + 1;
+    o.at = Date.now(); o.code = code;
+    p.setProperty(LB_VAC.OWNER_PROP, JSON.stringify(o));
+  } catch (eS) { Logger.log('空き枠のお知らせ：オーナーへの知らせの記録を書けませんでした'); }
+  return code;
 }
 
 //   1人に送る（§5-23-4 の a〜h）。返り値 { sent | failed | unknown, skip, stop, stopAll }
@@ -2313,6 +2362,8 @@ function lbVacancyStatusText(days) {
              'モード: ' + _lbVacMode() + '／声かけ LB_REMIND_ON=' + (_lbProp('LB_REMIND_ON') === '1' ? '1' : '未設定') + '／声かけの完了の印: ' + (_lbProp(LB_VAC.NUDGE_DONE_PROP) || 'なし')];
   var last = null; try { last = JSON.parse(_lbProp(LB_VAC.LAST_PROP) || 'null'); } catch (e) { last = 'broken'; }
   out.push('最後に走った: ' + (last === 'broken' ? '記録が壊れている' : (last ? (Math.round((Date.now() - Number(last.at)) / 60000) + '分前・' + last.result + '・n=' + last.n + '・' + last.build) : 'なし')));
+  var ow = null; try { ow = JSON.parse(_lbProp(LB_VAC.OWNER_PROP) || 'null'); } catch (eO) { ow = 'broken'; }
+  out.push('オーナーへの知らせ: ' + (ow === 'broken' ? '記録が壊れている' : (ow ? ('知らせた回 ' + Number(ow.n || 0) + '（LINE ' + Number(ow.line || 0) + '・メール ' + Number(ow.mail || 0) + '・届かず ' + Number(ow.fail || 0) + '）・最後 ' + Math.round((Date.now() - Number(ow.at)) / 60000) + '分前 ' + String(ow.code || '').replace(/[^a-z_]/g, '')) : 'まだ無い')));
   var sh = _lbSheet(LB_VAC.NOTICE_SHEET);
   if (!sh || sh.getLastRow() < 2) { out.push('vacancy_notice: 行なし'); return out.join('\n'); }
   var v = sh.getRange(2, 1, sh.getLastRow() - 1, LB_VAC.NOTICE_HEAD.length).getValues(), from = Date.now() - d * 86400000;
