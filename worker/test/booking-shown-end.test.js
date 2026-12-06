@@ -5,7 +5,7 @@
 //   ② 予約確定の通知（_lbNotifyReservation を本物のまま）：お客様・トレーナー・振替＝13:55／体験＝今のまま／配線（体験の判定は押さえる時間と同じ）
 //   ③ 予約変更（changeReservationLine を本物のまま）：お客様・トレーナー＝13:55／体験の契約＝14:30 のまま／新しい予約に渡す契約種別は今のまま
 //   ④ 前日リマインド（sendLineReminders を本物のまま）：お客様・トレーナーの集約＝13:55／体験の契約＝14:00 のまま／契約が読めなくても送る
-//   ⑤ スタッフグループの体験予約の通知（コード.js）：押さえる90分の終了 − 5分
+//   ⑤ スタッフグループの体験予約の通知（コード.js）：体験は変えない＝押さえる90分の終了のまま
 //   ⑥ 押さえる時間は変えない：カレンダーの予定・台帳・重なり判定に表示の終了を流さない
 //   ⑦ LIFF（本番の liff/index.html を jsdom で）：開始時刻の選択・確認・完了・照合で入っていた＝〜13:55・送る中身は今と同じ
 //   ★値は架空（個人情報を書かない）
@@ -199,7 +199,7 @@ console.log('=== ⑤ スタッフグループの体験予約の通知 ===');
   const st = new Date(2026, 11, 7, 13), en90 = new Date(st.getTime() + 90 * 60000);
   try { ctx.sendLineReservationNotice({ customerName: 'テスト', customerPhone: '090-0000-0000' }, { name: '担当' }, st, en90); } catch (e) { /* 結果の記録の部品が無くても文は作られている */ }
   const txt = fetched.length ? JSON.stringify(fetched[0]) : '';
-  ok('⑤-1 押さえる90分の終了 − 5分（13:00〜14:25）', /13:00〜14:25/.test(txt), txt.slice(0, 200));
+  ok('⑤-1 ★体験は変えない：押さえる90分の終了のまま（13:00〜14:30）', /13:00〜14:30/.test(txt) && !/14:25/.test(txt), txt.slice(0, 200));
 }
 
 // ================= ⑥ =================
@@ -208,7 +208,7 @@ console.log('=== ⑥ 押さえる時間は変えない ===');
   const core = pluckFn(LB, '_lbReserveCoreImpl');
   ok('⑥-1 押さえる終了は SESSION_MINUTES／TRIAL_SESSION_MINUTES のまま', /var end = new Date\(start\.getTime\(\) \+ _sessMins \* 60000\);/.test(core) && /var _sessMins = [^;]*TRIAL_SESSION_MINUTES \|\| SETTINGS\.SESSION_MINUTES\) : SETTINGS\.SESSION_MINUTES;/.test(core));
   ok('⑥-2 カレンダーの予定は start, end（表示の終了ではない）', /calB1\.createEvent\(capTitle, start, end,/.test(core) && /createEvent\(_testPfx \+ '✅ ' [^\n]*start, end,/.test(core));
-  ok('⑥-3 _lbShownEndMs は定義＋表示の4か所だけ（確定・変更・リマインド・スタッフ通知）', (LB.match(/_lbShownEndMs\(/g) || []).length === 4 && (CODE.match(/_lbShownEndMs\(/g) || []).length === 1);
+  ok('⑥-3 _lbShownEndMs は定義＋表示の3か所だけ（確定・変更・リマインド）・体験のスタッフ通知（コード.js）では使わない', (LB.match(/_lbShownEndMs\(/g) || []).length === 4 && (CODE.match(/_lbShownEndMs\(/g) || []).length === 0);
   ok('⑥-4 SESSION_MINUTES は60・TRIAL は90のまま', /SESSION_MINUTES:\s+60,/.test(CODE) && /TRIAL_SESSION_MINUTES: 90,/.test(CODE));
   ok('⑥-5 LIFF の shownEnd は定義＋表示の4か所だけ（送る中身・枠の比較に使わない）', (HTML.match(/shownEnd\(/g) || []).length === 5);
 }
