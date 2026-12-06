@@ -57,7 +57,7 @@ console.log('=== ① 表示の関数 ===');
   ok('①-4 LIFF の shownEnd がある', !!liffFn);
   const l = {}; vm.createContext(l); vm.runInContext(liffFn ? liffFn[0] : '', l);
   ok('①-5 LIFF：14:00→13:55・10:00→09:55・00:00→23:55・9:30→09:25', l.shownEnd('14:00') === '13:55' && l.shownEnd('10:00') === '09:55' && l.shownEnd('00:00') === '23:55' && l.shownEnd('9:30') === '09:25');
-  ok('①-6 LIFF：形が違えばそのまま', l.shownEnd('') === '' && l.shownEnd(undefined) === undefined && l.shownEnd('abc') === 'abc');
+  ok('①-6 LIFF：形が違えばそのまま', l.shownEnd('') === '' && l.shownEnd(undefined) === undefined && l.shownEnd('abc') === 'abc' && l.shownEnd('24:00') === '24:00' && l.shownEnd('9:99') === '9:99');
 }
 
 // ================= ② =================
@@ -208,9 +208,9 @@ console.log('=== ⑥ 押さえる時間は変えない ===');
   const core = pluckFn(LB, '_lbReserveCoreImpl');
   ok('⑥-1 押さえる終了は SESSION_MINUTES／TRIAL_SESSION_MINUTES のまま', /var end = new Date\(start\.getTime\(\) \+ _sessMins \* 60000\);/.test(core) && /var _sessMins = [^;]*TRIAL_SESSION_MINUTES \|\| SETTINGS\.SESSION_MINUTES\) : SETTINGS\.SESSION_MINUTES;/.test(core));
   ok('⑥-2 カレンダーの予定は start, end（表示の終了ではない）', /calB1\.createEvent\(capTitle, start, end,/.test(core) && /createEvent\(_testPfx \+ '✅ ' [^\n]*start, end,/.test(core));
-  ok('⑥-3 _lbShownEndMs は表示の4か所だけ（確定・変更・リマインド・スタッフ通知）', (LB.match(/_lbShownEndMs\(/g) || []).length === 4 && (CODE.match(/_lbShownEndMs\(/g) || []).length === 1);
+  ok('⑥-3 _lbShownEndMs は定義＋表示の4か所だけ（確定・変更・リマインド・スタッフ通知）', (LB.match(/_lbShownEndMs\(/g) || []).length === 4 && (CODE.match(/_lbShownEndMs\(/g) || []).length === 1);
   ok('⑥-4 SESSION_MINUTES は60・TRIAL は90のまま', /SESSION_MINUTES:\s+60,/.test(CODE) && /TRIAL_SESSION_MINUTES: 90,/.test(CODE));
-  ok('⑥-5 LIFF の shownEnd は表示の4か所だけ（送る中身・枠の比較に使わない）', (HTML.match(/shownEnd\(/g) || []).length === 5);
+  ok('⑥-5 LIFF の shownEnd は定義＋表示の4か所だけ（送る中身・枠の比較に使わない）', (HTML.match(/shownEnd\(/g) || []).length === 5);
 }
 
 // ================= ⑦ LIFF =================

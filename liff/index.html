@@ -883,7 +883,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   形が "HH:MM" でなければそのまま返す
   var SHOWN_END_TRIM_MIN = 5;
   function shownEnd(hhmm){
-    var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm == null ? '' : hhmm));
+    var m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(hhmm == null ? '' : hhmm));
     if (!m) return hhmm;
     var x = (Number(m[1]) * 60 + Number(m[2]) - SHOWN_END_TRIM_MIN + 1440) % 1440;
     return ('0' + Math.floor(x / 60)).slice(-2) + ':' + ('0' + (x % 60)).slice(-2);
