@@ -108,7 +108,7 @@ function world({ actor, assigned = 'T1' } = {}) {
   vm.createContext(ctx);
   vm.runInContext(writeLockSrc(LB) + pluckVar(LB, 'LB_WP') + pluckVar(LB, 'LB_WP_CODES') + 'var _LB_WP = null;\n'
     + ['_lbWpStart', '_lbWpMark', '_lbWpCode', '_lbWpRow', '_lbWpStagesOf', '_lbWpValidRow', '_lbIsOwnerRole', '_lbIsFreeCancelWindow',
-       'changeReservationLine', '_lbTrainerRemainText'].map((n) => pluckFn(LB, n)).join('\n'), ctx);
+       'changeReservationLine', '_lbTrainerRemainText', '_lbShownEndMs'].map((n) => pluckFn(LB, n)).join('\n') + pluckVar(LB, 'LB_SHOWN_END_TRIM_MIN'), ctx);
   return { ctx, log, row, adv: (ms) => { nowMs += ms; } };
 }
 console.log('=== ② 変更の段 ===');
