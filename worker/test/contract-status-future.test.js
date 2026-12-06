@@ -53,7 +53,7 @@ function run(members, contractsByCid) {
     _lbContractRowsAll: (name, phone, fresh, cid) => contractsByCid[cid] || [],
   };
   vm.createContext(ctx);
-  vm.runInContext(MAP_COL_SRC + '\n' + pluckFn(LB, '_lbContractEndOfDayMs') + '\n' + pluckFn(LB, 'syncContractStatus'), ctx);
+  vm.runInContext(MAP_COL_SRC + '\n' + pluckFn(LB, '_lbContractEndOfDayMs') + '\n' + pluckFn(LB, '_lbContractWantStat') + '\n' + pluckFn(LB, 'syncContractStatus'), ctx);
   const res = ctx.syncContractStatus();
   return { res, writes, members };
 }
