@@ -84,7 +84,7 @@ async function openBody(o) { const w = boot(o); w.KarteUI.open('C1', 'テスト 
 const rowKeys = (w) => [...R(w).querySelectorAll('.k-bhrow')].map((x) => x.getAttribute('data-k'));
 const row = (w, k) => R(w).querySelector('.k-bhrow[data-k="' + k + '"]');
 const chip = (w, k) => R(w).querySelector('.k-bhchip[data-k="' + k + '"]');
-const hv = (w, k) => row(w, k).querySelector('.k-bhhv').textContent;
+const hv = (w, k) => [...row(w, k).querySelector('.k-bhhv').children].map((x) => x.textContent).join(' ');   // 左の列は2行（日付／値）
 const labs = (w, k) => [...row(w, k || 'w').querySelectorAll('line[data-lab]')].map((x) => ({ d: x.getAttribute('data-lab'), x: Number(x.getAttribute('x1')) }));
 function pointer(w, target, type, clientX, pointerType) {
   const ev = new w.MouseEvent(type, { bubbles: true, clientX: clientX || 0 });
@@ -245,12 +245,25 @@ await labelCheck('スマホ幅');
   const lf = row(w, 'fat').querySelector('.k-bhline'), lp = row(w, 'pbf').querySelector('.k-bhline');
   ok('H9a ★線の色が違う', lf.getAttribute('stroke') !== lp.getAttribute('stroke'), lf.getAttribute('stroke') + ' / ' + lp.getAttribute('stroke'));
   ok('H9b ★線の形が違う', lf.getAttribute('stroke-dasharray') !== lp.getAttribute('stroke-dasharray'));
-  ok('H9c 点の形が違う', row(w, 'fat').querySelector('[data-src]').tagName !== row(w, 'pbf').querySelector('[data-src]').tagName || row(w, 'fat').querySelector('[data-src]').getAttribute('points') !== null && row(w, 'pbf').querySelector('[data-src]').tagName === 'rect');
+  ok('H9c 点の形が違う（体脂肪量＝多角形・体脂肪率＝四角）', row(w, 'fat').querySelector('[data-src]').tagName === 'polygon' && row(w, 'pbf').querySelector('[data-src]').tagName === 'rect');
 }
 
 // ================================================================ H10 片手：チップの高さ
 {
-  ok('H10a チップは 44px', /\.k-bhchip\{[^}]*min-height:44px/.test(SRC));
+  { const w = await openBody(); ok('H10a チップは 44px（描いた要素の計算した値）', w.getComputedStyle(chip(w, 'w')).minHeight === '44px', w.getComputedStyle(chip(w, 'w')).minHeight); }
+  { const w = await openBody(); ok('H10c ★左の値は2行（日付／値）＝80px の列に収まる', row(w, 'w').querySelector('.k-bhhv').children.length === 2 && row(w, 'w').querySelector('.k-bhval').textContent === '69.0 ●'); }
+  {
+    //   右→左のスワイプ（karte.js の onTouchStart/onTouchEnd・history.forward）を、左の値の列と、比べるために履歴の外（見立てのカード）から通す
+    const w = await openBody(); let fw = 0; w.history.forward = () => { fw++; };
+    const swipeOn = (t) => {
+      const st = new w.Event('touchstart', { bubbles: true }); st.touches = [{ clientX: 200, clientY: 300 }]; t.dispatchEvent(st);
+      const en = new w.Event('touchend', { bubbles: true }); en.changedTouches = [{ clientX: 60, clientY: 302 }]; t.dispatchEvent(en);
+    };
+    swipeOn(row(w, 'w').querySelector('.k-bhlab'));
+    const onLab = fw;
+    swipeOn(R(w).querySelector('.k-bh').closest('.k-card').previousElementSibling || R(w).querySelector('.k-sub'));
+    ok('H10d ★履歴の左の列から横になぞっても画面は進まない・戻らない（外では進む＝検査が飾りでない）', onLab === 0 && fw === 1, onLab + ' / ' + fw);
+  }
   ok('H10b 期間の切り替えは既存の 44px の k-seg', !!(await openBody()).document.querySelector('.k-bh .k-seg'));
 }
 

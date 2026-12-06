@@ -478,6 +478,7 @@
     '#karteRoot .k-bhlab{font-size:12px;color:var(--k-sub);line-height:1.3;padding-right:4px;min-width:0;}',
     '#karteRoot .k-bhnm{display:flex;align-items:center;gap:4px;color:var(--k-ink);font-weight:700;white-space:nowrap;}',
     '#karteRoot .k-bhhv{font-variant-numeric:tabular-nums;color:var(--k-ink);min-height:16px;white-space:nowrap;}',
+    '#karteRoot .k-bhval{font-weight:700;}',
     '#karteRoot .k-bhcw{position:relative;touch-action:pan-y;min-width:0;}',
     '#karteRoot .k-bhcw svg{display:block;width:100%;height:auto;overflow:visible;}',
     '#karteRoot .k-bhdates{display:grid;grid-template-columns:80px minmax(0,1fr);}',
@@ -852,8 +853,9 @@
     if (kb.on || !e.touches || e.touches.length !== 1) { swipe = null; return; }
     var t = e.touches[0], tg = e.target;
     //   左端20pxは端末（iPhone）の戻るに任せる。入力欄・横に並ぶ選択肢・グラフ・セットの行の上では反応しない
+    //   設計87：体成分の履歴（.k-bh）の上でも反応しない（左の名前・値の列から横になぞっても戻らない）
     //   設計79：種目とセットの行（.k-sw＝左へ滑らせて消す）・切り替えの検索・休憩の帯・元に戻すの上でも反応しない（行の削除と取り合わない）
-    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo'))) { swipe = null; return; }
+    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo,.k-bh'))) { swipe = null; return; }
     swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
   }
   function onTouchEnd(e) {
@@ -1575,7 +1577,7 @@
       box.innerHTML = ''; notes.innerHTML = '';
       Array.prototype.forEach.call(seg.children, function (b, i) { b.className = [30, 90, 0][i] === bhState.days ? 'on' : ''; });
       var since = bhState.days ? new Date(Date.now() + 9 * 3600000 - bhState.days * BH_DAY).toISOString().slice(0, 10) : '0000';
-      var inP = (rows || []).filter(function (x) { return x && x.d >= since; }).slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+      var inP = (rows || []).filter(function (x) { return x && x.d >= since && isFinite(Date.parse(x.d)); }).slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; });
       var keys = BH_ORDER.filter(function (k) { return bhState.sel.indexOf(k) >= 0; });
       var A = keys.map(function (k) {
         var map = {}, pts = [];
@@ -1591,11 +1593,13 @@
       function X(t) { return L + (PW - L - R) * (t - t0) / (t1 - t0); }
       var lab = bhPickLabels(dates, isI, X, BH_LABEL_GAP, BH_LABEL_MAX);
       var rowsP = [];
+      //   左の列（80px）に収まるよう、日付と値を2行に分ける（「最新 11/29」／「69.0 ●」）
+      function setHv(hv, top, val) { hv.innerHTML = ''; if (top) hv.appendChild(el('div', { text: top })); hv.appendChild(el('div', { class: 'k-bhval', text: val })); }
       function sync(d) {
         rowsP.forEach(function (P) {
-          if (!d) { P.hl.setAttribute('opacity', 0); P.hv.textContent = P.def; return; }
+          if (!d) { P.hl.setAttribute('opacity', 0); setHv(P.hv, P.def[0], P.def[1]); return; }
           var x = X(Date.parse(d)); P.hl.setAttribute('x1', x.toFixed(1)); P.hl.setAttribute('x2', x.toFixed(1)); P.hl.setAttribute('opacity', 0.5);
-          var p = P.a.map[d]; P.hv.textContent = md(d) + ' ' + (p ? bhFmt(p.v) + (p.src === 'i' ? ' ○' : ' ●') : '—');
+          var p = P.a.map[d]; setHv(P.hv, md(d), p ? bhFmt(p.v) + (p.src === 'i' ? ' ○' : ' ●') : '—');
         });
       }
       function nearest(t) { var best = null, bd = Infinity; dates.forEach(function (d) { var x = Math.abs(Date.parse(d) - t); if (x < bd) { bd = x; best = d; } }); return best; }
@@ -1607,7 +1611,7 @@
         box.appendChild(el('div', { class: 'k-bhrow', 'data-k': a.k }, [lab0, wrap]));
         var s = sv('svg', { viewBox: '0 0 ' + PW + ' ' + H, width: '100%', role: 'img', 'aria-label': a.m.name + 'の履歴' });
         lab.forEach(function (d) { var x = X(Date.parse(d)).toFixed(1); s.appendChild(sv('line', { x1: x, x2: x, y1: 2, y2: H, stroke: '#e3e1db', 'stroke-width': 1, 'stroke-dasharray': '2 3', 'data-lab': d })); });
-        if (!a.pts.length) { hv.textContent = '—'; wrap.appendChild(s); wrap.appendChild(el('div', { class: 'k-bhnote', text: 'この期間の記録はありません' })); return; }
+        if (!a.pts.length) { setHv(hv, '', '—'); wrap.appendChild(s); wrap.appendChild(el('div', { class: 'k-bhnote', text: 'この期間の記録はありません' })); return; }
         var vals = a.pts.map(function (p) { return p.v; });
         var gp = a.k === 'w' ? bhGoalClip(goal, t0, t1) : null;
         if (gp) gp.forEach(function (g) { vals.push(g.v); });
@@ -1625,8 +1629,8 @@
         s.appendChild(hl);
         wrap.appendChild(s);
         var lp = a.pts[a.pts.length - 1];
-        var P = { a: a, hl: hl, hv: hv, def: '最新 ' + md(lp.d) + ' ' + bhFmt(lp.v) + (lp.src === 'i' ? ' ○' : ' ●') };
-        hv.textContent = P.def; rowsP.push(P);
+        var P = { a: a, hl: hl, hv: hv, def: ['最新 ' + md(lp.d), bhFmt(lp.v) + (lp.src === 'i' ? ' ○' : ' ●')] };
+        setHv(hv, P.def[0], P.def[1]); rowsP.push(P);
         //   なぞる：一番近い「測った日」へ吸着して全部の行へ。マウスは離れたら戻す・指は離しても残す（片手で読める）
         function mv(ev) {
           var rc = s.getBoundingClientRect(); if (!rc.width) return;
