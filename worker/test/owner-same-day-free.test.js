@@ -78,7 +78,7 @@ function world({ actor, start, channel = 'line', maySee = true }) {
   };
   vm.createContext(ctx);
   vm.runInContext(writeLockSrc(LB) + [(LB.match(/^var LB_CXL_[A-Z_]+ = [^\n]+$/gm) || []).join('\n'), pluck(LB, '_lbIsOwnerRole'), pluck(LB, '_lbIsFreeCancelWindow'), pluck(LB, 'cancelReservationLine'), pluck(LB, 'changeReservationLine'),
-    pluck(LB, '_lbCxlExpect'), pluck(LB, '_lbCxlNormText'), pluck(LB, '_lbCxlNormalize'), pluck(LB, '_lbCxlLogErr'), pluck(LB, '_lbCxlAfter')].join('\n'), ctx);
+    pluck(LB, '_lbCxlExpect'), pluck(LB, '_lbCxlNormText'), pluck(LB, '_lbCxlNormalize'), pluck(LB, '_lbCxlLogErr'), pluck(LB, '_lbCxlAfter'), pluck(LB, '_lbShownEndMs'), (LB.match(/^var LB_SHOWN_END_TRIM_MIN = [^\n]+$/m) || [''])[0]].join('\n'), ctx);
   return { ctx, log, row };
 }
 
