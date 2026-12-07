@@ -16,7 +16,7 @@
 import { canSeeCustomer } from '../perms.js';
 import { synthesizeBody, pickGoalLine } from '../lib/body-series.js';
 import { normalizeHearing, normalizePainMap, normalizeReasons, normalizeTag, parseJsonCol, has, HEARING_REVISION_SQL } from '../lib/karte-hearing.js';
-import { buildMemberKarte, bestAllQuery } from '../lib/member-karte.js';
+import { buildMemberKarte, bestAllQuery, e1rm, exerciseSeries, exerciseDoneDays } from '../lib/member-karte.js';
 import { setNoteMemberNow } from '../lib/member-set-remark.js';   // 設計78
 import { EXERCISE_LIMITS, normalizeExerciseName, normalizePart } from '../lib/karte-exercises.js';
 import { readRecRow, recConsentValid, readHealthCurAnswer } from './member-consent.js';
@@ -190,14 +190,8 @@ async function sha256(s) {
 }
 function newId() { return crypto.randomUUID(); }
 
-// 推定1RM（Epley）。回数1は重量そのもの・13回以上は出さない・重量0は0
-export function e1rm(weight, reps) {
-  const w = Number(weight), r = Number(reps);
-  if (!(w >= 0) || !(r >= 1)) return null;
-  if (r > 12) return null;
-  if (r === 1) return Math.round(w * 10) / 10;
-  return Math.round(w * (1 + r / 30) * 10) / 10;
-}
+// 推定1RM（Epley）：式は member-karte.js の1か所（設計91・会員の推移と同じ式）。ここは今までの名前で出し直すだけ
+export { e1rm };
 
 // ---------------------------------------------------------------- 閲覧の範囲
 /** 共有の範囲：トレーナー・オーナーで、顧客が実在する */
@@ -1927,62 +1921,15 @@ export async function trainingAggregates(env, cid, L = PAST_LIMITS, boundary = w
     out.bestAll = rows.slice(0, L.BEST_TRAINER).map((b) => ({ exercise: b.exercise, w: b.weight_kg, r: b.reps, d: b.session_date }));
     out.agg.best = rows.length > L.BEST_TRAINER ? 'truncated' : 'ok';
   } catch (_) { out.bestAll = null; out.agg.best = 'unavailable'; }
+  //   設計91：推移の材料は member-karte.js の exerciseSeries・exerciseDoneDays（会員の推移と同じ関数・I-M13）。try の範囲と失敗の値は今まで（設計90）と同じ
   try {
-    const N = L.SERIES_SESSIONS;
-    const ss = await env.DB.prepare(
-      `SELECT session_date FROM karte_tr_sessions WHERE customer_id = ? AND deleted_at IS NULL
-        ORDER BY session_date DESC, created_at DESC, session_id DESC LIMIT ${N + 1}`
-    ).bind(cid).all();
-    const rows = (ss && ss.results) || [];
-    let fromDay = null, truncated = false;
-    if (rows.length > N) {
-      truncated = true;
-      const cut = rows[N - 1].session_date;
-      if (rows[N].session_date === cut) {
-        //   N件目の日は上限の外にもある＝その日を丸ごと外す。外した後の最も古い日から
-        const kept = rows.slice(0, N).filter((x) => x.session_date !== cut);
-        fromDay = kept.length ? kept[kept.length - 1].session_date : null;
-      } else fromDay = cut;
-    } else fromDay = rows.length ? rows[rows.length - 1].session_date : null;
-    const series = [];
-    if (fromDay) {
-      //   ★採る session＝その会員の生きた session のうち fromDay 以後（打ち切った日を含まない＝含めた日は全セットから）
-      //   設計90：★DISTINCT を付けない（同じ重さ×回数のセットが潰れると総挙上量が減る・I-EH4）。set_ext は set_id が主キー＝JOIN で行は増えない
-      //     ドロップは別の表（karte_tr_drops）＝入らない。補助は reps（自分で挙げた回数）のまま
-      const st = await env.DB.prepare(
-        `SELECT s.session_date, t.exercise, t.weight_kg, t.reps
-           FROM karte_tr_sets t JOIN karte_tr_sessions s ON s.session_id = t.session_id
-           LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
-          WHERE s.customer_id = ? AND s.deleted_at IS NULL AND e.forced IS NULL AND s.session_date >= ?`
-      ).bind(cid, fromDay).all();
-      const day = new Map();
-      for (const x of ((st && st.results) || [])) {
-        const w = Number(x.weight_kg), r = Number(x.reps);
-        if (!(w >= 0) || !(r >= 1)) continue;
-        const v = e1rm(w, r);
-        const k = x.session_date + '\u0000' + x.exercise;
-        let p = day.get(k);
-        if (!p) { p = { d: x.session_date, exercise: x.exercise, e1rm: null, w, r, vol: 0 }; day.set(k, p); }
-        //   e1rm：その日の最大（今と同じ・13回以上は null）。w・r：重さ最大→同じなら回数最大（自己ベストの並び）。vol：Σ重さ×回数
-        if (v != null && (p.e1rm == null || v > p.e1rm)) p.e1rm = v;
-        if (w > p.w || (w === p.w && r > p.r)) { p.w = w; p.r = r; }
-        p.vol += w * r;
-      }
-      for (const v of day.values()) { v.vol = Math.round(v.vol * 10) / 10; series.push(v); }
-      series.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.exercise < b.exercise ? -1 : a.exercise > b.exercise ? 1 : 0)));
-    }
-    out.seriesAll = series; out.seriesFrom = fromDay; out.agg.series = truncated ? 'truncated' : 'ok';
+    const x = await exerciseSeries(env.DB, cid, L.SERIES_SESSIONS);
+    out.seriesAll = x.series; out.seriesFrom = x.from; out.agg.series = x.truncated ? 'truncated' : 'ok';
   } catch (_) { out.seriesAll = null; out.seriesFrom = null; out.agg.series = 'unavailable'; }
   //   設計90：数字の無い種目（実施のみ）の日。範囲は seriesAll と同じ（seriesFrom 以後・日単位）。日×種目で1つ
   try {
     if (out.seriesAll && out.seriesFrom) {
-      const r = await env.DB.prepare(
-        `SELECT DISTINCT s.session_date AS d, x.exercise AS exercise
-           FROM karte_tr_exercises x JOIN karte_tr_sessions s ON s.session_id = x.session_id
-          WHERE s.customer_id = ? AND s.deleted_at IS NULL AND x.done_only = 1 AND s.session_date >= ?
-          ORDER BY s.session_date, x.exercise`
-      ).bind(cid, out.seriesFrom).all();
-      out.doneAll = ((r && r.results) || []).map((x) => ({ d: x.d, exercise: x.exercise }));
+      out.doneAll = await exerciseDoneDays(env.DB, cid, out.seriesFrom);
       out.agg.done = 'ok';
     } else if (out.seriesAll) { out.doneAll = []; out.agg.done = 'ok'; }
     else { out.doneAll = null; out.agg.done = 'unavailable'; }

@@ -60,7 +60,10 @@ const KARTE = {
     sessions: [
       { date: '2026-10-25', items: [{ exercise: 'スクワット', sets: [{ setNo: 1, weight: 40, reps: 10 }] }], tags: ['下半身'] },
       { date: '2026-11-01', items: [{ exercise: EVIL + 'スクワット', sets: [{ setNo: 1, weight: 50, reps: 10 }, { setNo: 2, weight: 50, reps: 8 }] }, { exercise: 'ラットプルダウン', sets: [{ setNo: 1, weight: 30, reps: 12 }] }], tags: ['全身', EVIL + '背中'] }],
-    best: [{ exercise: 'スクワット', weight: 40, reps: 10, date: '2026-10-25' }] },
+    best: [{ exercise: 'スクワット', weight: 40, reps: 10, date: '2026-10-25' }],
+    //   設計91：種目ごとの推移の材料（Worker の history・トレーナーの seriesAll と同じ関数）
+    history: { series: [{ d: '2026-10-25', exercise: 'スクワット', w: 40, r: 10, vol: 400, e1rm: 53.3 }, { d: '2026-11-01', exercise: EVIL + 'スクワット', w: 50, r: 10, vol: 900, e1rm: 66.7 }, { d: '2026-11-01', exercise: 'ラットプルダウン', w: 30, r: 12, vol: 360, e1rm: 42 }],
+      from: '2026-10-25', state: 'ok', done: [], parts: {} } },
   notes: [
     { date: '2026-11-02', message: null, todo: [], trainerName: '一郎' },   // タグだけの枚（会員には出さない）
     { date: '2026-11-01', message: EVIL + 'しゃがめていました', todo: ['ストレッチ 2分', EVIL + '7000歩'], trainerName: EVIL + '一郎' },
@@ -131,8 +134,8 @@ for (const [label, res] of [['無い', HOME], ['false', Object.assign({}, HOME, 
   tab(w, 'training').click(); await settle();
   const tt = $(w, 'mkBody').textContent;
   ok('2-6 トレーニング：前回（新しい日）・種目数とセット数・重さ×回数・種目ごとの推移・日別', tt.includes('前回（11/1）') && tt.includes('2種目・3セット') && tt.includes('50kg × 10・8') && tt.includes('種目ごとの推移') && tt.includes('日別の記録'), tt);
-  [...$(w, 'mkBody').querySelectorAll('.mk-pill')].find((b) => b.textContent === 'スクワット').click(); await settle();
-  ok('2-6b 種目を選ぶと推移と自己ベスト（その種目の）', $(w, 'mkBody').querySelector('.mk-pill.on').textContent === 'スクワット' && $(w, 'mkBody').textContent.includes('自己ベスト40kg × 10（10/25）') && !!$(w, 'mkBody').querySelector('svg.mk-chart'), $(w, 'mkBody').textContent);
+  const ehc = $(w, 'mkBody').querySelector('.mk-eh');
+  ok('2-6b 種目ごとの推移は history から1行1種目（設計91）：すべて＝全身の行＋直近の回（11/1）の2種目', !!ehc && !!ehc.querySelector('.mk-bhrow.agg[data-ex="*body"]') && !!ehc.querySelector('.mk-bhrow[data-ex="ラットプルダウン"]') && !!ehc.querySelector('.mk-bhrow[data-ex="' + EVIL.replace(/"/g, '\\"') + 'スクワット"]') && !ehc.querySelector('.mk-bhrow[data-ex="スクワット"]'), ehc && ehc.textContent);
   ok('2-7 ★種目名・タグは文字として', !$(w, 'mkBody').querySelector('img') && tt.includes(EVIL + 'スクワット') && tt.includes(EVIL + '背中') && !w.pwned);
   const day = $(w, 'mkBody').querySelectorAll('.mk-day');
   ok('2-8 日別の行は押すと開く（最初は閉じている・44px）', day.length === 2 && day[0].getAttribute('aria-expanded') === 'false' && /\.mk-day \{[^}]*min-height:44px/.test(STYLE));
@@ -525,13 +528,15 @@ const PREV = Object.assign({}, KARTE, { notes: [
 {
   const BW = JSON.parse(JSON.stringify(KARTE));
   BW.training = { sessions: [{ date: '2026-11-01', items: [{ exercise: 'ディップス', sets: [{ setNo: 1, weight: 0, reps: 12 }, { setNo: 2, weight: 0, reps: 10 }] }, { exercise: 'チンニング', sets: [{ setNo: 1, weight: 0, reps: 8 }, { setNo: 2, weight: 5, reps: 6 }] }], tags: [] }],
-    best: [{ exercise: 'ディップス', weight: 0, reps: 12, date: '2026-11-01' }] };
+    best: [{ exercise: 'ディップス', weight: 0, reps: 12, date: '2026-11-01' }],
+    history: { series: [{ d: '2026-11-01', exercise: 'ディップス', w: 0, r: 12, vol: 0, e1rm: 0 }, { d: '2026-11-01', exercise: 'チンニング', w: 5, r: 6, vol: 30, e1rm: 6 }], from: '2026-11-01', state: 'ok', done: [], parts: {} } };
   for (const [lang, word] of [['ja', '自重'], ['en', 'Bodyweight']]) {
     const w = boot({ bootRes: KON, lang, fetch: () => BW }); await settle();
     tab(w, 'training').click(); await settle();
     const tt = $(w, 'mkBody').textContent;
     ok('9-1 ★会員のトレーニング：重量0は「' + word + '」（前回・混ざるときも）・0kg と出さない（' + lang + '）', tt.includes(word + ' × 12・10') && tt.includes(word + '×8・5kg×6') && !tt.includes('0kg'), tt.slice(0, 300));
-    ok('9-2 自己ベストも「' + word + '」・自重だけの種目は推移の線を出さない（' + lang + '）', tt.includes(word + ' × 12') && !$(w, 'mkBody').querySelector('svg.mk-chart'), tt.slice(0, 300));
+    const dip = $(w, 'mkBody').querySelector('.mk-eh .mk-bhrow[data-ex="ディップス"]');
+    ok('9-2 自重だけの種目の推移は回数（×12・' + (lang === 'en' ? 'reps (bodyweight)' : '回・自重') + '）・0kg と出さない（設計91）（' + lang + '）', !!dip && dip.textContent.includes('×12') && dip.textContent.includes(lang === 'en' ? 'reps (bodyweight)' : '回・自重') && !dip.textContent.includes('0kg'), dip && dip.textContent);
   }
 }
 
@@ -547,7 +552,10 @@ const PREV = Object.assign({}, KARTE, { notes: [
       { exercise: '腸腰筋ストレッチ', sets: [], done: true },
       { exercise: 'スクワット', sets: [{ setNo: 1, weight: 60, reps: 10, assist: null }] },
       { exercise: 'スクワット', sets: [{ setNo: 1, weight: 50, reps: 8, assist: null }] }], tags: [] }],
-    best: [{ exercise: 'スクワット', weight: 60, reps: 10, date: '2026-11-03' }] };
+    best: [{ exercise: 'スクワット', weight: 60, reps: 10, date: '2026-11-03' }],
+    history: { series: [{ d: '2026-10-25', exercise: 'スクワット', w: 55, r: 10, vol: 550, e1rm: 73.3 }, { d: '2026-11-03', exercise: 'スクワット', w: 60, r: 10, vol: 1000, e1rm: 80 },
+      { d: '2026-11-03', exercise: 'ヒップリフト', w: 50, r: 10, vol: 500, e1rm: 66.7 }, { d: '2026-11-03', exercise: 'フロアアブ', w: 10, r: 10, vol: 100, e1rm: 13.3 }],
+      from: '2026-10-25', state: 'ok', done: [{ d: '2026-11-03', exercise: '腸腰筋ストレッチ' }], parts: {} } };
   const L = { ja: ['+補助5回', 'ドロップ', '実施', '5種目・4セット'], en: ['+5 assisted', 'Drop set', 'Done', '5 exercises · 4 sets'], zh: ['+辅助5次', '递减组', '已完成', '5个动作・4组'], 'zh-Hant': ['+輔助5次', '遞減組', '已完成', '5個動作・4組'] };
   for (const [lang, [as, dr, dn, cnt]] of Object.entries(L)) {
     const w = boot({ bootRes: KON, lang, fetch: () => X }); await settle();
@@ -567,10 +575,11 @@ const PREV = Object.assign({}, KARTE, { notes: [
   const w = boot({ bootRes: KON, lang: 'ja', fetch: () => X }); await settle();
   tab(w, 'training').click(); await settle();
   const body = $(w, 'mkBody');
-  ok('14-6 数字の無い種目（推移が無い）は推移の選ぶ欄に出さない', ![...body.querySelectorAll('.mk-pill')].some((b) => b.textContent === '腸腰筋ストレッチ'));
-  [...body.querySelectorAll('.mk-pill')].find((b) => b.textContent === 'スクワット').click(); await settle();
-  const svg = body.querySelector('svg.mk-chart');
-  ok('14-7 ★日別・自己ベスト・推移が一致（推移の最後＝60kg・自己ベスト 60kg × 10・日別の最大 60kg）', !!svg && /60kg/.test(svg.getAttribute('aria-label')) && /55kg/.test(svg.getAttribute('aria-label')) && body.textContent.includes('60kg × 10（11/3）') && body.textContent.includes('60kg × 10'), svg && svg.getAttribute('aria-label'));
+  const eh = body.querySelector('.mk-eh');
+  const st = eh.querySelector('.mk-bhrow[data-ex="腸腰筋ストレッチ"]');
+  ok('14-6 数字の無い種目は推移で「実施のみ・1回」の帯だけ（開くボタンにしない・線なし）（設計91）', !!st && st.classList.contains('shut') && st.textContent.includes('実施のみ・1回') && !st.querySelector('button') && !st.querySelector('svg'), st && st.textContent);
+  const sq = eh.querySelector('.mk-bhrow[data-ex="スクワット"]');
+  ok('14-7 ★日別・自己ベスト・推移が一致（推移の最新＝60×10・自己ベスト 60×10（11/3）・自己ベストの日に★）', !!sq && sq.textContent.includes('60×10') && sq.textContent.includes('自己ベスト 60×10（11/3）') && !!sq.querySelector('.mk-ehstarpt[data-d="2026-11-03"]'), sq && sq.textContent);
 }
 
 // ================= 15. トレーニングのタブは出し、中身は「現在準備中です」（MEMBER_KARTE_TRAINING・2026-12-01 オーナー決定） =================

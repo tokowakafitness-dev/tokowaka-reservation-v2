@@ -58,6 +58,7 @@
 | 89 | `89-body-fold-and-member-history.md` | 体組成の行を選ぶチップをやめ行の名前で畳む・開く（トレーナー）・会員カルテの推移も案E＋案2（体重・体脂肪率・骨格筋量を縦に・体重は店舗○／ご自身●の2本・目標線は体重だけ・体脂肪率と骨格筋量に出所の印を付けない・2026-12-07 オーナー決定） |
 | 90 | `90-trial-referral.md` | トレーナーの紹介で受ける体験（招待 URL）と体験の記録：トレーナーが日時を選んで1回だけ・期限付き（24時間と前日17時の早いほう）の URL を作り、押さえは「ブロック」の予定（確定で同じ予定を書き換え）・券は鍵のハッシュだけを GAS シート entry_tickets に（代行予約の URL と共通の形）。体験の記録は GAS シート trial_log を正本に B1 の予定 ID で1回1行（招待・枠を作る・Web・HPB・見回り）・D1 へは個人情報を外して差分で写す（数値タブ設計84）。来なかった体験は billing の締めの前だけ予定を消す（報酬に入れない）。結果を入れる知らせは予定の終わりの時刻に1回。既定オフ3段（LB_TRIAL_LOG／RESULT／INVITE）。改訂1＝関門①の指摘10件（2つのカレンダーを1組・同じロック・仮押さえと確定済みの印を分ける・既存の照合と同期の期待の表 ほか）。改訂7 で段1〜3 は関門①通過（決定0255）。**段1〜3 実装済み（claude/trial-referral-impl・関門②前）**：GAS は LineBooking.js の TRIAL_BEGIN〜TRIAL_END・D1 は migration 0049・/trial/rows・n_trial・画面は liff/trial.js・文案は `90-trial-messages.md`。段4（HPB）は未着手 |
 | 90 | `90-exercise-history.md` | 種目ごとの推移を1行1種目（体成分の履歴と同じ部品）に・1日の値［最大重量｜推定1RM｜総挙上量］・すべて＝全身の合計＋直近の回・部位の合計・Worker の seriesAll に w・r・vol・doneAll |
+| 91 | `91-member-exercise-history.md` | 会員カルテのトレーニングに種目ごとの推移（設計90 と同じ形・同じ関数 exerciseSeries／exerciseDoneDays／bestAllQuery）・推定は点線と「約」・history だけから描く・MEMBER_KARTE_TRAINING は off のまま |
 | P1 | `self-heal-p1.md` | 予約システムが自分で直す（AI なし）P1：点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印・lbSelfHeal は lbNudgeDaily の最後に相乗りし trigger_missing（足すだけ・足した後18本以下）と cancel_notes_unready だけを直す・既定 practice（第8版・関門① 4回・関門② 5回で push 可・決定0201・不変条件 I-H1〜I-H31） |
 
 ## 書き方
