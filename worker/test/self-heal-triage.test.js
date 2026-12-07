@@ -101,4 +101,18 @@ ok('I-H10-12 _done の段の名前は全部 _step にある（打ち間違いが
   ok('I-H 地図：I-H1〜I-H35 が MODEL.md §3 にあり、実在する検査ファイルの中にその番号がある', bad.length === 0, bad.join('\n   '));
 }
 
+//   ★trigger_near_limit の線と自己修理の上限の関係（2026-12-07 CEO 判断 案(b)）
+//     普段は18本・自己修理は足した後 LB_HEAL.TRIGGER_MAX（18）本以下＝18本で鳴ると毎日鳴る。
+//     鳴らすのは「上限 TRIGGER_MAX を超えた」19本以上だけ。線は語でなくコードの値から取る。
+{
+  const m = LB.match(/if \(_trs\.length >= (\d+)\) \{\s*add\('trigger_near_limit'/);
+  const line = m ? Number(m[1]) : NaN;
+  ok('NL-1 trigger_near_limit の線は 19本（普段の18本では鳴らない）', line === 19, String(line));
+  ok('NL-2 線＝自己修理の上限＋1（自己修理が足して作る本数では鳴らない・超えたら鳴る）',
+    line === c.LB_HEAL.TRIGGER_MAX + 1, `line=${line} TRIGGER_MAX=${c.LB_HEAL.TRIGGER_MAX}`);
+  ok('NL-3 GAS の上限20本より下（1本は一回限りトリガーの余地を残して知らせる）', line < 20);
+  const row = MD.split('\n').find((l) => l.startsWith('| trigger_near_limit '));
+  ok('NL-4 振り分け表に線（19本以上）が書いてある', !!row && /19本以上/.test(row), row);
+}
+
 t.end('自己修理 P1 振り分け表');

@@ -190,7 +190,7 @@ for (const h of ['dailyHealthCheck', 'lbNudgeDaily', 'sendLineReminders',
 ok('⑥-b ★この点検そのものも必須に入れている（自分が止まることも見る）',
   /\['dailyHealthCheck',\s*'この点検そのもの。止まるとすべての見張りが黙る'\]/.test(LB));
 ok('⑥-b ★上限に近いと出す（新しいトリガーが黙って作れなくなる）',
-  /_trs\.length >= 18\) \{[\s\S]{0,200}?trigger_near_limit/.test(LB),
+  /_trs\.length >= 19\) \{[\s\S]{0,200}?trigger_near_limit/.test(LB),
   '上限に当たると二重書きの速い道などが黙って止まる');
 ok('⑥-b ★二重登録も出す（同じ人に2通届く）',
   /trigger_dup/.test(LB) && /_have\[_k\] > 1/.test(LB));

@@ -696,7 +696,7 @@ transferCredits   振替権（ホームの「振替 N回」＋予約画面の①
 | GASのトリガー | 20本 | コード上21ハンドラ分。既存に相乗りで回避（設計45 の写しの後ろ回しも既存の一回限りトリガーと5分ごとの同期に相乗り・`gas-edge-defer.test.js` ⑦ が集合を固定。設計45b の LINE 通知の後ろ回しも同じ2つと `warmupCache` に相乗り・`gas-notify-defer.test.js` ⑥。★設計90 の体験の記録・招待も新しいトリガーを作らない：掃除＝warmupCache の末尾・突き合わせと結果の知らせ＝lbCalSyncTick の最後・写し＝pushToEdgeLight の最後・日次＝lbNudgeDaily・リマインド＝sendLineReminders の末尾＝`gas-trial-log.test.js` R1〜R6） | 新しい定期処理を作れない |
 | Script Property の数 | 画面から追加できるのは50個まで（2026-11-17 に超えた） | ★設計47 でコードが書く記録を3つ足した（`LB_WRITE_LOCK_COUNT`・`LB_EDGE_PUSH_COUNT`・`LB_LOCK_COUNT_BAD`）。スイッチは画面で足さず、エディタで押す関数で切り替える（`lbEdgeDeferSetOn/Off`・`lbNotifyDeferSetOn/Off`・`lbConsecSetOn` 等）。★エディタでコードを一時的に書き換えて実行しない（11/17 に HEAD を古い版で上書きした）。Off は値を消す（`'0'` を置かない） | 画面から新しいスイッチを足せない |
 | 設計54 S1a | **トリガーを作らない**（一回限りトリガーと5分ごとの同期の最後に相乗り）。booking_metrics の6列目はセル1つ（既定の26列なら増えない＝グリッドの増分は 最大行数×max(0, 6−最大列数)）。送る段の1回は最大500行の読み・50件の送信 | 実装前に作業依頼 `remaining {wsPrecheck}` でグリッドと行数を数える | 超えたら次の回に続きから（カーソル） |
-| 自己修理 P1 | **専用のトリガーは作らない**（lbNudgeDaily に相乗り）。修理で足すのは足した後 18本以下まで（普段の本数を超えない） | 本番は 2026-10-09 時点で18本（設計15） | `skip_near_limit`（escalated） |
+| 自己修理 P1 | **専用のトリガーは作らない**（lbNudgeDaily に相乗り）。修理で足すのは足した後 18本以下まで（普段の本数を超えない） | 本番は 2026-10-09 時点で18本（設計15）。★日次点検の見張り `trigger_near_limit` は **19本以上**で鳴る（＝この上限＋1・普段の18本では鳴らない・2026-12-07 CEO 判断 案(b)・`self-heal-triage.test.js` NL-1〜NL-4） | `skip_near_limit`（escalated） |
 | Script Property 1つの値 | 9KB | 通知の待ち `LB_NOTIFY_PENDING` は 16件・8,000バイト（UTF-8）まで | 超えたら今の経路（応答の前に送る） |
 | LINE通知の送り直し | 1回8件・90秒 | `warmupCache`（10分ごと）の末尾に相乗り。開始3分超なら見送り | 次の10分へ回る |
 | 空き枠のお知らせ（設計37 改訂5） | 1回45秒・枠3つ・1枠3名 | `warmupCache` の末尾（送り直しの後）に相乗り。開始3分30秒超なら見送り | 次の10分へ回る（sent_partial・wait） |
