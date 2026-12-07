@@ -7294,7 +7294,7 @@
         addRows(r);
         cur.trMore = r.more === true; cur.trCursor = typeof r.nextCursor === 'string' ? r.nextCursor : null;
         trRecalcTail(sessions);
-        drawDays(); drawEx();   // 設計90 関門②：読んだ回が増えたら推移も描き直す（全期間が使えないときの材料）
+        drawDays(); if (exCard.isConnected) drawEx();   // 設計90 関門②（外れた画面には描かない）：読んだ回が増えたら推移も描き直す（全期間が使えないときの材料）
       }, function () { moreBusy = false; if (cur.customerId === askedFor) { moreErr = true; drawDays(); } });
     }
     //   3か月より前（O の系列）：最初は older:true、以後は O のカーソル。一覧の配列に足す＝［編集］・前回もその回を見る
@@ -7309,7 +7309,7 @@
         addRows(r);
         O.loaded = true; O.more = r.more === true; O.cursor = typeof r.nextCursor === 'string' ? r.nextCursor : null;
         trRecalcTail(sessions);
-        drawOlder(); drawEx();   // 設計90 関門②
+        drawOlder(); if (exCard.isConnected) drawEx();   // 設計90 関門②
       }, function () { O.busy = false; if (cur.customerId === askedFor) { O.err = '読めませんでした（もう一度押してください）。'; drawOlder(); } });
     }
     function dayRow(x, k, n, redraw) {
