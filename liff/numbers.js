@@ -8,11 +8,12 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-05a';
+  var NUMBERS_BUILD = '2026-12-07d';
   var TABS = [
     { id: 'mine', label: '自分', action: 'n_mine' },
     { id: 'store', label: '店舗', action: 'n_store' },
     { id: 'all', label: '全員', action: 'n_all', owner: true },
+    { id: 'trial', label: '体験', action: 'n_trial' },   // 設計90 §9-2：招待・枠を作る・Web の体験（HPB は段4）
   ];
   var GROUP = { '通常': '通常', 'モニター': '通常', 'チケット': '通常', '体験': '体験', 'HPB体験': '体験', '振替': '振替', 'ペア': 'ペア', '招待': 'その他', 'レンタル': 'その他' };
   var GROUP_ORDER = ['通常', '体験', '振替', 'ペア', 'その他'];
@@ -120,6 +121,7 @@
     else if (!r.success) w.appendChild(el('div', 'num-card num-warn', '読めませんでした'));
     else if (V.tab === 'mine') mine(w, r);
     else if (V.tab === 'store') store(w, r);
+    else if (V.tab === 'trial') trial(w, r);
     else all(w, r);
     V.root.innerHTML = ''; V.root.appendChild(w);
   }
@@ -213,6 +215,41 @@
       });
       w.appendChild(d);
     }
+  }
+
+  // 体験（設計90）：判定できないときは数を出さない（確認中・—・まだ無い）。未入力・未結合は推定せずそのまま
+  var REASON = { price: '料金', access: '時間・距離', schedule: '日程', effect: '効果に不安', other_gym: '他を検討', family: '家族と相談', other: 'その他' };
+  function trial(w, r) {
+    if (r.state !== 'ok') {
+      var c0 = el('div', 'num-card'); c0.setAttribute('data-num', 'trial-state');
+      c0.appendChild(el('div', 'num-h', '体験'));
+      c0.appendChild(el('div', 'num-big', r.state === 'checking' ? '確認中' : (r.state === 'none' ? 'まだありません' : '—')));
+      if (r.state === 'stale') c0.appendChild(el('div', 'num-sub', '最終 ' + hm(r.sentAt)));
+      w.appendChild(c0); return;
+    }
+    (r.months || []).forEach(function (m) {
+      var t = m.total, c = el('div', 'num-card'); c.setAttribute('data-num', 'trial'); c.setAttribute('data-month', m.month);
+      c.appendChild(el('div', 'num-h', monthLabel(m.month) + 'の体験（HPB は含まない）'));
+      var line = el('div');
+      line.appendChild(el('span', 'num-big', t.trials)); line.appendChild(el('span', 'num-unit', '体験'));
+      line.appendChild(el('span', 'num-big', t.came)); line.appendChild(el('span', 'num-unit', '来店'));
+      line.appendChild(el('span', 'num-big', t.joined)); line.appendChild(el('span', 'num-unit', '入会'));
+      c.appendChild(line);
+      c.appendChild(el('div', 'num-sub', '検討中 ' + t.considering + ' ・ 見送り ' + t.declined + ' ・ 未入力 ' + (t.unentered + t.outcomeUnentered) + ' ・ 来なかった ' + t.noshow + ' ・ 予定 ' + t.upcoming));
+      var rs = Object.keys(t.reasons || {}).map(function (k) { return (REASON[k] || k) + ' ' + t.reasons[k]; });
+      if (rs.length) c.appendChild(el('div', 'num-sub', '見送りの理由 ' + rs.join(' ・ ')));
+      if (t.unlinked) c.appendChild(el('div', 'num-sub num-warn', '未結合 ' + t.unlinked));
+      [['source', '流入元'], ['referrer', '紹介者']].forEach(function (d) {
+        var o = (m.by || {})[d[0]] || {};
+        Object.keys(o).sort().forEach(function (k) {
+          var x = o[k], row = el('div', 'num-row');
+          row.appendChild(el('span', 'nm', d[1] + ' ' + k));
+          row.appendChild(el('span', '', '体験 ' + x.trials + ' ・ 来店 ' + x.came + ' ・ 入会 ' + x.joined + ' ・ 未入力 ' + (x.unentered + x.outcomeUnentered)));
+          c.appendChild(row);
+        });
+      });
+      w.appendChild(c);
+    });
   }
 
   window.NumbersUI = { entry: entry, open: open, close: close, tabs: TABS, build: NUMBERS_BUILD };

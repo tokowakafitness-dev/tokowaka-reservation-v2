@@ -427,7 +427,7 @@ var LB_LC = {
   BAD_PROP: 'LB_LOCK_COUNT_BAD',       // 壊れていた・大きすぎた：鍵の名前・理由・時刻だけ（中身は写さない）
   MAX_BYTES: 8000, KEEP_DAYS: 3,
   WAIT_MS: 10000,                      // 書き込みがロックを待つ時間（今の waitLock(10000) と同じ）
-  WRITE_OPS: { reserve: 1, cancel: 1, change: 1, undoSdc: 1, recurAdd: 1, recurDel: 1, verify: 1, selfReg: 1, merge: 1, offline: 1 },
+  WRITE_OPS: { reserve: 1, cancel: 1, change: 1, undoSdc: 1, recurAdd: 1, recurDel: 1, verify: 1, selfReg: 1, merge: 1, offline: 1, trial: 1 },   // trial＝設計90（_lbTrialWithLock）
   SUM: { n: 1, busy: 1, err: 1, skip: 1, thrown: 1, holdSum: 1, over10Sum: 1 },   // err＝tryLock 自体の例外（BUSY にせず投げ直した回）
   MAX: { waitMax: 1, holdMax: 1 },
   BUSY_MESSAGE: 'ただいま混み合っています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。'
@@ -747,6 +747,17 @@ function _lbDispatch(params, action, lineUserId, auth) {
         });
       } catch (e2) { Logger.log('meal-ai 隔離(save): ' + e2.message); return { success: false, code: 'UNAVAILABLE', message: e2.message }; }
     }
+    // ── 設計90：体験の紹介（招待 URL）と体験の記録（LineBooking.js の TRIAL_BEGIN〜TRIAL_END）。招待を開く・確定は LINE でログインした人なら誰でも（Q8）
+    case 'line_trialHome':          return trialHome(requireTrainer(lineUserId));
+    case 'line_trialInviteCreate':  return trialInviteCreate(requireTrainer(lineUserId), { trainerId: params.trainerId, startISO: params.startISO });
+    case 'line_trialInviteList':    return trialInviteList(requireTrainer(lineUserId));
+    case 'line_trialInviteRevoke':  return trialInviteRevoke(requireTrainer(lineUserId), params.ticketId);
+    case 'line_trialInviteOpen':    return trialInviteOpen(lineUserId, params.inv);
+    case 'line_trialInviteConfirm': return trialInviteConfirm(lineUserId, { inv: params.inv, lastName: params.lastName, firstName: params.firstName, phone: params.phone });
+    case 'line_trialInviteWeb':     return trialInviteWeb(lineUserId, params.inv);
+    case 'line_trialResultList':    return trialResultList(requireTrainer(lineUserId));
+    case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, recheckDays: params.recheckDays, rev: params.rev });
+    case 'line_trialResultUndo':    return trialResultUndo(requireTrainer(lineUserId), { trialId: params.trialId, rev: params.rev });
     case 'line_whoami':             return { success: true, lineUserId: lineUserId, name: auth.name || '' };
     default: return { success: false, code: 'UNKNOWN_ACTION' };
   }
@@ -1474,6 +1485,8 @@ function sendLineReminders() {
                rowErrors: rowErrors.slice(0, 10), tomorrow: Utilities.formatDate(tomorrow, tz, 'yyyy/MM/dd') };
   Logger.log('sendLineReminders: ' + JSON.stringify(_res));
   _lbLogReminderStatus(_res);
+  //   設計90：明日の招待の体験へ LINE のリマインド（招待で確定した方だけ＝LINE ID を持つ行）。例外を外へ出さない
+  try { lbTrialRemindTomorrow(); } catch (eTrial) { Logger.log('体験のリマインドで例外: ' + String((eTrial && eTrial.name) || 'Error')); }
   return _res;
 }
 
@@ -2506,7 +2519,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -3323,6 +3336,34 @@ function dailyHealthCheck(dryRunArg) {
   }
   _done('数値');
 
+  _step('体験の記録');
+  // ---- 体験の記録・招待（設計90）：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形 ----
+  try {
+    var _trRows = { tickets: null, notices: null, log: null };
+    try { _trRows.tickets = _lbTrialTicketT().rows; } catch (eT1) {}
+    try { _trRows.notices = _lbTrialNoticeT().rows; } catch (eT2) {}
+    try { _trRows.log = _lbTrialLogT().rows; } catch (eT3) {}
+    var _trSt = null; try { _trSt = _edgeQuotaStatus('?trial=1'); } catch (eT4) { _trSt = null; }
+    var tc = lbTrialDailyCheck(Date.now(), function (k) { return _lbProp(k); }, _trSt, _trRows);
+    //   ★key はここに字で書く（LB_TRIAGE と表の一致の検査が add('key' を読む）
+    for (var tci = 0; tci < tc.length; tci++) {
+      var ti = tc[tci];
+      if (ti.key === 'trial_ok') add('trial_ok', '体験の記録', 'info', ti.count, ti.detail);
+      else if (ti.key === 'trial_sweep_stale') add('trial_sweep_stale', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_ticket_overdue') add('trial_ticket_overdue', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_repair') add('trial_repair', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_notice_stuck') add('trial_notice_stuck', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_notice_late') add('trial_notice_late', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_late_noshow') add('trial_late_noshow', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_recon_added') add('trial_recon_added', '体験の記録', 'info', ti.count, ti.detail);
+      else if (ti.key === 'trial_push_many') add('trial_push_many', '体験の記録', 'warn', ti.count, ti.detail);
+      else if (ti.key === 'trial_schema_bad') add('trial_schema_bad', '体験の記録', 'warn', ti.count, ti.detail);
+    }
+  } catch (e) {
+    add('trial_check_fail', '体験の記録', 'warn', 1, '点検そのものが失敗しました: ' + String((e && e.name) || 'Error'));
+  }
+  _done('体験の記録');
+
   _step('カルテのAI');
   // ---- カルテの AI 振り分け（設計39・2026-11-12）----
   //   ★切替が off で0件は「未使用」（info）。失敗が続いた・上限・鍵なし・読みの未登録（切替が開いているとき）は warn
@@ -3609,7 +3650,11 @@ var LB_TRIAGE = {
   //   設計84：トレーナーの数値（社内の数字・顧客に直接の害は無い）＝B
   numbers_ok: ['info', '数値'], numbers_stale: ['B', '数値'], numbers_reconcile_diff: ['B', '数値'], numbers_count_diff: ['B', '数値'],
   numbers_write_cap: ['B', '数値'], numbers_stat_fail: ['B', '数値'], numbers_stat_capped: ['info', '数値'], numbers_fwd_fail: ['B', '数値'],
-  numbers_check_fail: ['AB', '数値']
+  numbers_check_fail: ['AB', '数値'],
+  //   設計90：体験の記録・招待（顧客に届く知らせと枠の押さえ）。招待の押さえ・直し中は枠に効く＝B
+  trial_ok: ['info', '体験の記録'], trial_sweep_stale: ['B', '体験の記録'], trial_ticket_overdue: ['B', '体験の記録'], trial_repair: ['B', '体験の記録'],
+  trial_notice_stuck: ['B', '体験の記録'], trial_notice_late: ['B', '体験の記録'], trial_late_noshow: ['C', '体験の記録'], trial_recon_added: ['info', '体験の記録'],
+  trial_push_many: ['B', '体験の記録'], trial_schema_bad: ['B', '体験の記録'], trial_check_fail: ['AB', '体験の記録']
 };
 function _lbTriage(key) {
   var t = LB_TRIAGE.hasOwnProperty(key) ? LB_TRIAGE[key] : null;
@@ -8343,9 +8388,13 @@ function makeAdminBooking(trainer, body) {
     var _testPfx = _lbIsStaging() ? '[TEST] ' : '';
     var capTitle = _testPfx + '[RESERVED] ' + kind + '_' + lastName + '_' + _lbWithSama(custName) + '_line';
     var desc = '担当：' + g.tr.name + '\nchannel：admin_hold\n未登録客の枠確保（会員登録後に同期で残数計上）\n作成：' + ((trainer && trainer.name) || '') + '(' + ((trainer && trainer.trainerId) || '') + ')';
-    g.calB1.createEvent(capTitle, g.start, g.end, { description: desc });
+    //   設計90：体験の枠は紹介者（作った人）を説明欄に残し、体験の記録に1行（LB_TRIAL_LOG が on のときだけ）
+    var _trialOn = (kind === '体験' && typeof _lbTrialLogOn === 'function' && _lbTrialLogOn());
+    if (_trialOn) desc += '\n紹介：' + ((trainer && trainer.trainerId) || '');
+    var _b1Ev = g.calB1.createEvent(capTitle, g.start, g.end, { description: desc });
     var tcal = CalendarApp.getCalendarById(g.tr.email);
     if (tcal) tcal.createEvent(_testPfx + '✅ ' + custName + '様｜セッション_line', g.start, g.end, { description: desc });
+    if (_trialOn) { try { _lbTrialOnAdmin(trainer, g, _b1Ev, custName); } catch (eTr) {} }
     Logger.log('makeAdminBooking: ' + capTitle + ' @ ' + Utilities.formatDate(g.start, SETTINGS.TIMEZONE, 'MM/dd HH:mm'));
     return { success:true, title: capTitle, kind: kind, customerName: custName, trainerName: g.tr.name,
       start: Utilities.formatDate(g.start, SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm') };
@@ -12454,3 +12503,1111 @@ function debugCarryRangeImpact() {
   }
   Logger.log('══════════════════════════════════════════════');
 }
+
+// ===== TRIAL_BEGIN =====（設計90 段1〜3・ここから TRIAL_END までが体験の記録と招待。検査は印の間を丸ごと読む）
+// ============================================================
+// 設計90 段1〜3：トレーナーの紹介で受ける体験（招待 URL）と体験の記録（2026-12-07）
+//   ・体験の記録の正本＝シート trial_log（1回の体験＝1行・鍵は B1 の予定 ID）。D1 へは個人情報を外した列だけを差分で写す
+//   ・入口の券＝シート entry_tickets（鍵は持たない・SHA-256 だけ）。押さえは「ブロック_招待の仮押さえ」の予定
+//   ・結果の知らせ＝シート trial_notices（1件1行・鍵＝体験 ID｜種類｜対象の日）
+//   ・既定オフ3段：LB_TRIAL_LOG（記録）／LB_TRIAL_RESULT（結果の入力・知らせ）／LB_TRIAL_INVITE（off／list:<trainer_id,...>／on）
+//     ★期限切れの掃除（lbTrialSweepTick）はスイッチが off でも動く（I-TRI4）
+//   ★段4（HPB の取り込み）はここに無い。HPB の予定には行を作らず数えもしない（改訂7）
+//   ★氏名・電話・LINE ID を Logger・応答（許可した欄の外）・通知の固定の語・例外の本文に出さない（I-TRI7・I-TRI14）
+//   ★書き込みは全部 _lbTrialWithLock（_lbTakeWriteLock の同じロック）を通る（I-TRI11）
+//   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI20
+// ============================================================
+
+var LB_TRIAL_BUILD = '2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
+
+var LB_TRIAL = {
+  LOG_SHEET: 'trial_log', TICKET_SHEET: 'entry_tickets', NOTICE_SHEET: 'trial_notices',
+  PROP_LOG: 'LB_TRIAL_LOG', PROP_RESULT: 'LB_TRIAL_RESULT', PROP_INVITE: 'LB_TRIAL_INVITE', STAT_PROP: 'LB_TRIAL_SWEEP',
+  LOG_HEAD: ['trial_id', 'route', 'basis', 'hpb_id', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
+    'name', 'phone', 'line_user_id', 'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
+    'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'sent_rev',
+    'created_at', 'line_ng', 'noshow_kept'],
+  //   ★D1 へ送る列（許可リスト）。name・phone・line_user_id・hpb_id・sent_rev・line_ng・noshow_kept は送らない（I-TRI7）
+  D1_COLS: ['trial_id', 'route', 'basis', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
+    'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
+    'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at'],
+  TICKET_HEAD: ['ticket_id', 'kind', 'token_hash', 'created_by', 'trainer_id', 'start_at', 'end_at', 'expires_at', 'hold_b1_id', 'hold_tr_id',
+    'status', 'used_line_hash', 'used_at', 'closed_at', 'notified_at', 'trial_id', 'repair_at', 'alerted_at', 'created_at'],
+  NOTICE_HEAD: ['notice_key', 'trial_id', 'kind', 'target_day', 'trainer_id', 'status', 'attempts', 'created_at', 'sending_at', 'sent_at', 'last_code',
+    'resend_at', 'resend_by', 'resend_key', 'closed_by', 'closed_at'],
+  BASIS: { coupon: 1, amount_only: 1, none: 1 },
+  KINDS: { '体験': 1, 'カウンセリング': 1 },
+  //   見送りの理由（決定0253）。鍵は変えない・表示名と並びだけ変えられる。鍵を消すときも古い行の表示のため残す
+  REASONS: [['price', '料金'], ['access', '時間・距離'], ['schedule', '日程'], ['effect', '効果に不安'], ['other_gym', '他を検討'], ['family', '家族と相談'], ['other', 'その他']],
+  RECHECK_DAYS: [3, 7, 14], RECHECK_DEFAULT: 7, AUTO_DAYS: 30, MORNING_HOUR: 9,
+  //   紹介 URL の slug（唯一の定義は worker/test/utm-referral.test.js・ここはその写し＝gas-trial-log.test.js が一致を見る）
+  SLUGS: { A: 'tr_nakano', B: 'tr_suzuki', C: 'tr_oki' },
+  HOLD_TITLE: 'ブロック_招待の仮押さえ', REPAIR_TITLE: 'ブロック_直し中',
+  MARK_HOLD: 'channel：invite_hold', MARK_DONE: 'channel：trial_invite',
+  RECON_MAX: 20, RECON_PAST_DAYS: 7, RECON_FUTURE_DAYS: 60,
+  NOTICE_ENTER_MS: 210000, NOTICE_BUDGET_MS: 30000, NOTICE_MAX: 20, STUCK_MS: 600000, FAIL_MAX: 3,
+  SWEEP_ENTER_MS: 180000, PUSH_MAX: 50, RATE_N: 20, RATE_WIN_S: 600,
+  REPAIR_HOURS: 24, LEAD_MS: 3 * 3600000, SHORT_MS: 10 * 60000
+};
+
+// ------------------------------------------------------------ 文面（★スイッチを on にする前にオーナーが確かめる＝決定0253。料金は書かない）
+var LB_TRIAL_TEXT = {
+  confirmCustomer: '{name} 様\n\n体験のご予約を承りました。\n\n日時：{when}\n担当：{trainer}\n場所：{gym}\n{address}\n\nご都合が変わった場合は、このトークでご連絡ください。',
+  remindCustomer: '{name} 様\n\n明日は体験のご予約日です。\n\n日時：{when}\n担当：{trainer}\n場所：{gym}\n{address}\n\nお気をつけてお越しください。',
+  cancelCustomer: '{name} 様\n\n{when} の体験のご予約を取り消しました。\nご不明な点はこのトークでご連絡ください。',
+  confirmStaff: '【招待の体験が確定しました】\n日時：{when}\n担当：{trainer}\nお名前：{name} 様\n違う方なら招待の一覧から取り消せます\n{link}',
+  confirmNoLine: '【確定の知らせがお客様に届いていません】\n日時：{when}\nお名前：{name} 様\n友だち追加が無い可能性があります。お電話などでご連絡ください。',
+  staffGroup: '【新規体験予約（招待）】\n\nお名前：{name} 様\n日時：{when}\n担当：{trainer}\n紹介：{referrer}\n\n流入元\nソース：{source}\nメディア：referral_trainer\nキャンペーン：trial_invite',
+  memberTried: '【招待の URL を会員の方が開きました】\n{when} の招待は確定させていません（券はそのまま）。',
+  expired: '【招待の期限が切れました】\n{when} の仮押さえを外しました。',
+  resultNudge: '【体験の結果を入れてください】\n{list}\n{link}',
+  recheckNudge: '【検討中の方の確かめ直し】\n{list}\n{link}',
+  repairAlert: '【招待の予定の直しが必要です】\n券 …{tail}：{what}\nカレンダーを確かめてください。',
+  overlapAlert: '【招待の体験の枠が重なっている恐れ】\n券 …{tail}：置き直す時間に別の予定があります。どちらかを動かしてください。'
+};
+function _lbTrialFill(tpl, v) {
+  return String(tpl).replace(/\{(\w+)\}/g, function (m, k) { return v.hasOwnProperty(k) ? String(v[k]) : m; });
+}
+
+// ------------------------------------------------------------ スイッチ（Script Property・画面から足さない＝関数で切り替える）
+function _lbTrialLogOn() { return String(_lbProp(LB_TRIAL.PROP_LOG) || '') === 'on'; }
+function _lbTrialResultOn() { return String(_lbProp(LB_TRIAL.PROP_RESULT) || '') === 'on'; }
+/** 招待を作れるか：off（既定）／list:<id,id>／on */
+function _lbTrialInviteAllowed(trainerId) {
+  var v = String(_lbProp(LB_TRIAL.PROP_INVITE) || '').replace(/^\s+|\s+$/g, '');
+  if (v === 'on') return true;
+  if (v.indexOf('list:') === 0) {
+    var ids = v.slice(5).split(',');
+    for (var i = 0; i < ids.length; i++) if (ids[i].replace(/\s/g, '') && ids[i].replace(/\s/g, '') === String(trainerId || '')) return true;
+  }
+  return false;
+}
+function lbTrialLogSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_LOG, 'on'); if (!_lbTrialSince()) _lbTrialStat('since', { at: _lbTrialNow() }); Logger.log('LB_TRIAL_LOG=on'); }
+/** 記録を始めた時刻。見回りはこれより前に始まる予定に行を作らない（段1の開始日より前は作らない）。無ければ見回りの最初の回で今にする */
+function _lbTrialSince() { var s = _lbTrialStatGet('since'); return s && Number(s.at) > 0 ? Number(s.at) : 0; }
+function lbTrialLogSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_LOG); Logger.log('LB_TRIAL_LOG=off'); }
+function lbTrialResultSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_RESULT, 'on'); Logger.log('LB_TRIAL_RESULT=on'); }
+function lbTrialResultSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_RESULT); Logger.log('LB_TRIAL_RESULT=off'); }
+/** 招待を1名で試す：lbTrialInviteSetList('C') のように trainer_id を渡す */
+function lbTrialInviteSetList(ids) {
+  var s = String(ids || '').replace(/[^A-Za-z0-9_,-]/g, '');
+  if (!s) { Logger.log('trainer_id を渡してください'); return; }
+  PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_INVITE, 'list:' + s); Logger.log('LB_TRIAL_INVITE=list:' + s);
+}
+function lbTrialInviteSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_INVITE, 'on'); Logger.log('LB_TRIAL_INVITE=on'); }
+function lbTrialInviteSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_INVITE); Logger.log('LB_TRIAL_INVITE=off'); }
+
+// ------------------------------------------------------------ 小道具
+function _lbTrialNow() { return new Date().getTime(); }
+function _lbTrialSha(s) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8), hex = '';
+  for (var i = 0; i < b.length; i++) { var h = ((b[i] < 0 ? b[i] + 256 : b[i])).toString(16); hex += (h.length < 2 ? '0' : '') + h; }
+  return hex;
+}
+/** 鍵：Utilities.getUuid() を2つつないだ乱数（244 ビット）を base64url。表には持たない */
+function _lbTrialNewToken() {
+  var hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''), bytes = [];
+  for (var i = 0; i + 1 < hex.length; i += 2) { var v = parseInt(hex.substr(i, 2), 16); bytes.push(v > 127 ? v - 256 : v); }
+  return String(Utilities.base64EncodeWebSafe(bytes)).replace(/=+$/, '');
+}
+function _lbTrialYmd(ms) { var p = _lbJstParts(ms); return p.y + '-' + ('0' + (p.mo + 1)).slice(-2) + '-' + ('0' + p.d).slice(-2); }
+function _lbTrialYm(ms) { return _lbTrialYmd(ms).slice(0, 7); }
+function _lbTrialDay0(ymd) { var a = String(ymd).split('-'); return _lbJstMs(Number(a[0]), Number(a[1]) - 1, Number(a[2]), 0, 0); }
+function _lbTrialAddDays(ymd, n) { return _lbTrialYmd(_lbTrialDay0(ymd) + n * 86400000 + 3600000); }
+function _lbTrialWhen(ms) {
+  var p = _lbJstParts(ms), w = ['日', '月', '火', '水', '木', '金', '土'][new Date(_lbJstMs(p.y, p.mo, p.d, 12, 0)).getUTCDay()];
+  return (p.mo + 1) + '/' + p.d + '（' + w + '）' + ('0' + p.h).slice(-2) + ':' + ('0' + p.mi).slice(-2);
+}
+function _lbTrialWhenRange(startMs) {
+  //   体験の表示は60分（I-SHOWN1：体験は今のまま・押さえる90分は見せない）
+  var e = _lbJstParts(startMs + SETTINGS.SESSION_MINUTES * 60000);
+  return _lbTrialWhen(startMs) + '〜' + ('0' + e.h).slice(-2) + ':' + ('0' + e.mi).slice(-2);
+}
+function _lbTrialSlugOf(trainerId) { return LB_TRIAL.SLUGS.hasOwnProperty(String(trainerId)) ? LB_TRIAL.SLUGS[String(trainerId)] : ''; }
+function _lbTrialTrainerOfSlug(slug) {
+  for (var k in LB_TRIAL.SLUGS) if (LB_TRIAL.SLUGS.hasOwnProperty(k) && LB_TRIAL.SLUGS[k] === String(slug)) return k;
+  return '';
+}
+function _lbTrialTrainerName(id) { var t = _lbTrainerById(String(id || '')); return t ? t.name : ''; }
+function _lbTrialSurname(id) { return _lbTrialTrainerName(id).split(' ')[0]; }
+function _lbTrialTail(id) { return String(id || '').slice(-4); }
+function _lbTrialLink(tab) { return _lbNudgeLiffUrl() + '?tab=' + tab; }
+function _lbTrialStaging() { return _lbIsStaging() ? '[TEST] ' : ''; }
+
+/** 書き込みのロック（I-TRI11）。取れなければ { busy:true }＝呼ぶ側は何も書かない。既に持っていれば取り直さない */
+function _lbTrialWithLock(fn) {
+  var _wl = _lbTakeWriteLock('trial');
+  if (!_wl.got) { return { busy: true }; }
+  var lock = _wl.lock;
+  try { return { busy: false, value: fn() }; }
+  finally { if (_wl.owned) lock.releaseLock(); }
+}
+
+// ------------------------------------------------------------ シート（見出しが決めた形と違えば読まない＝例外）
+//   ★無ければ作らない（読むだけの処理・日次点検・掃除が本番のブックにシートを足さない）。最初に書くときに見出しを書いて作る
+function _lbTrialTable(name, head) {
+  var ss = _lbSs(), sh = ss.getSheetByName(name);
+  if (!sh) return { sh: null, name: name, head: head, rows: [] };
+  var h = sh.getRange(1, 1, 1, head.length).getValues()[0];
+  for (var i = 0; i < head.length; i++) if (String(h[i]) !== head[i]) throw new Error('TRIAL_BAD_HEAD');
+  var rows = [], last = sh.getLastRow();
+  if (last >= 2) {
+    var v = sh.getRange(2, 1, last - 1, head.length).getValues();
+    for (var r = 0; r < v.length; r++) { var o = { _r: r + 2 }; for (var c = 0; c < head.length; c++) o[head[c]] = v[r][c]; rows.push(o); }
+  }
+  return { sh: sh, name: name, head: head, rows: rows };
+}
+function _lbTrialSave(t, o) {
+  if (!t.sh) {
+    var ss = _lbSs();
+    t.sh = ss.getSheetByName(t.name) || ss.insertSheet(t.name);
+    if (t.sh.getLastRow() < 1) t.sh.getRange(1, 1, 1, t.head.length).setValues([t.head]);
+  }
+  var arr = [];
+  for (var c = 0; c < t.head.length; c++) arr.push(o.hasOwnProperty(t.head[c]) && o[t.head[c]] != null ? o[t.head[c]] : '');
+  if (o._r) { t.sh.getRange(o._r, 1, 1, t.head.length).setValues([arr]); return o; }
+  t.sh.appendRow(arr);
+  o._r = t.sh.getLastRow();
+  t.rows.push(o);
+  return o;
+}
+function _lbTrialFind(t, col, val) {
+  for (var i = 0; i < t.rows.length; i++) if (String(t.rows[i][col]) === String(val) && String(val) !== '') return t.rows[i];
+  return null;
+}
+function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD); }
+function _lbTrialTicketT() { return _lbTrialTable(LB_TRIAL.TICKET_SHEET, LB_TRIAL.TICKET_HEAD); }
+function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD); }
+
+// ------------------------------------------------------------ 数の記録（LB_TRIAL_SWEEP・数と時刻だけ）
+function _lbTrialStat(section, o) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var all = null; try { all = JSON.parse(p.getProperty(LB_TRIAL.STAT_PROP) || 'null'); } catch (e) { all = null; }
+    if (!all || typeof all !== 'object') all = {};
+    var cur = all[section] && typeof all[section] === 'object' ? all[section] : {};
+    for (var k in o) if (o.hasOwnProperty(k)) cur[k] = o[k];
+    all[section] = cur;
+    p.setProperty(LB_TRIAL.STAT_PROP, JSON.stringify(all));
+  } catch (e2) {}
+}
+function _lbTrialStatAdd(section, key, n) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var all = null; try { all = JSON.parse(p.getProperty(LB_TRIAL.STAT_PROP) || 'null'); } catch (e) { all = null; }
+    if (!all || typeof all !== 'object') all = {};
+    var day = _lbTrialYmd(_lbTrialNow()), cur = all[section] && typeof all[section] === 'object' ? all[section] : {};
+    if (cur.day !== day) cur = { day: day };
+    cur[key] = Number(cur[key] || 0) + (n == null ? 1 : n);
+    all[section] = cur;
+    p.setProperty(LB_TRIAL.STAT_PROP, JSON.stringify(all));
+  } catch (e2) {}
+}
+function _lbTrialStatGet(section) {
+  try { var all = JSON.parse(_lbProp(LB_TRIAL.STAT_PROP) || 'null'); return (all && all[section]) || null; } catch (e) { return null; }
+}
+
+// ============================================================ trial_log に書く唯一の入口（I-TRI1・basis の守り）
+/**
+ * 行を作る・直す。★段1〜3 は basis を引数で受け取らない：作るときは常に 'none'（段4 で HPB の経路だけ別の引数を足す）
+ *   fields に basis を含めて渡したら書かない（BAD_BASIS を数える）。rev は書くたび +1
+ */
+function _lbTrialRowPut(t, fields) {
+  if (!fields || !fields.trial_id) return null;
+  if (fields.hasOwnProperty('basis')) { _lbTrialStatAdd('guard', 'badBasis'); return null; }
+  var row = _lbTrialFind(t, 'trial_id', fields.trial_id);
+  var basis = row ? String(row.basis || '') : 'none';
+  if (!LB_TRIAL.BASIS[basis]) { _lbTrialStatAdd('guard', 'badBasis'); return null; }
+  if (!row) {
+    row = { trial_id: String(fields.trial_id), basis: 'none', rev: 0, sent_rev: 0, created_at: _lbTrialNow() };
+    for (var k in fields) if (fields.hasOwnProperty(k)) row[k] = fields[k];
+    row.person_key = _lbTrialPersonKey(t, row.phone, row.line_user_id);
+  } else {
+    for (var k2 in fields) if (fields.hasOwnProperty(k2) && k2 !== 'trial_id') row[k2] = fields[k2];
+  }
+  row.rev = Number(row.rev || 0) + 1;
+  return _lbTrialSave(t, row);
+}
+/** 同じ人の行に同じ乱数（電話・そのハッシュからは作らない＝I-TRI10） */
+function _lbTrialPersonKey(t, phone, lineId) {
+  var p = _lbNormPhone(phone), l = String(lineId || '');
+  for (var i = 0; i < t.rows.length; i++) {
+    var r = t.rows[i];
+    if (!r.person_key) continue;
+    if ((p && _lbNormPhone(r.phone) === p) || (l && String(r.line_user_id || '') === l)) return String(r.person_key);
+  }
+  return 'P' + String(Utilities.getUuid()).replace(/-/g, '');
+}
+
+// ============================================================ 経路：枠を作る（makeAdminBooking から・ロックの中）
+/** 体験の枠を作った直後に1行（route=admin）。紹介者＝作った人（Q4）。失敗しても枠の作成は変えない */
+function _lbTrialOnAdmin(trainer, g, b1Event, custName) {
+  try {
+    if (!_lbTrialLogOn() || !b1Event) return false;
+    var id = String(b1Event.getId());
+    var by = String((trainer && trainer.trainerId) || '');
+    var r = _lbTrialWithLock(function () {
+      var t = _lbTrialLogT();
+      if (_lbTrialFind(t, 'trial_id', id)) return 'exists';
+      _lbTrialRowPut(t, { trial_id: id, route: 'admin', kind: '体験', start_at: g.start.getTime(), end_at: g.end.getTime(), trainer_id: String(g.tr.id),
+        referrer_id: by, source: _lbTrialSlugOf(by) || 'unknown', medium: 'referral_trainer', campaign: 'admin_hold', name: sanitizeCell(custName) });
+      return 'ok';
+    });
+    if (r.busy) _lbTrialStatAdd('route', 'busy');
+    return !r.busy;
+  } catch (e) { _lbTrialStatAdd('route', 'fail'); Logger.log('体験の記録（枠を作る）で例外: ' + String((e && e.name) || 'Error')); return false; }
+}
+
+// ============================================================ 経路：Web（コード.js makeReservation から・ロックの中）
+function _lbTrialOnWeb(params, assigned, start, end, b1Event) {
+  try {
+    if (!_lbTrialLogOn() || !b1Event) return false;
+    var id = String(b1Event.getId());
+    var src = String((params && params.utmSource) || 'direct');
+    var ref = '';
+    if (src.indexOf('tr_') === 0) { ref = _lbTrialTrainerOfSlug(src); if (!ref) _lbTrialStatAdd('route', 'refUnmatched'); }
+    var r = _lbTrialWithLock(function () {
+      var t = _lbTrialLogT();
+      if (_lbTrialFind(t, 'trial_id', id)) return 'exists';
+      _lbTrialRowPut(t, { trial_id: id, route: 'web', kind: '体験', start_at: start.getTime(), end_at: end.getTime(), trainer_id: String(assigned.id),
+        referrer_id: ref, source: sanitizeCell(src).slice(0, 64), medium: sanitizeCell(String(params.utmMedium || 'none')).slice(0, 64),
+        campaign: sanitizeCell(String(params.utmCampaign || 'none')).slice(0, 64), name: sanitizeCell(params.customerName), phone: sanitizeCell(params.customerPhone) });
+      return 'ok';
+    });
+    if (r.busy) _lbTrialStatAdd('route', 'busy');
+    return !r.busy;
+  } catch (e) { _lbTrialStatAdd('route', 'fail'); Logger.log('体験の記録（Web）で例外: ' + String((e && e.name) || 'Error')); return false; }
+}
+
+// ============================================================ 招待：期限（決定0253・§5）
+/** 前日17:00 より前に作った券＝min(作った時刻＋24時間, 前日17:00)／前日17:00〜開始の3時間前＝min(作った時刻＋24時間, 開始の3時間前)／それより後＝TOO_LATE */
+function _lbTrialInviteExpiry(createdMs, startMs) {
+  var p = _lbJstParts(startMs);
+  var prev17 = _lbJstMs(p.y, p.mo, p.d - 1, 17, 0);
+  var lead = startMs - LB_TRIAL.LEAD_MS;
+  if (createdMs > lead) return { ok: false, code: 'TOO_LATE' };
+  var cap24 = createdMs + 24 * 3600000;
+  if (createdMs < prev17) return { ok: true, expiresMs: Math.min(cap24, prev17) };
+  return { ok: true, expiresMs: Math.min(cap24, lead) };
+}
+
+// ------------------------------------------------------------ カレンダーの1組（I-TRI12・I-TRI16）
+function _lbTrialCalTr(trainerId) { var tr = _lbTrainerById(String(trainerId || '')); return tr ? CalendarApp.getCalendarById(tr.email) : null; }
+function _lbTrialEv(cal, id) { if (!cal || !id) return null; try { return cal.getEventById(String(id)) || null; } catch (e) { return null; } }
+function _lbTrialDesc(ev) { try { return String(ev.getDescription() || ''); } catch (e) { return ''; } }
+/** 券の予定か：説明欄の印・券 ID・開始と終わりが券と全部合う（mark＝MARK_HOLD／MARK_DONE／null＝どちらでも） */
+function _lbTrialEvMatches(ev, tk, mark) {
+  if (!ev) return false;
+  var d = _lbTrialDesc(ev);
+  if (d.indexOf('券：' + tk.ticket_id) < 0) return false;
+  if (d.indexOf('担当：' + _lbTrialTrainerName(tk.trainer_id)) < 0) return false;
+  var hasHold = d.indexOf(LB_TRIAL.MARK_HOLD) >= 0, hasDone = d.indexOf(LB_TRIAL.MARK_DONE) >= 0;
+  if (mark === LB_TRIAL.MARK_HOLD && !hasHold) return false;
+  if (mark === LB_TRIAL.MARK_DONE && !hasDone) return false;
+  if (!mark && !hasHold && !hasDone) return false;
+  try { if (ev.getStartTime().getTime() !== Number(tk.start_at) || ev.getEndTime().getTime() !== Number(tk.end_at)) return false; } catch (e) { return false; }
+  return true;
+}
+function _lbTrialHoldDesc(tk, mark, by, extra) {
+  return '担当：' + _lbTrialTrainerName(tk.trainer_id) + '\n' + mark + '\n券：' + tk.ticket_id + (extra ? '\n' + extra : '') + '\n作成：' + by;
+}
+/** 券に保存した ID の2件だけを消す。2件とも印・券・担当・時刻が合うときだけ。合わなければ何も消さず false（I-TRI16） */
+function _lbTrialDeletePair(tk, mark) {
+  var b1 = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tk.hold_b1_id);
+  var tr = _lbTrialEv(_lbTrialCalTr(tk.trainer_id), tk.hold_tr_id);
+  var okB1 = !b1 || _lbTrialEvMatches(b1, tk, mark), okTr = !tr || _lbTrialEvMatches(tr, tk, mark);
+  if (!okB1 || !okTr) return { ok: false, code: 'MISMATCH', b1: !!b1, tr: !!tr };
+  var fail = 0;
+  if (b1) { try { b1.deleteEvent(); } catch (e) { fail++; } }
+  if (tr) { try { tr.deleteEvent(); } catch (e2) { fail++; } }
+  return fail ? { ok: false, code: 'DELETE_FAILED' } : { ok: true, b1: !!b1, tr: !!tr };
+}
+
+// ============================================================ 招待：作る（トレーナー）
+function trialInviteCreate(trainer, body) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  if (!_lbTrialInviteAllowed(trainer.trainerId)) return { success: false, code: 'NOT_OPEN' };
+  var r = _lbTrialWithLock(function () {
+    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO, '体験');
+    if (!g.ok) return { success: false, code: g.code, message: g.message };
+    var now = _lbTrialNow();
+    var exp = _lbTrialInviteExpiry(now, g.start.getTime());
+    if (!exp.ok) return { success: false, code: exp.code };
+    var token = _lbTrialNewToken();
+    var tk = { ticket_id: 'T' + Utilities.formatDate(new Date(now), SETTINGS.TIMEZONE, 'yyyyMMddHHmmss') + String(Utilities.getUuid()).replace(/-/g, '').slice(0, 6),
+      kind: 'trial_invite', token_hash: _lbTrialSha(token), created_by: String(trainer.trainerId || ''), trainer_id: String(g.tr.id),
+      start_at: g.start.getTime(), end_at: g.end.getTime(), expires_at: exp.expiresMs, status: 'open', created_at: now };
+    var by = String(trainer.name || '') + '(' + String(trainer.trainerId || '') + ')';
+    var desc = _lbTrialHoldDesc(tk, LB_TRIAL.MARK_HOLD, by);
+    var title = _lbTrialStaging() + LB_TRIAL.HOLD_TITLE;
+    var b1 = g.calB1.createEvent(title, g.start, g.end, { description: desc });
+    var tcal = CalendarApp.getCalendarById(g.tr.email), tev = null;
+    try { tev = tcal ? tcal.createEvent(title, g.start, g.end, { description: desc }) : null; } catch (eT) { tev = null; }
+    if (!tev) { try { b1.deleteEvent(); } catch (eD) {} return { success: false, code: 'BUSY' }; }   // 1組で置けなければ何も残さない
+    tk.hold_b1_id = String(b1.getId()); tk.hold_tr_id = String(tev.getId());
+    _lbTrialSave(_lbTrialTicketT(), tk);
+    Logger.log('trialInviteCreate: 券 …' + _lbTrialTail(tk.ticket_id));
+    return { success: true, url: _lbNudgeLiffUrl() + '?inv=' + token, expiresAt: tk.expires_at, expiresLabel: _lbTrialWhen(tk.expires_at),
+      startLabel: _lbTrialWhenRange(tk.start_at), short: (tk.expires_at - now) < LB_TRIAL.SHORT_MS };
+  });
+  if (r.busy) return _lbWlBusy();
+  if (r.value && r.value.success) { try { _lbScheduleCalSync(); } catch (e) {} }
+  return _lbTrialPick(r.value, ['success', 'code', 'message', 'url', 'expiresAt', 'expiresLabel', 'startLabel', 'short']);
+}
+/** 応答の鍵の許可リスト（I-TRI14） */
+function _lbTrialPick(o, keys) {
+  var out = {};
+  for (var i = 0; i < keys.length; i++) if (o && o.hasOwnProperty(keys[i])) out[keys[i]] = o[keys[i]];
+  return out;
+}
+
+// ------------------------------------------------------------ 招待：開く・確定（LINE でログインした人なら誰でも＝Q8）
+function _lbTrialRate(lineUserId) {
+  try {
+    var c = CacheService.getScriptCache(), k = 'trv_' + _lbTrialSha('rate:' + lineUserId).slice(0, 32);
+    var n = Number(c.get(k) || 0) + 1;
+    c.put(k, String(n), LB_TRIAL.RATE_WIN_S);
+    return n <= LB_TRIAL.RATE_N;
+  } catch (e) { return true; }
+}
+function _lbTrialIsMember(lineUserId) {
+  var rec = getCustomerByLine(lineUserId);
+  return !!(rec && String(rec.data[MAP_COL.AUTH_STATE - 1]) === 'verified');
+}
+function _lbTrialTicketByToken(t, inv) {
+  var s = String(inv || '');
+  if (!/^[A-Za-z0-9_-]{30,64}$/.test(s)) return null;
+  return _lbTrialFind(t, 'token_hash', _lbTrialSha(s));
+}
+function _lbTrialOpenView(tk, lineUserId, nowMs) {
+  var view = { success: true, state: 'invalid' };
+  if (!tk) return view;
+  var mine = String(tk.used_line_hash || '') === _lbTrialSha('line:' + lineUserId);
+  var st = String(tk.status);
+  if (st === 'open' && nowMs <= Number(tk.expires_at)) view.state = 'open';
+  else if ((st === 'used' || st === 'repair_required') && mine) view.state = 'done';
+  if (view.state !== 'invalid') { view.startLabel = _lbTrialWhenRange(Number(tk.start_at)); view.trainerName = _lbTrialTrainerName(tk.trainer_id); view.place = SETTINGS.GYM_NAME; }
+  return view;
+}
+function trialInviteOpen(lineUserId, inv) {
+  if (!_lbTrialRate(lineUserId)) return _lbWlBusy();
+  var t; try { t = _lbTrialTicketT(); } catch (e) { return { success: true, state: 'invalid' }; }
+  var v = _lbTrialOpenView(_lbTrialTicketByToken(t, inv), lineUserId, _lbTrialNow());
+  if (v.state === 'open' && _lbTrialIsMember(lineUserId)) v.state = 'member';
+  return _lbTrialPick(v, ['success', 'code', 'state', 'startLabel', 'trainerName', 'place']);
+}
+function _lbTrialName(s) { return String(sanitizeCell(String(s == null ? '' : s).replace(/[\r\n_]+/g, ' ').replace(/^[\s　]+|[\s　]+$/g, ''))).replace(/様+$/, ''); }
+function trialInviteConfirm(lineUserId, body) {
+  if (!_lbTrialRate(lineUserId)) return _lbWlBusy();
+  var last = _lbTrialName(body.lastName), first = _lbTrialName(body.firstName), phone = _lbNormPhone(body.phone);
+  if (!last || !first || last.length > 30 || first.length > 30) return { success: false, code: 'BAD_NAME' };
+  if (phone.length < 9 || phone.length > 11) return { success: false, code: 'BAD_PHONE' };
+  if (_lbTrialIsMember(lineUserId)) { _lbTrialMemberTried(body.inv); return { success: false, code: 'MEMBER' }; }
+  var name = last + ' ' + first, now = _lbTrialNow(), lineHash = _lbTrialSha('line:' + lineUserId);
+  var out = null;
+  var r = _lbTrialWithLock(function () {
+    var tt = _lbTrialTicketT(), tk = _lbTrialTicketByToken(tt, body.inv);
+    if (!tk) return { success: false, code: 'INVALID' };
+    if ((String(tk.status) === 'used' || String(tk.status) === 'repair_required') && String(tk.used_line_hash) === lineHash) return { success: true, already: true };
+    if (String(tk.status) !== 'open') return { success: false, code: 'INVALID' };
+    if (now > Number(tk.expires_at)) return { success: false, code: 'EXPIRED' };
+    var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tcal = _lbTrialCalTr(tk.trainer_id);
+    var b1 = _lbTrialEv(calB1, tk.hold_b1_id), tr = _lbTrialEv(tcal, tk.hold_tr_id);
+    if (!_lbTrialEvMatches(b1, tk, LB_TRIAL.MARK_HOLD) || !_lbTrialEvMatches(tr, tk, LB_TRIAL.MARK_HOLD)) {
+      //   押さえが無い・時刻が違う → 確定させない。両方とも無いときだけ expired（残っている片方は消さない＝見回りが直す）
+      if (!b1 && !tr) { tk.status = 'expired'; tk.closed_at = now; _lbTrialSave(tt, tk); }
+      return { success: false, code: 'EXPIRED' };
+    }
+    var by = '紹介：' + String(tk.created_by);
+    var titleB1 = _lbTrialStaging() + '[RESERVED] 体験_' + _lbTrialSurname(tk.trainer_id) + '_' + _lbWithSama(name) + '_line';
+    var titleTr = _lbTrialStaging() + '✅ ' + name + '様｜体験_line';
+    var desc = _lbTrialHoldDesc(tk, LB_TRIAL.MARK_DONE, String(tk.created_by), by);
+    var oldT = String(b1.getTitle()), oldD = _lbTrialDesc(b1);
+    try { b1.setTitle(titleB1); b1.setDescription(desc); } catch (eB) { try { b1.setTitle(oldT); b1.setDescription(oldD); } catch (eB2) {} return { success: false, code: 'BUSY' }; }
+    var trOk = true;
+    try { tr.setTitle(titleTr); tr.setDescription(desc); } catch (eT) { trOk = false; }
+    tk.used_line_hash = lineHash; tk.used_at = now; tk.trial_id = String(b1.getId());
+    var lt = _lbTrialLogT();
+    if (!trOk) {
+      //   担当の cal が失敗 → B1 を元に戻す。戻すのも失敗したら直し中（B1 は確定の形のまま＝お客様の予約は在る）
+      try { b1.setTitle(oldT); b1.setDescription(oldD); tk.used_line_hash = ''; tk.used_at = ''; tk.trial_id = ''; return { success: false, code: 'BUSY' }; }
+      catch (eR) { tk.status = 'repair_required'; tk.repair_at = now; }
+    } else { tk.status = 'used'; }
+    _lbTrialSave(tt, tk);
+    //   ★招待の確定は LB_TRIAL_LOG が off でも記録する（招待は LB_TRIAL_INVITE で開く機能・記録が無いと結果も知らせも作れない）
+    _lbTrialRowPut(lt, { trial_id: tk.trial_id, route: 'invite', kind: '体験', start_at: Number(tk.start_at), end_at: Number(tk.end_at),
+      trainer_id: String(tk.trainer_id), referrer_id: String(tk.created_by), source: _lbTrialSlugOf(tk.created_by) || 'unknown',
+      medium: 'referral_trainer', campaign: 'trial_invite', name: name, phone: phone, line_user_id: String(lineUserId),
+      repair: tk.status === 'repair_required' ? 'cal_pair' : '' });
+    out = { tk: tk, name: name };
+    return tk.status === 'used' ? { success: true } : { success: true, pending: true };
+  });
+  if (r.busy) return _lbWlBusy();
+  var res = r.value || { success: false, code: 'SERVER_ERROR' };
+  if (out) {
+    try { _lbScheduleCalSync(); } catch (e) {}
+    if (out.tk.status === 'used') _lbTrialSendConfirm(out.tk, out.name, String(lineUserId));
+    else _lbTrialRepairAlert(out.tk, '担当のカレンダーだけが仮押さえのまま');
+  }
+  return _lbTrialPick(res, ['success', 'code', 'already', 'pending']);
+}
+/** 確定の LINE：本人・担当と紹介者（同じなら1通）・スタッフグループ。ロックの外で送る（I19） */
+function _lbTrialSendConfirm(tk, name, lineUserId) {
+  var when = _lbTrialWhenRange(Number(tk.start_at)), trainer = _lbTrialTrainerName(tk.trainer_id);
+  var cr = { ok: false };
+  try { cr = _lbPushOnce(lineUserId, _lbTrialFill(LB_TRIAL_TEXT.confirmCustomer, { name: name, when: when, trainer: trainer, gym: SETTINGS.GYM_NAME, address: SETTINGS.GYM_ADDRESS }), { purpose: 'trial_confirm' }); } catch (e) { cr = { ok: false, code: 'EXCEPTION' }; }
+  var ng = !cr.ok && typeof cr.code === 'number' && cr.code >= 400 && cr.code < 500;
+  if (ng) {
+    try { _lbTrialWithLock(function () { var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id); if (row) { row.line_ng = 'line_ng'; _lbTrialSave(lt, row); } return true; }); } catch (e1) {}
+    _lbTrialStatAdd('notify', 'lineNg');
+  }
+  var ids = [String(tk.trainer_id)]; if (String(tk.created_by) && ids.indexOf(String(tk.created_by)) < 0) ids.push(String(tk.created_by));
+  for (var i = 0; i < ids.length; i++) {
+    var to = getTrainerLineId(ids[i]); if (!to) continue;
+    _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.confirmStaff, { when: when, trainer: trainer, name: name, link: _lbTrialLink('invite') }), 'trial_staff_line');
+    if (ng) _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.confirmNoLine, { when: when, name: name }), 'trial_staff_line');
+  }
+  try { _lbTrialStaffGroup(tk, name, when, trainer); } catch (e2) {}
+  try { _lbTrialWithLock(function () { var tt = _lbTrialTicketT(), x = _lbTrialFind(tt, 'ticket_id', tk.ticket_id); if (x && !x.notified_at) { x.notified_at = _lbTrialNow(); _lbTrialSave(tt, x); } return true; }); } catch (e3) {}
+}
+function _lbTrialStaffGroup(tk, name, when, trainer) {
+  if (!LINE_CONFIG || !LINE_CONFIG.TOKEN) return;
+  var text = _lbTrialFill(LB_TRIAL_TEXT.staffGroup, { name: name, when: when, trainer: trainer, referrer: _lbTrialTrainerName(tk.created_by) || String(tk.created_by), source: _lbTrialSlugOf(tk.created_by) || 'unknown' });
+  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + LINE_CONFIG.TOKEN },
+    payload: JSON.stringify({ to: LINE_CONFIG.GROUP_ID, messages: [{ type: 'text', text: text }] }), muteHttpExceptions: true });
+}
+function _lbTrialMemberTried(inv) {
+  try {
+    var t = _lbTrialTicketT(), tk = _lbTrialTicketByToken(t, inv);
+    if (!tk || String(tk.status) !== 'open') return;
+    var c = CacheService.getScriptCache(), k = 'trm_' + _lbTrialTail(tk.ticket_id) + String(tk.ticket_id).length;
+    if (c.get(k)) return; c.put(k, '1', 21600);
+    var to = getTrainerLineId(tk.trainer_id); if (to) _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.memberTried, { when: _lbTrialWhen(Number(tk.start_at)) }), 'trial_staff_line');
+  } catch (e) {}
+}
+/** LINE を使わない方：券を web にして押さえを外し、作ったトレーナーの紹介 URL を返す */
+function trialInviteWeb(lineUserId, inv) {
+  if (!_lbTrialRate(lineUserId)) return _lbWlBusy();
+  var r = _lbTrialWithLock(function () {
+    var tt = _lbTrialTicketT(), tk = _lbTrialTicketByToken(tt, inv);
+    if (!tk || String(tk.status) !== 'open') return { success: false, code: 'INVALID' };
+    var d = _lbTrialDeletePair(tk, LB_TRIAL.MARK_HOLD);
+    if (!d.ok) { if (d.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = _lbTrialNow(); _lbTrialSave(tt, tk); } return { success: false, code: 'BUSY' }; }
+    tk.status = 'web'; tk.closed_at = _lbTrialNow(); _lbTrialSave(tt, tk);
+    var slug = _lbTrialSlugOf(tk.created_by);
+    return { success: true, url: 'https://reservation.tokowaka-gym.com/?utm_source=' + (slug || 'direct') + '&utm_medium=referral_trainer&utm_campaign=trial_referral' };
+  });
+  if (r.busy) return _lbWlBusy();
+  if (r.value && r.value.success) { try { _lbScheduleCalSync(); } catch (e) {} }
+  return _lbTrialPick(r.value, ['success', 'code', 'url']);
+}
+
+// ------------------------------------------------------------ 招待：一覧・取り消し（トレーナー）
+function _lbTrialMayTouch(trainer, tk) {
+  if (_lbIsOwnerRole(trainer)) return true;
+  var me = String(trainer.trainerId || '');
+  return me && (String(tk.created_by) === me || String(tk.trainer_id) === me);
+}
+function trialInviteList(trainer) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  var tt, lt; try { tt = _lbTrialTicketT(); lt = _lbTrialLogT(); } catch (e) { return { success: false, code: 'UNAVAILABLE' }; }
+  var now = _lbTrialNow(), out = [];
+  for (var i = 0; i < tt.rows.length; i++) {
+    var tk = tt.rows[i], st = String(tk.status);
+    if (!_lbTrialMayTouch(trainer, tk)) continue;
+    if (!(st === 'open' || st === 'repair_required' || (st === 'used' && Number(tk.start_at) > now))) continue;
+    var row = st !== 'open' ? _lbTrialFind(lt, 'trial_id', tk.trial_id) : null;
+    out.push({ ticketId: String(tk.ticket_id), status: st, startLabel: _lbTrialWhenRange(Number(tk.start_at)), startAt: Number(tk.start_at),
+      expiresLabel: st === 'open' ? _lbTrialWhen(Number(tk.expires_at)) : '', trainerName: _lbTrialTrainerName(tk.trainer_id), name: row ? String(row.name || '') : '' });
+  }
+  out.sort(function (a, b) { return a.startAt - b.startAt; });
+  return { success: true, invites: out };
+}
+/** 確定の前＝押さえを外して revoked／確定の後＝2つの予定を消して cancelled・行 attended=cancelled・本人へ LINE */
+function trialInviteRevoke(trainer, ticketId) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  var after = null;
+  var r = _lbTrialWithLock(function () {
+    var tt = _lbTrialTicketT(), tk = _lbTrialFind(tt, 'ticket_id', ticketId);
+    if (!tk) return { success: false, code: 'NOT_FOUND' };
+    if (!_lbTrialMayTouch(trainer, tk)) return { success: false, code: 'FORBIDDEN' };
+    var st = String(tk.status), now = _lbTrialNow();
+    if (st === 'open') {
+      var d = _lbTrialDeletePair(tk, LB_TRIAL.MARK_HOLD);
+      if (!d.ok) { if (d.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); } return { success: false, code: 'REPAIR_REQUIRED' }; }
+      tk.status = 'revoked'; tk.closed_at = now; _lbTrialSave(tt, tk);
+      return { success: true, status: 'revoked' };
+    }
+    if (st === 'used') {
+      if (Number(tk.start_at) <= now) return { success: false, code: 'PAST' };
+      var d2 = _lbTrialDeletePair(tk, LB_TRIAL.MARK_DONE);
+      if (!d2.ok) { if (d2.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); } return { success: false, code: 'REPAIR_REQUIRED' }; }
+      tk.status = 'cancelled'; tk.closed_at = now; _lbTrialSave(tt, tk);
+      var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id);
+      if (row && !row.attended) { _lbTrialRowPut(lt, { trial_id: row.trial_id, attended: 'cancelled' }); after = { line: String(row.line_user_id || ''), name: String(row.name || ''), at: Number(tk.start_at) }; }
+      return { success: true, status: 'cancelled' };
+    }
+    return { success: false, code: 'ALREADY' };
+  });
+  if (r.busy) return _lbWlBusy();
+  if (r.value && r.value.success) { try { _lbScheduleCalSync(); } catch (e) {} }
+  if (after && after.line) _lbPush(after.line, _lbTrialFill(LB_TRIAL_TEXT.cancelCustomer, { name: after.name, when: _lbTrialWhenRange(after.at) }), 'trial_cancel');
+  return _lbTrialPick(r.value, ['success', 'code', 'status']);
+}
+
+// ============================================================ 期限切れの掃除・直し（warmupCache の末尾・スイッチが off でも動く＝I-TRI4）
+function lbTrialSweepTick(startMs) {
+  var t0 = _lbTrialNow();
+  if (startMs && t0 - startMs > LB_TRIAL.SWEEP_ENTER_MS) { _lbTrialStatAdd('sweepSkip', 'time'); return 'skip'; }
+  var alerts = [], notify = [];
+  var r = _lbTrialWithLock(function () {
+    var tt;
+    try { tt = _lbTrialTicketT(); } catch (e) { _lbTrialStat('sweep', { at: t0, readFail: 1 }); return 'read_fail'; }
+    var now = _lbTrialNow(), s = { at: now, open: 0, overdue: 0, delFail: 0, repair: 0, expired: 0, repaired: 0, bothMissing: 0 };
+    for (var i = 0; i < tt.rows.length; i++) {
+      var tk = tt.rows[i], st = String(tk.status);
+      if (st === 'open') {
+        if (now <= Number(tk.expires_at)) { s.open++; continue; }
+        var d = _lbTrialDeletePair(tk, LB_TRIAL.MARK_HOLD);
+        if (d.ok) {
+          if (!d.b1 && !d.tr) s.bothMissing++;
+          tk.status = 'expired'; tk.closed_at = now; s.expired++;
+          if (!tk.notified_at) { tk.notified_at = now; notify.push({ to: String(tk.created_by), at: Number(tk.start_at) }); }
+          _lbTrialSave(tt, tk);
+        } else if (d.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); s.repair++; }
+        else { s.delFail++; s.overdue++; }
+        continue;
+      }
+      if (st === 'used' && Number(tk.start_at) > now) {
+        //   ★確定済みなのに予定が外から消えた・片方だけ（§5-2）：直し中にして同じ回で直す（置き直す前に B1 の競合を見る）
+        var cb1 = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tk.hold_b1_id), ctr = _lbTrialEv(_lbTrialCalTr(tk.trainer_id), tk.hold_tr_id);
+        if (cb1 && ctr) continue;
+        if (!cb1 && !ctr) s.bothMissing++;
+        tk.status = 'repair_required'; tk.repair_at = now; tk.alerted_at = '';
+        try { var lt0 = _lbTrialLogT(), r0 = _lbTrialFind(lt0, 'trial_id', tk.trial_id); if (r0) _lbTrialRowPut(lt0, { trial_id: r0.trial_id, repair: 'cal_pair' }); } catch (eR0) {}
+        st = 'repair_required';
+      }
+      if (st === 'repair_required') {
+        var fixed = _lbTrialRepairOne(tt, tk, now, alerts);
+        if (fixed) s.repaired++; else s.repair++;
+      }
+    }
+    _lbTrialStat('sweep', s);
+    return 'done';
+  });
+  if (r.busy) { _lbTrialStatAdd('sweepSkip', 'lock'); return 'lock_miss'; }
+  for (var n = 0; n < notify.length; n++) {
+    var to = getTrainerLineId(notify[n].to);
+    if (to) _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.expired, { when: _lbTrialWhen(notify[n].at) }), 'trial_staff_line');
+  }
+  for (var a = 0; a < alerts.length; a++) { try { alerts[a](); } catch (eA) {} }
+  return r.value;
+}
+/** 直し中の券を1件直す（券を正とする）。直せたら true。期限を過ぎて直らなければオーナーへ1回（I-TRI12） */
+function _lbTrialRepairOne(tt, tk, now, alerts) {
+  var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tcal = _lbTrialCalTr(tk.trainer_id);
+  var b1 = _lbTrialEv(calB1, tk.hold_b1_id), tr = _lbTrialEv(tcal, tk.hold_tr_id);
+  var used = !!tk.trial_id;
+  var ok = false;
+  try {
+    if (!used) {
+      //   確定の前（取り消し・期限切れの途中）：残っている予定のうち券の印が合うものを消して閉じる
+      var d = _lbTrialDeletePair(tk, null);
+      if (d.ok) { tk.status = Number(tk.expires_at) < now ? 'expired' : 'revoked'; tk.closed_at = now; ok = true; }
+    } else {
+      var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id);
+      var name = row ? String(row.name || '') : '';
+      var titleB1 = _lbTrialStaging() + '[RESERVED] 体験_' + _lbTrialSurname(tk.trainer_id) + '_' + _lbWithSama(name) + '_line';
+      var titleTr = _lbTrialStaging() + '✅ ' + name + '様｜体験_line';
+      var desc = _lbTrialHoldDesc(tk, LB_TRIAL.MARK_DONE, String(tk.created_by), '紹介：' + String(tk.created_by));
+      var st = new Date(Number(tk.start_at)), en = new Date(Number(tk.end_at));
+      if (!b1 && !tr) {
+        //   両方無い：置く前に B1 の競合を見る。他の予約があれば置かずに即知らせる（消すことはしない）
+        var busy = (calB1.getEvents(st, en) || []).filter(function (ev) { return String(ev.getTitle()).indexOf('[消化]') !== 0 && _lbEventOverlaps(ev, st.getTime(), en.getTime()); });
+        if (busy.length) { if (!tk.alerted_at) { tk.alerted_at = now; alerts.push(function () { _lbTrialOwnerPush(_lbTrialFill(LB_TRIAL_TEXT.overlapAlert, { tail: _lbTrialTail(tk.ticket_id) })); }); } _lbTrialSave(tt, tk); return false; }
+        b1 = calB1.createEvent(titleB1, st, en, { description: desc }); tk.hold_b1_id = String(b1.getId());
+        tr = tcal ? tcal.createEvent(titleTr, st, en, { description: desc }) : null; if (tr) tk.hold_tr_id = String(tr.getId());
+      } else {
+        if (!b1) { b1 = calB1.createEvent(titleB1, st, en, { description: desc }); tk.hold_b1_id = String(b1.getId()); }
+        else { b1.setTitle(titleB1); b1.setDescription(desc); }
+        if (!tr) { tr = tcal ? tcal.createEvent(titleTr, st, en, { description: desc }) : null; if (tr) tk.hold_tr_id = String(tr.getId()); }
+        else { tr.setTitle(titleTr); tr.setDescription(desc); }
+      }
+      //   置き直したら読み直す（在る・時刻・印）
+      var b1r = _lbTrialEv(calB1, tk.hold_b1_id), trr = _lbTrialEv(tcal, tk.hold_tr_id);
+      ok = _lbTrialEvMatches(b1r, tk, LB_TRIAL.MARK_DONE) && _lbTrialEvMatches(trr, tk, LB_TRIAL.MARK_DONE);
+      if (ok) {
+        tk.status = 'used';
+        if (row) _lbTrialRowPut(lt, { trial_id: row.trial_id, repair: '' });
+        if (!tk.notified_at && row && row.line_user_id) { var cp = { tk: tk, name: name, line: String(row.line_user_id) }; alerts.push(function () { _lbTrialSendConfirm(cp.tk, cp.name, cp.line); }); }
+      }
+    }
+  } catch (e) { ok = false; }
+  if (!ok) {
+    var due = Math.min(Number(tk.repair_at || now) + LB_TRIAL.REPAIR_HOURS * 3600000, Number(tk.start_at) - LB_TRIAL.LEAD_MS);
+    if (!tk.alerted_at && (now >= due || !tk.repair_at)) {
+      tk.alerted_at = now;
+      var what = (b1 ? 'B1 あり' : 'B1 なし') + '・' + (tr ? '担当あり' : '担当なし');
+      alerts.push(function () { _lbTrialOwnerPush(_lbTrialFill(LB_TRIAL_TEXT.repairAlert, { tail: _lbTrialTail(tk.ticket_id), what: what })); });
+    }
+    if (!tk.repair_at) tk.repair_at = now;
+  }
+  _lbTrialSave(tt, tk);
+  return ok;
+}
+function _lbTrialRepairAlert(tk, what) {
+  _lbTrialOwnerPush(_lbTrialFill(LB_TRIAL_TEXT.repairAlert, { tail: _lbTrialTail(tk.ticket_id), what: what }));
+  var to = getTrainerLineId(tk.trainer_id); if (to) _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.repairAlert, { tail: _lbTrialTail(tk.ticket_id), what: what }), 'trial_staff_line');
+}
+function _lbTrialOwnerPush(text) {
+  try { var o = _lbHealOwnerIds(); for (var i = 0; i < (o.ids || []).length; i++) _lbPush(o.ids[i], text, 'trial_owner'); } catch (e) {}
+}
+
+// ============================================================ 予定と行の突き合わせ（lbCalSyncTick の最後・LB_TRIAL_LOG が on のとき）
+/** B1 の題から体験・カウンセリングを読む。HPB の予定（段4）は null。返り値 { kind, trainerId, name } */
+function _lbTrialParseTitle(title) {
+  var t = String(title || '').replace(/^\[TEST\]\s*/, '');
+  if (t.indexOf('[RESERVED]') !== 0) return null;
+  var body = t.replace(/^\[RESERVED\]\s*/, ''), parts = body.split('_');
+  if (parts.length < 3) return null;
+  var kind = _lbNormTok(parts[0]);
+  if (!LB_TRIAL.KINDS[kind]) return null;   // 'HPB体験' は完全一致しない＝段1〜3 では作らない
+  var sur = _lbNormTok(parts[1]), tid = '';
+  for (var i = 0; i < CALENDAR_IDS.TRAINERS.length; i++) if (_lbNormTok(CALENDAR_IDS.TRAINERS[i].name.split(' ')[0]) === sur) tid = CALENDAR_IDS.TRAINERS[i].id;
+  return { kind: kind, trainerId: tid, name: _lbStripSama(String(parts.slice(2).join('_')).replace(/_line$/, '')) };
+}
+function _lbTrialReconcile(tickStartMs) {
+  if (!_lbTrialLogOn()) return 'off';
+  var now = _lbTrialNow();
+  //   ★前の段が長引いた回は入らない（知らせの段と同じ考え方・6分の上限に近づけない）
+  if (tickStartMs && now - tickStartMs > LB_TRIAL.SWEEP_ENTER_MS) { _lbTrialStatAdd('reconSkip', 'time'); return 'time_skip'; }
+  var from = new Date(now - LB_TRIAL.RECON_PAST_DAYS * 86400000), to = new Date(now + LB_TRIAL.RECON_FUTURE_DAYS * 86400000);
+  var cal = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+  if (!cal) return 'no_cal';
+  var evs = cal.getEvents(from, to) || [];
+  var r = _lbTrialWithLock(function () {
+    var since = _lbTrialSince(); if (!since) { since = now; _lbTrialStat('since', { at: now }); }
+    var t = _lbTrialLogT(), seen = {}, s = { at: now, added: 0, cancelled: 0, fixed: 0, hpbSkipped: 0, more: 0 };
+    for (var i = 0; i < evs.length; i++) {
+      var ev = evs[i], title = String(ev.getTitle());
+      if (/HPB体験/.test(title)) { s.hpbSkipped++; continue; }
+      var p = _lbTrialParseTitle(title); if (!p) continue;
+      var id = String(ev.getId()); seen[id] = 1;
+      var st = ev.getStartTime().getTime(), en = ev.getEndTime().getTime();
+      var row = _lbTrialFind(t, 'trial_id', id);
+      if (!row) {
+        if (st < since) continue;   // 記録を始める前に始まる予定は作らない
+        if (s.added >= LB_TRIAL.RECON_MAX) { s.more++; continue; }
+        _lbTrialRowPut(t, { trial_id: id, route: 'sweep', kind: p.kind, start_at: st, end_at: en, trainer_id: p.trainerId, referrer_id: '', source: 'unknown', medium: '', campaign: '', name: sanitizeCell(p.name) });
+        s.added++; continue;
+      }
+      if (Number(row.start_at) !== st || Number(row.end_at) !== en || (p.trainerId && String(row.trainer_id) !== p.trainerId)) {
+        _lbTrialRowPut(t, { trial_id: id, start_at: st, end_at: en, trainer_id: p.trainerId || String(row.trainer_id) }); s.fixed++;
+      }
+    }
+    //   行があって予定が無い：体験の前なら cancelled（直し中・体験の後は触らない）
+    for (var j = 0; j < t.rows.length; j++) {
+      var x = t.rows[j];
+      //   ★招待の行は券が持ち主（取り消しは trialInviteRevoke・外から消えた予定は掃除が直す＝§5-2）。ここでは触らない
+      if (seen[String(x.trial_id)] || x.attended || x.repair || String(x.route) === 'invite') continue;
+      var xs = Number(x.start_at);
+      if (!(xs > now && xs < to.getTime())) continue;
+      _lbTrialRowPut(t, { trial_id: x.trial_id, attended: 'cancelled' }); s.cancelled++;
+    }
+    _lbTrialStat('recon', s);
+    return s;
+  });
+  if (r.busy) { _lbTrialStatAdd('reconSkip', 'lock'); return 'lock_miss'; }
+  return r.value;
+}
+
+// ============================================================ 結果の知らせ（lbCalSyncTick のいちばん最後・§8-4〜§8-6）
+function _lbTrialMorningMs(ymd) { return _lbTrialDay0(ymd) + LB_TRIAL.MORNING_HOUR * 3600000; }
+/** 検討中が最初の体験の日（JST）の30日後の 0:00 を過ぎたら見送り（auto_30d・前の値を prev_outcome に）。ロックの中で呼ぶ */
+function _lbTrialExpire30(t, nowMs) {
+  var n = 0;
+  for (var i = 0; i < t.rows.length; i++) {
+    var r = t.rows[i];
+    if (String(r.outcome) !== 'considering') continue;
+    var lim = _lbTrialDay0(_lbTrialYmd(Number(r.start_at))) + LB_TRIAL.AUTO_DAYS * 86400000;
+    if (nowMs < lim) continue;
+    _lbTrialRowPut(t, { trial_id: r.trial_id, prev_outcome: 'considering', outcome: 'declined', outcome_by: 'auto_30d', recheck_on: '' });
+    n++;
+  }
+  return n;
+}
+function _lbTrialExpired30(r, nowMs) { return nowMs >= _lbTrialDay0(_lbTrialYmd(Number(r.start_at))) + LB_TRIAL.AUTO_DAYS * 86400000; }
+/** 対象か（送る直前の読み直しにも使う） */
+function _lbTrialNoticeTarget(r, kind, day, nowMs, notices) {
+  if (!r) return false;
+  var att = String(r.attended || '');
+  if (kind === 'r1') return !att && Number(r.end_at) <= nowMs && Number(r.start_at) >= nowMs - LB_TRIAL.RECON_PAST_DAYS * 86400000;
+  if (kind === 'r2') {
+    if (att) return false;
+    var r1 = notices ? _lbTrialFind(notices, 'notice_key', r.trial_id + '|r1|' + day) : null;
+    if (!r1 || String(r1.status) !== 'sent') return false;   // 1回目が送れていなければ2回目も送らない
+    return nowMs >= _lbTrialMorningMs(_lbTrialAddDays(_lbTrialYmd(Number(r.end_at)), 1));
+  }
+  if (kind === 'recheck') {
+    if (String(r.outcome) !== 'considering' || !r.recheck_on || String(r.recheck_on) !== String(day)) return false;
+    if (_lbTrialExpired30(r, nowMs)) return false;
+    return nowMs >= _lbTrialMorningMs(String(r.recheck_on));
+  }
+  return false;
+}
+function lbTrialNoticeStage(tickStartMs) {
+  if (!_lbTrialResultOn()) return 'off';
+  var t0 = _lbTrialNow();
+  if (tickStartMs && t0 - tickStartMs > LB_TRIAL.NOTICE_ENTER_MS) { _lbTrialStatAdd('notice', 'timeSkip'); return 'time_skip'; }
+  var picked = [];
+  var r1 = _lbTrialWithLock(function () {
+    var lt = _lbTrialLogT(), nt = _lbTrialNoticeT(), now = _lbTrialNow();
+    _lbTrialExpire30(lt, now);   // ①期限を先に（I-TRI20）
+    //   sending のまま10分を過ぎたら stuck（送ったか分からない＝二度送らない側）
+    for (var s0 = 0; s0 < nt.rows.length; s0++) { var x0 = nt.rows[s0]; if (String(x0.status) === 'sending' && now - Number(x0.sending_at || 0) > LB_TRIAL.STUCK_MS) { x0.status = 'stuck'; _lbTrialSave(nt, x0); } }
+    //   ②作業を作る（鍵が無いときだけ）
+    for (var i = 0; i < lt.rows.length; i++) {
+      var r = lt.rows[i]; if (!r.trial_id || String(r.attended) === 'cancelled') continue;
+      var d0 = _lbTrialYmd(Number(r.start_at));
+      var cands = [['r1', d0], ['r2', d0]]; if (r.recheck_on) cands.push(['recheck', String(r.recheck_on)]);
+      for (var c = 0; c < cands.length; c++) {
+        var key = r.trial_id + '|' + cands[c][0] + '|' + cands[c][1];
+        if (_lbTrialFind(nt, 'notice_key', key)) continue;
+        if (!_lbTrialNoticeTarget(r, cands[c][0], cands[c][1], now, nt)) continue;
+        _lbTrialSave(nt, { notice_key: key, trial_id: String(r.trial_id), kind: cands[c][0], target_day: cands[c][1], trainer_id: String(r.trainer_id), status: 'pending', attempts: 0, created_at: now });
+      }
+    }
+    //   ③送る分を選ぶ（pending と failed<3・作った順に最大20件）→ 読み直して対象でなければ skipped
+    var q = nt.rows.filter(function (x) { return String(x.status) === 'pending' || (String(x.status) === 'failed' && Number(x.attempts) < LB_TRIAL.FAIL_MAX); })
+      .sort(function (a, b) { return Number(a.created_at) - Number(b.created_at); }).slice(0, LB_TRIAL.NOTICE_MAX);
+    for (var k = 0; k < q.length; k++) {
+      var n = q[k], row = _lbTrialFind(lt, 'trial_id', n.trial_id);
+      //   手で送り直す作業（<元>|resend）は、行が在れば送る（オーナーが届いている恐れを見たうえで押したもの）
+      var ok = /\|resend$/.test(String(n.notice_key)) ? !!row : _lbTrialNoticeTarget(row, String(n.kind), String(n.target_day), now, nt);
+      if (!ok) { n.status = 'skipped'; n.last_code = 'not_target'; _lbTrialSave(nt, n); continue; }
+      n.status = 'sending'; n.sending_at = now; _lbTrialSave(nt, n);
+      picked.push({ key: String(n.notice_key), kind: String(n.kind), trainer: String(n.trainer_id), name: String(row.name || ''), at: Number(row.start_at) });
+    }
+    return true;
+  });
+  if (r1.busy) { _lbTrialStatAdd('notice', 'lockMiss'); return 'lock_miss'; }
+  //   ④ロックの外で送る（同じ担当は1通にまとめる）。予算を過ぎたら送らない分を pending に戻す（送っていないと分かっている分だけ）
+  var groups = {}, order = [];
+  for (var p = 0; p < picked.length; p++) { var gk = picked[p].trainer + '|' + (picked[p].kind === 'recheck' ? 'c' : 'r'); if (!groups[gk]) { groups[gk] = []; order.push(gk); } groups[gk].push(picked[p]); }
+  var result = {};
+  var budgetOut = 0;
+  for (var o = 0; o < order.length; o++) {
+    var list = groups[order[o]];
+    if (_lbTrialNow() - t0 > LB_TRIAL.NOTICE_BUDGET_MS) { for (var z = 0; z < list.length; z++) result[list[z].key] = 'unsent'; budgetOut++; continue; }
+    var to = getTrainerLineId(list[0].trainer);
+    var lines = list.map(function (x) { return '・' + _lbTrialWhen(x.at) + ' ' + x.name + ' 様'; }).join('\n');
+    var text = _lbTrialFill(list[0].kind === 'recheck' ? LB_TRIAL_TEXT.recheckNudge : LB_TRIAL_TEXT.resultNudge, { list: lines, link: _lbTrialLink('trial') });
+    var pr = to ? _lbPushOnce(to, text, { purpose: 'trial_result', noInlineRetry: true }) : { ok: false, code: 'NO_TO' };
+    for (var y = 0; y < list.length; y++) result[list[y].key] = pr.ok ? 'sent' : ('fail:' + String(pr.code));
+  }
+  //   ⑤ロックの中で結果を書く（印を書けなければ sending のまま＝次の段で stuck）
+  var r3 = _lbTrialWithLock(function () {
+    var lt = _lbTrialLogT(), nt = _lbTrialNoticeT(), now = _lbTrialNow(), st = { at: now, sent: 0, failed: 0, dead: 0, stuck: 0, pending: 0, budgetOut: budgetOut };
+    for (var key in result) {
+      if (!result.hasOwnProperty(key)) continue;
+      var n = _lbTrialFind(nt, 'notice_key', key); if (!n || String(n.status) !== 'sending') continue;
+      var v = result[key];
+      if (v === 'sent') {
+        n.status = 'sent'; n.sent_at = now; n.last_code = '200';
+        var row = _lbTrialFind(lt, 'trial_id', n.trial_id);
+        if (row) {
+          var f = { trial_id: row.trial_id };
+          if (n.kind === 'r1') f.nudged_at = now; else if (n.kind === 'r2') f.nudged2_at = now; else { f.recheck_nudged_at = now; f.recheck_nudged_for = String(n.target_day); }
+          _lbTrialRowPut(lt, f);
+        }
+      } else if (v === 'unsent') { n.status = 'pending'; n.sending_at = ''; }
+      else { n.attempts = Number(n.attempts || 0) + 1; n.last_code = v.slice(5, 40); n.status = n.attempts >= LB_TRIAL.FAIL_MAX ? 'dead' : 'failed'; }
+      _lbTrialSave(nt, n);
+    }
+    for (var i = 0; i < nt.rows.length; i++) { var s = String(nt.rows[i].status); if (st.hasOwnProperty(s)) st[s]++; }
+    _lbTrialStat('notice', st);
+    return true;
+  });
+  if (r3.busy) _lbTrialStatAdd('notice', 'markLockMiss');
+  return 'done';
+}
+/** stuck の1件を送らずに閉じる（手で・作業依頼からも）。stuck 以外・鍵が無いは何もしない */
+function lbTrialNoticeClose(noticeKey, who) {
+  var r = _lbTrialWithLock(function () {
+    var nt = _lbTrialNoticeT(), n = _lbTrialFind(nt, 'notice_key', noticeKey);
+    if (!n || String(n.status) !== 'stuck') return { ok: false, code: 'NOT_STUCK' };
+    n.status = 'skipped'; n.last_code = 'manual_close'; n.closed_by = String(who || 'editor').slice(0, 40); n.closed_at = _lbTrialNow();
+    _lbTrialSave(nt, n);
+    return { ok: true };
+  });
+  return r.busy ? { ok: false, code: 'BUSY' } : r.value;
+}
+/** stuck の1件を送り直す（元の行は stuck のまま・鍵は固定の <元>|resend・1回だけ） */
+function lbTrialNoticeResendStuck(noticeKey, who) {
+  var r = _lbTrialWithLock(function () {
+    var nt = _lbTrialNoticeT(), n = _lbTrialFind(nt, 'notice_key', noticeKey);
+    if (!n || String(n.status) !== 'stuck' || n.resend_at) return { ok: false, code: 'ALREADY' };
+    var key = String(noticeKey) + '|resend';
+    if (_lbTrialFind(nt, 'notice_key', key)) return { ok: false, code: 'ALREADY' };
+    var now = _lbTrialNow();
+    n.resend_at = now; n.resend_by = String(who || 'editor').slice(0, 40); n.resend_key = key; _lbTrialSave(nt, n);
+    _lbTrialSave(nt, { notice_key: key, trial_id: String(n.trial_id), kind: String(n.kind), target_day: String(n.target_day), trainer_id: String(n.trainer_id), status: 'pending', attempts: 0, created_at: now });
+    return { ok: true, key: key };
+  });
+  return r.busy ? { ok: false, code: 'BUSY' } : r.value;
+}
+
+// ============================================================ 結果の入力（トレーナー・最大3タップ）
+function _lbTrialMayResult(trainer, row) { return _lbIsOwnerRole(trainer) || String(row.trainer_id) === String(trainer.trainerId || ''); }
+function _lbTrialRecheckChoices(startMs, fromMs) {
+  var base = _lbTrialYmd(fromMs), lim = _lbTrialAddDays(_lbTrialYmd(startMs), LB_TRIAL.AUTO_DAYS - 1), out = [];
+  for (var i = 0; i < LB_TRIAL.RECHECK_DAYS.length; i++) { var d = _lbTrialAddDays(base, LB_TRIAL.RECHECK_DAYS[i]); if (d <= lim) out.push({ days: LB_TRIAL.RECHECK_DAYS[i], day: d }); }
+  return out;
+}
+function trialResultList(trainer) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  if (!_lbTrialResultOn()) return { success: false, code: 'NOT_OPEN' };
+  var lt; try { lt = _lbTrialLogT(); } catch (e) { return { success: false, code: 'UNAVAILABLE' }; }
+  var now = _lbTrialNow(), today = _lbTrialYmd(now), out = [];
+  for (var i = 0; i < lt.rows.length; i++) {
+    var r = lt.rows[i];
+    if (!_lbTrialMayResult(trainer, r) || Number(r.start_at) > now || String(r.attended) === 'cancelled') continue;
+    var need = !r.attended || (String(r.attended) === 'yes' && !r.outcome) || (String(r.outcome) === 'considering' && r.recheck_on && String(r.recheck_on) <= today);
+    if (!need) continue;
+    out.push({ trialId: String(r.trial_id), name: String(r.name || ''), startLabel: _lbTrialWhen(Number(r.start_at)), startAt: Number(r.start_at), attended: String(r.attended || ''),
+      outcome: String(r.outcome || ''), recheckOn: String(r.recheck_on || ''), rev: Number(r.rev || 0), choices: _lbTrialRecheckChoices(Number(r.start_at), now) });
+  }
+  out.sort(function (a, b) { return a.startAt - b.startAt; });
+  return { success: true, items: out, reasons: LB_TRIAL.REASONS.map(function (x) { return { key: x[0], label: x[1] }; }) };
+}
+function _lbTrialReasonOk(k) { for (var i = 0; i < LB_TRIAL.REASONS.length; i++) if (LB_TRIAL.REASONS[i][0] === k) return true; return false; }
+function trialResultSave(trainer, body) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  if (!_lbTrialResultOn()) return { success: false, code: 'NOT_OPEN' };
+  var att = String(body.attended || ''), oc = String(body.outcome || ''), reason = String(body.reason || ''), days = Number(body.recheckDays || 0);
+  if (att !== 'yes' && att !== 'no') return { success: false, code: 'BAD_REQUEST' };
+  if (att === 'no' && oc) return { success: false, code: 'BAD_REQUEST' };
+  if (oc && !({ joined: 1, considering: 1, declined: 1 })[oc]) return { success: false, code: 'BAD_REQUEST' };
+  if (oc === 'declined' && !_lbTrialReasonOk(reason)) return { success: false, code: 'BAD_REQUEST' };
+  if (oc !== 'declined' && reason) return { success: false, code: 'BAD_REQUEST' };
+  var monthState = null;
+  var r = _lbTrialWithLock(function () {
+    var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
+    if (!row) return { success: false, code: 'NOT_FOUND' };
+    if (!_lbTrialMayResult(trainer, row)) return { success: false, code: 'FORBIDDEN' };
+    if (body.rev != null && body.rev !== '' && Number(body.rev) !== Number(row.rev)) return { success: false, code: 'OUTCOME_CHANGED' };
+    var now = _lbTrialNow();
+    if (Number(row.start_at) > now) return { success: false, code: 'NOT_YET' };
+    var prev = {}; ['attended', 'outcome', 'decline_reason', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
+    var f = { trial_id: row.trial_id, attended: att, outcome: oc, decline_reason: oc === 'declined' ? reason : '', outcome_by: oc ? 'trainer' : '', result_at: now, recheck_on: '' };
+    if (oc === 'considering') {
+      var ch = _lbTrialRecheckChoices(Number(row.start_at), now), pick = null;
+      for (var i = 0; i < ch.length; i++) if (ch[i].days === (days || LB_TRIAL.RECHECK_DEFAULT)) pick = ch[i];
+      f.recheck_on = pick ? pick.day : '';   // 30日を超えるなら空＝30日の自動の見送りに任せる
+    }
+    var deleted = false;
+    if (att === 'no' && String(row.attended) !== 'no') {
+      //   来なかった：その月を billing がまだ締めていなければ予定を消す（OPEN だけ・I-TRI9・I-TRI18）
+      monthState = _lbTrialMonthState(_lbTrialYm(Number(row.start_at)), now);
+      if (monthState.state === 'OPEN') {
+        var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), row.trial_id);
+        if (ev) { try { ev.deleteEvent(); deleted = true; } catch (eD) { deleted = false; } }
+        if (!deleted) f.noshow_kept = 'DELETE_FAILED|' + _lbTrialYm(Number(row.start_at));
+      } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
+    }
+    _lbTrialRowPut(lt, f);
+    var undoable = !deleted;
+    if (undoable) { try { CacheService.getScriptCache().put('trundo_' + _lbTrialSha(String(row.trial_id) + '|' + row.rev).slice(0, 40), JSON.stringify(prev), 60); } catch (eC) { undoable = false; } }
+    return { success: true, rev: Number(row.rev), undoable: undoable, recheckOn: f.recheck_on || '', kept: !!f.noshow_kept };
+  });
+  if (r.busy) return _lbWlBusy();
+  if (r.value && r.value.success && monthState && monthState.state === 'OPEN') { try { _lbScheduleCalSync(); } catch (e) {} }
+  return _lbTrialPick(r.value, ['success', 'code', 'rev', 'undoable', 'recheckOn', 'kept']);
+}
+/** 保存の直後5秒の［元に戻す］。保存した rev のまま・予定を消していないときだけ */
+function trialResultUndo(trainer, body) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  var r = _lbTrialWithLock(function () {
+    var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
+    if (!row || !_lbTrialMayResult(trainer, row)) return { success: false, code: 'NOT_FOUND' };
+    if (Number(body.rev) !== Number(row.rev)) return { success: false, code: 'OUTCOME_CHANGED' };
+    var raw = null; try { raw = CacheService.getScriptCache().get('trundo_' + _lbTrialSha(String(row.trial_id) + '|' + row.rev).slice(0, 40)); } catch (e) { raw = null; }
+    if (!raw) return { success: false, code: 'NOT_UNDOABLE' };
+    var prev = JSON.parse(raw), f = { trial_id: row.trial_id };
+    for (var k in prev) if (prev.hasOwnProperty(k)) f[k] = prev[k];
+    _lbTrialRowPut(lt, f);
+    return { success: true, rev: Number(row.rev) };
+  });
+  if (r.busy) return _lbWlBusy();
+  return _lbTrialPick(r.value, ['success', 'code', 'rev']);
+}
+
+// ------------------------------------------------------------ 締めの状態（§9-4・判定は上から順に・覚えない）
+//   ★billing の numbers_closed のシートの実物（PushToEdge.js _lbNumbersForward_ が読む形）：1行目＝['numbers_closed', 月, 回, 版, cutover, apply, close_id, 行数, source]
+//     2行目＝列の見出し・3行目から明細。最新の1回だけを持つ（月ごとの行は無い）。だから「最後に締めた月」M を1行目から読む
+function _lbTrialMonthState(ym, nowMs) {
+  var out = { state: 'UNKNOWN', ym: ym, readAt: nowMs };
+  var cur = _lbTrialYm(nowMs);
+  var prev = _lbTrialYm(_lbTrialDay0(cur + '-01') - 86400000);
+  var hd;
+  try {
+    var id = _lbProp('STAGING_CONTRACT_SS_ID') || LINE_BOOKING.CONTRACT_SS_ID;
+    var sh = SpreadsheetApp.openById(id).getSheetByName('numbers_closed');
+    if (!sh) return out;                                                       // 段1：シートが無い
+    hd = sh.getRange(1, 1, 1, 9).getValues()[0];
+  } catch (e) { return out; }                                                  // 段1：開けない・例外
+  if (String(hd[0]) !== 'numbers_closed' || !/^\d{4}-\d{2}$/.test(String(hd[1])) || !(Number(hd[2]) > 0)) return out;   // 段2：形が違う
+  var src = String(hd[8]), M = src === 'close' ? String(hd[1]) : '';
+  out.closeId = String(hd[6] || ''); out.billingVersion = String(hd[3] || ''); out.closedAt = Number(hd[2]);
+  if (M && ym <= M) { out.state = 'CLOSED'; return out; }                     // 段3：その月まで締めた
+  if (ym === cur) { out.state = 'OPEN'; return out; }                         // 段4：今の月
+  if (ym === prev && M && M >= _lbTrialYm(_lbTrialDay0(prev + '-01') - 86400000)) { out.state = 'OPEN'; return out; }   // 段5：前の前の月以前の締めが在る
+  return out;                                                                  // 段6
+}
+
+// ============================================================ 日次（lbNudgeDaily の末尾）：30日の自動・契約との照合・person_key（情報は消さない＝決定0253）
+function lbTrialDaily(nowMs) {
+  if (!_lbTrialLogOn()) return 'off';
+  var now = nowMs || _lbTrialNow();
+  var r = _lbTrialWithLock(function () {
+    var lt = _lbTrialLogT(), s = { at: now, expired: 0, linked: 0, ambiguous: 0, none: 0, keyFixed: 0, lateNoshow: 0 };
+    s.expired = _lbTrialExpire30(lt, now);
+    var msh = _lbSheet(LINE_BOOKING.MAP_SHEET), map = [];
+    if (msh && msh.getLastRow() >= 2) map = msh.getRange(2, 1, msh.getLastRow() - 1, MAP_COL.NOTE).getValues();
+    for (var i = 0; i < lt.rows.length; i++) {
+      var r = lt.rows[i];
+      if (String(r.noshow_kept)) s.lateNoshow++;
+      if (String(r.attended) !== 'yes' || String(r.link_state) === 'linked') continue;
+      if (Number(r.start_at) < now - 90 * 86400000) continue;
+      var ph = _lbNormPhone(r.phone), li = String(r.line_user_id || ''), cids = {};
+      for (var m = 0; m < map.length; m++) {
+        if (String(map[m][MAP_COL.AUTH_STATE - 1]) !== 'verified' || String(map[m][MAP_COL.CONTRACT_STAT - 1]) !== 'active') continue;
+        var hit = (ph && _lbNormPhone(map[m][MAP_COL.PHONE - 1]) === ph) || (li && String(map[m][MAP_COL.LINE_USER_ID - 1]) === li);
+        if (hit) cids[String(map[m][MAP_COL.CUSTOMER_ID - 1])] = 1;
+      }
+      var ks = Object.keys(cids);
+      if (ks.length === 1) {
+        var f = { trial_id: r.trial_id, link_state: 'linked', customer_id: ks[0] };
+        if (String(r.outcome) !== 'joined') { f.prev_outcome = String(r.outcome || ''); f.outcome = 'joined'; f.outcome_by = 'auto_contract'; f.recheck_on = ''; }
+        _lbTrialRowPut(lt, f); s.linked++;
+      } else if (ks.length > 1) { if (String(r.link_state) !== 'ambiguous') _lbTrialRowPut(lt, { trial_id: r.trial_id, link_state: 'ambiguous' }); s.ambiguous++; }
+      else if (String(r.link_state) !== 'none') { _lbTrialRowPut(lt, { trial_id: r.trial_id, link_state: 'none' }); s.none++; }
+    }
+    //   同じ customer_id の行の person_key をいちばん古い行の値にそろえる
+    var first = {};
+    lt.rows.slice().sort(function (a, b) { return Number(a.created_at) - Number(b.created_at); }).forEach(function (x) {
+      if (!x.customer_id) return;
+      var c = String(x.customer_id);
+      if (!first[c]) { first[c] = String(x.person_key); return; }
+      if (String(x.person_key) !== first[c]) { _lbTrialRowPut(lt, { trial_id: x.trial_id, person_key: first[c] }); s.keyFixed++; }
+    });
+    _lbTrialStat('daily', s);
+    return s;
+  });
+  if (r.busy) { _lbTrialStatAdd('dailySkip', 'lock'); return 'lock_miss'; }
+  return r.value;
+}
+
+// ============================================================ 前日のリマインド（sendLineReminders の末尾）：明日の招待の体験へ
+function lbTrialRemindTomorrow(nowMs) {
+  var now = nowMs || _lbTrialNow();
+  var lt; try { lt = _lbTrialLogT(); } catch (e) { return { sent: 0, failed: 0 }; }
+  var tom = _lbTrialAddDays(_lbTrialYmd(now), 1), sent = 0, failed = 0;
+  for (var i = 0; i < lt.rows.length; i++) {
+    var r = lt.rows[i];
+    if (String(r.route) !== 'invite' || !r.line_user_id || r.attended) continue;
+    if (_lbTrialYmd(Number(r.start_at)) !== tom) continue;
+    var ok = _lbPush(String(r.line_user_id), _lbTrialFill(LB_TRIAL_TEXT.remindCustomer, { name: String(r.name || ''), when: _lbTrialWhenRange(Number(r.start_at)),
+      trainer: _lbTrialTrainerName(r.trainer_id), gym: SETTINGS.GYM_NAME, address: SETTINGS.GYM_ADDRESS }), 'trial_remind');
+    if (ok) sent++; else failed++;
+  }
+  _lbTrialStat('remind', { at: now, sent: sent, failed: failed });
+  return { sent: sent, failed: failed };
+}
+
+// ============================================================ D1 への写し（pushToEdgeLight の末尾）：rev > sent_rev の行だけ・1回50行
+function _lbTrialD1Row(r) {
+  var o = {};
+  for (var i = 0; i < LB_TRIAL.D1_COLS.length; i++) {
+    var k = LB_TRIAL.D1_COLS[i], v = r[k];
+    if (k === 'rev' || /_at$/.test(k) || k === 'start_at' || k === 'end_at') o[k] = (v === '' || v == null) ? null : Number(v);
+    else o[k] = (v == null) ? '' : String(v);
+  }
+  o.basis = o.basis || 'none';
+  return o;
+}
+function lbTrialPushRows() {
+  if (!_lbTrialLogOn()) return 'off';
+  var lt; try { lt = _lbTrialLogT(); } catch (e) { _lbTrialStatAdd('push', 'readFail'); return 'read_fail'; }
+  //   ★送る行が無くても送る（0行＝心拍。数値タブが「写しが古い」を見分ける）
+  var todo = lt.rows.filter(function (r) { return Number(r.rev || 0) > Number(r.sent_rev || 0); }).slice(0, LB_TRIAL.PUSH_MAX);
+  var res;
+  try { res = _lbNumbersPost('/trial/rows', { rows: todo.map(_lbTrialD1Row) }); }
+  catch (e2) { _lbTrialStatAdd('push', 'fail'); return 'fail'; }
+  var acc = {}; (res.accepted || []).forEach(function (x) { acc[String(x.id)] = Number(x.rev); });
+  var r = _lbTrialWithLock(function () {
+    var t = _lbTrialLogT(), n = 0;
+    for (var id in acc) {
+      if (!acc.hasOwnProperty(id)) continue;
+      var row = _lbTrialFind(t, 'trial_id', id);
+      if (row && Number(row.sent_rev || 0) < acc[id]) { row.sent_rev = acc[id]; _lbTrialSave(t, row); n++; }   // ★sent_rev だけ（rev を進めない）
+    }
+    return n;
+  });
+  if (!r.busy && todo.length) _lbTrialStatAdd('push', 'rows', todo.length);
+  return todo.length ? 'done' : 'heartbeat';
+}
+
+// ============================================================ トレーナーのホームの行（招待中 n・体験の結果 n）
+function trialHome(trainer) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  var inv = _lbTrialInviteAllowed(trainer.trainerId), res = _lbTrialResultOn();
+  if (!inv && !res) return { success: false, code: 'NOT_OPEN' };
+  var out = { success: true, invite: inv, result: res, inviting: 0, results: 0 };
+  try { if (inv) out.inviting = (trialInviteList(trainer).invites || []).length; } catch (e) {}
+  try { if (res) out.results = (trialResultList(trainer).items || []).length; } catch (e2) {}
+  return out;
+}
+
+// ============================================================ 日次点検（dailyHealthCheck の段「体験の記録」から）。数と時刻だけ
+/** get＝Script Property の読み手・st＝/quota/status?trial=1 の応答（読めなければ null）・rows＝{ notices, tickets, log }（読めなければ null） */
+function lbTrialDailyCheck(nowMs, get, st, rows) {
+  var out = [];
+  var anyOn = get(LB_TRIAL.PROP_LOG) === 'on' || get(LB_TRIAL.PROP_RESULT) === 'on' || !!get(LB_TRIAL.PROP_INVITE);
+  var all = null; try { all = JSON.parse(get(LB_TRIAL.STAT_PROP) || 'null'); } catch (e) { all = null; }
+  var sw = (all && all.sweep) || null;
+  out.push({ key: 'trial_ok', severity: 'info', count: 1, detail: '体験の記録：記録 ' + (get(LB_TRIAL.PROP_LOG) === 'on' ? 'on' : 'off') + '・結果 ' + (get(LB_TRIAL.PROP_RESULT) === 'on' ? 'on' : 'off') + '・招待 ' + (get(LB_TRIAL.PROP_INVITE) || 'off') });
+  //   掃除はスイッチに関係なく動く＝券が1枚でもあれば見る
+  var tks = rows && rows.tickets ? rows.tickets : null;
+  if (tks && tks.length) {
+    if (!sw || !(Number(sw.at) > 0) || nowMs - Number(sw.at) > 30 * 60000) out.push({ key: 'trial_sweep_stale', severity: 'warn', count: 1, detail: '招待の掃除が30分より長く走っていません（warmupCache の末尾）' });
+    var over = tks.filter(function (t) { return String(t.status) === 'open' && nowMs - Number(t.expires_at) > 30 * 60000; }).length;
+    if (over) out.push({ key: 'trial_ticket_overdue', severity: 'warn', count: over, detail: '期限を30分以上過ぎても外れていない仮押さえ ' + over + ' 件' });
+    var rep = tks.filter(function (t) { return String(t.status) === 'repair_required'; }).length;
+    if (rep || (sw && Number(sw.delFail) > 0)) out.push({ key: 'trial_repair', severity: 'warn', count: rep + Number((sw && sw.delFail) || 0), detail: '直し中の券 ' + rep + ' 件・消せなかった ' + Number((sw && sw.delFail) || 0) + ' 件' });
+  }
+  if (!anyOn) return out;
+  var ns = rows && rows.notices ? rows.notices : null, lg = rows && rows.log ? rows.log : null;
+  if (get(LB_TRIAL.PROP_RESULT) === 'on' && ns && lg) {
+    var bad = ns.filter(function (n) { return String(n.status) === 'stuck' || String(n.status) === 'dead'; }).length;
+    if (bad) out.push({ key: 'trial_notice_stuck', severity: 'warn', count: bad, detail: '送ったか分からない（stuck）・送れなかった（dead）知らせ ' + bad + ' 件' });
+    var late = lg.filter(function (r) {
+      if (r.attended || Number(r.end_at) > nowMs - 30 * 60000 || Number(r.start_at) < nowMs - LB_TRIAL.RECON_PAST_DAYS * 86400000) return false;
+      var n1 = ns.filter(function (n) { return String(n.notice_key) === r.trial_id + '|r1|' + _lbTrialYmd(Number(r.start_at)); })[0];
+      return !n1 || String(n1.status) !== 'sent';
+    }).length;
+    if (late) out.push({ key: 'trial_notice_late', severity: 'warn', count: late, detail: '予定の終わりから30分たっても結果の知らせが送れていない体験 ' + late + ' 件' });
+  }
+  if (lg) {
+    var keep = {}, nk = 0;
+    lg.forEach(function (r) { var v = String(r.noshow_kept || ''); if (!v) return; var ym = v.split('|')[1] || '?'; keep[ym] = (keep[ym] || 0) + 1; nk++; });
+    if (nk) out.push({ key: 'trial_late_noshow', severity: 'warn', count: nk, detail: '締めた月（か締めたか分からない月）の来なかった体験・報酬の調整が要る ' + Object.keys(keep).sort().map(function (k) { return k + ' ' + keep[k] + '件'; }).join('・') });
+  }
+  var rc = (all && all.recon) || null;
+  if (get(LB_TRIAL.PROP_LOG) === 'on' && rc && Number(rc.added) > 0) out.push({ key: 'trial_recon_added', severity: 'info', count: Number(rc.added), detail: '見回りが足した行（作る処理が落とした数）直近 ' + Number(rc.added) + ' 件' });
+  var pu = (all && all.push) || null;
+  if (pu && Number(pu.rows) > 500) out.push({ key: 'trial_push_many', severity: 'warn', count: Number(pu.rows), detail: '体験の記録の写しが1日 ' + Number(pu.rows) + ' 行（500 を超えた）' });
+  if (st && st.schemaOk === false) out.push({ key: 'trial_schema_bad', severity: 'warn', count: 1, detail: 'D1 の trial_log の形が決めた形と違います（受け口は止まっています）' });
+  return out;
+}
+// ===== TRIAL_END =====

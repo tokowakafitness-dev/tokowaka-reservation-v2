@@ -1,0 +1,300 @@
+/* 設計90 段1〜3 の画面：招待 URL（トレーナーが作る・お客様が開く）と体験の結果の入力
+ *   予約 LIFF（index.html）の全体の変数を使う：api・show・state・liff
+ *   ★GAS がスイッチ off なら NOT_OPEN＝トレーナーの行もボタンも出さない（既定で誰にも出ない）。お客様の招待の画面は券の状態だけで出し分ける
+ *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない・名前は textContent で入れる
+ *   ★料金は書かない（決定0253）
+ */
+(function () {
+  'use strict';
+  var TRIAL_UI_BUILD = '2026-12-07a';
+  var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
+  var H = { home: null, homeAt: 0 };
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+  function btn(cls, text, fn) { var b = el('button', cls, text); b.type = 'button'; if (fn) b.onclick = fn; return b; }
+  function call(p) { return api(p).then(function (r) { return r || { success: false, code: 'NO_RESPONSE' }; }, function () { return { success: false, code: 'NETWORK' }; }); }
+
+  var css = [
+    '.tri-root{position:fixed;inset:0;background:#f6f7f9;z-index:61;overflow:auto;-webkit-overflow-scrolling:touch}',
+    '.tri-wrap{max-width:560px;margin:0 auto;padding:12px 14px 96px}',
+    '.tri-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}.tri-head b{flex:1;font-size:17px}',
+    '.tri-back{min-height:44px;min-width:44px;border-radius:10px;border:1px solid #c9d1de;background:#fff;font-size:18px}',
+    '.tri-card{background:#fff;border-radius:12px;padding:14px;margin-bottom:10px}',
+    '.tri-when{font-size:20px;font-weight:700}.tri-sub{font-size:13px;color:#556;margin-top:4px}',
+    '.tri-in{width:100%;min-height:48px;border:1px solid #8692a6;border-radius:10px;font-size:16px;padding:0 12px;box-sizing:border-box;margin:6px 0 10px}',
+    '.tri-row2{display:flex;gap:8px}.tri-row2 .tri-in{flex:1}',
+    '.tri-main{width:100%;min-height:52px;border-radius:12px;border:0;background:#243b66;color:#fff;font-size:17px;font-weight:700}',
+    '.tri-main[disabled]{opacity:.5}',
+    '.tri-ghost{width:100%;min-height:44px;border-radius:12px;border:1px solid #c9d1de;background:#fff;font-size:15px;margin-top:8px}',
+    '.tri-link{display:block;text-align:center;min-height:44px;line-height:44px;font-size:13px;color:#556;background:none;border:0;width:100%}',
+    '.tri-seg{display:flex;gap:8px;margin-top:10px}.tri-seg button{flex:1;min-height:48px;border-radius:10px;border:1px solid #8692a6;background:#fff;font-size:16px}',
+    '.tri-seg button.on{background:#243b66;color:#fff;border-color:#243b66}',
+    '.tri-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tri-chips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid #8692a6;background:#fff;font-size:14px}',
+    '.tri-chips button.on{background:#243b66;color:#fff;border-color:#243b66}',
+    '.tri-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#eef1f6}',
+    '.tri-warn{color:#8a1c1c}',
+    '.tri-undo{position:fixed;left:12px;right:12px;bottom:16px;z-index:62;display:flex;align-items:center;gap:10px;background:#1c2321;color:#fff;border-radius:12px;padding:8px 8px 8px 14px}',
+    '.tri-undo span{flex:1}.tri-undo button{min-height:44px;padding:0 14px;border-radius:10px;border:0;background:#fff;color:#1c2321;font-weight:700}',
+    '.tri-url{word-break:break-all;font-size:13px;background:#f2f4f7;border-radius:8px;padding:10px;margin:8px 0}',
+  ].join('');
+  function ensureCss() { if (document.getElementById('triCss')) return; var s = el('style'); s.id = 'triCss'; s.textContent = css; document.head.appendChild(s); }
+  function root(title, onBack) {
+    ensureCss(); closeRoot();
+    var r = el('div', 'tri-root'); r.id = 'triRoot';
+    var w = el('div', 'tri-wrap'); r.appendChild(w);
+    var hd = el('div', 'tri-head');
+    if (onBack) { var b = btn('tri-back', '←', onBack); b.setAttribute('aria-label', '戻る'); hd.appendChild(b); }
+    hd.appendChild(el('b', '', title)); w.appendChild(hd);
+    document.body.appendChild(r);
+    return w;
+  }
+  function closeRoot() { var r = document.getElementById('triRoot'); if (r && r.parentNode) r.parentNode.removeChild(r); }
+
+  // ================================================================ URL の読み方（?inv=／liff.state に包まれた ?inv=）
+  function q(name) {
+    try {
+      var s = new URLSearchParams(location.search || ''), v = s.get(name) || '';
+      if (!v && s.get('liff.state')) { var st = String(s.get('liff.state')), qi = st.indexOf('?'); if (qi >= 0) v = new URLSearchParams(st.slice(qi + 1)).get(name) || ''; }
+      return v;
+    } catch (e) { return ''; }
+  }
+  function invParam() { var v = q('inv'); return /^[A-Za-z0-9_-]{30,64}$/.test(v) ? v : ''; }
+
+  // ================================================================ お客様が開く（1画面）
+  function openInvite(inv) {
+    var w = root('体験のご予約', null);
+    var card = el('div', 'tri-card', '…'); w.appendChild(card);
+    return call({ action: 'line_trialInviteOpen', inv: inv }).then(function (r) {
+      card.textContent = '';
+      if (r.success && r.state === 'open') return inviteForm(w, card, inv, r);
+      if (r.success && r.state === 'done') { card.appendChild(el('div', 'tri-when', r.startLabel || '')); card.appendChild(el('div', 'tri-sub', 'ご予約を承っています')); return; }
+      if (r.success && r.state === 'member') {
+        card.appendChild(el('div', '', '会員の方は通常のご予約からお申し込みください'));
+        w.appendChild(btn('tri-main', '予約の画面へ', function () { location.href = location.pathname; }));
+        return;
+      }
+      if (r.code === 'BUSY') { card.appendChild(el('div', 'tri-warn', '混み合っています。少し時間をおいて開き直してください')); return; }
+      card.appendChild(el('div', '', 'この招待は使えません'));
+      var a = el('a', 'tri-ghost', '公式 LINE で問い合わせる'); a.href = LINE_OA; a.target = '_blank'; a.rel = 'noopener'; a.style.display = 'block'; a.style.textAlign = 'center'; a.style.lineHeight = '44px'; a.style.textDecoration = 'none'; a.style.color = '#1c2321';
+      w.appendChild(a);
+    });
+  }
+  function inviteForm(w, card, inv, r) {
+    card.appendChild(el('div', 'tri-when', r.startLabel || ''));
+    card.appendChild(el('div', 'tri-sub', '担当 ' + (r.trainerName || '') + '　' + (r.place || '')));
+    var fr = el('div'); fr.setAttribute('data-tri', 'friend'); w.appendChild(fr);
+    try {
+      if (window.liff && liff.getFriendship) liff.getFriendship().then(function (f) {
+        if (f && f.friendFlag === false) { var a = el('a', 'tri-ghost', '友だち追加'); a.href = LINE_OA; a.target = '_blank'; a.rel = 'noopener'; a.style.display = 'block'; a.style.textAlign = 'center'; a.style.lineHeight = '44px'; a.style.color = '#06c755'; a.style.textDecoration = 'none'; fr.appendChild(a); }
+      }, function () {});
+    } catch (e) {}
+    var f = el('div', 'tri-card');
+    var row = el('div', 'tri-row2');
+    var ln = el('input', 'tri-in'); ln.id = 'triLast'; ln.placeholder = '姓'; ln.autocomplete = 'family-name';
+    var fn = el('input', 'tri-in'); fn.id = 'triFirst'; fn.placeholder = '名'; fn.autocomplete = 'given-name';
+    row.appendChild(ln); row.appendChild(fn); f.appendChild(row);
+    var ph = el('input', 'tri-in'); ph.id = 'triPhone'; ph.type = 'tel'; ph.placeholder = '電話番号'; ph.autocomplete = 'tel'; ph.inputMode = 'tel'; f.appendChild(ph);
+    var err = el('div', 'tri-warn'); err.setAttribute('data-tri', 'err'); f.appendChild(err);
+    w.appendChild(f);
+    var go = btn('tri-main', 'この日時で予約する');
+    go.setAttribute('data-tri', 'confirm');
+    go.onclick = function () {
+      var v = collect();
+      var bad = check(v);
+      if (bad) { err.textContent = bad; return; }
+      err.textContent = ''; go.disabled = true; go.textContent = '送信中…';
+      call({ action: 'line_trialInviteConfirm', inv: inv, lastName: v.lastName, firstName: v.firstName, phone: v.phone }).then(function (x) {
+        if (x.success) { w.innerHTML = ''; var c = el('div', 'tri-card'); c.setAttribute('data-tri', 'done'); c.appendChild(el('div', 'tri-when', r.startLabel || '')); c.appendChild(el('div', 'tri-sub', x.pending ? '受け付けました。担当からご連絡します' : 'ご予約を承りました')); w.appendChild(c); return; }
+        go.disabled = false; go.textContent = 'この日時で予約する';
+        err.textContent = x.code === 'MEMBER' ? '会員の方は通常のご予約からお申し込みください' : (x.code === 'BUSY' ? '混み合っています。もう一度お試しください' : (x.code === 'BAD_PHONE' ? '電話番号をご確認ください' : (x.code === 'BAD_NAME' ? 'お名前をご確認ください' : 'この招待は使えません')));
+      });
+    };
+    w.appendChild(go);
+    w.appendChild(btn('tri-link', 'LINE を使わずに申し込む', function () {
+      call({ action: 'line_trialInviteWeb', inv: inv }).then(function (x) { if (x.success && x.url) location.href = x.url; else err.textContent = 'この招待は使えません'; });
+    }));
+  }
+  //   ★入口から通す検査（liff-trial.test.js）が、送る値の鍵と入力の検証の鍵が同じことを確かめる（憲法 §8-3 の 10-14 の事故と同じ形を防ぐ）
+  function collect() {
+    var g = function (id) { var e = document.getElementById(id); return e ? String(e.value || '').replace(/^[\s　]+|[\s　]+$/g, '') : ''; };
+    return { lastName: g('triLast'), firstName: g('triFirst'), phone: g('triPhone') };
+  }
+  function check(v) {
+    if (!v.lastName) return '姓をご入力ください';
+    if (!v.firstName) return '名をご入力ください';
+    var d = String(v.phone).replace(/[^0-9０-９]/g, '');
+    if (d.length < 10 || d.length > 11) return '電話番号をご確認ください';
+    return '';
+  }
+
+  // ================================================================ トレーナー：一覧の行（招待中 n・体験の結果 n）
+  function entry(box) {
+    if (!box) return;
+    var anchor = el('div'); anchor.setAttribute('data-tri-entry', '1'); box.insertBefore(anchor, box.firstChild ? box.firstChild.nextSibling : null);
+    call({ action: 'line_trialHome' }).then(function (r) {
+      if (!r.success) { if (anchor.parentNode) anchor.parentNode.removeChild(anchor); return; }
+      H.home = r; H.homeAt = Date.now();
+      ensureCss();
+      if (r.invite) anchor.appendChild(rowBtn('招待中', r.inviting, openInviteList, 'invite'));
+      if (r.result) anchor.appendChild(rowBtn('体験の結果', r.results, openResults, 'result'));
+      var tab = q('tab');
+      if (tab === 'trial' && r.result && !H.tabDone) { H.tabDone = true; openResults(); }
+      else if (tab === 'invite' && r.invite && !H.tabDone) { H.tabDone = true; openInviteList(); }
+    });
+  }
+  function rowBtn(label, n, fn, key) {
+    var b = el('button', 'srow'); b.type = 'button'; b.setAttribute('data-tri-row', key);
+    b.style.minHeight = '48px';
+    b.appendChild(el('span', 'lb', label));
+    var c = el('span', 'schip' + (n ? ' warn' : ''), String(n || 0)); b.appendChild(c);
+    b.appendChild(el('span', 'go', '›'));
+    b.onclick = fn;
+    return b;
+  }
+
+  // ================================================================ トレーナー：枠を作るの画面に［招待URLを作る］（種別が体験のときだけ）
+  function holdAddon(card, bar) {
+    if (!card || !bar) return;
+    var h = H.home;
+    if (!h || !h.invite) return;
+    var b = btn('btn', '招待URLを作る'); b.setAttribute('data-tri', 'invite-make');
+    bar.insertBefore(b, bar.firstChild);
+    function kind() { var k = document.getElementById('ahKind'); return k ? k.value : ''; }
+    function sync() { b.style.display = kind() === '体験' ? '' : 'none'; }
+    card.addEventListener('click', function () { setTimeout(sync, 0); });
+    sync();
+    b.onclick = function () {
+      var iso = (typeof _adminBuildISO === 'function') ? _adminBuildISO((document.getElementById('ahDate') || {}).value, (document.getElementById('ahTime') || {}).value) : '';
+      if (!iso) { window.alert('日付・時刻をご入力ください。'); return; }
+      b.disabled = true; b.textContent = '作成中…';
+      call({ action: 'line_trialInviteCreate', trainerId: ((document.getElementById('ahTrainer') || {}).value || state.trainerId), startISO: iso }).then(function (r) {
+        b.disabled = false; b.textContent = '招待URLを作る';
+        if (!r.success) { window.alert(r.code === 'TOO_LATE' ? '開始まで3時間を切っています。［お名前で押さえる］をお使いください。' : ('作成できませんでした（' + (r.code || '不明') + '）。' + (r.message ? '\n' + r.message : ''))); return; }
+        showUrl(r);
+      });
+    };
+  }
+  function showUrl(r) {
+    var w = root('招待URL', function () { closeRoot(); });
+    var c = el('div', 'tri-card'); c.setAttribute('data-tri', 'url');
+    c.appendChild(el('div', 'tri-when', r.startLabel || ''));
+    c.appendChild(el('div', 'tri-sub', r.expiresLabel + ' まで'));
+    if (r.short) c.appendChild(el('div', 'tri-sub tri-warn', '期限まで10分未満'));
+    var u = el('div', 'tri-url', r.url); c.appendChild(u);
+    w.appendChild(c);
+    var canShare = false; try { canShare = !!(window.liff && liff.isApiAvailable && liff.isApiAvailable('shareTargetPicker')); } catch (e) {}
+    if (canShare) w.appendChild(btn('tri-main', 'LINEで送る', function () {
+      try { liff.shareTargetPicker([{ type: 'text', text: '体験のご予約はこちらから（' + r.expiresLabel + ' まで）\n' + r.url }]); } catch (e) {}
+    }));
+    w.appendChild(btn(canShare ? 'tri-ghost' : 'tri-main', 'コピー', function () {
+      try { navigator.clipboard.writeText(r.url); } catch (e) {}
+    }));
+  }
+
+  // ================================================================ トレーナー：招待の一覧（取り消し）
+  function openInviteList() {
+    var w = root('招待中', function () { closeRoot(); });
+    var list = el('div', '', '…'); w.appendChild(list);
+    call({ action: 'line_trialInviteList' }).then(function (r) {
+      list.textContent = '';
+      if (!r.success) { list.appendChild(el('div', 'tri-card tri-warn', '読めませんでした')); return; }
+      if (!(r.invites || []).length) { list.appendChild(el('div', 'tri-card', '招待はありません')); return; }
+      r.invites.forEach(function (x) {
+        var c = el('div', 'tri-card'); c.setAttribute('data-tri-ticket', x.ticketId);
+        c.appendChild(el('div', 'tri-when', x.startLabel));
+        var sub = el('div', 'tri-sub');
+        sub.appendChild(el('span', 'tri-chip', x.status === 'open' ? '招待中' : (x.status === 'used' ? '確定' : '直し中')));
+        sub.appendChild(document.createTextNode(' ' + (x.status === 'open' ? x.expiresLabel + ' まで' : (x.name ? x.name + ' 様' : '')) + '　担当 ' + x.trainerName));
+        c.appendChild(sub);
+        if (x.status !== 'repair_required') {
+          var del = btn('tri-ghost', '取り消す', function () {
+            del.disabled = true;
+            call({ action: 'line_trialInviteRevoke', ticketId: x.ticketId }).then(function (y) {
+              if (y.success) { c.parentNode.removeChild(c); return; }
+              del.disabled = false; window.alert('取り消せませんでした（' + (y.code || '不明') + '）。');
+            });
+          });
+          c.appendChild(del);
+        }
+        list.appendChild(c);
+      });
+    });
+  }
+
+  // ================================================================ トレーナー：体験の結果（1件＝1枚・最大3タップ・保存後5秒の元に戻す）
+  var R = { reasons: [] };
+  function openResults() {
+    var w = root('体験の結果', function () { closeRoot(); });
+    var list = el('div', '', '…'); w.appendChild(list);
+    call({ action: 'line_trialResultList' }).then(function (r) {
+      list.textContent = '';
+      if (!r.success) { list.appendChild(el('div', 'tri-card tri-warn', '読めませんでした')); return; }
+      R.reasons = r.reasons || [];
+      if (!(r.items || []).length) { list.appendChild(el('div', 'tri-card', '入れる結果はありません')); return; }
+      r.items.forEach(function (it) { list.appendChild(resultCard(it)); });
+    });
+  }
+  function resultCard(it) {
+    var c = el('div', 'tri-card'); c.setAttribute('data-tri-item', it.trialId);
+    c.appendChild(el('div', 'tri-when', it.name ? it.name + ' 様' : '—'));
+    c.appendChild(el('div', 'tri-sub', it.startLabel));
+    var st = { attended: it.attended === 'yes' ? 'yes' : '', rev: it.rev };
+    var seg1 = el('div', 'tri-seg'), seg2 = el('div', 'tri-seg'), chips = el('div', 'tri-chips'), rech = el('div', 'tri-chips');
+    seg1.setAttribute('data-tri', 'attend'); seg2.setAttribute('data-tri', 'outcome'); chips.setAttribute('data-tri', 'reasons'); rech.setAttribute('data-tri', 'recheck');
+    var yes = btn('', '来た'), no = btn('', '来なかった');
+    seg1.appendChild(yes); seg1.appendChild(no);
+    var j = btn('', '入会'), k = btn('', '検討中'), d = btn('', '見送り');
+    seg2.appendChild(j); seg2.appendChild(k); seg2.appendChild(d);
+    seg2.style.display = st.attended === 'yes' ? '' : 'none';
+    if (st.attended === 'yes') yes.className = 'on';
+    chips.style.display = 'none'; rech.style.display = 'none';
+    c.appendChild(seg1); c.appendChild(seg2); c.appendChild(chips); c.appendChild(rech);
+    yes.onclick = function () { st.attended = 'yes'; yes.className = 'on'; no.className = ''; seg2.style.display = ''; };
+    no.onclick = function () { no.className = 'on'; yes.className = ''; save(c, st, { attended: 'no' }); };
+    j.onclick = function () { save(c, st, { attended: 'yes', outcome: 'joined' }); };
+    k.onclick = function () {
+      save(c, st, { attended: 'yes', outcome: 'considering', recheckDays: 7 }, function () {
+        rech.textContent = ''; rech.style.display = '';
+        (it.choices || []).forEach(function (ch) {
+          var b = btn(ch.days === 7 ? 'on' : '', ch.days === 3 ? '3日後' : (ch.days === 7 ? '1週間後' : '2週間後'));
+          b.setAttribute('data-days', ch.days);
+          b.onclick = function () { save(c, st, { attended: 'yes', outcome: 'considering', recheckDays: ch.days }, function () { Array.prototype.forEach.call(rech.children, function (x) { x.className = x === b ? 'on' : ''; }); }); };
+          rech.appendChild(b);
+        });
+      });
+    };
+    d.onclick = function () {
+      chips.textContent = ''; chips.style.display = '';
+      R.reasons.forEach(function (rs) { var b = btn('', rs.label, function () { save(c, st, { attended: 'yes', outcome: 'declined', reason: rs.key }); }); b.setAttribute('data-reason', rs.key); chips.appendChild(b); });
+    };
+    return c;
+  }
+  function save(card, st, v, after) {
+    var p = { action: 'line_trialResultSave', trialId: card.getAttribute('data-tri-item'), attended: v.attended, outcome: v.outcome || '', reason: v.reason || '', recheckDays: v.recheckDays || '', rev: st.rev };
+    call(p).then(function (r) {
+      if (!r.success) { window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
+      st.rev = r.rev;
+      card.setAttribute('data-saved', v.outcome || v.attended);
+      if (after) after();
+      if (v.outcome !== 'considering') card.style.opacity = '.5';
+      if (r.undoable) undoBar(card, st);
+    });
+  }
+  var _undoTimer = null;
+  function undoBar(card, st) {
+    var old = document.getElementById('triUndo'); if (old && old.parentNode) old.parentNode.removeChild(old);
+    var u = el('div', 'tri-undo'); u.id = 'triUndo';
+    u.appendChild(el('span', '', '保存しました'));
+    u.appendChild(btn('', '元に戻す', function () {
+      call({ action: 'line_trialResultUndo', trialId: card.getAttribute('data-tri-item'), rev: st.rev }).then(function (r) {
+        if (r.success) { st.rev = r.rev; card.style.opacity = ''; card.removeAttribute('data-saved'); }
+        if (u.parentNode) u.parentNode.removeChild(u);
+      });
+    }));
+    document.body.appendChild(u);
+    clearTimeout(_undoTimer); _undoTimer = setTimeout(function () { if (u.parentNode) u.parentNode.removeChild(u); }, 5000);
+  }
+
+  window.TrialUI = { build: TRIAL_UI_BUILD, invParam: invParam, openInvite: openInvite, entry: entry, holdAddon: holdAddon,
+    openInviteList: openInviteList, openResults: openResults, _collect: collect, _check: check };
+})();

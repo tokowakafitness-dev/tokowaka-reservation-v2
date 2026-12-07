@@ -264,6 +264,8 @@ function warmupCache() {
     try { lbVacancyTick(_wcStart); } catch (eVac) { Logger.log('空き枠のお知らせで例外: ' + String((eVac && eVac.name) || 'Error')); }
     //   ★トレーナーの数値（設計84）：billing の2枚のシートを読んで Worker へ。送り元が未登録なら何もしない。開始から3分を過ぎたら見送る。例外を外へ出さない
     try { _lbNumbersForward_(_wcStart); } catch (eNum) { Logger.log('数値の送信で例外: ' + String((eNum && eNum.name) || 'Error')); }
+    //   ★設計90：招待の仮押さえの期限切れの掃除・直し中の直し。スイッチが off でも動く（I-TRI4）。開始から3分を過ぎたら見送る。例外を外へ出さない
+    try { lbTrialSweepTick(_wcStart); } catch (eTrial) { Logger.log('招待の掃除で例外: ' + String((eTrial && eTrial.name) || 'Error')); }
   }
 }
 
@@ -715,7 +717,7 @@ function makeReservation(params) {
     // ① キャパシティカレンダーに登録
     var reserveTitle = '[RESERVED] 体験_' + assigned.name.split(' ')[0] + '_' + _lbWithSama(params.customerName);   // 敬称は1つに畳む（2026-09-16）
     var reserveDesc  = '担当：' + assigned.name + '\nTEL：' + params.customerPhone + '\nEmail：' + params.customerEmail + (params.customerNote ? '\n備考：' + params.customerNote : '');
-    calB1.createEvent(reserveTitle, start, end, { description: reserveDesc });
+    var _b1Ev = calB1.createEvent(reserveTitle, start, end, { description: reserveDesc });   // 設計90：B1 の予定 ID＝体験の記録の鍵
     cal1F.createEvent(reserveTitle, start, end, { description: reserveDesc });
 
     // ② トレーナーカレンダーに登録
@@ -736,6 +738,9 @@ function makeReservation(params) {
 
     // ⑤ スプレッドシートに記録
     recordReservation(params, assigned, start, endShown);   // 台帳は表示と同じ60分（実際の確保90分はカレンダー側が持つ）
+
+    // ⑤-2 体験の記録（設計90・LB_TRIAL_LOG が on のときだけ・同じロックの中）。失敗しても予約の結果は変えない
+    try { if (typeof _lbTrialOnWeb === 'function') _lbTrialOnWeb(params, assigned, start, end, _b1Ev); } catch (eTrial) {}
 
     // ⑥ キャッシュ更新
     invalidateCache();

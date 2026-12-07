@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -1909,6 +1909,8 @@ function pushToEdgeLight() {
   try { lbDualWriteDrain(); } catch (e) { Logger.log('[dw] 心拍で例外: ' + (e && e.message)); }
   //   ★保全部隊への心拍（会社の決定0208）。1時間に1回まで・開始から3分を超えた回は見送る（写しの鮮度が本業）。最後に・別の try で
   try { lbSquadBeat(t0); } catch (e) { Logger.log('[squad] 心拍で例外'); }
+  //   ★設計90：体験の記録を D1 へ（rev が送った印より大きい行だけ・1回50行・LB_TRIAL_LOG が on のときだけ）。最後に・別の try で
+  try { lbTrialPushRows(); } catch (e) { Logger.log('[trial] 写しで例外'); }
 }
 
 // 見回り（1分ごと）が消えていたら作り直す。
@@ -2577,6 +2579,9 @@ function lbCalSyncTick() {
   _lbCalSlotsAfter(r, 'TICK');
   //   ★設計54 S1a：最後に（今ある段の後）。経過が3分以上なら何もしない。例外は外へ出さない
   try { _lbWsTick('TICK', _wsT0); } catch (eWs) {}
+  //   ★設計90：予定と体験の記録の突き合わせ（LB_TRIAL_LOG）→ 結果の知らせ（LB_TRIAL_RESULT・いちばん最後・入る条件と独自の予算は中で）。例外を外へ出さない
+  try { _lbTrialReconcile(_wsT0); } catch (eTr) {}
+  try { lbTrialNoticeStage(_wsT0); } catch (eTn) {}
   return r;
 }
 
@@ -6362,11 +6367,13 @@ function _lbResvMatchEvents(ledger, cals, now) {
 function _lbResvCalendarOnly(ledger, cals, now) {
   function kindOf(ev) {
     var d = ''; try { d = String(ev.getDescription() || ''); } catch (e) { d = ''; }
+    //   ★設計90 §3-5：招待の予定（仮押さえ・確定済み・直し中）は明示して除外し数える（黙って落とさない）
+    if (d.indexOf('channel：invite_hold') >= 0 || d.indexOf('channel：trial_invite') >= 0) return 'trial_skip';
     if (d.indexOf('channel：admin_hold') >= 0) return 'admin_hold';
     if (d.indexOf('block：枠確保') >= 0) return 'block';
     return null;
   }
-  var t0 = _lbResvToday0(now).getTime(), liveB1 = {}, liveTr = {};
+  var t0 = _lbResvToday0(now).getTime(), liveB1 = {}, liveTr = {}, trialSkipped = 0;
   for (var i = 0; i < (ledger || []).length; i++) {
     var r = ledger[i]; if (_lbResvTrim(r[6]) !== 'confirmed') continue;
     var s = _lbResvStartMs(r[0]); if (s == null || s < t0) continue;
@@ -6376,6 +6383,7 @@ function _lbResvCalendarOnly(ledger, cals, now) {
   var groups = {}, order = [];
   function add(ev, calId, trainerId) {
     var k = kindOf(ev); if (!k) return;
+    if (k === 'trial_skip') { trialSkipped++; return; }
     var st = ev.getStartTime(), en = ev.getEndTime(); if (!st || !en) return;
     var gk = k + '|' + st.getTime() + '|' + en.getTime() + '|' + (trainerId || '');
     var id = ''; try { id = String(ev.getId() || ''); } catch (e) { id = ''; }
@@ -6388,6 +6396,7 @@ function _lbResvCalendarOnly(ledger, cals, now) {
   //   B1 の予定は、同じ種類・同じ時間のトレーナーの組に入れる（担当はトレーナーの予定で決まる）
   if (cals.b1) for (var b = 0; b < cals.b1.length; b++) {
     var ev = cals.b1[b], k = kindOf(ev); if (!k) continue;
+    if (k === 'trial_skip') { trialSkipped++; continue; }
     var st = ev.getStartTime(), en = ev.getEndTime(); if (!st || !en) continue;
     var hit = null;
     for (var o = 0; o < order.length; o++) { var g = groups[order[o]]; if (g.kind === k && g.startAt === st.getTime() && g.endAt === en.getTime() && !g.b1) { hit = g; break; } }
@@ -6403,6 +6412,7 @@ function _lbResvCalendarOnly(ledger, cals, now) {
     items.push({ kind: x.kind, calendarId: key.calId, eventUid: key.id + '#' + x.startAt, trainerId: x.trainerId,
                  startAt: x.startAt, endAt: x.endAt, b1EventId: x.b1 ? x.b1.id : '', trainerEventId: x.tr ? x.tr.id : '' });
   }
+  items.trialSkipped = trialSkipped;   // 設計90：除外した招待の予定の数（B1 と担当の cal の予定ごと）
   return items;
 }
 
@@ -6621,6 +6631,7 @@ function _lbResvReconcileInner(args, deadline) {
   var calItems = _lbResvCalendarOnly(src.ledger, cals, now), d1Cal = 0;
   for (var r3 in d1) if (d1[r3].origin === 'calendar' && d1[r3].row[6] === 'confirmed' && d1[r3].row[0] >= t0) d1Cal++;
   if (calItems.length === d1Cal) counts.cal_match = d1Cal; else counts.cal_count_diff = Math.abs(calItems.length - d1Cal);
+  if (calItems.trialSkipped) counts.trial_skipped = calItems.trialSkipped;   // 設計90 §3-5：招待の予定は取り込まない（数だけ出す）
   //   振替権・キャンセルの記録
   var tc = {}; for (i = 0; i < T.rows.length; i++) tc[T.rows[i].id] = T.rows[i];
   var tcSeen = {};

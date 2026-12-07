@@ -1,0 +1,134 @@
+// 設計90 段2：結果の入力（trialResultList・Save・Undo）・締めの状態（_lbTrialMonthState）・日次（30日・契約との照合）を入口から通す検査
+//   実行: node worker/test/gas-trial-result.test.js
+//   I-TRI8（自動で変えるのは2つだけ・前の値を残す）・I-TRI9・I-TRI18（来なかった体験の予定を消すのは OPEN だけ）・I-TRI10（person_key をそろえる）
+//   ★値は架空
+import { world, counter, jst, H, MIN, DAY, TR } from './_trial-harness.mjs';
+
+const { ok, done } = counter();
+
+function seed(w, o = {}) {
+  w.on('LB_TRIAL_LOG'); w.on('LB_TRIAL_RESULT');
+  const start = o.start || jst(2026, 12, 7, 10, 0);
+  const ev = w.cals.B1._make('[RESERVED] 体験_テスト_甲野 花子様', start, start + 90 * MIN, '担当：x');
+  const t = w.ctx._lbTrialLogT();
+  w.ctx._lbTrialRowPut(t, { trial_id: ev._id, route: o.route || 'web', kind: '体験', start_at: start, end_at: start + 90 * MIN, trainer_id: o.trainer || 'A', referrer_id: '', source: 'instagram', medium: '', campaign: '',
+    name: '甲野 花子', phone: o.phone || '090-0000-0001', line_user_id: o.line || '', attended: o.attended || '', outcome: o.outcome || '' });
+  return { ev, id: ev._id };
+}
+const CUR_CLOSE = (m, src = 'close') => ['numbers_closed', m, 1765000000000, 'billing-v1', '', 0, 'close-1', 0, src];
+
+console.log('=== 一覧 ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0) });
+  const a = seed(w);
+  seed(w, { start: jst(2026, 12, 7, 15, 0) });   // まだ先
+  seed(w, { trainer: 'B' });
+  const l = JSON.parse(JSON.stringify(w.ctx.trialResultList(TR.A)));
+  ok('L1 自分が担当で開始を過ぎた未入力だけ', l.success && l.items.length === 1 && l.items[0].trialId === a.id && l.items[0].name === '甲野 花子');
+  ok('L2 見送りの理由は7つ（決定0253）', l.reasons.map((x) => x.label).join('／') === '料金／時間・距離／日程／効果に不安／他を検討／家族と相談／その他');
+  ok('L3 オーナーは全員の分', w.ctx.trialResultList(TR.O).items.length === 2);
+  w.props.delete('LB_TRIAL_RESULT');
+  ok('L4 LB_TRIAL_RESULT が off なら NOT_OPEN', w.ctx.trialResultList(TR.A).code === 'NOT_OPEN');
+}
+
+console.log('=== 3タップの組み合わせ ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0), closed: CUR_CLOSE('2026-11') });
+  const a = seed(w);
+  const r1 = w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'yes', outcome: 'joined' });
+  const x = w.log()[0];
+  ok('S1 来た→入会', r1.success && x.attended === 'yes' && x.outcome === 'joined' && x.outcome_by === 'trainer' && Number(x.result_at) === w.now);
+  ok('S2 応答の鍵は許可リストだけ', Object.keys(r1).every((k) => ['success', 'code', 'rev', 'undoable', 'recheckOn', 'kept'].includes(k)));
+  const b = seed(w);
+  w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reason: 'price' });
+  ok('S3 来た→見送り→理由', w.log()[1].outcome === 'declined' && w.log()[1].decline_reason === 'price');
+  ok('S4 見送りの理由が鍵に無ければ断る', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reason: 'cheap' }).code === 'BAD_REQUEST');
+  ok('S5 来なかったに結果は付けない', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'no', outcome: 'joined' }).code === 'BAD_REQUEST');
+  ok('S6 担当でないトレーナーは入れられない', w.ctx.trialResultSave(TR.B, { trialId: b.id, attended: 'yes', outcome: 'joined' }).code === 'FORBIDDEN');
+  const c = seed(w, { start: jst(2026, 12, 7, 15, 0) });
+  ok('S7 開始の前は入れられない', w.ctx.trialResultSave(TR.A, { trialId: c.id, attended: 'yes', outcome: 'joined' }).code === 'NOT_YET');
+  ok('S8 古い rev で保存しようとしたら OUTCOME_CHANGED', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'joined', rev: 1 }).code === 'OUTCOME_CHANGED');
+}
+
+console.log('=== 検討中・確かめ直す日（§8-3） ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0) });
+  const a = seed(w);
+  const r = w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'yes', outcome: 'considering' });
+  ok('C1 検討中を押すと1週間後で保存', r.success && r.recheckOn === '2026-12-14' && w.log()[0].recheck_on === '2026-12-14');
+  w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'yes', outcome: 'considering', recheckDays: 3 });
+  ok('C2 チップで選び直し（3日後）', w.log()[0].recheck_on === '2026-12-10');
+  const w2 = world({ now: jst(2026, 12, 30, 12, 0) });
+  const b = seed(w2, { start: jst(2026, 12, 7, 10, 0) });   // 体験の日＋29日＝2027-01-05
+  const l = JSON.parse(JSON.stringify(w2.ctx.trialResultList(TR.A)));
+  ok('C3 ★最初の体験の日から30日を超える選択肢は出さない', l.items[0].choices.map((x) => x.days).join(',') === '3', JSON.stringify(l.items[0].choices));
+  w2.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'considering', recheckDays: 7 });
+  ok('C4 超える日を選んでも確かめ直す日は空（30日の自動に任せる）', w2.log()[0].recheck_on === '' && w2.log()[0].outcome === 'considering');
+}
+
+console.log('=== I-TRI9・I-TRI18 締めの状態と来なかった体験 ===');
+{
+  const S = jst(2026, 12, 7, 10, 0), NOW = jst(2026, 12, 7, 12, 0);
+  const st = (closed, ym, now = NOW, opt = {}) => { const w = world({ now, closed }); if (opt.openFail) w.fail.contractOpen = true; return JSON.parse(JSON.stringify(w.ctx._lbTrialMonthState(ym, now))).state; };
+  ok('M1 シートが無い→UNKNOWN（今の月でも）', st(null, '2026-12') === 'UNKNOWN');
+  ok('M2 開けない（例外）→UNKNOWN', st(CUR_CLOSE('2026-11'), '2026-12', NOW, { openFail: true }) === 'UNKNOWN');
+  ok('M3 1行目の形が違う→UNKNOWN（今の月でも）', st(['numbers_x', '2026-11', 1, 'v', '', 0, 'c', 0, 'close'], '2026-12') === 'UNKNOWN');
+  ok('M4 その月まで締めた→CLOSED', st(CUR_CLOSE('2026-12'), '2026-12') === 'CLOSED' && st(CUR_CLOSE('2026-11'), '2026-10') === 'CLOSED');
+  ok('M5 今の月で読めて締めていない→OPEN', st(CUR_CLOSE('2026-11'), '2026-12') === 'OPEN');
+  ok('M6 前の月で締めていない・前の前の月の締めがある→OPEN', st(CUR_CLOSE('2026-10'), '2026-11') === 'OPEN');
+  ok('M7 前の月で締めていない・前の前の月の締めも無い→UNKNOWN', st(CUR_CLOSE('2026-08'), '2026-11') === 'UNKNOWN');
+  ok('M8 書き出し（export）しか無い→今の月は OPEN・前の月は UNKNOWN', st(CUR_CLOSE('2026-11', 'export'), '2026-12') === 'OPEN' && st(CUR_CLOSE('2026-11', 'export'), '2026-11') === 'UNKNOWN');
+  ok('M9 2か月以上前で締めていない→UNKNOWN', st(CUR_CLOSE('2026-08'), '2026-09') === 'CLOSED' || st(CUR_CLOSE('2026-07'), '2026-09') === 'UNKNOWN');
+
+  const w = world({ now: NOW, closed: CUR_CLOSE('2026-11') });
+  const a = seed(w, { start: S });
+  const r = w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'no' });
+  ok('N1 ★今の月（OPEN）で来なかった→B1 の予定を消す・元に戻すは出さない', r.success && a.ev._deleted === true && r.undoable === false && w.log()[0].attended === 'no' && !w.log()[0].noshow_kept);
+  const w2 = world({ now: NOW, closed: null });
+  const b = seed(w2, { start: S });
+  const r2 = w2.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'no' });
+  ok('N2 ★締めたか分からない（UNKNOWN）→予定を残す・記録だけ・調整が要るに数える', r2.success && b.ev._deleted === false && r2.kept === true && w2.log()[0].noshow_kept === 'UNKNOWN|2026-12');
+  const w3 = world({ now: jst(2026, 12, 7, 12, 0), closed: CUR_CLOSE('2026-11') });
+  const c = seed(w3, { start: jst(2026, 11, 30, 18, 0) });
+  w3.ctx.trialResultSave(TR.A, { trialId: c.id, attended: 'no' });
+  ok('N3 ★締めた月（CLOSED）の体験→予定を残す', c.ev._deleted === false && w3.log()[0].noshow_kept === 'CLOSED|2026-11');
+  const chk = w3.ctx.lbTrialDailyCheck(w3.now, (k) => (w3.props.has(k) ? w3.props.get(k) : null), null, { tickets: [], notices: [], log: w3.log() });
+  ok('N4 日次点検に「締めた月の報酬の調整が要る」を月つきで', chk.some((x) => x.key === 'trial_late_noshow' && /2026-11 1件/.test(x.detail)));
+}
+
+console.log('=== 元に戻す ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0) });
+  const a = seed(w);
+  const r = w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'yes', outcome: 'joined' });
+  const u = w.ctx.trialResultUndo(TR.A, { trialId: a.id, rev: r.rev });
+  ok('U1 保存の直後の元に戻す＝前の値に戻る', u.success && w.log()[0].attended === '' && w.log()[0].outcome === '');
+  ok('U2 同じ rev でもう一度は戻せない（rev が進んだ）', w.ctx.trialResultUndo(TR.A, { trialId: a.id, rev: r.rev }).code === 'OUTCOME_CHANGED');
+}
+
+console.log('=== I-TRI8 自動で変えるのは2つだけ（30日・契約） ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0), members: [{ line: 'U0000000000000000000000000000m001', cid: 'C101', phone: '09000000001' }, { line: '', cid: 'C102', phone: '09000000002' }, { line: '', cid: 'C103', phone: '09000000002' }] });
+  const a = seed(w, { attended: 'yes', outcome: 'considering', phone: '090-0000-0001' });
+  const b = seed(w, { attended: 'yes', outcome: '', phone: '090-0000-0002' });
+  const c = seed(w, { attended: 'yes', outcome: 'declined', phone: '090-0000-0009' });
+  const old = seed(w, { start: jst(2026, 11, 1, 10, 0), attended: 'yes', outcome: 'considering', phone: '090-0000-0008' });
+  const d = JSON.parse(JSON.stringify(w.ctx.lbTrialDaily(w.now)));
+  const L = (id) => w.log().find((x) => x.trial_id === id);
+  ok('A1 ★契約と1件に結べた→入会（auto_contract）・前の値を prev_outcome に', L(a.id).outcome === 'joined' && L(a.id).outcome_by === 'auto_contract' && L(a.id).prev_outcome === 'considering' && L(a.id).customer_id === 'C101' && L(a.id).link_state === 'linked');
+  ok('A2 ★候補が2つ以上→結ばない（ambiguous）・結果は変えない', L(b.id).link_state === 'ambiguous' && L(b.id).outcome === '' && !L(b.id).customer_id);
+  ok('A3 候補なし→none・結果は変えない', L(c.id).link_state === 'none' && L(c.id).outcome === 'declined');
+  ok('A4 ★検討中が最初の体験の日の30日後の 0:00 を過ぎた→見送り（auto_30d）・prev_outcome', L(old.id).outcome === 'declined' && L(old.id).outcome_by === 'auto_30d' && L(old.id).prev_outcome === 'considering');
+  ok('A5 数を返す', d.linked === 1 && d.ambiguous === 1 && d.expired === 1);
+  ok('A6 ★情報は消さない（電話・名前が残る＝決定0253）', w.log().every((x) => x.name === '甲野 花子' && x.phone));
+  ok('A7 LB_TRIAL_LOG が off なら何もしない', (() => { const w2 = world(); return w2.ctx.lbTrialDaily() === 'off'; })());
+}
+
+console.log('=== 壊すと落ちること（ソースの形） ===');
+{
+  const { TRIAL_SRC } = await import('./_trial-harness.mjs');
+  const f = TRIAL_SRC.match(/function trialResultSave[\s\S]*?\n\}/)[0];
+  ok('B1 予定を消すのは monthState.state === OPEN のときだけ', /if \(monthState\.state === 'OPEN'\) \{\s*var ev = _lbTrialEv/.test(f) && (f.match(/deleteEvent\(/g) || []).length === 1);
+}
+
+done('設計90 結果の入力');

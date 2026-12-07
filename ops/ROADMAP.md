@@ -2,7 +2,7 @@
 
 > **これは「いまどこにいるか」を1枚で見るための図。** 作業のたびにCEOが更新する。
 > オーナーから「いまどこ？」と聞かれたら、まずこれを見せる。
-> 最終更新：2026-12-07（設計84・85 の実装に main を合流）
+> 最終更新：2026-12-07（設計90 段1〜3 の実装・claude/trial-referral-impl・未 push）
 
 ## ■ 全体像（2026-11-24・まずここを見る）
 ```
@@ -32,6 +32,10 @@
       → オーナー操作（billing の clasp push・トリガー画面で numbersTick を1本・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜
       スイッチは全部既定オフ（NUMBERS・NUMBERS_TRAINER 未設定＝誰にも出ない／件数・確定は billing）。自動の締め（設計85 §14〜）は作らない＝実装の前に関門① をもう一度
       billing の変更は会社 repo の claude/trainer-numbers-billing
+  🔄 紹介の体験（招待 URL）と体験の記録（設計90 段1〜3）：12/7 実装・検査（claude/trial-referral-impl・未 push）→ 関門② ⬜ CEO
+      → GAS の反映（数値タブの反映と1回にまとめる）→ 段1 LB_TRIAL_LOG を on・2週間の突き合わせ → 段2 結果 → 段3 招待を1名 → 関門③ → 全員 ⬜
+      スイッチは全部既定オフ（LB_TRIAL_LOG／LB_TRIAL_RESULT／LB_TRIAL_INVITE）。招待の掃除だけはスイッチに関係なく動く（券が無ければ何もしない）
+      文案はオーナーが確かめてから on（ops/design/90-trial-messages.md）。段4（HPB）は作らない＝別に関門①
 
 作ったがスイッチを入れていない
   キャンセル理由を会員画面に（CXL_DEFAULT_ON=false）＝取消が13〜18秒で上限20秒に近い  ⬜
@@ -66,6 +70,20 @@
 その先：billing・サロンボードの移行 → GAS を外す                              ⬜
 待ち行列：サロンボード同期の成功確認／固定枠の自動予約の取りこぼし／体験予約の自動フォロー
         ／顧客自身の決済／退会3年後の削除                                       ⬜
+```
+
+## ■ 紹介の体験（招待 URL）と体験の記録（設計90 段1〜3・2026-12-07）
+```
+設計・関門①（段1〜3 は7周）                 ✅ 12/7 決定0255
+実装・検査（run-all・壊して確かめた）        ✅ 12/7 枝 claude/trial-referral-impl（未 push）
+関門②                                         ⬜ CEO
+GAS の反映（数値タブと1回）・Worker のマージ ⬜ オーナー
+本番の D1 に同名の表が無いか（作業依頼）     ⬜（無くても trialSchemaOk が受け口を止める）
+相乗りするトリガーの所要時間（作業依頼）     ⬜
+段1 LB_TRIAL_LOG を on → 2週間「予定の数＝行の数」 ⬜
+段2 LB_TRIAL_RESULT（文案の確認の後）        ⬜
+段3 LB_TRIAL_INVITE=list:<1名> → 関門③ → on ⬜（LINE Developers で shareTargetPicker を有効に＝無くてもコピーで進む）
+段4 HPB の取り込み                            ⬜ 別に関門①（HPB の同期にシートの権限＝CEO の §10）
 ```
 
 ## ■ カルテのメモを1枚に（案B・設計83・2026-12-04）

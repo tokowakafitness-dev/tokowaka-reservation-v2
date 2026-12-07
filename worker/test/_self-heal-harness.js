@@ -207,6 +207,8 @@ export function makeCtx(w) {
     lbDwDailyCheck: hook('lbDwDailyCheck', () => w.data.dw || []),
     lbCalSlotsDailyCheck: hook('lbCalSlotsDailyCheck', () => []), lbEdgeDeferDailyCheck: () => [], lbPaySnapDailyCheck: () => ({ state: 'none', n: 0, line: '' }), lbNotifyDeferDailyMaint: hook('lbNotifyDeferDailyMaint', () => {}), lbNotifyDeferDailyCheck: () => [],
     lbAutoBookHeldDailyCheck: () => [], lbLockCountDailyCheck: () => [], lbKarteAiDailyCheck: hook('lbKarteAiDailyCheck', () => []), lbNumbersDailyCheck: hook('lbNumbersDailyCheck', () => []),
+    //   設計90：体験の記録の段（シートの読みと判定は gas-trial-*.test.js が守る）
+    lbTrialDailyCheck: hook('lbTrialDailyCheck', () => []), _lbTrialTicketT: () => ({ rows: [] }), _lbTrialNoticeT: () => ({ rows: [] }), _lbTrialLogT: () => ({ rows: [] }),
     lbContractInputCheck: hook('lbContractInputCheck', () => []),
     //   設計54 S1a：書き込みの比較（既定は何も無い）・保護を外す（呼ばれたら数える）
     lbWriteShadowDailyCheck: hook('lbWriteShadowDailyCheck', () => (w.data.ws || { danger: 0, notRunning: 0, partial: 0, backlog: 0, unprotected: 0, protectBlocked: 0, writeFail: 0, failSeen: 0 })),

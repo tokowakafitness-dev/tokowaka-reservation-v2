@@ -1581,6 +1581,8 @@ function lbNudgeDaily(nowMs) {
     if (lock) { try { lock.releaseLock(); } catch (e) { } }
   }
   } finally {
+    //   ★設計90：体験の記録の日次（30日の自動・契約との照合・person_key）。LB_TRIAL_LOG が off なら何もしない。例外を外へ出さない
+    try { lbTrialDaily(ms); } catch (eTrial) { Logger.log('体験の記録の日次で例外: ' + String((eTrial && eTrial.name) || 'Error')); }
     _lbNudgeThenSelfHeal(_t0);
   }
 }
