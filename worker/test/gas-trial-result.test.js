@@ -124,6 +124,16 @@ console.log('=== I-TRI8 自動で変えるのは2つだけ（30日・契約） =
   ok('A7 LB_TRIAL_LOG が off なら何もしない', (() => { const w2 = world(); return w2.ctx.lbTrialDaily() === 'off'; })());
 }
 
+console.log('=== 関門② 高2 結果のスイッチが off なら日次は行を変えない ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0), members: [{ line: '', cid: 'C101', phone: '09000000001' }] });
+  const a = seed(w, { attended: 'yes', outcome: 'considering', phone: '090-0000-0001' });
+  const old = seed(w, { start: jst(2026, 11, 1, 10, 0), attended: 'yes', outcome: 'considering', phone: '090-0000-0008' });
+  w.props.delete('LB_TRIAL_RESULT');
+  const before = JSON.stringify(w.log());
+  ok('O1 ★LB_TRIAL_LOG だけ on（段1）：30日の自動も契約との照合もしない', w.ctx.lbTrialDaily(w.now) === 'off' && JSON.stringify(w.log()) === before);
+}
+
 console.log('=== 壊すと落ちること（ソースの形） ===');
 {
   const { TRIAL_SRC } = await import('./_trial-harness.mjs');

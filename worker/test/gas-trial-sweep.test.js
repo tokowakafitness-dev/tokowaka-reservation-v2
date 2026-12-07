@@ -70,6 +70,33 @@ console.log('=== §5-2 確定済みの予定が外から消えた ===');
   ok('G4 重なりの知らせは1回だけ', w2.fetches.filter((f) => /重なっている恐れ/.test(f.text)).length === 1);
 }
 
+console.log('=== 関門② 高3 確定済みで両方在っても券と合わなければ直す ===');
+{
+  const w = world();
+  const { inv } = makeInvite(w);
+  w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  w.live('calA')[0]._t = 'ブロック_誰かが書き換えた'; w.live('calA')[0]._d = '担当：x';
+  w.ctx.lbTrialSweepTick(w.now);
+  ok('G5 ★担当の cal の題・説明が変えられていたら直し中にして券を正として直す', w.tickets()[0].status === 'used' && /体験_line$/.test(w.live('calA')[0]._t) && /channel：trial_invite/.test(w.live('calA')[0]._d));
+  const w2 = world();
+  const m2 = makeInvite(w2);
+  w2.ctx.trialInviteConfirm(USER, { inv: m2.inv, ...NAME });
+  w2.live('B1')[0]._s += 30 * MIN; w2.live('B1')[0]._e += 30 * MIN;
+  w2.ctx.lbTrialSweepTick(w2.now);
+  ok('G6 ★時刻が動かされていたら repair_required（勝手に動かし戻さない・期限でオーナーへ）', w2.tickets()[0].status === 'repair_required' && w2.log()[0].repair === 'cal_pair');
+}
+
+console.log('=== 関門② 中4 記録が off でも0行の心拍 ===');
+{
+  const w = world();
+  ok('M1 ★LB_TRIAL_LOG が off：0行の心拍だけ送る（行は送らない）', w.ctx.lbTrialPushRows() === 'heartbeat' && w.posts.length === 1 && w.posts[0].path === '/trial/rows' && w.posts[0].body.rows.length === 0);
+  w.on('LB_TRIAL_LOG');
+  w.ctx._lbTrialRowPut(w.ctx._lbTrialLogT(), { trial_id: 'R1', route: 'web', start_at: 1 });
+  w.ctx.lbTrialPushRows();
+  ok('M2 on なら行を送り sent_rev を進める', w.posts[1].body.rows.length === 1 && Number(w.log()[0].sent_rev) === 1);
+  ok('M3 送る列に氏名・電話・LINE ID が無い', !/"(name|phone|line_user_id)"/.test(JSON.stringify(w.posts[1].body)));
+}
+
 console.log('=== I-TRI1 予定と行の突き合わせ（lbCalSyncTick の最後） ===');
 function trialEv(w, title, s, cal = 'B1') { return w.cals[cal]._make(title, s, s + 90 * MIN, '担当：x'); }
 {

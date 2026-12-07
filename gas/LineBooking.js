@@ -12892,7 +12892,10 @@ function _lbTrialOpenView(tk, lineUserId, nowMs) {
 function trialInviteOpen(lineUserId, inv) {
   if (!_lbTrialRate(lineUserId)) return _lbWlBusy();
   var t; try { t = _lbTrialTicketT(); } catch (e) { return { success: true, state: 'invalid' }; }
-  var v = _lbTrialOpenView(_lbTrialTicketByToken(t, inv), lineUserId, _lbTrialNow());
+  var tk0 = _lbTrialTicketByToken(t, inv);
+  //   ★招待のスイッチ（作った人に開いているか）が off なら、既にある URL も開かない・確定させない（関門② 高1・設計 §10）。掃除は別（off でも動く）
+  if (tk0 && !_lbTrialInviteAllowed(tk0.created_by)) return { success: false, code: 'NOT_OPEN' };
+  var v = _lbTrialOpenView(tk0, lineUserId, _lbTrialNow());
   if (v.state === 'open' && _lbTrialIsMember(lineUserId)) v.state = 'member';
   return _lbTrialPick(v, ['success', 'code', 'state', 'startLabel', 'trainerName', 'place']);
 }
@@ -12908,6 +12911,7 @@ function trialInviteConfirm(lineUserId, body) {
   var r = _lbTrialWithLock(function () {
     var tt = _lbTrialTicketT(), tk = _lbTrialTicketByToken(tt, body.inv);
     if (!tk) return { success: false, code: 'INVALID' };
+    if (!_lbTrialInviteAllowed(tk.created_by)) return { success: false, code: 'NOT_OPEN' };   // 関門② 高1（ロックの中で読み直す）
     if ((String(tk.status) === 'used' || String(tk.status) === 'repair_required') && String(tk.used_line_hash) === lineHash) return { success: true, already: true };
     if (String(tk.status) !== 'open') return { success: false, code: 'INVALID' };
     if (now > Number(tk.expires_at)) return { success: false, code: 'EXPIRED' };
@@ -13084,7 +13088,8 @@ function lbTrialSweepTick(startMs) {
       if (st === 'used' && Number(tk.start_at) > now) {
         //   ★確定済みなのに予定が外から消えた・片方だけ（§5-2）：直し中にして同じ回で直す（置き直す前に B1 の競合を見る）
         var cb1 = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tk.hold_b1_id), ctr = _lbTrialEv(_lbTrialCalTr(tk.trainer_id), tk.hold_tr_id);
-        if (cb1 && ctr) continue;
+        //   ★両方在っても、題でなく印・券・担当・時刻が券と合わなければ直し中（関門② 高3・§5-2）
+        if (cb1 && ctr && _lbTrialEvMatches(cb1, tk, LB_TRIAL.MARK_DONE) && _lbTrialEvMatches(ctr, tk, LB_TRIAL.MARK_DONE)) continue;
         if (!cb1 && !ctr) s.bothMissing++;
         tk.status = 'repair_required'; tk.repair_at = now; tk.alerted_at = '';
         try { var lt0 = _lbTrialLogT(), r0 = _lbTrialFind(lt0, 'trial_id', tk.trial_id); if (r0) _lbTrialRowPut(lt0, { trial_id: r0.trial_id, repair: 'cal_pair' }); } catch (eR0) {}
@@ -13470,7 +13475,8 @@ function _lbTrialMonthState(ym, nowMs) {
 
 // ============================================================ 日次（lbNudgeDaily の末尾）：30日の自動・契約との照合・person_key（情報は消さない＝決定0253）
 function lbTrialDaily(nowMs) {
-  if (!_lbTrialLogOn()) return 'off';
+  //   ★30日の自動・契約との照合は結果の段（LB_TRIAL_RESULT）の機能。記録だけ on の段1では行を変えない（関門② 高2・設計 §10）
+  if (!_lbTrialLogOn() || !_lbTrialResultOn()) return 'off';
   var now = nowMs || _lbTrialNow();
   var r = _lbTrialWithLock(function () {
     var lt = _lbTrialLogT(), s = { at: now, expired: 0, linked: 0, ambiguous: 0, none: 0, keyFixed: 0, lateNoshow: 0 };
@@ -13540,7 +13546,11 @@ function _lbTrialD1Row(r) {
   return o;
 }
 function lbTrialPushRows() {
-  if (!_lbTrialLogOn()) return 'off';
+  //   ★記録が off でも0行の心拍は送る（15分ごとの見張り＝数値タブが写しの古さを見分ける・関門② 中4）。行を送るのは on のときだけ
+  if (!_lbTrialLogOn()) {
+    try { _lbNumbersPost('/trial/rows', { rows: [] }); } catch (eH) { _lbTrialStatAdd('push', 'fail'); return 'fail'; }
+    return 'heartbeat';
+  }
   var lt; try { lt = _lbTrialLogT(); } catch (e) { _lbTrialStatAdd('push', 'readFail'); return 'read_fail'; }
   //   ★送る行が無くても送る（0行＝心拍。数値タブが「写しが古い」を見分ける）
   var todo = lt.rows.filter(function (r) { return Number(r.rev || 0) > Number(r.sent_rev || 0); }).slice(0, LB_TRIAL.PUSH_MAX);

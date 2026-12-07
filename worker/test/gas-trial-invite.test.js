@@ -130,6 +130,19 @@ console.log('=== スイッチ・期限・押さえが無い・会員 ===');
   ok('V3 鍵の形が違えば invalid', w.ctx.trialInviteOpen(USER, 'short').state === 'invalid');
 }
 
+console.log('=== 関門② 高1 招待のスイッチを off にしたら既にある URL も使えない ===');
+{
+  const w = world();
+  const { inv } = makeInvite(w);
+  w.props.delete('LB_TRIAL_INVITE');
+  const o = w.ctx.trialInviteOpen(USER, inv), c = w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  ok('Q1 ★off にしたら開くも確定も NOT_OPEN・何も書かない', o.code === 'NOT_OPEN' && c.code === 'NOT_OPEN' && w.log().length === 0 && w.tickets()[0].status === 'open' && w.live('B1')[0]._t === 'ブロック_招待の仮押さえ');
+  w.on('LB_TRIAL_INVITE', 'list:C');
+  ok('Q2 list:C のとき A が作った URL は NOT_OPEN', w.ctx.trialInviteConfirm(USER, { inv, ...NAME }).code === 'NOT_OPEN' && w.log().length === 0);
+  w.on('LB_TRIAL_INVITE', 'list:A');
+  ok('Q3 作った人に開いていれば確定できる', w.ctx.trialInviteConfirm(USER, { inv, ...NAME }).success === true);
+}
+
 console.log('=== I-TRI11 ロック・叩きすぎ ===');
 {
   const w = world();
