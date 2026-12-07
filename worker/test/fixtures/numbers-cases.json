@@ -1,0 +1,824 @@
+{
+ "version": 1,
+ "about": "設計84・85 の答えの表（架空の値だけ）。期待の値は billing のコード（会社 repo billing/test/numbers-answer.test.js）で作って突き合わせる",
+ "monthKey": "2026-11",
+ "nowMs": 1795143600000,
+ "headers": [
+  "タイムスタンプ",
+  "お客様名",
+  "種別",
+  "担当トレーナー",
+  "報酬割合",
+  "コース",
+  "チケット枚数",
+  "入会金",
+  "頻度/月",
+  "単価",
+  "開始日",
+  "契約終了日",
+  "お支払い方法",
+  "残数方式",
+  "チケット単価"
+ ],
+ "customers": {
+  "C1": "テスト 太郎",
+  "C2": "テスト 花子",
+  "C3": "テスト 次郎",
+  "C4": "テスト 三郎",
+  "C5": "テスト 四郎",
+  "C6": "テスト 五郎",
+  "C7": "テスト 六郎",
+  "C8": "テスト 七郎",
+  "C9": "テスト 九郎"
+ },
+ "trainers": {
+  "t1": "テスト甲",
+  "t2": "テスト乙"
+ },
+ "contracts": [
+  {
+   "customer_id": "C1",
+   "idx": 2,
+   "row": [
+    "",
+    "テスト 太郎",
+    "通常",
+    "",
+    "40",
+    "",
+    "",
+    22000,
+    "",
+    5500,
+    "2026/10/01",
+    "2027/03",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C2",
+   "idx": 3,
+   "row": [
+    "",
+    "テスト 花子",
+    "モニター",
+    "",
+    "30",
+    "",
+    "",
+    "",
+    "",
+    4400,
+    "2026/09/01",
+    "2026/11/15",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C3",
+   "idx": 4,
+   "row": [
+    "",
+    "テスト 次郎",
+    "チケット",
+    "",
+    "35",
+    "",
+    "",
+    "",
+    "",
+    7000,
+    "2026/11/01",
+    "2027/01/31",
+    "",
+    "チケット",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C1",
+   "idx": 5,
+   "row": [
+    "",
+    "テスト 太郎",
+    "チケット",
+    "",
+    "¥2,000",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "2026/11/01",
+    "2027/04",
+    "",
+    "チケット",
+    6000
+   ]
+  },
+  {
+   "customer_id": "C4",
+   "idx": 6,
+   "row": [
+    "",
+    "テスト 三郎",
+    "レンタル",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    0,
+    "2026/08/01",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C2",
+   "idx": 7,
+   "row": [
+    "",
+    "テスト 花子",
+    "通常",
+    "",
+    5000,
+    "",
+    "",
+    "",
+    "",
+    6600,
+    "2026/11/16",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C5",
+   "idx": 8,
+   "row": [
+    "",
+    "テスト 四郎",
+    "通常",
+    "",
+    "",
+    "",
+    "",
+    11000,
+    "",
+    5500,
+    "2026-10-31T15:00:00.000Z",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C6",
+   "idx": 9,
+   "row": [
+    "",
+    "テスト 五郎",
+    "通常",
+    "",
+    "50",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "2026/11/01",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C7",
+   "idx": 10,
+   "row": [
+    "",
+    "テスト 六郎",
+    "通常",
+    "",
+    "40",
+    "ペア",
+    "",
+    "",
+    "",
+    4000,
+    "2026/10/01",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C8",
+   "idx": 11,
+   "row": [
+    "",
+    "テスト 七郎",
+    "通常",
+    "",
+    "40",
+    "",
+    "",
+    "",
+    "",
+    3000,
+    "2026/09/01",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  },
+  {
+   "customer_id": "C8",
+   "idx": 12,
+   "row": [
+    "",
+    "テスト 七郎",
+    "通常",
+    "",
+    "40",
+    "",
+    "",
+    "",
+    "",
+    3300,
+    "2026/11/01",
+    "",
+    "",
+    "月額",
+    ""
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "name": "通常（%）",
+   "booking": {
+    "reservation_id": "B01",
+    "session_id": null,
+    "b1_event_id": "EVB01",
+    "external_event_id": null,
+    "customer_id": "C1",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1793840400000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": 2200,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "チケット（固定額・チケット単価）",
+   "booking": {
+    "reservation_id": "B02",
+    "session_id": null,
+    "b1_event_id": "EVB02",
+    "external_event_id": null,
+    "customer_id": "C1",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "チケット",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1793926800000
+   },
+   "expect": {
+    "sale": 6000,
+    "reward": 2000,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "モニター（月の途中で終わる契約の内）",
+   "booking": {
+    "reservation_id": "B03",
+    "session_id": null,
+    "b1_event_id": "EVB03",
+    "external_event_id": null,
+    "customer_id": "C2",
+    "trainer_id": "t2",
+    "kind": "normal",
+    "book_type": "モニター",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794272400000
+   },
+   "expect": {
+    "sale": 4400,
+    "reward": 1320,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "通常（月の途中から始まる契約・100超は固定額）",
+   "booking": {
+    "reservation_id": "B04",
+    "session_id": null,
+    "b1_event_id": "EVB04",
+    "external_event_id": null,
+    "customer_id": "C2",
+    "trainer_id": "t2",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794963600000
+   },
+   "expect": {
+    "sale": 6600,
+    "reward": 5000,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "チケット単価が空は単価の列（unit_fallback）",
+   "booking": {
+    "reservation_id": "B05",
+    "session_id": null,
+    "b1_event_id": "EVB05",
+    "external_event_id": null,
+    "customer_id": "C3",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "チケット",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794445200000
+   },
+   "expect": {
+    "sale": 7000,
+    "reward": 2450,
+    "reason": "",
+    "unitFallback": true
+   }
+  },
+  {
+   "name": "ペア2名（単価×2・%）",
+   "booking": {
+    "reservation_id": "B06",
+    "session_id": null,
+    "b1_event_id": "EVB06",
+    "external_event_id": null,
+    "customer_id": "C7",
+    "trainer_id": "t2",
+    "kind": "normal",
+    "book_type": "ペア",
+    "attendee_count": 2,
+    "status": "booked",
+    "start_at": 1794531600000
+   },
+   "expect": {
+    "sale": 8000,
+    "reward": 3200,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "体験（未登録客の仮押さえ）",
+   "booking": {
+    "reservation_id": "B07",
+    "session_id": null,
+    "b1_event_id": "EVB07",
+    "external_event_id": null,
+    "customer_id": null,
+    "trainer_id": "t1",
+    "kind": "admin_hold",
+    "book_type": "体験",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794618000000
+   },
+   "expect": {
+    "sale": 0,
+    "reward": 1500,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "HPB 体験",
+   "booking": {
+    "reservation_id": "B08",
+    "session_id": null,
+    "b1_event_id": null,
+    "external_event_id": "EVB08",
+    "customer_id": null,
+    "trainer_id": "t2",
+    "kind": "external",
+    "book_type": "HPB体験",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794704400000
+   },
+   "expect": {
+    "sale": 3300,
+    "reward": 1500,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "レンタル",
+   "booking": {
+    "reservation_id": "B09",
+    "session_id": null,
+    "b1_event_id": "EVB09",
+    "external_event_id": null,
+    "customer_id": "C4",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "レンタル",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794790800000
+   },
+   "expect": {
+    "sale": 0,
+    "reward": -2000,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "振替（店舗の会員）",
+   "booking": {
+    "reservation_id": "B10",
+    "session_id": null,
+    "b1_event_id": "EVB10",
+    "external_event_id": null,
+    "customer_id": "C1",
+    "trainer_id": "t1",
+    "kind": "transfer",
+    "book_type": "振替",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794877200000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": 1000,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "振替（レンタルの会員）",
+   "booking": {
+    "reservation_id": "B11",
+    "session_id": null,
+    "b1_event_id": "EVB11",
+    "external_event_id": null,
+    "customer_id": "C4",
+    "trainer_id": "t2",
+    "kind": "transfer",
+    "book_type": "振替",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794884400000
+   },
+   "expect": {
+    "sale": 2000,
+    "reward": 0,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "招待",
+   "booking": {
+    "reservation_id": "B12",
+    "session_id": null,
+    "b1_event_id": null,
+    "external_event_id": "EVB12",
+    "customer_id": null,
+    "trainer_id": "t2",
+    "kind": "external",
+    "book_type": "招待",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794970800000
+   },
+   "expect": {
+    "sale": 0,
+    "reward": 0,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "報酬割合が空",
+   "booking": {
+    "reservation_id": "B13",
+    "session_id": null,
+    "b1_event_id": "EVB13",
+    "external_event_id": null,
+    "customer_id": "C5",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1795057200000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": null,
+    "reason": "no_reward_rate",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "単価が空（%）",
+   "booking": {
+    "reservation_id": "B14",
+    "session_id": null,
+    "b1_event_id": "EVB14",
+    "external_event_id": null,
+    "customer_id": "C6",
+    "trainer_id": "t2",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1795064400000
+   },
+   "expect": {
+    "sale": null,
+    "reward": null,
+    "reason": "no_price",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "顧客が紐付かない",
+   "booking": {
+    "reservation_id": "B15",
+    "session_id": null,
+    "b1_event_id": "EVB15",
+    "external_event_id": null,
+    "customer_id": null,
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1795071600000
+   },
+   "expect": {
+    "sale": null,
+    "reward": null,
+    "reason": "no_customer",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "当日キャンセルの消化",
+   "booking": {
+    "reservation_id": "B16",
+    "session_id": null,
+    "b1_event_id": "EVB16",
+    "external_event_id": null,
+    "customer_id": "C1",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "consumed",
+    "start_at": 1795136400000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": 2200,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "取消は数えない",
+   "booking": {
+    "reservation_id": "B17",
+    "session_id": null,
+    "b1_event_id": "EVB17",
+    "external_event_id": null,
+    "customer_id": "C1",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "cancelled",
+    "start_at": 1795222800000
+   },
+   "expect": {
+    "sale": null,
+    "reward": null,
+    "reason": "skip",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "これからの予約（予約済み）",
+   "booking": {
+    "reservation_id": "B18",
+    "session_id": null,
+    "b1_event_id": "EVB18",
+    "external_event_id": null,
+    "customer_id": "C1",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1795568400000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": 2200,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "種別の分からない仮押さえ",
+   "booking": {
+    "reservation_id": "B19",
+    "session_id": null,
+    "b1_event_id": "EVB19",
+    "external_event_id": null,
+    "customer_id": null,
+    "trainer_id": "t2",
+    "kind": "admin_hold",
+    "book_type": "",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1795309200000
+   },
+   "expect": {
+    "sale": null,
+    "reward": null,
+    "reason": "type_unknown",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "チケットの契約行が無い",
+   "booking": {
+    "reservation_id": "B20",
+    "session_id": null,
+    "b1_event_id": "EVB20",
+    "external_event_id": null,
+    "customer_id": "C2",
+    "trainer_id": "t2",
+    "kind": "normal",
+    "book_type": "チケット",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794099600000
+   },
+   "expect": {
+    "sale": null,
+    "reward": null,
+    "reason": "no_contract",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "同じ種別の契約が重なる（開始日が新しい行）",
+   "booking": {
+    "reservation_id": "B22",
+    "session_id": null,
+    "b1_event_id": "EVB22",
+    "external_event_id": null,
+    "customer_id": "C8",
+    "trainer_id": "t1",
+    "kind": "normal",
+    "book_type": "通常",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794186000000
+   },
+   "expect": {
+    "sale": 3300,
+    "reward": 1320,
+    "reason": "",
+    "unitFallback": false
+   }
+  },
+  {
+   "name": "振替（顧客の契約が無い＝billing と同じ暫定の額）",
+   "booking": {
+    "reservation_id": "B23",
+    "session_id": null,
+    "b1_event_id": "EVB23",
+    "external_event_id": null,
+    "customer_id": "C9",
+    "trainer_id": "t1",
+    "kind": "transfer",
+    "book_type": "振替",
+    "attendee_count": 1,
+    "status": "booked",
+    "start_at": 1794366000000
+   },
+   "expect": {
+    "sale": 5500,
+    "reward": 1000,
+    "reason": "",
+    "unitFallback": false,
+    "provisional": true
+   }
+  }
+ ],
+ "trialJuly": {
+  "booking": {
+   "reservation_id": "B21",
+   "session_id": null,
+   "b1_event_id": "EVB21",
+   "external_event_id": null,
+   "customer_id": null,
+   "trainer_id": "t1",
+   "kind": "trial",
+   "book_type": "体験",
+   "attendee_count": 1,
+   "status": "booked",
+   "start_at": 1783645200000
+  },
+  "monthKey": "2026-07",
+  "expect": {
+   "sale": 0,
+   "reward": 1000
+  }
+ },
+ "expectSummary": {
+  "normal": 31900,
+  "monitor": 4400,
+  "rental": 2000,
+  "ticket": 13000,
+  "transfer": 13000,
+  "hpb": 3300,
+  "pair": 8000,
+  "admission": 11000,
+  "total": 86600
+ },
+ "expectTrainers": {
+  "t1": {
+   "done": {
+    "count": 11,
+    "amount": 11670
+   },
+   "upcoming": {
+    "count": 1,
+    "amount": 2200
+   },
+   "unresolved": {
+    "no_reward_rate": 1,
+    "no_customer": 1
+   },
+   "unitFallback": 1,
+   "transferProvisional": 1
+  },
+  "t2": {
+   "done": {
+    "count": 8,
+    "amount": 11020
+   },
+   "upcoming": {
+    "count": 0,
+    "amount": 0
+   },
+   "unresolved": {
+    "no_price": 1,
+    "no_contract": 1,
+    "type_unknown": 1
+   },
+   "unitFallback": 0,
+   "transferProvisional": 0
+  }
+ }
+}
