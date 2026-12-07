@@ -197,6 +197,35 @@ const w = await openTr(KARTE);
   ok('6-2 ★自己ベストは期間に関係なく全期間（70×5）', sq.textContent.includes('自己ベスト 70×5'));
   await click(btnOf(w, '.mk-ehrange .mk-pill', '全期間'));
   ok('6-3 全期間に戻す', row(w, 'スクワット').querySelectorAll('circle.mk-ehpt, .mk-ehstarpt').length === 3);
+  //   関門②：期間を替えて開いていた行が消えても、開いた行が0にならない
+  await click(btnOf(w, '.mk-ehpart', '胸'));
+  await click(row(w, 'ベンチプレス').querySelector('button.mk-bhlab'));   // 2つ開いている（ベンチ・腕立て）の片方を畳む
+  ok('6-4 胸：ベンチプレスを畳み、腕立て伏せだけ開いている', row(w, 'ベンチプレス').classList.contains('shut') && !row(w, '腕立て伏せ').classList.contains('shut'));
+  const wk = await openTr((() => { const k = clone(KARTE); k.training.history.series.push({ d: ymd(-60), exercise: 'ダンベルフライ', w: 10, r: 10, vol: 100, e1rm: 13.3 }); k.training.history.parts['ダンベルフライ'] = 'chest'; return k; })());
+  await click(btnOf(wk, '.mk-ehpart', '胸'));
+  for (const n of ['ベンチプレス', '腕立て伏せ']) await click(row(wk, n).querySelector('button.mk-bhlab'));
+  ok('6-5 （準備）胸でダンベルフライだけ開いている', !row(wk, 'ダンベルフライ').classList.contains('shut') && row(wk, 'ベンチプレス').classList.contains('shut') && row(wk, '腕立て伏せ').classList.contains('shut'), [...EH(wk).querySelectorAll('.mk-bhrow')].map((r) => r.getAttribute('data-ex') + r.className).join(','));
+  await click(btnOf(wk, '.mk-ehrange .mk-pill', '1か月'));
+  const open1 = [...EH(wk).querySelectorAll('.mk-bhrow:not(.shut)')].map((r) => r.getAttribute('data-ex'));
+  ok('6-6 ★1か月にしてダンベルフライが消えても、開いた行が0にならない（既定の開き方に戻る）', open1.length >= 1 && !open1.includes('ダンベルフライ'), JSON.stringify(open1));
+  await click(btnOf(w, '.mk-ehpart', 'すべて'));
+}
+//   関門③：重さ0の日がある種目（自重でない）の推定は「約0」を出さない
+{
+  const k = clone(KARTE); k.training.history.series.push({ d: ymd(-2), exercise: 'スクワット', w: 0, r: 10, vol: 0, e1rm: 0 });
+  const w5 = await openTr(k);
+  await click(btnOf(w5, '.mk-ehmseg .mk-pill', '推定1RM'));
+  ok('6-7 ★重さ0の日は推定の点を出さない（約0 が無い）', !row(w5, 'スクワット').textContent.includes('約0') && !row(w5, 'スクワット').querySelector('[data-d="' + ymd(-2) + '"]'), row(w5, 'スクワット').textContent);
+}
+//   関門②：トレーニングのタブを描き直しても幅の見張りは1つ
+{
+  let made = 0, live = 0;
+  const w6 = boot({ bootRes: KON, fetch: () => KARTE });
+  w6.ResizeObserver = class { constructor() { made++; live++; this.on = true; } observe() {} disconnect() { if (this.on) { this.on = false; live--; } } };
+  await settle(); tab(w6, 'training').click(); await settle();
+  const before = live;
+  for (let i = 0; i < 3; i++) { $(w6, 'mkBody').querySelector('.mk-day').click(); await settle(); }
+  ok('6-8 ★描き直しで推移の幅の見張りが増えない', live === before && made > before, JSON.stringify({ made, live, before }));
 }
 
 // ================= 7. 注記 =================

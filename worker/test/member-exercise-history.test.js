@@ -193,17 +193,21 @@ ok('EH3-2 お客様の見え方の history も同じ（I-M7）', JSON.stringify(
   const r3 = await call('U_C1', 'c_myKarte', {});
   ok('EH4-3 推移が読めなければ history:null（日別の回は出る）', r3.status === 200 && r3.training.history === null && r3.training.sessions.length >= 2);
   env._hook = null;
+  //   SQL 以外の思わぬ失敗（try の外）：上限の値を読むと投げるようにする
+  const desc = Object.getOwnPropertyDescriptor(MEMBER_LIMITS, 'SERIES_POINTS');
+  Object.defineProperty(MEMBER_LIMITS, 'SERIES_POINTS', { configurable: true, get() { throw new TypeError('x'); } });
+  let r3b; try { r3b = await call('U_C1', 'c_myKarte', {}); } finally { Object.defineProperty(MEMBER_LIMITS, 'SERIES_POINTS', desc); }
+  ok('EH4-3b ★推移の組み立てが思わぬ所で投げても history:null・日別の回は出る（Promise.all を巻き込まない）', r3b.status === 200 && r3b.training && r3b.training.history === null && r3b.training.sessions.length >= 2, JSON.stringify(r3b).slice(0, 200));
+  env._hook = null;
   const keep = MEMBER_LIMITS.SERIES_POINTS;
   MEMBER_LIMITS.SERIES_POINTS = 4;
-  const r4 = await call('U_C1', 'c_myKarte', {});
+  let r4; try { r4 = await call('U_C1', 'c_myKarte', {}); } finally { MEMBER_LIMITS.SERIES_POINTS = keep; }
   const h4 = r4.training.history;
   ok('EH4-4 ★点が上限を超えたら古い日から日ごと外して truncated・from を残した最古の日に', h4.state === 'truncated' && h4.from === D2 && h4.series.every((p) => p.d >= D2) && h4.series.length === 2 && h4.done.length === 0, JSON.stringify(h4));
-  MEMBER_LIMITS.SERIES_POINTS = keep;
   const keepB = MEMBER_LIMITS.BEST;
   MEMBER_LIMITS.BEST = 2;
-  const r5 = await call('U_C1', 'c_myKarte', {});
+  let r5; try { r5 = await call('U_C1', 'c_myKarte', {}); } finally { MEMBER_LIMITS.BEST = keepB; }
   ok('EH4-5 自己ベストが上限を超えたら bestState:truncated', r5.training.bestState === 'truncated' && r5.training.best.length === 2);
-  MEMBER_LIMITS.BEST = keepB;
 }
 // ================= 5. 回が無い会員 =================
 {

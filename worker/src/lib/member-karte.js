@@ -332,7 +332,7 @@ async function readTraining(env, db, cid) {
         WHERE customer_id = ? AND deleted_at IS NULL AND session_id IN (${ph})`
     ).bind(cid, ...ids).all(),
     bestQ,
-    readExerciseHistory(db, cid),   // 設計91：種目ごとの推移（トレーナーと同じ関数）
+    readExerciseHistory(db, cid).catch(() => null),   // 設計91：種目ごとの推移（トレーナーと同じ関数）。思わぬ失敗でも日別の回を巻き込まない（history:null・関門②）
   ]);
   const setsBy = {};
   for (const s of ((st && st.results) || [])) (setsBy[s.session_id] = setsBy[s.session_id] || []).push(s);
