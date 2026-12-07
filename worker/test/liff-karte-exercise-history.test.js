@@ -70,7 +70,8 @@ function boot(o) {
     const b = JSON.parse(op.body);
     let r;
     if (b.action === 'k_trainingAll') r = o.all === undefined ? AGG() : o.all;
-    else if (b.action === 'k_training') r = { success: true, karteSchema: 33, aiDraft: false, trainingEdit: true, sessions: o.sessions || [LAST()], best: [], boundary: '2026-09-01', more: false, older: false };
+    else if (b.action === 'k_training' && b.cursor) r = o.page || { success: false };
+    else if (b.action === 'k_training') r = o.first ||{ success: true, karteSchema: 33, aiDraft: false, trainingEdit: true, sessions: o.sessions || [LAST()], best: [], boundary: '2026-09-01', more: false, older: false };
     else if (b.action === 'k_summary') r = { success: true, karteSchema: 33, customer: { name: 'テスト 太郎', trainerId: 'T1' }, hearing: null, consent: { state: 'agreed' } };
     else if (b.action === 'k_exercises') r = { success: true, karteSchema: 33, exercises: [], truncated: false };
     else r = { success: true };
@@ -232,6 +233,21 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E18 ★すべて：直近の回の種目は全部出し、開くのは8まで', rows(w2).filter((r) => r.getAttribute('data-ex') !== '全身').length === 10 && rows(w2).filter((r) => r.getAttribute('data-ex') !== '全身' && isOpen(r)).length === 8);
   await part(w2, 'その他');
   ok('E18 ★部位：開くのは上から4', rows(w2).filter(isOpen).length === 4 && rows(w2).length === 10, JSON.stringify(rows(w2).map((r) => [r.getAttribute('data-ex'), isOpen(r)])));
+}
+
+// ================= E19 関門②：読んだ回が増えたら推移も描き直す・doneAll が読めないときの注記 =================
+{
+  const first = { success: true, karteSchema: 33, aiDraft: false, trainingEdit: true, sessions: [LAST()], best: [], boundary: '2026-09-01', more: true, nextCursor: 'R|x', older: false };
+  const page = { success: true, sessions: [{ session_id: 'S9', session_date: '2026-09-02', created_at: 9, author_trainer_id: 'T1', rev: 1, sets: [set('S9', 'レッグカール', 1, 30, 12)] }], more: false, nextCursor: null };
+  const w = boot({ all: { success: false, code: 'BAD_REQUEST' }, first, page }); await openTab(w);
+  ok('E19 読み足す前は「推移は直近1回の中」', EH(w).textContent.includes('推移は直近1回の中'));
+  await part(w, '脚・尻');
+  const more = [...R(w).querySelectorAll('button')].find((x) => x.classList.contains('k-trmore'));
+  if (more) { more.click(); await settle(); }
+  ok('E19 ★もっと前を読み足したら（画面を触らなくても）推移も描き直す（直近2回の中・レッグカールの行）', !!more && EH(w).textContent.includes('推移は直近2回の中') && !!row(w, 'レッグカール'), JSON.stringify([!!more, names(w)]));
+  ok('E19 ★読んだ回が増えたら既定の開き方に戻す（増えた種目も上から4つに入れば開く）', isOpen(row(w, 'レッグカール')) && isOpen(row(w, 'スクワット')));
+  const w2 = boot({ all: Object.assign(AGG(), { doneAll: null, agg: { best: 'ok', series: 'ok', dates: 'ok', done: 'unavailable' } }) }); await openTab(w2);
+  ok('E19 ★doneAll が読めない：数字の点は全期間のまま、「実施のみの回数は直近N回の中」と書く', EH(w2).textContent.includes('実施のみの回数は直近1回の中') && !row(w2, 'プランク'), EH(w2).textContent.slice(-160));
 }
 
 console.log(`${fail ? '❌' : '✅'} 種目ごとの推移（設計90・画面） 検証: ${pass} passed / ${fail} failed`);

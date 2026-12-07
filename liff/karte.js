@@ -489,7 +489,7 @@
     '#karteRoot .k-eh .k-bhrow.agg .k-bhnm{font-weight:700;}',
     '#karteRoot .k-ehkey{flex:none;width:8px;height:8px;border-radius:50%;margin-top:4px;}',
     '#karteRoot .k-ehkey.agg{border-radius:2px;}',
-    '#karteRoot .k-eh .k-bhshut{gap:10px;overflow:hidden;}',
+    '#karteRoot .k-eh .k-bhshut{gap:2px 10px;flex-wrap:wrap;padding:4px 0;}',   // 関門②：狭い端末でも帯の値を黙って切らない（1つの値の途中では折らない）
     '#karteRoot .k-ehstar,#karteRoot .k-eh .k-trbest{color:#8a6d36;}',
     '#karteRoot .k-eh .k-trbest,#karteRoot .k-ehmax{font-size:11px;white-space:normal;}',
     '#karteRoot .k-ehsec{font-size:11px;color:var(--k-sub);font-weight:700;padding:8px 0 2px;border-top:1px solid var(--k-line);}',
@@ -1738,8 +1738,9 @@
   function ehMaterial(sessions) {
     var L = ehFromSessions(sessions);
     if (ehAllOk()) {
-      var dn = Array.isArray(cur.trAll.doneAll) ? cur.trAll.doneAll.filter(function (x) { return x && typeof x.d === 'string' && x.exercise; }) : L.done;   // doneAll が読めなければ読んだ回の分で補う
-      return { pts: cur.trAll.seriesAll, done: dn, src: 'all' };
+      var dOk = Array.isArray(cur.trAll.doneAll);
+      var dn = dOk ? cur.trAll.doneAll.filter(function (x) { return x && typeof x.d === 'string' && x.exercise; }) : L.done;   // doneAll が読めなければ読んだ回の分で補い、注記する（関門② 中）
+      return { pts: cur.trAll.seriesAll, done: dn, src: 'all', doneLoaded: !dOk };
     }
     return { pts: L.pts, done: L.done, src: 'loaded' };
   }
@@ -1778,7 +1779,7 @@
       if (cur.trAllState === 'loading') status.appendChild(el('div', { class: 'k-sub k-trnote', style: 'font-size:12px;', text: '全期間の推移を読み込み中…' }));
       var M = ehMaterial(sessions);
       //   材料が替わったら（全期間の集計が届いた・読み直した）既定の開き方に戻す＝読み込み中に決めた開き方を残さない
-      var mkey = M.src === 'all' ? cur.trAll : 'loaded';
+      var mkey = M.src === 'all' ? cur.trAll : 'loaded:' + sessions.length;   // 読んだ回が増えたら（もっと前）も替わったと数える
       if (ehState.mkey !== mkey) { ehState.mkey = mkey; ehState.open = null; ehState.aopen = null; }
       var since = ehState.days ? new Date(Date.now() + 9 * 3600000 - ehState.days * BH_DAY).toISOString().slice(0, 10) : '0000';
       //   種目ごとに束ねる（自重＝全期間の材料のすべての点が 0kg）
@@ -1914,7 +1915,8 @@
       }
       legend.textContent = '● その日の値' + (mode === 'b' ? '　┅ 推定' : '') + (mode === 'a' ? '　★ 自己ベストの日' : '') + '　— 記録なし';
       if (M.src === 'all' && cur.trAll.agg.series === 'truncated' && cur.trAll.seriesFrom) notes.appendChild(el('div', { class: 'k-sub k-trnote', style: 'font-size:12px;', text: '推移は ' + md(cur.trAll.seriesFrom) + ' から' }));
-      else if (M.src === 'loaded' && inP.length) notes.appendChild(el('div', { class: 'k-sub k-trnote', style: 'font-size:12px;', text: '推移は直近' + sessions.length + '回の中' }));
+      if (M.src === 'all' && M.doneLoaded && inP.length) notes.appendChild(el('div', { class: 'k-sub k-trnote', style: 'font-size:12px;', text: '実施のみの回数は直近' + sessions.length + '回の中' }));
+      if (M.src === 'loaded' && inP.length) notes.appendChild(el('div', { class: 'k-sub k-trnote', style: 'font-size:12px;', text: '推移は直近' + sessions.length + '回の中' }));
     }
     draw();
     root.redraw = draw;
@@ -7292,7 +7294,7 @@
         addRows(r);
         cur.trMore = r.more === true; cur.trCursor = typeof r.nextCursor === 'string' ? r.nextCursor : null;
         trRecalcTail(sessions);
-        drawDays();
+        drawDays(); drawEx();   // 設計90 関門②：読んだ回が増えたら推移も描き直す（全期間が使えないときの材料）
       }, function () { moreBusy = false; if (cur.customerId === askedFor) { moreErr = true; drawDays(); } });
     }
     //   3か月より前（O の系列）：最初は older:true、以後は O のカーソル。一覧の配列に足す＝［編集］・前回もその回を見る
@@ -7307,7 +7309,7 @@
         addRows(r);
         O.loaded = true; O.more = r.more === true; O.cursor = typeof r.nextCursor === 'string' ? r.nextCursor : null;
         trRecalcTail(sessions);
-        drawOlder();
+        drawOlder(); drawEx();   // 設計90 関門②
       }, function () { O.busy = false; if (cur.customerId === askedFor) { O.err = '読めませんでした（もう一度押してください）。'; drawOlder(); } });
     }
     function dayRow(x, k, n, redraw) {
