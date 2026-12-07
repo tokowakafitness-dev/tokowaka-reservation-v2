@@ -53,6 +53,7 @@
 | 76 | `76-member-open.md` | 会員カルテを会員に開く（MEMBER_KARTE=on）。トレーニングの記録は MEMBER_KARTE_TRAINING が "on" でなければ Worker が training=null（SQL を出さない）・画面はタブを出さない（I-M9）。契約の種別・コースに値段に見える文字があれば伏せる。体重の記録の会員公開は GAS ではなく Worker の経路（設計72 段C）で行う |
 | 77 | `77-body-import.md` | 過去の体重を裏側から取り込む（作業依頼 bodyImport・画面なし）：表は公開リポジトリに載せず job.json には塩つきハッシュだけ・CEO が /jobs/<id>/run で直接送る・既定は dry-run・commit は全部か無か・既存の日は飛ばす・取り消しは印の行だけ。関門① 1周（高2・中4・低1 を反映） |
 | 86 | `86-booking-shown-end-55.md` | 予約の時間の範囲を「終了−5分」で見せる（13:00〜13:55・2026-12-06 オーナー決定）：表示の関数1つ（GAS `_lbShownEndMs`・LIFF `shownEnd`）を表示している所だけに。押さえる60分・カレンダー・台帳・重なり判定・体験は変えない |
+| 90 | `90-trial-referral.md` | トレーナーの紹介で受ける体験（招待 URL）と体験の記録：トレーナーが日時を選んで1回だけ・期限付き（24時間と前日17時の早いほう）の URL を作り、押さえは「ブロック」の予定（確定で同じ予定を書き換え）・券は鍵のハッシュだけを GAS シート entry_tickets に（代行予約の URL と共通の形）。体験の記録は GAS シート trial_log を正本に B1 の予定 ID で1回1行（招待・枠を作る・Web・HPB・見回り）・D1 へは個人情報を外して差分で写す（数値タブ設計84）。来なかった体験は今月だけ予定を消す（報酬に入れない）。既定オフ3段（LB_TRIAL_LOG／RESULT／INVITE）。設計のみ・関門①前 |
 | P1 | `self-heal-p1.md` | 予約システムが自分で直す（AI なし）P1：点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印・lbSelfHeal は lbNudgeDaily の最後に相乗りし trigger_missing（足すだけ・足した後18本以下）と cancel_notes_unready だけを直す・既定 practice（第8版・関門① 4回・関門② 5回で push 可・決定0201・不変条件 I-H1〜I-H31） |
 
 ## 書き方
