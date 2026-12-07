@@ -13063,6 +13063,7 @@ function lbTrialSweepTick(startMs) {
   var r = _lbTrialWithLock(function () {
     var tt;
     try { tt = _lbTrialTicketT(); } catch (e) { _lbTrialStat('sweep', { at: t0, readFail: 1 }); return 'read_fail'; }
+    if (!tt.sh) return 'no_sheet';   // 招待を一度も作っていない＝何もしない（Script Property も書かない）
     var now = _lbTrialNow(), s = { at: now, open: 0, overdue: 0, delFail: 0, repair: 0, expired: 0, repaired: 0, bothMissing: 0 };
     for (var i = 0; i < tt.rows.length; i++) {
       var tk = tt.rows[i], st = String(tk.status);
