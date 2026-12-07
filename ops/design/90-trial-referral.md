@@ -4,6 +4,7 @@
 > **改訂1（2026-12-07）**：関門①（Codex）の指摘10件を反映（§17）。本文は改訂後の内容
 > **改訂2（2026-12-07）**：関門① 2周目の指摘5件とオーナーの追加3件（2回目の知らせ・検討中の確かめ直し）を反映（§18）
 > **改訂3（2026-12-07）**：関門① 3周目の指摘4件を反映（§19）。知らせは1件ずつの作業（trial_notices）・続きの印はやめた。オーナーの決定0253（招待の期限・情報は消さない・HPB・質問の確定・料金の表記）も反映（§19 の後半）
+> **改訂6（2026-12-07）**：関門① 6周目の指摘4件を反映（§22）。記録の外の件数は上書き・送り直しはロックと固定の鍵・basis は NOT NULL・表の形を突き合わせる
 > **改訂5（2026-12-07）**：関門① 5周目と CEO の判断を反映（§21）。HPB は段4 に分けた・basis と hpb_id を列に・stuck は戻さない・オーナーの HPB の説明
 > **改訂4（2026-12-07）**：関門① 4周目の指摘5件を反映（§20）。3時間前ちょうどは作れる・HPB は確かな体験のクーポンだけ・HPB の受け取りの履歴・stuck の状態・hpbReservationId を必須に
 > **運用の1枚（いまの状態・あるべき姿・差）**：会社 repo `30_projects/personal-training/ops/trial-referral-onepager.md`
@@ -73,7 +74,7 @@
 |---|---|---|
 | trial_id | B1 の予定 ID（予定が無い経路は作らない） | 作る処理 |
 | route | `invite`／`admin`（枠を作る）／`web`／`hpb`（段4 から）／`sweep`（見回りが見つけた・作る処理を通らなかった） | 作る処理・見回り |
-| basis | 体験と見なした根拠。`coupon`（HPB で体験のクーポンに当たった）／`amount_only`（HPB で金額だけで体験になった）／`none`（HPB でない行＝招待・枠を作る・Web・見回り）。この3つ以外は書かない（作る処理が許可リストで断る）。**母数・率から外す行は無い**：オーナーの説明（2026-12-07「名前がホットペッパーなら基本3,300円（体験）でよい」）により、段4 では `coupon` も `amount_only` も体験の母数に入れる。basis は根拠を後から見分けるために残す（内訳として数を出す）。段1〜3 は全部の行が `none` | 作る処理 |
+| basis | 体験と見なした根拠。`coupon`（HPB で体験のクーポンに当たった）／`amount_only`（HPB で金額だけで体験になった）／`none`（HPB でない行＝招待・枠を作る・Web・見回り）。この3つ以外は書かない：trial_log へ書く全部の経路が通る共通の関数 `_lbTrialRowPut` が、空・null・3つ以外を断る（行を書かずに数える）。**段1〜3 は `_lbTrialRowPut` が basis を常に `none` に固定する**（引数に basis を取らない。段4 で HPB の経路だけが別の引数で coupon／amount_only を渡せるようにする）。**母数・率から外す行は無い**：オーナーの説明（2026-12-07「名前がホットペッパーなら基本3,300円（体験）でよい」）により、段4 では `coupon` も `amount_only` も体験の母数に入れる。basis は根拠を後から見分けるために残す（内訳として数を出す）。段1〜3 は全部の行が `none` | 作る処理 |
 | hpb_id | HPB の予約番号（`hpbReservationId`）。HPB でない行は空。段4 で受け取りの履歴と結ぶ鍵。予約番号は HPB 側の識別子で氏名ではないが、D1 には送らない（下の (c)） | 段4 の見回り |
 | kind | `体験`／`カウンセリング`（決定0252 #4＝同じ1行として扱う。数えるときは同じ） | 同 |
 | start_at | 開始（予定が動けば見回りが直す） | 作る処理・見回り |
@@ -100,8 +101,9 @@
 | sent_rev | D1 へ送り終えた rev（§9-1） | 押し出し |
 
 **(c) D1 `trial_log`（写し・Worker は受けて読むだけ）** — migration は設計84 の 0048 の次の空き番号（実装時に確かめる）・`CREATE TABLE IF NOT EXISTS` だけ
+- ★`CREATE TABLE IF NOT EXISTS` は、同じ名前の表が既にあると何もしない（不完全な表があっても列や CHECK は足されない）。だから実装の migration の直後に、Worker の受け口と検査が `PRAGMA table_info(trial_log)`・`PRAGMA table_info(trial_outside_counts)` と `sqlite_master` の CREATE 文で**列の名前・型・NOT NULL・既定値・CHECK を期待の形と突き合わせ、合わなければ受け口は 503（何も書かない）で止める**。実装の前に本番の D1 に同じ名前の表が無いことを作業依頼で確かめる（読むだけ）。検査 `trial-rows.test.js` は、不完全な同名の表を先に作っておくと受け口が止まることを確かめる
 
-列は (b) から **name・phone・line_user_id・sent_rev・hpb_id を除いたもの**（person_key・basis は入れる。basis は CHECK で coupon／amount_only／none だけ）＋`received_at`。電話とそのハッシュは送らない。数値タブの集計は全部の行を母数にし、basis ごとの内訳の数も返す。段1〜3 の「HPB（記録の外）」は別の表 `trial_outside_counts`（主キー (month_key, kind)・kind の CHECK は 'hpb' だけ・件数と数えた時刻）。主キー trial_id。索引は (start_at)・(referrer_id, start_at) の2つまで。受け口 `POST /trial/rows`（GAS・合言葉）は `rev` が今より大きい行だけを UPSERT（同じか古い rev は何もしない）。
+列は (b) から **name・phone・line_user_id・sent_rev・hpb_id を除いたもの**（person_key・basis は入れる）＋`received_at`。**basis は `basis TEXT NOT NULL DEFAULT 'none' CHECK (basis IN ('coupon','amount_only','none'))`**（NULL は通さない）。受け口も basis が3つのどれでもない行を断って数える。電話とそのハッシュは送らない。数値タブの集計は全部の行を母数にし、basis ごとの内訳の数も返す。段1〜3 の「HPB（記録の外）」は別の表 `trial_outside_counts`（主キー (month_key, kind)・kind の CHECK は 'hpb' だけ・件数 n と数えた時刻。書き込みは `ON CONFLICT DO UPDATE SET n = excluded.n, counted_at = excluded.counted_at`＝**上書きだけ・足し算をしない**）。主キー trial_id。索引は (start_at)・(referrer_id, start_at) の2つまで。受け口 `POST /trial/rows`（GAS・合言葉）は `rev` が今より大きい行だけを UPSERT（同じか古い rev は何もしない）。
 
 ### 2-2. 変える既存の処理（GAS）
 
@@ -186,7 +188,7 @@
 - HPB（決定0253 で改めた・**改訂5：後の段＝段4 に分ける**）：HPB の予約は別の GAS（会社 repo `hpb-mail-to-calendar/gas/sync.js`）が予約のメールから B1 と担当の cal に予定を作り、予約システムに同期され、トレーナーはいつもどおり対応する。決定0253 の「HPB の体験も trial_log に1行でき、来店・結果を同じ画面で入れる（来なかったも数える）」は**段4 で満たす**
   - **段4 を始める条件**：HPB の同期に受け取りの履歴（下の案1・シートの権限を足す）をオーナーが承認し、CEO が憲法 §10 の敵対的レビューを通した後。段1〜3（招待・枠を作る・Web）は HPB なしで出す
   - **オーナーの説明（2026-12-07）**：「ホットペッパーは Gmail に届く予約の記録からカレンダーに自動で反映している。名前がホットペッパーなら基本3,300円（体験）でよい。会計もこれに合わせていきたいが後回し」。→ 段4 では HPB の予約（題が `HPB体験`）は基本「体験・3,300円」として扱い、**金額だけで体験になったもの（basis=amount_only）も体験の母数に入れる**。HPB の同期が `通常` にした予約（体験のクーポンでなく 5,000円を超えるもの）を体験に入れるかは段4 の関門①で確かめる。会計（billing）の扱いは後回し＝設計90 では変えない
-  - **段4 までの見せ方**：HPB の体験は trial_log に行を作らず、数値タブで「**HPB（記録の外）**」として月ごとの件数だけ別に出す（体験→入会の母数に入れない）。件数は見回りが B1 の予定のうち題が `[RESERVED] HPB体験_` で始まり説明欄に `HPB予約メール連携` があるものを予定 ID で重ならないように数え、D1 の小さな表 `trial_outside_counts`（月・種類 `hpb`・件数・数えた時刻。氏名・予約番号なし）へ UPSERT する。金額だけで体験になったものも含む件数（オーナーの説明どおり HPB は基本体験として数える）
+  - **段4 までの見せ方**：HPB の体験は trial_log に行を作らず、数値タブで「**HPB（記録の外）**」として月ごとの件数だけ別に出す（体験→入会の母数に入れない）。件数は**毎回その月の予定を全部読み直して数え、上書きする**（改訂6・高1：足し算をすると5分ごとの見回りが同じ予定を何度も数える）。数えるのは日次の `lbNudgeDaily`（1日1回・5分ごとの見回りでは数えない＝見回りの範囲は過去7日〜先60日で、月の全部を見ていないため）。対象の月は前の月・今の月・次の月。月ごとに B1 の予定をその月の初め〜終わり（JST）で全部取り、題が `[RESERVED] HPB体験_` で始まり説明欄に `HPB予約メール連携` がある予定の **ID の集合の大きさ**を n とし、`trial_outside_counts`（月・種類 `hpb`・n・数えた時刻。氏名・予約番号なし）へ上書きする。**月は予定の開始時刻を JST に直した年月**（`Utilities.formatDate(start, 'Asia/Tokyo', 'yyyy-MM')`）。読めなかった月は書かない（前の値と数えた時刻が残る＝数値タブは数えた時刻を出す）。前の月は月が替わって7日を過ぎたら数え直さない金額だけで体験になったものも含む件数（オーナーの説明どおり HPB は基本体験として数える）
   - 以下は段4 の設計（段4 の前に関門①にかけ直す）
   - 見分け方（裏取り：sync.js 10〜17・554〜567 行）：B1 の題が `[RESERVED] HPB体験_<担当姓>_<顧客名>様`、説明欄に `HPB予約メール連携`、予定の拡張プロパティ `hpbReservationId`（予約番号）。**HPB の予定と見なすのは3つ全部がそろったときだけ**（改訂4・低5）。行の `hpb_id` に tag の値を入れ、受け取りの履歴と結ぶ鍵にする
   - **tag 待ち（段4 の条件・改訂5 で移した）**：sync.js 562〜565 のとおり `getTag` は書いた直後に見えないことがある（実測 +2分で不可・+23分で可）。題と説明欄がそろっていて tag だけ無い予定は、受け取りの履歴（予約番号つき）があればそちらで結ぶ。履歴も tag も無いあいだは「tag 待ち」として見回りが記録し（予定 ID・見つけた時刻だけ）、60分を過ぎたら route=sweep・source=unknown で行を作る。**体験の予定の終わりを過ぎてから行ができた場合は、遡って結果の知らせ（r1）を作る**（§8-6 の作業は行ができた回に作られる・終わりの時刻はもう過ぎているのですぐ送られる）。tag 待ちが60分を超えて残っている数・遡って作った知らせの数を `LB_TRIAL_SWEEP` に残し、日次点検は tag 待ちが60分を超えて1件でもあれば warn
@@ -358,6 +360,7 @@
 | trainer_id | 宛先 |
 | status | `pending`／`sending`／`sent`／`failed`／`dead`（再試行の上限）／`skipped`（送る前に読み直したら対象でなくなった・手で閉じた）／`stuck`（sending のまま10分を過ぎた・自動では送らない） |
 | attempts / created_at / sending_at / sent_at / last_code | 試した回数・時刻・最後の結果の固定の語（本文・氏名は持たない） |
+| resend_at / resend_by / resend_key | stuck の行を手で送り直したときだけ1回書く（§8-6・改訂6） |
 
 段の流れ（1回の tick の中・§8-5 の入る条件・30秒・20通はそのまま）：
 1. **ロックの中で**：①30日の期限を先に判定する（最初の体験の日（JST）の30日後の 0:00 を過ぎた検討中を見送りにする＝`_lbTrialExpire30`。日次の `lbNudgeDaily` も同じ関数を同じロックの中で呼ぶ）②その後で trial_log を読み直し、対象の行に作業を作る（鍵が無いときだけ pending）③送る分を選ぶ（pending と、failed で attempts<3 のもの・作った順に最大20件）→ 1件ずつ trial_log を読み直し、もう対象でなければ skipped（入力された・cancelled・検討中でなくなった・30日の期限に達した＝**期限に達した体験には知らせを作らない・送らない**）、対象なら sending と sending_at を書く
@@ -366,7 +369,11 @@
 - **sending のまま10分を過ぎた作業は、次の段の1（ロックの中）で状態を `stuck` に変える**（改訂4・中4。送れたが印を書けなかったのか、送る前に止まったのか分からない＝同じ担当に二度送らない側へ倒す）。stuck は自動では送らない・選ぶ対象（pending・failed）に入らない
   - 日次点検は stuck が1以上で warn（件数と最も古い時刻だけ）
   - **stuck は自動でも手でも普通の流れ（pending）に戻さない**（改訂5。戻すと送られていた場合に二重に送る）。手でできるのは**送らずに閉じる**だけ：`lbTrialNoticeClose(notice_key)`（作業依頼 `{trialNotice:'close', key}` でも）が stuck の1件を skipped にし `last_code='manual_close'`・閉じた人と時刻を残す（stuck 以外・鍵が無いは何もしない）
-  - どうしても送り直すときは別の操作 `lbTrialNoticeResendStuck(notice_key, who)`：作業の行は stuck のまま、**新しい作業を別の鍵**（`…｜resend｜<時刻>`）で作って送る。オーナーの画面（日次点検の warn の行）に「この知らせは既に届いている恐れがあります」を出してから押す形にし、新しい作業に誰がいつ送り直したかと元の鍵を残す。1つの stuck に送り直しは1回まで。結果を入れる画面はいつでも開けるので、ふつうは閉じるだけで足りる
+  - どうしても送り直すときは別の操作 `lbTrialNoticeResendStuck(notice_key, who)`（改訂6・高2）：
+    - **全体を同じ書き込みのロックの中で**行う：元の行を読み直し、status が stuck・`resend_at` が空のときだけ、元の行に `resend_at`・`resend_by`・`resend_key` を1回だけ書き、送り直しの作業を pending で作る。どれかが合わなければ何も書かない（ALREADY）
+    - 送り直しの鍵は**固定の値 `<元の notice_key>|resend`**（時刻を入れない）。鍵は1つの行だけ（I-TRI20 の「同じ鍵の行は1つだけ」）なので、二重に押しても・同時に走っても2つ目は作れない
+    - 送るのは §8-6 の普通の段（pending → sending → sent）。元の行は stuck のまま
+    - オーナーの画面（日次点検の warn の行）に「この知らせは既に届いている恐れがあります」を出してから押す形にする。結果を入れる画面はいつでも開けるので、ふつうは閉じるだけで足りる
   - 状態の一覧は pending／sending／sent／failed／dead／skipped／**stuck**
 - 3 で印を書けなかった（ロックが取れない・シートの失敗）ときは sending のまま残る＝上と同じ扱い。送り直しはしない
 - `LB_TRIAL_SWEEP` に pending・sending の古いもの（stuck）・failed・dead の数を残し、**日次点検は stuck か dead が1以上、または予定の終わりから30分たっても r1 が sent でない体験があれば warn**（数だけ）
@@ -473,10 +480,12 @@ COO に確かめたいこと：枠を作る（予備）で来なかった体験�
 | `liff-trial.test.js` の検討中 | 検討中を押すと1週間後で保存・チップで選び直し・最初の体験から30日を超える選択肢が出ない | 30日の判定を外す → 落ちる |
 | `gas-trial-invite.test.js` の取り消し | 同じ時刻に担当の cal へ別の予約を置き、取り消しで残ること／ID が見つからない・印が無い・時刻が違う → 何も消さず repair_required／直し中で B1 が無い → ブロック_直し中を置き直す／24時間か開始3時間前で オーナーへ1回 | ID の照合を時刻の走査に替える → 落ちる |
 | `gas-trial-sweep.test.js` の止まった検知 | `LB_TRIAL_SWEEP` の時刻が古い・残っている券・削除の失敗で日次点検が warn | 時刻の比較を外す → 落ちる |
-| （段1〜3）`gas-trial-sweep.test.js` の HPB（記録の外） | HPB の予定は trial_log に行を作らない・月ごとの件数だけ `trial_outside_counts` へ（予定 ID で重ならない）・D1 の表に氏名・予約番号の列が無い | 行を作るようにする → 落ちる |
+| （段1〜3）`gas-trial-sweep.test.js` の HPB（記録の外） | HPB の予定は trial_log に行を作らない・月ごとの件数を日次で数え直して上書き（同じ予定を2回の日次で数えても n は変わらない・予定が1つ消えたら n が1減る）・月は開始時刻の JST の年月（JST の月初の0:30 の予定は新しい月・UTC では前の月）・読めなかった月は書かない・D1 の表に氏名・予約番号の列が無い／`trial-rows.test.js`：同じ月を2回送っても n は2回目の値 | 行を作るようにする・上書きを足し算にする・月を UTC で切る → 落ちる |
+| `trial-rows.test.js` の basis と表の形 | basis に NULL・空・別の値を入れると D1 の CHECK・受け口が断る／既定は none／不完全な同名の表を先に作ると受け口が 503 で何も書かない | CHECK から NOT NULL を外す・表の形の突き合わせを外す → 落ちる |
+| `gas-trial-log.test.js` の basis | 段1〜3 の4経路は全部 none／`_lbTrialRowPut` に別の値を渡す道が段1〜3 のコードに無い | basis を引数で通す → 落ちる |
 | （段4・段4 の関門①の後に書く）`gas-trial-sweep.test.js` の HPB | 題・説明・tag の3つ＋体験のクーポン → route=hpb・basis=coupon で1行／クーポンが体験でない `HPB体験`（金額だけ）→ basis=amount_only・母数に入れる（内訳に数える）／tag 待ち → 60分は作らない・過ぎたら sweep・unknown・終わりを過ぎていたら r1 を遡って作る・60分超で warn／題か説明の片方だけ → sweep・unknown／`通常` は作らない／キャンセルで消えた → cancelled／来なかった → 予定は消さず調整に数える／（案1 の後）受け取りの履歴の cancel → 予定が無くても cancelled・create だけで予定が無くても行 | 種別の完全一致を「含む」に替える・クーポンの判定を外す・tag の必須を外す → 落ちる |
 | （段4）写しの一致（HPB のクーポン） | `LB_TRIAL_HPB_COUPONS` と会社 repo の HPB_COUPON_TYPE_RULES の体験の語が同じ | 片方に語を足す → 落ちる |
-| `gas-trial-sweep.test.js` の stuck | sending を11分置く → stuck・送らない・warn／stuck を pending に戻す関数が無い（ソースに `stuck` → `pending` の書き換えが無い）／`lbTrialNoticeClose` は stuck の1件だけ skipped に・閉じた人と時刻が残る／`lbTrialNoticeResendStuck` は元の行を stuck のまま・別の鍵の作業を1つ作り送り直した人と元の鍵を残す・2回目は断る | stuck を送る対象に入れる・送り直しで元の行を pending にする → 落ちる |
+| `gas-trial-sweep.test.js` の stuck | sending を11分置く → stuck・送らない・warn／stuck を pending に戻す関数が無い（ソースに `stuck` → `pending` の書き換えが無い）／`lbTrialNoticeClose` は stuck の1件だけ skipped に・閉じた人と時刻が残る／`lbTrialNoticeResendStuck` は元の行を stuck のまま・resend_at／resend_by／resend_key を1回だけ書き・鍵 `<元>|resend` の作業を1つ作る・2回目は ALREADY・2つ同時に走らせても作業は1つ（ロックを外すと落ちる） | stuck を送る対象に入れる・送り直しで元の行を pending にする → 落ちる |
 | `gas-trial-invite.test.js` の期限 | §5 の境目（16:59／17:00・開始の3時間前ちょうどは作れる・1ミリ秒後は TOO_LATE・確定は期限ちょうどまで・24時間の方が早い・JST の0時） | `>` を `>=` に替える → 落ちる |
 | `trial-rows.test.js` | 本物の SQLite に migration → `/trial/rows` の UPSERT（rev が古いと変えない）・合言葉なしは 401・表の列名に name/phone/line が無い | rev の条件を外す → 落ちる |
 | `trial-numbers.test.js` | 未入力・未結合・unknown を推定せずに数える・母数 | 未入力を「来なかった」に数える → 落ちる |
@@ -576,3 +585,12 @@ COO に確かめたいこと：枠を作る（予備）で来なかった体験�
 | 3 高 | lbTrialNoticeRetry で stuck を pending に戻すと二重に送る | 改訂4 の §8-6（stuck の1件を pending に戻す手順） | 直した。stuck は自動でも手でも pending に戻さない。手でできるのは送らずに閉じる `lbTrialNoticeClose`（閉じた人と時刻を残す）だけ。どうしても送り直すときは別の操作 `lbTrialNoticeResendStuck`：元の行は stuck のまま、別の鍵の作業を1つ作り、オーナーの画面に「既に届いている恐れ」を出してから押す・誰がいつ送り直したかと元の鍵を残す・1つの stuck に1回まで。検査に「stuck を pending に書き換えるコードが無い」を足した |
 | 4 | tag を60分待つ件を段4 の条件へ | 改訂4 の §3-3（見分け方の中で60分待つ） | 直した。§3-3 の段4 の設計に「tag 待ち」を移した：受け取りの履歴があればそちらで結ぶ。無いあいだは tag 待ちとして記録し、60分で sweep・unknown の行にする。体験の終わりを過ぎてから行ができたら結果の知らせ（r1）を遡って作る。60分を超えた tag 待ちと遡って作った数を `LB_TRIAL_SWEEP` に残し、60分超が1件でもあれば日次点検で warn |
 | オーナーの説明（2026-12-07） | 「ホットペッパーは Gmail に届く予約の記録からカレンダーに自動で反映している。名前がホットペッパーなら基本3,300円（体験）でよい。会計もこれに合わせていきたいが後回し」 | sync.js 160〜168（金額の保険）・billing.gs 576〜580 | 足した。§3-3 の段4：HPB の予約（題が HPB体験）は基本「体験・3,300円」とし、basis=amount_only も体験の母数に入れる（内訳は残す）。HPB の `通常`（5,000円超）を体験に入れるかは段4 の関門①で確かめる。§16 に説明を書き、OPS-RULES #24 に「意図どおりに近い・会計の対応は後回し」を追記（会社 repo・未コミット）。会計は設計90 では変えない |
+
+## 22. 改訂6：関門① 6周目の指摘と対処
+
+| # | 指摘 | 裏を取った該当行 | 対処 |
+|---|---|---|---|
+| 高1 | trial_outside_counts を5分ごとの見回りで足し算すると同じ予定を何度も数える | 改訂5 の §2-1(c)・§3-3（「UPSERT する」とだけ書き、上書きか足し算かを決めていなかった）・§3-2（見回りの範囲は過去7日〜先60日＝月の全部を見ていない） | 直した。毎回その月の B1 の予定を月初〜月末（JST）で全部読み直し、条件に合う予定の ID の集合の大きさを n として上書きする（`ON CONFLICT DO UPDATE SET n = excluded.n`・足し算はしない）。数えるのは日次の `lbNudgeDaily` で、前の月・今の月・次の月（前の月は月が替わって7日まで）。5分ごとの見回りでは数えない。読めなかった月は書かない。月は予定の開始時刻を JST に直した年月。検査：同じ予定を2回の日次で数えても n は変わらない／JST の月初0:30 の予定は新しい月／足し算や UTC に替えると落ちる |
+| 高2 | lbTrialNoticeResendStuck を二重に押す・同時に走ると2通送る | 改訂5 の §8-6（鍵に時刻を入れていた・ロックの記述なし） | 直した。全体を同じ書き込みのロックの中で行う：元の行を読み直し、stuck で resend_at が空のときだけ、元の行に resend_at・resend_by・resend_key を1回だけ書いて送り直しの作業を作る。送り直しの鍵は固定の `<元の notice_key>|resend`（同じ鍵の行は1つだけ＝2つ目は作れない）。trial_notices に resend の3列を足した。検査：2回目は ALREADY・同時に2つ走らせても作業は1つ・ロックを外すと落ちる |
+| 高3 | basis の CHECK が NULL を通す | 改訂5 の §2-1(c)（「CHECK で3つだけ」とだけ書いていた。SQLite の CHECK は NULL のとき通る） | 直した。D1 は `basis TEXT NOT NULL DEFAULT 'none' CHECK (basis IN ('coupon','amount_only','none'))`。受け口も3つ以外の行を断って数える。GAS は trial_log へ書く全部の経路が通る共通の関数 `_lbTrialRowPut` で空・null・3つ以外を断り、段1〜3 は basis を引数に取らず常に none に固定する。検査を足した |
+| 中8 | CREATE TABLE IF NOT EXISTS だけでは不完全な同名の表に列や CHECK が足されない | 改訂5 の §2-1(c)（`CREATE TABLE IF NOT EXISTS` だけ） | 直した。migration の直後に、受け口と検査が `PRAGMA table_info` と `sqlite_master` の CREATE 文で列の名前・型・NOT NULL・既定値・CHECK を期待の形と突き合わせ、合わなければ受け口は 503 で何も書かない。実装の前に本番の D1 に同じ名前の表が無いことを作業依頼（読むだけ）で確かめる。検査：不完全な同名の表を先に作ると受け口が止まる |
