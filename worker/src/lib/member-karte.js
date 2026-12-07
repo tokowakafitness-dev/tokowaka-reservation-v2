@@ -256,9 +256,11 @@ export async function exerciseDoneDays(db, cid, fromDay) {
  *   点が SERIES_POINTS を超えたら古い日から日ごと丸ごと外し、state:'truncated'・from を残した最古の日に
  *   parts：共有の種目の一覧（名前と部位だけ・上限 500＝トレーナーの k_exercises と同じ範囲）のうち、この会員の点・実施のみに出る名前だけ（他の会員の種目名を返さない）
  */
+//   倒れたことを見えるように（どの段か だけ・ID や中身は書かない＝I-M8）。Cloudflare のログで数える
+function histWarn(stage) { try { console.warn('[member-karte] history fallback ' + stage); } catch (_) {} }
 async function readExerciseHistory(db, cid) {
   let x;
-  try { x = await exerciseSeries(db, cid, MEMBER_LIMITS.SERIES_SESSIONS); } catch (_) { return null; }
+  try { x = await exerciseSeries(db, cid, MEMBER_LIMITS.SERIES_SESSIONS); } catch (_) { histWarn('series'); return null; }
   let series = x.series, from = x.from, truncated = x.truncated;
   if (series.length > MEMBER_LIMITS.SERIES_POINTS) {
     const days = [...new Set(series.map((p) => p.d))].sort();   // 古い→新しい
@@ -271,7 +273,7 @@ async function readExerciseHistory(db, cid) {
     truncated = true;
   }
   let done = null;
-  try { done = from ? await exerciseDoneDays(db, cid, from) : []; } catch (_) { done = null; }
+  try { done = from ? await exerciseDoneDays(db, cid, from) : []; } catch (_) { done = null; histWarn('done'); }
   const parts = {};
   try {
     const mine = new Set(series.map((p) => String(p.exercise)).concat((done || []).map((p) => String(p.exercise))));
@@ -282,7 +284,7 @@ async function readExerciseHistory(db, cid) {
         if (mine.has(nm) && typeof e.part === 'string') parts[nm] = e.part;
       }
     }
-  } catch (_) { for (const k of Object.keys(parts)) delete parts[k]; }
+  } catch (_) { for (const k of Object.keys(parts)) delete parts[k]; histWarn('parts'); }
   return { series, from, state: truncated ? 'truncated' : 'ok', done, parts };
 }
 
@@ -332,7 +334,7 @@ async function readTraining(env, db, cid) {
         WHERE customer_id = ? AND deleted_at IS NULL AND session_id IN (${ph})`
     ).bind(cid, ...ids).all(),
     bestQ,
-    readExerciseHistory(db, cid).catch(() => null),   // 設計91：種目ごとの推移（トレーナーと同じ関数）。思わぬ失敗でも日別の回を巻き込まない（history:null・関門②）
+    readExerciseHistory(db, cid).catch(() => { histWarn('build'); return null; }),   // 設計91：種目ごとの推移（トレーナーと同じ関数）。思わぬ失敗でも日別の回を巻き込まない（history:null・関門②）
   ]);
   const setsBy = {};
   for (const s of ((st && st.results) || [])) (setsBy[s.session_id] = setsBy[s.session_id] || []).push(s);

@@ -182,6 +182,7 @@ const pv = await call('U_T1', 'k_memberPreview', { customerId: 'C1' });
 ok('EH3-2 お客様の見え方の history も同じ（I-M7）', JSON.stringify(pv.training.history) === JSON.stringify(h));
 
 // ================= 4. 倒れる向き =================
+const warns = []; const cw = console.warn; console.warn = (...x) => warns.push(x.join(' '));
 {
   env._hook = (q) => { if (/FROM karte_exercises/.test(q)) throw new Error('x'); return null; };
   const r = await call('U_C1', 'c_myKarte', {});
@@ -209,6 +210,8 @@ ok('EH3-2 お客様の見え方の history も同じ（I-M7）', JSON.stringify(
   let r5; try { r5 = await call('U_C1', 'c_myKarte', {}); } finally { MEMBER_LIMITS.BEST = keepB; }
   ok('EH4-5 自己ベストが上限を超えたら bestState:truncated', r5.training.bestState === 'truncated' && r5.training.best.length === 2);
 }
+ok('EH4-6 ★倒れたら段の名前だけをログに（series・done・parts・build）・会員の ID や種目名は書かない', ['series', 'done', 'parts', 'build'].every((k) => warns.some((x) => x === '[member-karte] history fallback ' + k)) && !warns.some((x) => /C1|U_C1|スクワット/.test(x)), JSON.stringify(warns));
+console.warn = cw;
 // ================= 5. 回が無い会員 =================
 {
   d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, created_at, updated_at) VALUES ('C9', '見本九', 'U_C9', 'T1', 1, 1)`);
