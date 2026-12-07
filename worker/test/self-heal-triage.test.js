@@ -111,6 +111,9 @@ ok('I-H10-12 _done の段の名前は全部 _step にある（打ち間違いが
   ok('NL-2 線＝自己修理の上限＋1（自己修理が足して作る本数では鳴らない・超えたら鳴る）',
     line === c.LB_HEAL.TRIGGER_MAX + 1, `line=${line} TRIGGER_MAX=${c.LB_HEAL.TRIGGER_MAX}`);
   ok('NL-3 GAS の上限20本より下（1本は一回限りトリガーの余地を残して知らせる）', line < 20);
+  const EA = readFileSync(join(ROOT, 'gas/EdgeAudit.js'), 'utf8');
+  const m2 = EA.match(/\(all\.length >= (\d+) \? '　★上限に近い/);
+  ok('NL-5 作業依頼のトリガー一覧（EdgeAudit）の「上限に近い」も同じ線', !!m2 && Number(m2[1]) === line, m2 && m2[1]);
   const row = MD.split('\n').find((l) => l.startsWith('| trigger_near_limit '));
   ok('NL-4 振り分け表に線（19本以上）が書いてある', !!row && /19本以上/.test(row), row);
 }
