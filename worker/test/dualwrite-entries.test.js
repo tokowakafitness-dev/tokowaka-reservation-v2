@@ -133,7 +133,7 @@ console.log('=== 5. 待ち行列の作り（設計の不変条件） ===');
   ok('⑤速い道に相乗りしている（書き込みの1秒後）',
     /function _lbCalSyncAfterWrite\((e)?\)[\s\S]{0,1200}?lbDualWriteDrain\(\)/.test(PE));
   ok('⑤心拍に相乗りしている（15分ごと）',
-    /function pushToEdgeLight\(\)[\s\S]{0,900}?lbDualWriteDrain\(\)/.test(PE));
+    /function pushToEdgeLight\(\)[\s\S]{0,1100}?lbDualWriteDrain\(\)/.test(PE));
 }
 
 console.log('=== 6. 計算入力の送り方（取り違えると予約が消える） ===');

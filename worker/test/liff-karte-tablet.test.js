@@ -43,7 +43,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread)\b/.test(sel));   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut)\b/.test(sel));   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -193,7 +193,7 @@ if (WRITE) {
     const now = await phoneDom(mm);
     for (const k of Object.keys(fx)) {
       if (k === 'entry') continue;   // 設計81（2026-12-04 オーナー承認）：記録の画面はアコーディオン→一覧⇄種目のページに作り替えた＝写しと比べない（スマホの記録の画面は liff-karte-expage の P12 で見る）
-      const a = k === 'entry' ? step2Dom(fx[k]) : fx[k], b = k === 'entry' ? step2Dom(now[k]) : now[k];   // 設計78：✓ をやめた分だけ揃える
+      const a = k === 'entry' ? step2Dom(fx[k]) : dropTrend(k, fx[k]), b = k === 'entry' ? step2Dom(now[k]) : dropTrend(k, now[k]);   // 設計78：✓ をやめた分だけ揃える
       let at = -1; for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) { at = i; break; }
       ok('T2 ★狭い画面の DOM が今と同じ：' + k + '（matchMedia=' + (mm || '狭い') + '）', at < 0, at < 0 ? '' : 'pos ' + at + '\n   今まで: ' + a.slice(Math.max(0, at - 80), at + 120) + '\n   いま　: ' + b.slice(Math.max(0, at - 80), at + 120));
     }
@@ -222,6 +222,14 @@ const heads = (n) => [...n.querySelectorAll('.k-h')].map((x) => x.textContent);
   await openAt(w, 'training');
   const side = R(w).querySelector('.k-side');
   ok('T3f ★同意なし：参照の欄に注意することを出さない', side && !heads(side).includes('注意すること') && !side.textContent.includes('同意'), side && heads(side).join('|'));
+}
+//   設計87（2026-12-06 オーナー決定）：体組成の「推移」カードを体成分の履歴（案E）に作り替えた＝写しと今の両方からそのカードだけ外して比べる（中身は liff-karte-body-history で見る）
+function dropTrend(k, html) {
+  if (k !== 'body') return html;
+  const d = new JSDOM('<div id="x"></div>').window.document;
+  const x = d.getElementById('x'); x.innerHTML = html;
+  x.querySelectorAll('.k-card').forEach((c) => { const h = c.firstElementChild; if (h && h.classList.contains('k-h') && h.textContent === '推移') c.remove(); });
+  return x.innerHTML;
 }
 async function splitCheck(tab, leftFirst, rightFirst) {
   const n = boot({}); await openAt(n.w, tab);

@@ -1279,6 +1279,17 @@ function _lbInSomeContractPeriod(rows, ms) {
   return false;
 }
 
+// 契約の行（_lbContractRowsAll の返り値）から、契約状況の列に書くべき値を決める（syncContractStatus と _lbContractStatusUpgrade の共通・設計88）。
+//   'active'＝終了日なし、または終了日のJST終端が今以降の行が1つでもある／'expired'＝無い／''＝移行ギャップ（判定保留＝変更しない）
+function _lbContractWantStat(rows, nowMs) {
+  if (rows && rows.migrationGap) return '';
+  for (var k = 0; k < (rows || []).length; k++) {
+    var en = _lbContractEndOfDayMs(rows[k].end);
+    if (en === null || en >= nowMs) return 'active';
+  }
+  return 'expired';
+}
+
 function syncContractStatus() {
   var sh = _lbSheet(LINE_BOOKING.MAP_SHEET);
   if (!sh || sh.getLastRow() < 2) { Logger.log('syncContractStatus: customer_line_map未作成/空'); return { success: true, updated: 0 }; }
@@ -1298,18 +1309,65 @@ function syncContractStatus() {
     //     開始前の日付を予約させないのは割当器（契約期間の判定）が担う。この列は「退会・失効したか」だけを表す。
     //   ★終了日は「その日のJST終端まで有効」（割当器 Allocate.js の expEnd と同じ）。0時で切ると最終日の3時に expired になり、最終日の予約が止まっていた。
     var rows = _lbContractRowsAll(name, _lbPhoneByCustomerId(cid), false, cid);
-    var nowMs = new Date().getTime(), hasActive = false;
-    for (var k = 0; k < rows.length; k++) {
-      var en = _lbContractEndOfDayMs(rows[k].end);
-      if (en === null || en >= nowMs) { hasActive = true; break; }
-    }
-    var want = (rows.migrationGap ? '' : (hasActive ? 'active' : 'expired'));   // 移行ギャップは判定保留（空＝変更しない）
+    var want = _lbContractWantStat(rows, new Date().getTime());   // 移行ギャップは判定保留（空＝変更しない）
     if (want === '') continue;
     var cur = String(vals[i][MAP_COL.CONTRACT_STAT - 1] || '');
     if (cur !== want) { sh.getRange(i + 2, MAP_COL.CONTRACT_STAT).setValue(want); updated++; if (want === 'expired') expired++; }
   }
   Logger.log('syncContractStatus: ' + updated + '件更新（expired ' + expired + '件）。予約可否は割当器の契約期間判定でも二重に担保。');
   return { success: true, updated: updated, expired: expired };
+}
+
+// ============================================================
+// 契約の再開・新規登録をすぐ active に（設計88・2026-12-07）。pushToEdgeLight（15分ごと）の先頭から呼ぶ＝同じ実行で D1 へ届く。
+//   ★上げるだけ：verified の行で契約状況が「空欄か expired」のものだけを、syncContractStatus と同じ判定で active にする。
+//     下げない（active→expired は3時の syncContractStatus のまま）。suspended・統合済み・その他の値は触らない。
+//   ★同じ顧客IDの verified 行が2つ以上なら上げない（dup）。移行ギャップ・契約シートが読めない＝書かない。
+//   ★上げる前に契約の写し（lb_contract_all）を捨てる＝古い写しで上げない。最初の読みが写しを作り直す（15分に1回の読み込み）。
+//   新しいトリガーは作らない（MODEL §7）。記録 LB_CSTAT_UP_LAST {at, checked, up, gap, dup, code, ms}
+// ============================================================
+var LB_CSTAT_UP_PROP = 'LB_CSTAT_UP_LAST';
+function _lbContractStatusUpgrade() {
+  var t0 = Date.now(), out = { checked: 0, up: 0, gap: 0, dup: 0, code: 'ok' };
+  function note() {
+    out.ms = Date.now() - t0; out.at = t0;
+    try { PropertiesService.getScriptProperties().setProperty(LB_CSTAT_UP_PROP, JSON.stringify(out)); } catch (e) {}
+    return out;
+  }
+  var sh = _lbSheet(LINE_BOOKING.MAP_SHEET);
+  if (!sh || sh.getLastRow() < 2) { out.code = 'no_map'; return note(); }
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, MAP_COL.AUTH_STATE).getValues();
+  var phoneOf = {}, verifiedN = {}, cands = [];
+  for (var i = 0; i < vals.length; i++) {
+    var cid0 = String(vals[i][MAP_COL.CUSTOMER_ID - 1] || '');
+    if (cid0 && !(cid0 in phoneOf)) phoneOf[cid0] = String(vals[i][MAP_COL.PHONE - 1] || '');   // _lbPhoneByCustomerId と同じ（顧客IDで最初の行）
+    if (String(vals[i][MAP_COL.AUTH_STATE - 1]) !== 'verified' || !cid0) continue;
+    verifiedN[cid0] = (verifiedN[cid0] || 0) + 1;
+    var cur0 = String(vals[i][MAP_COL.CONTRACT_STAT - 1] || '');
+    if (cur0 === '' || cur0 === 'expired') cands.push(i);
+  }
+  if (!cands.length) return note();
+  var csh = _lbContractSheet();
+  if (!csh || csh.getLastRow() < 2) { out.code = 'no_contract_sheet'; return note(); }
+  try { CacheService.getScriptCache().remove('lb_contract_all'); } catch (eC) {}
+  var nowMs = Date.now();
+  for (var j = 0; j < cands.length; j++) {
+    var r = cands[j], cid = String(vals[r][MAP_COL.CUSTOMER_ID - 1] || '');
+    out.checked++;
+    if (verifiedN[cid] > 1) { out.dup++; continue; }
+    var rows = _lbContractRowsAll(String(vals[r][MAP_COL.NAME - 1] || ''), phoneOf[cid] || '', false, cid);
+    var want = _lbContractWantStat(rows, nowMs);
+    if (want === '') { out.gap++; continue; }
+    if (want !== 'active') continue;
+    //   書く直前に読み直す（その間に統合等で値が変わった行を上書きしない）
+    var cell = sh.getRange(r + 2, MAP_COL.CONTRACT_STAT);
+    var now0 = String(cell.getValue() || '');
+    if (now0 !== '' && now0 !== 'expired') continue;
+    cell.setValue('active');
+    out.up++;
+  }
+  if (out.up) Logger.log('契約状況を active に上げた: ' + out.up + '件（見た ' + out.checked + '・保留 ' + out.gap + '・重複 ' + out.dup + '）');
+  return note();
 }
 
 // ============================================================
@@ -1344,7 +1402,10 @@ function sendLineReminders() {
     var trainerName = String(r[5]);   // F=トレーナー名
     var dow = ['日','月','火','水','木','金','土'][dt.getDay()];
     var stt = Utilities.formatDate(dt, tz, 'HH:mm');
-    var ett = Utilities.formatDate(new Date(dt.getTime() + SETTINGS.SESSION_MINUTES * 60000), tz, 'HH:mm');
+    //   設計86：見せる終了＝60分の終了 − 5分。体験の契約の会員は今のまま（変更と同じ _lbContractTypeOf）。読めなければ体験でない側（−5分）＝行は止めない
+    var _remTrial = false;
+    try { _remTrial = String(_lbContractTypeOf(custName) || '').indexOf('体験') >= 0; } catch (eCt) { _remTrial = false; }
+    var ett = Utilities.formatDate(new Date(_lbShownEndMs(dt.getTime() + SETTINGS.SESSION_MINUTES * 60000, _remTrial)), tz, 'HH:mm');
     var label = Utilities.formatDate(dt, tz, 'M/d') + '（' + dow + '）' + stt;   // トレーナー集約は日本語のまま
     var isTransfer = (String(r[9]) === 'transfer');
     // 残数情報＋注意喚起（トレーナー用・日本語。顧客向けは下で言語別に組む）
@@ -2445,7 +2506,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-05a 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -7708,13 +7769,22 @@ function _lbTrainerRemainText(customerId, customerName, start, coreStage) {
   return _remTxt;
 }
 
-function _lbNotifyReservation(customerLineUserId, trainer, start, end, customerName, channel, customerId, resId) {
+// 設計86：見せる終了時刻＝押さえる終了 − 5分（着替えを含めて55分・2026-12-06 オーナー決定）。
+//   ★表示だけ。押さえる時間（SESSION_MINUTES・カレンダー・台帳・重なり判定）には使わない。
+//   体験（isTrial）は今のまま（体験の表示の分数はオーナーが後で決める）。数でなければそのまま返す
+var LB_SHOWN_END_TRIM_MIN = 5;
+function _lbShownEndMs(endMs, isTrial) {
+  if (typeof endMs !== 'number' || !isFinite(endMs)) return endMs;
+  return isTrial ? endMs : endMs - LB_SHOWN_END_TRIM_MIN * 60000;
+}
+
+function _lbNotifyReservation(customerLineUserId, trainer, start, end, customerName, channel, customerId, resId, isTrial) {
   //   ★予約IDを渡す（2026-10-13・設計17）。届かなかったとき、送り直す前に「その予約がまだ有効か」を台帳で確かめるため
   var _nctx = { resId: String(resId || ''), customerId: String(customerId || ''), startMs: start.getTime() };
   var tz = SETTINGS.TIMEZONE;
   var dow = ['日', '月', '火', '水', '木', '金', '土'][start.getDay()];
   var s = Utilities.formatDate(start, tz, 'yyyy年MM月dd日') + '（' + dow + '）' + Utilities.formatDate(start, tz, 'HH:mm');
-  var e = Utilities.formatDate(end, tz, 'HH:mm');
+  var e = Utilities.formatDate(new Date(_lbShownEndMs(end.getTime(), isTrial === true)), tz, 'HH:mm');   // 設計86：見せる終了（体験は今のまま）
   var isTransfer = (channel === 'transfer');
   // 顧客へ完了push（代理予約で顧客のlineUserId未確定なら skip）
   //   ★設計45b：_lbPushOrHold＝要求の中で保留できるなら完成した文を保留（送る相手・文・引数は今と同じ）。それ以外は今の _lbPush
@@ -7932,7 +8002,7 @@ function _lbReserveCoreImpl(custInfo, body, channel) {
     //   suppressNotify＝自動予約(固定パターン)等で個別通知を抑制し、呼出側でまとめて1通知する場合に立てる。
     if (!custInfo.suppressNotify) {
       try {
-        _lbNotifyReservation(custInfo.lineUserId, trainer, start, end, custInfo.customerName, channel, custInfo.customerId, resId);
+        _lbNotifyReservation(custInfo.lineUserId, trainer, start, end, custInfo.customerName, channel, custInfo.customerId, resId, _sessMins !== SETTINGS.SESSION_MINUTES);   // 設計86：体験＝押さえる時間を決めたのと同じ判定
       } catch (e2) { Logger.log('通知失敗（予約は確定済み）: ' + e2.message); }
     }
     _lap('通知push');
@@ -11089,7 +11159,7 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
   //     トレーナー向けの残数はそちらにしか無かった。二重通知を止めたので、ここに載せる。
   var _newStart = new Date(newStartISO);
   var _chMins = (String(_chType || '').indexOf('体験') >= 0) ? (SETTINGS.TRIAL_SESSION_MINUTES || SETTINGS.SESSION_MINUTES) : SETTINGS.SESSION_MINUTES;
-  var _newEndHm = Utilities.formatDate(new Date(_newStart.getTime() + _chMins * 60000), SETTINGS.TIMEZONE, 'HH:mm');
+  var _newEndHm = Utilities.formatDate(new Date(_lbShownEndMs(_newStart.getTime() + _chMins * 60000, _chMins !== SETTINGS.SESSION_MINUTES)), SETTINGS.TIMEZONE, 'HH:mm');   // 設計86：見せる終了（体験は今のまま）
   _lbPush(String(r[3]), _lbSt(_cl, 'push_changed', { old: _lbFmtResvLabel(r[0], _cl), new: _lbFmtResvLabel(_newStart, _cl) + '〜' + _newEndHm, trainer: (trainer ? _lbTrainerNameLang(trainer.id, trainer.name, _cl) : '') }) +
     '\n' + _lbSt(_cl, 'rem_place') + _lbSt(_cl, 'gym_name') + '\n' + _lbSt(_cl, 'rem_free_cancel') +
     (_ownerAppliedC ? _lbSt(_cl, 'push_change_owner_free') : (free ? '' : _lbSt(_cl, 'push_change_penalty'))), 'change_customer', _chCtx);

@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -470,6 +470,20 @@
     '@media (min-width:768px){#karteRoot .k-wide .k-2col>.k-trform{grid-column:2;grid-row:1;min-width:0;}}',
     '@media (min-width:768px){#karteRoot .k-wide .k-2col>.k-side{display:flex;flex-direction:column;gap:10px;min-width:0;grid-column:1;grid-row:1;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;}}',
     '@media (min-width:768px){#karteRoot .k-wide .k-2col .k-savebar{margin:10px 0 -18px;}}',
+    '#karteRoot .k-bhrow{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;border-top:1px solid var(--k-line);}',
+    '#karteRoot .k-bhrow:first-child{border-top:0;}',
+    '#karteRoot .k-bhlab{display:block;width:100%;min-height:44px;border:0;background:none;margin:0;padding:4px 4px 4px 0;text-align:left;font-family:inherit;font-size:12px;color:var(--k-sub);line-height:1.3;min-width:0;cursor:pointer;}',   // 設計89：行の名前＝畳む・開くのボタン（片手で押せる44px）
+    '#karteRoot .k-bhchev{font-size:10px;color:var(--k-sub);margin-left:auto;padding-right:2px;}',
+    '#karteRoot .k-bhrow.shut{min-height:44px;}',
+    '#karteRoot .k-bhrow.shut .k-bhnm{color:var(--k-sub);font-weight:500;}',
+    '#karteRoot .k-bhshut{display:flex;align-items:center;gap:8px;color:var(--k-sub);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;}',
+    '#karteRoot .k-bhnm{display:flex;align-items:center;gap:4px;color:var(--k-ink);font-weight:700;white-space:nowrap;}',
+    '#karteRoot .k-bhhv{font-variant-numeric:tabular-nums;color:var(--k-ink);min-height:16px;white-space:nowrap;}',
+    '#karteRoot .k-bhval{font-weight:700;}',
+    '#karteRoot .k-bhcw{position:relative;touch-action:pan-y;min-width:0;}',
+    '#karteRoot .k-bhcw svg{display:block;width:100%;height:auto;overflow:visible;}',
+    '#karteRoot .k-bhdates{display:grid;grid-template-columns:80px minmax(0,1fr);}',
+    '#karteRoot .k-bhnote{font-size:11px;color:var(--k-sub);margin-top:4px;}',
   ].join('\n');
   function ensureStyle() {
     if (document.getElementById('karteStyle')) return;
@@ -840,8 +854,9 @@
     if (kb.on || !e.touches || e.touches.length !== 1) { swipe = null; return; }
     var t = e.touches[0], tg = e.target;
     //   左端20pxは端末（iPhone）の戻るに任せる。入力欄・横に並ぶ選択肢・グラフ・セットの行の上では反応しない
+    //   設計87：体成分の履歴（.k-bh）の上でも反応しない（左の名前・値の列から横になぞっても戻らない）
     //   設計79：種目とセットの行（.k-sw＝左へ滑らせて消す）・切り替えの検索・休憩の帯・元に戻すの上でも反応しない（行の削除と取り合わない）
-    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo'))) { swipe = null; return; }
+    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo,.k-bh'))) { swipe = null; return; }
     swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
   }
   function onTouchEnd(e) {
@@ -1483,6 +1498,174 @@
     return s;
   }
 
+  // ---------------------------------------------------------------- 体成分の履歴（案E・設計87）
+  //   1行1指標（並びは固定）・各行は自分の目盛りの背の低い折れ線・印字した日に縦の点線と数値・一番下に日付
+  //   ★値の無い日は補間しない（なぞる値は「—」）。体脂肪量は Worker の合成値（rows.fat・出所は s.fat＝s.pbf）をそのまま使う
+  var BH_ORDER = ['w', 'smm', 'fat', 'pbf', 'waist'];
+  var BH_M = {
+    w: { name: '体重', unit: 'kg', c: '#2f5bb0', dash: '', shape: 'circle' },
+    smm: { name: '骨格筋量', unit: 'kg', c: '#1d8566', dash: '2 3', shape: 'triangle' },
+    fat: { name: '体脂肪量', unit: 'kg', c: '#8e3b8a', dash: '', shape: 'tdown', calc: true },   // 見本では体脂肪率と同じ色・線・点で見分けにくかった＝紫・実線・下向き三角
+    pbf: { name: '体脂肪率', unit: '%', c: '#c0532a', dash: '7 4', shape: 'square' },
+    waist: { name: 'ウエスト', unit: 'cm', c: '#5f6b75', dash: '10 3 2 3', shape: 'diamond' }
+  };
+  var BH_LABEL_GAP = 34, BH_LABEL_MAX = 8, BH_DAY = 86400000;
+  var bhState = { sel: ['w', 'smm', 'fat', 'pbf'], days: 90 };   // 開いている間は選んだ行と期間を覚える（端末には残さない）
+  function bhMark(shape, x, y, c, hollow) {
+    var a = { fill: hollow ? '#ffffff' : c, stroke: hollow ? c : '#ffffff', 'stroke-width': hollow ? 1.8 : 1.2, 'data-src': hollow ? 'i' : 's' };
+    if (shape === 'circle') { a.cx = x.toFixed(1); a.cy = y.toFixed(1); a.r = 3.6; return sv('circle', a); }
+    if (shape === 'square') { a.x = (x - 3.4).toFixed(1); a.y = (y - 3.4).toFixed(1); a.width = 6.8; a.height = 6.8; return sv('rect', a); }
+    var p = shape === 'triangle' ? [x, y - 4.4, x + 4.2, y + 3.2, x - 4.2, y + 3.2] : shape === 'tdown' ? [x, y + 4.4, x + 4.2, y - 3.2, x - 4.2, y - 3.2] : [x, y - 4.6, x + 4.4, y, x, y + 4.6, x - 4.4, y];
+    a.points = p.map(function (n) { return n.toFixed(1); }).join(' ');
+    return sv('polygon', a);
+  }
+  function bhKey(m, w) {
+    var s = sv('svg', { width: w, height: 12, viewBox: '0 0 ' + w + ' 12', 'aria-hidden': 'true' });
+    s.appendChild(sv('line', { x1: 1, x2: w - 1, y1: 6, y2: 6, stroke: m.c, 'stroke-width': 2, 'stroke-dasharray': m.dash || 'none' }));
+    var mk = bhMark(m.shape, w / 2, 6, m.c, false); mk.removeAttribute('data-src'); s.appendChild(mk);   // 印の中の点は記録の点に数えない
+    return s;
+  }
+  function bhSrc(r, k) { return (r && r.s && r.s[k]) || null; }
+  /** 目標線を横軸の範囲 [t0,t1] で切る（区間ごとに直線で補間）。2点未満・重ならないなら null */
+  function bhGoalClip(goal, t0, t1) {
+    var g = ((goal && goal.points) || []).map(function (p) { return { t: Date.parse(p.d), v: Number(p.v) }; })
+      .filter(function (p) { return isFinite(p.t) && isFinite(p.v) && p.v; }).sort(function (a, b) { return a.t - b.t; });
+    if (g.length < 2 || g[g.length - 1].t < t0 || g[0].t > t1) return null;
+    function at(t) { for (var i = 1; i < g.length; i++) if (t <= g[i].t) { var a = g[i - 1], b = g[i]; return b.t === a.t ? b.v : a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t); } return g[g.length - 1].v; }
+    var s = Math.max(t0, g[0].t), e = Math.min(t1, g[g.length - 1].t);
+    var out = [{ t: s, v: at(s) }];
+    g.forEach(function (p) { if (p.t > s && p.t < e) out.push(p); });
+    if (e > s) out.push({ t: e, v: at(e) });
+    return out.length >= 2 ? out : null;
+  }
+  /** 印字する日：InBody の日（その日のどれかが 'i'）を新しい順→残りを新しい順。選んだ日と gap 以上離れていれば選ぶ・最大 max 回 */
+  function bhPickLabels(dates, isI, X, gap, max) {
+    var cand = dates.filter(function (d) { return isI[d]; }).reverse().concat(dates.filter(function (d) { return !isI[d]; }).reverse());
+    var lab = [];
+    cand.forEach(function (d) {
+      if (lab.length >= max) return;
+      var x = X(Date.parse(d));
+      if (lab.every(function (e) { return Math.abs(X(Date.parse(e)) - x) >= gap; })) lab.push(d);
+    });
+    return lab.sort();
+  }
+  function bhFmt(v) { return r1(v).toFixed(1); }
+  function bodyHistory(rows, goal) {
+    var root = el('div', { class: 'k-bh' });
+    var box = el('div'), seg = el('div', { class: 'k-seg', style: 'margin-top:10px;' }), notes = el('div');
+    root.appendChild(box); root.appendChild(seg); root.appendChild(notes);
+    var lastW = 0;
+    function width() { var w = Math.round(box.clientWidth || root.clientWidth || 0); return w > 120 ? w : 320; }
+    //   設計89（案2）：行の名前を押すと畳む・開く。最後の1つの開いた行は畳めない。並びは BH_ORDER のまま
+    function toggle(k) {
+      var i = bhState.sel.indexOf(k);
+      if (i >= 0) { if (bhState.sel.length > 1) bhState.sel.splice(i, 1); else return; } else bhState.sel.push(k);
+      draw();
+    }
+    [[30, '1ヶ月'], [90, '3ヶ月'], [0, '全部']].forEach(function (p) {
+      seg.appendChild(el('button', { type: 'button', text: p[1], onclick: function () { bhState.days = p[0]; draw(); } }));
+    });
+    function draw() {
+      box.innerHTML = ''; notes.innerHTML = '';
+      Array.prototype.forEach.call(seg.children, function (b, i) { b.className = [30, 90, 0][i] === bhState.days ? 'on' : ''; });
+      var since = bhState.days ? new Date(Date.now() + 9 * 3600000 - bhState.days * BH_DAY).toISOString().slice(0, 10) : '0000';
+      var inP = (rows || []).filter(function (x) { return x && x.d >= since && isFinite(Date.parse(x.d)); }).slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+      var keys = BH_ORDER.filter(function (k) { return bhState.sel.indexOf(k) >= 0; });
+      var ALL = BH_ORDER.map(function (k) {
+        var map = {}, pts = [];
+        inP.forEach(function (x) { if (x[k] != null && isFinite(Number(x[k]))) { var p = { d: x.d, t: Date.parse(x.d), v: Number(x[k]), src: bhSrc(x, k) }; pts.push(p); map[x.d] = p; } });
+        return { k: k, m: BH_M[k], pts: pts, map: map, open: keys.indexOf(k) >= 0 };
+      });
+      var A = ALL.filter(function (a) { return a.open; });   // 日付・印字・なぞるは開いた行だけで
+      var dates = []; A.forEach(function (a) { a.pts.forEach(function (p) { if (dates.indexOf(p.d) < 0) dates.push(p.d); }); }); dates.sort();
+      var isI = {}; inP.forEach(function (x) { if (x.s && Object.keys(x.s).some(function (k) { return x.s[k] === 'i'; })) isI[x.d] = true; });
+      var W = width(); lastW = W;
+      var PW = Math.max(160, W - 80), L = 8, R = 14, H = 64, TOP = 18, BOT = H - 8;
+      var t0 = dates.length ? Date.parse(dates[0]) : Date.now(), t1 = dates.length ? Date.parse(dates[dates.length - 1]) : t0;
+      if (t1 === t0) { t0 -= BH_DAY; t1 += BH_DAY; }
+      function X(t) { return L + (PW - L - R) * (t - t0) / (t1 - t0); }
+      var lab = bhPickLabels(dates, isI, X, BH_LABEL_GAP, BH_LABEL_MAX);
+      var rowsP = [];
+      //   左の列（80px）に収まるよう、日付と値を2行に分ける（「最新 11/29」／「69.0 ●」）
+      function setHv(hv, top, val) { hv.innerHTML = ''; if (top) hv.appendChild(el('div', { text: top })); hv.appendChild(el('div', { class: 'k-bhval', text: val })); }
+      function sync(d) {
+        rowsP.forEach(function (P) {
+          if (!d) { P.hl.setAttribute('opacity', 0); setHv(P.hv, P.def[0], P.def[1]); return; }
+          var x = X(Date.parse(d)); P.hl.setAttribute('x1', x.toFixed(1)); P.hl.setAttribute('x2', x.toFixed(1)); P.hl.setAttribute('opacity', 0.5);
+          var p = P.a.map[d]; setHv(P.hv, md(d), p ? bhFmt(p.v) + (p.src === 'i' ? ' ○' : ' ●') : '—');
+        });
+      }
+      function nearest(t) { var best = null, bd = Infinity; dates.forEach(function (d) { var x = Math.abs(Date.parse(d) - t); if (x < bd) { bd = x; best = d; } }); return best; }
+      ALL.forEach(function (a) {
+        var nm = el('div', { class: 'k-bhnm' }, [bhKey(a.m, 16), a.m.name, el('span', { class: 'k-bhchev', 'aria-hidden': 'true', text: a.open ? '▾' : '▸' })]);
+        var lab0 = el('button', { type: 'button', class: 'k-bhlab', 'aria-expanded': a.open ? 'true' : 'false', onclick: function () { toggle(a.k); } }, [nm]);
+        if (!a.open) {
+          //   畳んだ行：名前と、期間の中の最新の値・日付だけの細い帯（グラフ・なぞる場所は無い）
+          var lq = a.pts[a.pts.length - 1];
+          var sh = el('div', { class: 'k-bhshut' }, lq ? [el('span', { class: 'k-bhval', text: bhFmt(lq.v) + ' ' + a.m.unit }), el('span', { text: '最新 ' + md(lq.d) })] : [el('span', { text: '—' })]);
+          box.appendChild(el('div', { class: 'k-bhrow shut', 'data-k': a.k }, [lab0, sh]));
+          return;
+        }
+        var hv = el('div', { class: 'k-bhhv' });
+        lab0.appendChild(el('div', { text: a.m.unit + (a.m.calc ? '・計算' : '') })); lab0.appendChild(hv);
+        var wrap = el('div', { class: 'k-bhcw' });
+        box.appendChild(el('div', { class: 'k-bhrow', 'data-k': a.k }, [lab0, wrap]));
+        var s = sv('svg', { viewBox: '0 0 ' + PW + ' ' + H, width: '100%', role: 'img', 'aria-label': a.m.name + 'の履歴' });
+        lab.forEach(function (d) { var x = X(Date.parse(d)).toFixed(1); s.appendChild(sv('line', { x1: x, x2: x, y1: 2, y2: H, stroke: '#e3e1db', 'stroke-width': 1, 'stroke-dasharray': '2 3', 'data-lab': d })); });
+        if (!a.pts.length) { setHv(hv, '', '—'); wrap.appendChild(s); wrap.appendChild(el('div', { class: 'k-bhnote', text: 'この期間の記録はありません' })); return; }
+        var vals = a.pts.map(function (p) { return p.v; });
+        var gp = a.k === 'w' ? bhGoalClip(goal, t0, t1) : null;
+        if (gp) gp.forEach(function (g) { vals.push(g.v); });
+        var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+        if (hi === lo) { hi += 0.5; lo -= 0.5; }
+        function y(v) { return BOT - (BOT - TOP) * (v - lo) / (hi - lo); }
+        if (gp) s.appendChild(sv('polyline', { class: 'k-bhgoal', fill: 'none', stroke: '#b8965a', 'stroke-width': 1.5, 'stroke-dasharray': '3 3', points: gp.map(function (g) { return X(g.t).toFixed(1) + ',' + y(g.v).toFixed(1); }).join(' ') }));
+        if (a.pts.length > 1) s.appendChild(sv('polyline', { class: 'k-bhline', fill: 'none', stroke: a.m.c, 'stroke-width': 1.6, 'stroke-linejoin': 'round', 'stroke-dasharray': a.m.dash || 'none', points: a.pts.map(function (p) { return X(p.t).toFixed(1) + ',' + y(p.v).toFixed(1); }).join(' ') }));
+        a.pts.forEach(function (p) {
+          var x = X(p.t), yy = y(p.v);
+          s.appendChild(bhMark(a.m.shape, x, yy, a.m.c, p.src === 'i'));
+          if (lab.indexOf(p.d) >= 0) s.appendChild(sv('text', { x: x.toFixed(1), y: Math.max(10, yy - 7).toFixed(1), 'font-size': 10, 'text-anchor': 'middle', fill: '#1c2321', 'font-weight': 700, 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 3, 'data-d': p.d }, bhFmt(p.v)));
+        });
+        var hl = sv('line', { class: 'k-bhhl', x1: 0, x2: 0, y1: 0, y2: H, stroke: '#1c2321', 'stroke-width': 1, opacity: 0 });
+        s.appendChild(hl);
+        wrap.appendChild(s);
+        var lp = a.pts[a.pts.length - 1];
+        var P = { a: a, hl: hl, hv: hv, def: ['最新 ' + md(lp.d), bhFmt(lp.v) + (lp.src === 'i' ? ' ○' : ' ●')] };
+        setHv(hv, P.def[0], P.def[1]); rowsP.push(P);
+        //   なぞる：一番近い「測った日」へ吸着して全部の行へ。マウスは離れたら戻す・指は離しても残す（片手で読める）
+        function mv(ev) {
+          var rc = s.getBoundingClientRect(); if (!rc.width) return;
+          var sx = (ev.clientX - rc.left) * PW / rc.width;
+          sync(nearest(t0 + (sx - L) / (PW - L - R) * (t1 - t0)));
+        }
+        wrap.addEventListener('pointerdown', mv);
+        wrap.addEventListener('pointermove', mv);
+        wrap.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'mouse') sync(null); });
+        wrap.addEventListener('pointercancel', function () { sync(null); });   // 縦にスクロールしたら外す
+      });
+      //   一番下の日付（印字した日）
+      var ds = sv('svg', { viewBox: '0 0 ' + PW + ' 16', width: '100%', 'aria-hidden': 'true' });
+      lab.forEach(function (d) { ds.appendChild(sv('text', { x: X(Date.parse(d)).toFixed(1), y: 12, 'font-size': 10, 'text-anchor': 'middle', fill: '#5b6661' }, md(d))); });
+      box.appendChild(el('div', { class: 'k-bhdates' }, [el('div'), el('div', { class: 'k-bhcw' }, [ds])]));
+      notes.appendChild(el('div', { class: 'k-sub', style: 'margin-top:6px;', text: '● 本人の記録　○ InBody' + (keys.indexOf('w') >= 0 ? '　点線＝体重の目標線' : '') }));
+      if (keys.indexOf('fat') >= 0) notes.appendChild(el('div', { class: 'k-bhnote', text: '体脂肪量＝体重×体脂肪率（計算値）。体重と体脂肪率が同じ日に両方ある回だけ点を打ちます。' }));
+      if (dates.length > lab.length) notes.appendChild(el('div', { class: 'k-bhnote', text: '数値は' + lab.length + '回分だけ印字（全' + dates.length + '回）。ほかの回はなぞると出ます。' }));
+    }
+    draw();
+    //   置かれた入れ物の幅で描き直す（iPad で右の列へ移った後・回転）。幅が 24px 以上変わったときだけ＝描き直しで幅は変わらないので繰り返さない
+    try {
+      if (typeof ResizeObserver === 'function') {
+        var ro = new ResizeObserver(function () {
+          if (!root.isConnected) { ro.disconnect(); return; }
+          var w = Math.round(box.clientWidth || 0);
+          if (w > 120 && Math.abs(w - lastW) >= 24) draw();
+        });
+        ro.observe(box);
+      }
+    } catch (e) {}
+    return root;
+  }
+
   function delta(now, prev, unit, lowerIsGood) {
     if (now == null || prev == null) return el('div', { class: 'k-sub', text: '前回比 —' });
     var d = r1(now - prev);
@@ -1531,26 +1714,9 @@
       var pw = prog('体重', W2, 'w', hearing.targetWeight, 'kg'), pf = prog('体脂肪率', F2, 'pbf', hearing.targetFat, '%');
       box.appendChild(card('目標までの進み具合', (pw || pf) ? [el('div', { class: 'k-grid2' }, [pw, pf])] : [msg('ヒアリングで目標体重・目標体脂肪率を入れると表示されます。')]));
 
-      //   推移（指標と期間を切り替え）
-      var state0 = { m: 'w', days: 90 };
-      var chartBox = el('div');
-      var segM = el('div', { class: 'k-seg' }), segP = el('div', { class: 'k-seg', style: 'margin-top:10px;' });
-      function drawChart() {
-        chartBox.innerHTML = '';
-        var since = state0.days ? new Date(Date.now() + 9 * 3600000 - state0.days * 86400000).toISOString().slice(0, 10) : '0000';
-        var pts = rows.filter(function (x) { return x.d >= since; }).map(function (x) { return { d: x.d, v: x[state0.m] != null ? x[state0.m] : null, src: x.s ? x.s[state0.m] : null }; })
-          .sort(function (a, b) { return a.d < b.d ? -1 : 1; });
-        var goal = (state0.m === 'w' && r.goal && r.goal.points) ? r.goal.points : null;
-        var unit = label(METRICS.map(function (m) { return [m[0], m[2]]; }), state0.m);
-        chartBox.appendChild(lineChart(pts, goal, unit));
-        Array.prototype.forEach.call(segM.children, function (b, i) { b.className = METRICS[i][0] === state0.m ? 'on' : ''; });
-        Array.prototype.forEach.call(segP.children, function (b, i) { b.className = [30, 90, 0][i] === state0.days ? 'on' : ''; });
-      }
-      METRICS.forEach(function (m) { segM.appendChild(el('button', { type: 'button', text: m[1], onclick: function () { state0.m = m[0]; drawChart(); } })); });
-      [[30, '1ヶ月'], [90, '3ヶ月'], [0, '全部']].forEach(function (p) { segP.appendChild(el('button', { type: 'button', text: p[1], onclick: function () { state0.days = p[0]; drawChart(); } })); });
-      var chartCard = card('推移', [segM, chartBox, segP, el('div', { class: 'k-sub', style: 'margin-top:6px;', text: '● 本人の記録　○ InBody　点線＝体重の目標線' })]);   // 設計74：広いときの左右の切れ目
+      //   推移＝体成分の履歴（案E・設計87）：1行1指標・同じ日付で縦に揃える
+      var chartCard = card('推移', [bodyHistory(rows, r.goal)]);   // 設計74：広いときの左右の切れ目
       box.appendChild(chartCard);
-      drawChart();
 
       var a = assess(rows, hearing.purposes);
       if (a) box.appendChild(el('div', { class: 'k-card', style: 'background:var(--k-acc-l);border-color:#d2ddf0;' }, [

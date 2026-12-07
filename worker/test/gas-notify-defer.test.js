@@ -37,9 +37,9 @@ const LB_FNS = ['handleLineGet', '_lbNotifyDeferOn', '_lbNotifyHoldStart', '_lbN
   '_lbNotifyHoldSettle', '_lbNdParse', '_lbNdMarkBad', '_lbUtf8Len', '_lbNdCount', '_lbNdHandover', '_lbNdRemove', '_lbNdRelease', '_lbNdMarkAttempt', '_lbNdReclaim',
   '_lbNotifyDeferRun', '_lbNotifyDeferDrain', '_lbNotifyDeferFlushRes', 'lbNotifyDeferDailyMaint', 'lbNotifyDeferDailyCheck',
   '_lbNotifyDeferSummaryText', '_lbPush', '_lbNqOnFail', '_lbNqDefer', '_lbNqAppendRow', '_lbNqPolicy', '_lbNqCol', '_lbNqRetryable',
-  '_lbNotifyReservation', '_lbCxlAfter', '_lbCxlLogErr'];
+  '_lbNotifyReservation', '_lbCxlAfter', '_lbCxlLogErr', '_lbShownEndMs'];
 const LB_VARS = ['LB_NQ', 'LB_NOTIFY_DEFER', 'LB_NOTIFY_DEFER_OPS', 'LB_NOTIFY_DEFER_KINDS', 'LB_NOTIFY_DEFER_MAXES', 'LB_CXL_KEYS', 'LB_CXL_BUDGET',
-  '_LB_NOTIFY_HOLD', '_LB_NOTIFY_PERSISTED', '_LB_CAL_SCHEDULED'];
+  '_LB_NOTIFY_HOLD', '_LB_NOTIFY_PERSISTED', '_LB_CAL_SCHEDULED', 'LB_SHOWN_END_TRIM_MIN'];
 
 const U_CUS = 'U' + 'c'.repeat(32), U_TR = 'U' + 't'.repeat(32), U_OWN = 'U' + 'o'.repeat(32);
 

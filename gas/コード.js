@@ -757,6 +757,7 @@ function sendLineReservationNotice(params, trainer, start, end) {
   var tz  = SETTINGS.TIMEZONE;
   var dow = ['日','月','火','水','木','金','土'][start.getDay()];
   var s   = Utilities.formatDate(start, tz, 'yyyy年MM月dd日') + '（' + dow + '）' + Utilities.formatDate(start, tz, 'HH:mm');
+  //   設計86：体験は今回変えない（押さえる90分の終了のまま・2026-12-06 CEO 判断）
   var e   = Utilities.formatDate(end,   tz, 'HH:mm');
 
   var utmSource   = params.utmSource   || 'direct';
