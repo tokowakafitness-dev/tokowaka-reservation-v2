@@ -13059,6 +13059,8 @@ function trialInviteRevoke(trainer, ticketId) {
 function lbTrialSweepTick(startMs) {
   var t0 = _lbTrialNow();
   if (startMs && t0 - startMs > LB_TRIAL.SWEEP_ENTER_MS) { _lbTrialStatAdd('sweepSkip', 'time'); return 'skip'; }
+  //   招待を一度も作っていなければロックも取らない（予約と同じロックを10分ごとに取りに行かない）
+  try { if (!_lbSs().getSheetByName(LB_TRIAL.TICKET_SHEET)) return 'no_sheet'; } catch (e0) {}
   var alerts = [], notify = [];
   var r = _lbTrialWithLock(function () {
     var tt;

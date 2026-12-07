@@ -45,6 +45,8 @@ console.log('=== 読むだけの処理はシートを作らない ===');
   w.ctx.lbTrialDailyCheck(w.now, () => null, null, { tickets: w.ctx._lbTrialTicketT().rows, notices: w.ctx._lbTrialNoticeT().rows, log: w.ctx._lbTrialLogT().rows });
   w.ctx.trialInviteList(TR.A); w.ctx.lbTrialRemindTomorrow(w.now);
   ok('Z1 ★掃除・日次点検・一覧・リマインドは本番のブックにシートを足さない（最初に書くときに作る）', w.ss.sheets.size === 0, [...w.ss.sheets.keys()].join(','));
+  const wz = world();
+  ok('Z2 招待を一度も作っていなければ掃除はロックも取らず Script Property も書かない', wz.ctx.lbTrialSweepTick(wz.now) === 'no_sheet' && !wz.lockCount && !wz.props.has('LB_TRIAL_SWEEP'));
 }
 
 console.log('=== §5-2 確定済みの予定が外から消えた ===');
