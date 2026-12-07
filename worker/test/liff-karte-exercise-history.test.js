@@ -250,5 +250,18 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E19 ★doneAll が読めない：数字の点は全期間のまま、「実施のみの回数は直近N回の中」と書く', EH(w2).textContent.includes('実施のみの回数は直近1回の中') && !row(w2, 'プランク'), EH(w2).textContent.slice(-160));
 }
 
+// ================= E20 期間を替えて開いていた行が消えても、開いた行が0にならない（設計91 関門② と同じ直し方） =================
+{
+  const w = boot(); await openTab(w);
+  await part(w, '脚・尻');
+  row(w, 'スクワット').querySelector('button.k-bhlab').click(); await settle();
+  ok('E20 （準備）脚・尻でレッグカールだけ開いている', !isOpen(row(w, 'スクワット')) && isOpen(row(w, 'レッグカール')), JSON.stringify(rows(w).map((r) => [r.getAttribute('data-ex'), isOpen(r)])));
+  await period(w, '3ヶ月');
+  const op = rows(w).filter(isOpen).map((r) => r.getAttribute('data-ex'));
+  ok('E20 ★3ヶ月にしてレッグカール（9/1 だけ）が消えても、開いた行が0にならない（既定の開き方に戻る）', !row(w, 'レッグカール') && op.length >= 1 && op.includes('スクワット'), JSON.stringify(op));
+  row(w, 'スクワット').querySelector('button.k-bhlab').click(); await settle();
+  ok('E20 その1行は最後の1行として畳めない', isOpen(row(w, 'スクワット')));
+}
+
 console.log(`${fail ? '❌' : '✅'} 種目ごとの推移（設計90・画面） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);
