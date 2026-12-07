@@ -1,10 +1,10 @@
 // 設計87 カルテの体組成の「推移」を体成分の履歴の形に（案E・2026-12-06 オーナー決定）：本番の liff/karte.js を jsdom で開き、入口（KarteUI.open → 体組成のタブ）から通す
 //   実行: node worker/test/liff-karte-body-history.test.js
 //   ★この検査が守ること
-//     H1 既定の4行（体重・骨格筋量・体脂肪量・体脂肪率）と並びは固定　H2 チップで行を出し入れ（ウエストは最後に・最後の1つは外れない）
+//     H1 既定の4行（体重・骨格筋量・体脂肪量・体脂肪率）を開く・ウエストは畳む・並びは固定　H2 行の名前で畳む・開く（設計89 案2・畳んだ帯は最新の値と日付・最後の1つは畳めない）
 //     H3 印字の間引き（InBody の日を優先・34px 以上・最大8回・漏れなく）　H4 なぞると全部の行が同じ日・記録の無い行は「—」（補間しない）
 //     H5 体脂肪量の注記と「・計算」　H6 目標線は体重の行だけ（null・1点では出さない）　H7 ●本人（塗り）／○InBody（白抜き）
-//     H8 記録の無い行は「—」と「この期間の記録はありません」　H9 体脂肪量と体脂肪率は色も線も違う　H10 チップは 44px
+//     H8 記録の無い行は「—」と「この期間の記録はありません」　H9 体脂肪量と体脂肪率は色も線も違う　H10 名前のボタンは 44px・チップは無い
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・体の記録はすべて架空
 
 import { readFileSync } from 'node:fs';
@@ -81,9 +81,10 @@ function boot(opt) {
 }
 const R = (w) => w.document.getElementById('karteRoot');
 async function openBody(o) { const w = boot(o); w.KarteUI.open('C1', 'テスト 太郎', 'body'); await settle(); return w; }
-const rowKeys = (w) => [...R(w).querySelectorAll('.k-bhrow')].map((x) => x.getAttribute('data-k'));
+const rowKeys = (w) => [...R(w).querySelectorAll('.k-bhrow:not(.shut)')].map((x) => x.getAttribute('data-k'));   // 開いた行
+const allKeys = (w) => [...R(w).querySelectorAll('.k-bhrow')].map((x) => x.getAttribute('data-k'));
 const row = (w, k) => R(w).querySelector('.k-bhrow[data-k="' + k + '"]');
-const chip = (w, k) => R(w).querySelector('.k-bhchip[data-k="' + k + '"]');
+const chip = (w, k) => R(w).querySelector('.k-bhrow[data-k="' + k + '"] button.k-bhlab');   // 設計89：行の名前＝畳む・開くのボタン
 const hv = (w, k) => [...row(w, k).querySelector('.k-bhhv').children].map((x) => x.textContent).join(' ');   // 左の列は2行（日付／値）
 const labs = (w, k) => [...row(w, k || 'w').querySelectorAll('line[data-lab]')].map((x) => ({ d: x.getAttribute('data-lab'), x: Number(x.getAttribute('x1')) }));
 function pointer(w, target, type, clientX, pointerType) {
@@ -100,26 +101,31 @@ const inP = ROWS.filter((r) => r.d >= since90);
   const card = [...R(w).querySelectorAll('.k-card')].find((c) => c.firstElementChild && c.firstElementChild.textContent === '推移');
   ok('H1a 推移のカードの中に体成分の履歴', !!card && !!card.querySelector('.k-bh'));
   ok('H1b ★既定は 体重→骨格筋量→体脂肪量→体脂肪率', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf']), rowKeys(w));
-  ok('H1c チップは5つ（並びは固定）', JSON.stringify([...R(w).querySelectorAll('.k-bhchip')].map((b) => b.getAttribute('data-k'))) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'waist']));
-  ok('H1d 既定の4つは押してある・ウエストは押していない', ['w', 'smm', 'fat', 'pbf'].every((k) => chip(w, k).getAttribute('aria-pressed') === 'true') && chip(w, 'waist').getAttribute('aria-pressed') === 'false');
+  ok('H1c ★行は5つ（並びは固定・畳んだ行も残る）', JSON.stringify(allKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'waist']), allKeys(w));
+  ok('H1d ★既定の4つは開いて▾・ウエストは畳んで▸（aria-expanded）', ['w', 'smm', 'fat', 'pbf'].every((k) => chip(w, k).getAttribute('aria-expanded') === 'true' && chip(w, k).querySelector('.k-bhchev').textContent === '▾')
+     && chip(w, 'waist').getAttribute('aria-expanded') === 'false' && chip(w, 'waist').querySelector('.k-bhchev').textContent === '▸' && row(w, 'waist').classList.contains('shut'));
+  ok('H1h ★畳んだウエストの帯：名前・最新の値と単位・日付だけ（グラフもなぞる場所も無い）', row(w, 'waist').querySelector('.k-bhshut').textContent === '85.0 cm最新 11/28' && !row(w, 'waist').querySelector('svg:not([aria-hidden]), .k-bhcw, .k-bhhv') && row(w, 'waist').textContent.startsWith('ウエスト'), row(w, 'waist').textContent);
+  ok('H1i ★チップ（.k-bhchip）は無い', !R(w).querySelector('.k-bhchip, .k-bhchips') && !/k-bhchip/.test(SRC));
   ok('H1e 一番下に日付の行', R(w).querySelectorAll('.k-bhdates text').length === labs(w).length && labs(w).length > 0);
   ok('H1f 各行の左に最新値（体重＝11/29 69.0 ●）', hv(w, 'w') === '最新 11/29 69.0 ●', hv(w, 'w'));
   ok('H1g 骨格筋量の最新は InBody の ○', hv(w, 'smm') === '最新 11/28 29.6 ○', hv(w, 'smm'));
 }
 
-// ================================================================ H2 チップで行を出し入れ
+// ================================================================ H2 行の名前で畳む・開く（設計89 案2）
 {
   const w = await openBody();
   chip(w, 'waist').click();
-  ok('H2a ★ウエストを足すと一番下（並びは固定）', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'waist']), rowKeys(w));
+  ok('H2a ★ウエストを開くと一番下（並びは固定）', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'waist']), rowKeys(w));
   chip(w, 'smm').click();
-  ok('H2b 骨格筋量を外すと消える', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'fat', 'pbf', 'waist']), rowKeys(w));
+  ok('H2b ★骨格筋量を畳むと開いた行から外れ、帯で残る（▸）', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'fat', 'pbf', 'waist']) && JSON.stringify(allKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'waist'])
+     && row(w, 'smm').querySelector('.k-bhshut').textContent === '29.6 kg最新 11/28' && chip(w, 'smm').getAttribute('aria-expanded') === 'false', rowKeys(w));
   chip(w, 'smm').click();
   ok('H2c 戻すと元の位置（2行目）', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'waist']), rowKeys(w));
   ['w', 'smm', 'fat', 'pbf'].forEach((k) => chip(w, k).click());
-  ok('H2d 4つ外すとウエストだけ', JSON.stringify(rowKeys(w)) === JSON.stringify(['waist']), rowKeys(w));
+  ok('H2d 4つ畳むとウエストだけ開く', JSON.stringify(rowKeys(w)) === JSON.stringify(['waist']), rowKeys(w));
   chip(w, 'waist').click();
-  ok('H2e ★最後の1つは外れない', JSON.stringify(rowKeys(w)) === JSON.stringify(['waist']) && chip(w, 'waist').getAttribute('aria-pressed') === 'true', rowKeys(w));
+  ok('H2e ★最後の1つは畳めない', JSON.stringify(rowKeys(w)) === JSON.stringify(['waist']) && chip(w, 'waist').getAttribute('aria-expanded') === 'true', rowKeys(w));
+  ok('H2f 畳んだ行に印字の点線も値も無い（日付・印字は開いた行だけで）', ['w', 'smm', 'fat', 'pbf'].every((k) => !row(w, k).querySelector('line[data-lab], text[data-d]')));
   ['w', 'smm', 'fat', 'pbf'].forEach((k) => chip(w, k).click()); chip(w, 'waist').click();   // 他のテストのために既定へ戻す（開いている間は覚える）
 }
 
@@ -189,7 +195,7 @@ await labelCheck('スマホ幅');
   const nFat = inP.filter((r) => r.fat != null).length;
   ok('H5c 体脂肪量の点は Worker の fat がある日だけ（画面で計算しない）', row(w, 'fat').querySelectorAll('[data-src]').length === nFat, row(w, 'fat').querySelectorAll('[data-src]').length + ' vs ' + nFat);
   chip(w, 'fat').click();
-  ok('H5d 体脂肪量を外すと注記も消える', !note().includes('計算値'));
+  ok('H5d 体脂肪量を畳むと注記も消える', !note().includes('計算値'));
   chip(w, 'fat').click();
 }
 
@@ -228,6 +234,9 @@ await labelCheck('スマホ幅');
   const w = await openBody({ rows });
   chip(w, 'waist').click();
   ok('H8a ★記録の無い行の左は「—」', hv(w, 'waist') === '—', hv(w, 'waist'));
+  chip(w, 'waist').click();
+  ok('H8a2 記録の無い行を畳むと帯は「—」', row(w, 'waist').querySelector('.k-bhshut').textContent === '—', row(w, 'waist').textContent);
+  chip(w, 'waist').click();
   ok('H8b 「この期間の記録はありません」', row(w, 'waist').textContent.includes('この期間の記録はありません'));
   ok('H8c 線も点も描かない', row(w, 'waist').querySelectorAll('[data-src], .k-bhline').length === 0);
   const seg = [...R(w).querySelectorAll('.k-bh .k-seg button')].find((b) => b.textContent === '全部');
@@ -236,7 +245,7 @@ await labelCheck('スマホ幅');
   chip(w, 'waist').click();
   [...R(w).querySelectorAll('.k-bh .k-seg button')].find((b) => b.textContent === '3ヶ月').click();
   const w0 = await openBody({ rows: [] });
-  ok('H8e 記録が1件も無くても落ちない（全部の行が「—」）', rowKeys(w0).length === 4 && rowKeys(w0).every((k) => hv(w0, k) === '—'));
+  ok('H8e 記録が1件も無くても落ちない（全部の行が「—」）', rowKeys(w0).length === 4 && rowKeys(w0).every((k) => hv(w0, k) === '—') && row(w0, 'waist').querySelector('.k-bhshut').textContent === '—');
 }
 
 // ================================================================ H9 体脂肪量と体脂肪率の見分け
@@ -248,9 +257,9 @@ await labelCheck('スマホ幅');
   ok('H9c 点の形が違う（体脂肪量＝多角形・体脂肪率＝四角）', row(w, 'fat').querySelector('[data-src]').tagName === 'polygon' && row(w, 'pbf').querySelector('[data-src]').tagName === 'rect');
 }
 
-// ================================================================ H10 片手：チップの高さ
+// ================================================================ H10 片手：名前のボタンの高さ
 {
-  { const w = await openBody(); ok('H10a チップは 44px（描いた要素の計算した値）', w.getComputedStyle(chip(w, 'w')).minHeight === '44px', w.getComputedStyle(chip(w, 'w')).minHeight); }
+  { const w = await openBody(); ok('H10a ★名前のボタンは 44px 以上（開いた行・畳んだ行・描いた要素の計算した値）・畳んだ帯も 44px', ['w', 'waist'].every((k) => w.getComputedStyle(chip(w, k)).minHeight === '44px' && chip(w, k).tagName === 'BUTTON' && chip(w, k).type === 'button') && w.getComputedStyle(row(w, 'waist')).minHeight === '44px', w.getComputedStyle(chip(w, 'w')).minHeight); }
   { const w = await openBody(); ok('H10c ★左の値は2行（日付／値）＝80px の列に収まる', row(w, 'w').querySelector('.k-bhhv').children.length === 2 && row(w, 'w').querySelector('.k-bhval').textContent === '69.0 ●'); }
   {
     //   右→左のスワイプ（karte.js の onTouchStart/onTouchEnd・history.forward）を、左の値の列と、比べるために履歴の外（見立てのカード）から通す
