@@ -208,6 +208,8 @@ async function editVia(oneRes) {
 }
 
 // ================= L6 記録の画面：日付が読んだ回より古いと、その日より前を読み足して「前回」を出す（§4-6・I59） =================
+//   設計94：前回は種目のページのセットの表の列（見出し「前回 9/20」・値「70×5」）
+const prevCol = (w) => { const h = w.document.querySelector('#karteRoot .k-expage .k-prevh'), c = w.document.querySelector('#karteRoot .k-expage .k-setrow:not(.k-sethead) .k-prevc'); return (h ? h.textContent : '') + '｜' + (c ? c.textContent : ''); };
 async function formAt(date, beforeRes) {
   const { w, sent } = boot((b) => (b.action === 'k_training' && b.before) ? beforeRes(b) : first({ more: true, nextCursor: '2026-11-10|80|S3' })(b));
   w.localStorage.setItem('karte_tr_draft_v1:T1:C1', JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: date, items: [{ exercise: 'スクワット', sets: [{ w: '', r: '', done: false }] }], reqId: 'rq1', pending: null, at: Date.now() }));
@@ -219,16 +221,16 @@ async function formAt(date, beforeRes) {
   const a = await formAt('2026-10-01', () => ({ success: true, karteSchema: 33, sessions: [S0()], best: [], more: false, nextCursor: null }));
   const sb = a.sent.filter((b) => b.before);
   ok('L6 ★日付（10/1）が読んだ回の最も古い日（11/10）以前 → before:10/1 で読み足す（cursor ではない）', sb.length === 1 && sb[0].before === '2026-10-01' && !('cursor' in sb[0]));
-  ok('L6 ★読み足した回から前回（9/20 の 70kg×5）を出す', txt(a.w).includes('前回 9/20：70kg × 5'), txt(a.w).slice(0, 400));
+  ok('L6 ★読み足した回から前回（9/20 の 70kg×5）を出す', prevCol(a.w) === '前回 9/20｜70×5', prevCol(a.w));
   const f = await formAt('2026-10-01', () => ({ success: false, code: 'UNAVAILABLE' }));
-  ok('L6 ★読み足しの失敗は「前回：読み込めていません」（前回なしと言わない）', txt(f.w).includes('前回：読み込めていません') && !txt(f.w).includes('前回の記録なし'));
+  ok('L6 ★読み足しの失敗は見出し「前回」・値「?」（前回なし「—」と言わない・設計94）', prevCol(f.w) === '前回｜?', prevCol(f.w));
   const { w: w7, sent: s7 } = boot((b) => (b.action === 'k_training' && b.before) ? { success: true, karteSchema: 33, sessions: [S0()], best: [], more: false, nextCursor: null } : first({ sessions: [], boundary: '2026-10-01', more: false, older: true })(b));
   w7.localStorage.setItem('karte_tr_draft_v1:T1:C1', JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: '2026-10-01', items: [{ exercise: 'スクワット', sets: [{ w: '', r: '', done: false }] }], reqId: 'rq1', pending: null, at: Date.now() }));
   await openTab(w7); await settle();
   w7.document.querySelector('#karteRoot button.k-excard').click(); await settle();   // 設計81
-  ok('L6 ★直近3か月が0回で3か月より前がある → 読み足して前回を出す（読んだ回が無いことを「全部読んだ」と取り違えない）', s7.filter((b) => b.before === '2026-10-01').length === 1 && txt(w7).includes('前回 9/20：70kg × 5'));
+  ok('L6 ★直近3か月が0回で3か月より前がある → 読み足して前回を出す（読んだ回が無いことを「全部読んだ」と取り違えない）', s7.filter((b) => b.before === '2026-10-01').length === 1 && prevCol(w7) === '前回 9/20｜70×5', prevCol(w7));
   const n = await formAt('2026-11-19', () => ({ success: true, sessions: [] }));
-  ok('L6 日付が読んだ回の中（11/19）なら読み足さない・前回は 11/18', n.sent.filter((b) => b.before).length === 0 && txt(n.w).includes('前回 11/18：60kg × 8'));
+  ok('L6 日付が読んだ回の中（11/19）なら読み足さない・前回は 11/18', n.sent.filter((b) => b.before).length === 0 && prevCol(n.w) === '前回 11/18｜60×8', prevCol(n.w));
 }
 
 // ================= L7 指導の履歴：直近3か月・続き（R）・3か月より前のメモ（older → O） =================

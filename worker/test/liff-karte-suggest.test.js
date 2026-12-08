@@ -309,7 +309,7 @@ async function contOn(w) { const cb = SH(w).querySelector('input.k-addcont'); cb
   seed(w, ITEMS());
   await openRecord(w);
   const vb = [...R(w).querySelectorAll('button.k-voicelog')];
-  ok('G10 ★1件以上：始め方の3つは出さない・上に［音声・メモから取り込む］が1つ（48px・設計83）', !R(w).querySelector('.k-start button.k-startbtn') && vb.length === 1 && vb[0].textContent === '音声・メモから取り込む' && parseInt(vb[0].style.minHeight, 10) >= 48 && !!(vb[0].compareDocumentPosition(R(w).querySelector('[data-ei="0"]')) & w.Node.DOCUMENT_POSITION_FOLLOWING));
+  ok('G10 ★1件以上：始め方の3つは出さない・メモの見出しの右に［🎤 音声・メモから取り込む］が1つ（44px・設計94）', !R(w).querySelector('.k-start button.k-startbtn') && vb.length === 1 && vb[0].textContent === '🎤 音声・メモから取り込む' && parseInt(vb[0].style.minHeight, 10) >= 44 && !!vb[0].closest('.k-memocard'));
   ok('G10 ★下に「＋ 音声・メモを追加で取り込む」「前回から写す」が無い', !R(w).querySelector('.k-more button') && !R(w).querySelector('button.k-pickgo') && !!btn(R(w), '＋ 種目を足す'));
   ok('G10 ★休憩タイマー・終了音の切り替えは出さない', ![...R(w).querySelectorAll('button')].some((b) => /^(休憩タイマー|終了音)/.test(b.textContent)) && !R(w).querySelector('select[aria-label$="の休憩の秒数"]'));
   vb[0].click(); await settle();
@@ -320,7 +320,7 @@ for (const [label, o] of [['AI 無効', { aiDraft: false }], ['同意なし', { 
   const { w } = boot(Object.assign({ sessions: HIST_R }, o));
   seed(w, [{ exercise: 'ベンチプレス', sets: [set(40, 10, false)] }], { memo: '既存の社内メモ', member: { message: '既存のお客様へ', todo: ['既存の宿題', '', ''], tags: [] } });
   await openRecord(w);
-  R(w).querySelector('.k-start button.k-voicelog').click(); await settle();
+  R(w).querySelector('button.k-voicelog').click(); await settle();
   const an = R(w).querySelector('.k-addnote');
   //   2026-11-26 オーナー：「種目 1」が「種目1に足される」と読めた＝数は「1種目」・行き先を言う（liff-karte-voice-target.test.js でも固定）
   //   設計65（2026-11-26 オーナー「挙動の説明は不要」）：「いまの記録は消さずに後ろに足します…」の案内は出さない（足されることは下の検査で入れた結果を見る）
