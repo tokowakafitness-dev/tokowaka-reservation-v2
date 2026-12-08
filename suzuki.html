@@ -168,7 +168,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <h1>体験トレーニング<br><em>ご予約フォーム</em></h1>
     <div class="trainer-badge"><span>担当トレーナー：鈴木 神海感留</span></div>
     <div class="rule"></div>
-    <p>希望の日時を選んでお申し込みください。初回体験トレーニングは完全無料・60分です。<br><span style="font-size:.82em;opacity:.72">※時期のキャンペーンにより条件が異なります。</span></p>
+    <p>希望の日時を選んでお申し込みください。初回体験トレーニングは完全無料・75分です。<br><span style="font-size:.82em;opacity:.72">※時期のキャンペーンにより条件が異なります。</span></p>
   </div>
 </div>
 
@@ -215,7 +215,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div class="sc-info">
         <span class="sc-label">Selected</span>
         <div class="sc-main" id="scMain">—</div>
-        <div class="sc-sub">所要時間：60分（無料）／ 担当：鈴木 神海感留</div>
+        <div class="sc-sub">所要時間：75分（無料）／ 担当：鈴木 神海感留</div>
       </div>
       <button class="sc-change" onclick="clearSlot()">変更</button>
     </div>
@@ -245,7 +245,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div class="done-card">
     <div class="dr"><span class="dk">日時</span><span class="dv" id="dDate">—</span></div>
     <div class="dr"><span class="dk">担当</span><span class="dv">鈴木 神海感留</span></div>
-    <div class="dr"><span class="dk">所要時間</span><span class="dv">60分（無料）</span></div>
+    <div class="dr"><span class="dk">所要時間</span><span class="dv">75分（無料）</span></div>
     <div class="dr"><span class="dk">場所</span><span class="dv">TOKOWAKA 吉祥寺</span></div>
   </div>
   <div class="done-note">
@@ -273,6 +273,16 @@ var SS_ID    = '194QWRg0qsrnal_sa-LeVcmozjsPJE9ClWGNgOjqqnxI';
 var SS_URL   = 'https://docs.google.com/spreadsheets/d/' + SS_ID + '/gviz/tq?tqx=out:csv&sheet=slots_suzuki';
 var DAY      = ['日','月','火','水','木','金','土'];
 var H_START  = 8, H_END = 23, SESSION = 60, INTERVAL = 30;
+// 設計92：体験を見せる終了＝開始＋75分（2026-12-08 オーナー決定）。★表示だけ：送る startISO/endISO・枠には使わない。
+//   開始が "H:MM"/"HH:MM" でない・日をまたぐときは枠の endTime のまま
+var TRIAL_SHOWN_MIN = 75;
+function shownEnd(d) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String((d && d.startTime) || ''));
+  if (!m || +m[1] > 23 || +m[2] > 59) return d ? d.endTime : '';
+  var t = (+m[1]) * 60 + (+m[2]) + TRIAL_SHOWN_MIN;
+  if (t >= 24 * 60) return d.endTime;
+  return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2);
+}
 
 var allSlots   = [];
 var selSlot    = null;
@@ -427,7 +437,7 @@ function getIdx(sl) { for (var i = 0; i < allSlots.length; i++) if (allSlots[i].
 function pickSlot(idx) {
   selSlot = allSlots[idx];
   renderGrid();
-  var mainTxt = selSlot.date+'（'+selSlot.dayOfWeek+'）　'+selSlot.startTime+' 〜 '+selSlot.endTime;
+  var mainTxt = selSlot.date+'（'+selSlot.dayOfWeek+'）　'+selSlot.startTime+' 〜 '+shownEnd(selSlot);
   document.getElementById('selBannerMain').textContent = mainTxt;
   document.getElementById('scMain').textContent = mainTxt;
   document.getElementById('selBanner').classList.add('on');
@@ -478,7 +488,7 @@ function doSubmit() {
         document.getElementById('heroArea').style.display = 'none';
         document.getElementById('stepsArea').style.display = 'none';
         document.getElementById('selBanner').classList.remove('on');
-        document.getElementById('dDate').textContent = selSlot.date+'　'+selSlot.startTime+'〜'+selSlot.endTime;
+        document.getElementById('dDate').textContent = selSlot.date+'　'+selSlot.startTime+'〜'+shownEnd(selSlot);
         document.getElementById('doneWrap').classList.add('on');
         setStep(3);
         window.scrollTo({top:0,behavior:'smooth'});

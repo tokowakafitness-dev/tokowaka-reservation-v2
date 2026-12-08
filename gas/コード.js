@@ -16,6 +16,7 @@ var CALENDAR_IDS = {
 var SETTINGS = {
   SESSION_MINUTES:  60,           // 会員セッションの長さ／顧客への表示（体験も表示はこれ）
   TRIAL_SESSION_MINUTES: 90,      // 新規体験で実際に押さえる時間。カウンセリング・案内を含むため表示より長く確保する（2026-09-25 オーナー指示）
+  TRIAL_SHOWN_MINUTES: 75,        // 体験をお客様・スタッフに見せる長さ（開始＋75分を目安・2026-12-08 オーナー決定・設計92）。★表示だけ：押さえる時間・枠・カレンダー・台帳には使わない。モニター（/monitor/）は時間割が60分なので今のまま
   INTERVAL_MINUTES: 60,   // 9月1日以降の刻み（毎時ちょうど・7:00,8:00…）※吸着統合で未使用
   PICKER_STEP_MINUTES: 15,   // 空きブロック内の開始時刻の刻み（顧客が任意の開始を選べる・15分単位）
   HOURLY_FROM: '2026/09/01',   // この日以降の予約枠は毎時ちょうど。それ以前（移行期＝8月中）は15分刻み（既存の任意時刻予約に噛み合わせる）
@@ -734,7 +735,7 @@ function makeReservation(params) {
     sendLineReservationNotice(params, assigned, start, end);
 
     // ④ お客様へ確認メール送信
-    sendCustomerMail(params, assigned, start, endShown);   // お客様への案内は60分表示（確保は90分）
+    sendCustomerMail(params, assigned, start, endShown);   // end はモニターの文面の「〜終了」だけで使う＝60分（時間割が60分）。通常の文面は「所要時間：75分」（設計92）
 
     // ⑤ スプレッドシートに記録
     recordReservation(params, assigned, start, endShown);   // 台帳は表示と同じ60分（実際の確保90分はカレンダー側が持つ）
@@ -762,8 +763,10 @@ function sendLineReservationNotice(params, trainer, start, end) {
   var tz  = SETTINGS.TIMEZONE;
   var dow = ['日','月','火','水','木','金','土'][start.getDay()];
   var s   = Utilities.formatDate(start, tz, 'yyyy年MM月dd日') + '（' + dow + '）' + Utilities.formatDate(start, tz, 'HH:mm');
-  //   設計86：体験は今回変えない（押さえる90分の終了のまま・2026-12-06 CEO 判断）
-  var e   = Utilities.formatDate(end,   tz, 'HH:mm');
+  //   設計92：見せる終了＝開始＋75分（押さえる90分の終了ではない・2026-12-08 オーナー決定）。モニターはお客様への案内が60分なので60分。
+  //     分数が読めなければ今の表示（押さえる終了）のまま
+  var _shownMin = trialShownMinutes_(params);
+  var e   = Utilities.formatDate((typeof _shownMin === 'number' && isFinite(_shownMin)) ? new Date(start.getTime() + _shownMin * 60000) : end, tz, 'HH:mm');
 
   var utmSource   = params.utmSource   || 'direct';
   var utmMedium   = params.utmMedium   || 'none';
@@ -862,6 +865,17 @@ function recordReservation(params, trainer, start, end) {
 /** モニター経由の予約か。台帳・通知・文面の分岐はすべてこの1箇所で決める */
 function isMonitor_(medium) {
   return String(medium || '') === 'monitor';
+}
+
+/** 設計92：体験を見せる長さ（分）。モニターは時間割（当日の60分）に合わせて SESSION_MINUTES、それ以外は TRIAL_SHOWN_MINUTES */
+function trialShownMinutes_(params) {
+  return isMonitor_(params && params.utmMedium) ? SETTINGS.SESSION_MINUTES : SETTINGS.TRIAL_SHOWN_MINUTES;
+}
+
+/** 設計92：メールの「所要時間：◯分」の分数。TRIAL_SHOWN_MINUTES が数でなければ今までの60分（「undefined分」を出さない・関門③） */
+function trialMailMinutes_() {
+  var m = SETTINGS.TRIAL_SHOWN_MINUTES;
+  return (typeof m === 'number' && isFinite(m) && m > 0) ? m : SETTINGS.SESSION_MINUTES;
 }
 
 /** 道案内。モニター用と通常用で同じものを使う（住所を変えたとき片方だけ古くなるのを防ぐ） */
@@ -1001,7 +1015,7 @@ function sendCustomerMail(params, trainer, start, end) {
     '誠にありがとうございます！\n\n' +
     '当日の詳細をお送りいたします。\n\n' +
     '◼️ 日時\n' +
-    s + '〜 所要時間：60分\n' +
+    s + '〜 所要時間：' + trialMailMinutes_() + '分\n' +   // 設計92：体験は75分を目安（通常の文面だけ・モニターは別の文面）
     'お時間ちょうど〜5分前頃にお越しください。\n\n' +
     '◼️ 場所\n' +
     SETTINGS.GYM_ADDRESS + '\n' +
@@ -1087,7 +1101,7 @@ function sendReminderMails() {
         SETTINGS.GYM_NAME + 'の中野と申します。\n\n' +
         '明日のご予約についてご確認のご連絡です。\n\n' +
         '◼️ 日時\n' +
-        dateLabel + '〜 所要時間：60分\n' +
+        dateLabel + '〜 所要時間：' + trialMailMinutes_() + '分\n' +   // 設計92
         'お時間ちょうど〜5分前頃にお越しください。\n\n' +
         '◼️ 担当トレーナー\n' +
         trainerName + '\n\n' +

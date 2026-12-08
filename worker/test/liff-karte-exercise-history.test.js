@@ -8,6 +8,7 @@
 //     E11 期間　E12 畳む・開く（最後の1行は畳めない）　E13 なぞる（全部の行・記録の無い行は—）　E14 覚える値の壊れ（投げる・変な値）
 //     E15 印字は最大8・34px 以上　E16 古い Worker（w の無い点）は読んだ回から「直近N回の中」・無理やり・ドロップ・補助の数え方
 //     E17 打ち切りの注記　E18 すべては最大8行まで開く・部位は4
+//     E19 総挙上量の書式の境目（310kg・999kg・999.6→1.0t・1,000kg→1.0t・5,840kg→5.8t・3桁区切りなし）＝本番の ehT を取り出して当てる（2026-12-08）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・記録はすべて架空
 
 import { readFileSync } from 'node:fs';
@@ -111,7 +112,7 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E4 ★自己ベストの日（12/3）は★の印・他の日は点', bp.querySelector(`text.k-ehstarpt[data-d="${D5}"]`) && bp.querySelector(`circle.k-ehpt[data-d="${D3}"]`) && !bp.querySelector(`circle.k-ehpt[data-d="${D5}"]`));
   ok('E4 実線（推定ではない）', bp.querySelector('polyline.k-ehline').getAttribute('stroke-dasharray') === 'none');
   const all = row(w, '全身');
-  ok('E5 ★全身の合計（12/3）＝ベンチ1800＋スクワット1920＝3.7t（懸垂・プランクは入らない）・単位 t・合計', hv(all) === '最新 12/33.7t' && unitOf(all) === 't・合計', hv(all));
+  ok('E5 ★全身の合計（12/3）＝ベンチ1800＋スクワット1920＝3.7t（懸垂・プランクは入らない）・単位「総挙上量・合計」', hv(all) === '最新 12/33.7t' && unitOf(all) === '総挙上量・合計', hv(all));
   ok('E5 全身の点は日ごとの和（9/1＝ベンチ1500＋レッグカール360＝1.9t・10/1＝1680＋240＝1.9t・11/25＝1440＋360＋480＝2.3t）', (() => { const m = {}; [...all.querySelectorAll('circle.k-ehpt')].forEach((c) => { m[c.getAttribute('data-d')] = 1; }); return Object.keys(m).sort().join(',') === [D1, D2, D3, D4, D5].join(','); })() && all.textContent.includes('最大 3.7t（12/3）'), all.textContent);
   ok('E8 左の自己ベスト（最大重量の規則・全期間）', bp.querySelector('.k-trbest').textContent === '自己ベスト 60×10（12/3）');
   const pu = row(w, '懸垂');
@@ -138,7 +139,7 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   await mode(w, '総挙上量');
   ok('E7 ★総挙上量・部位（胸）：先頭に「胸」の合計の行・区切り「その日の合計」「種目ごと」', JSON.stringify(names(w)) === JSON.stringify(['胸', 'ベンチプレス', 'ダンベルフライ']) && [...EH(w).querySelectorAll('.k-ehsec')].map((x) => x.textContent).join('|') === 'その日の合計|種目ごと', JSON.stringify(names(w)));
   const df3 = row(w, 'ダンベルフライ');
-  ok('E7 ★1t 未満は小数2桁（240kg → 0.24t・360 → 0.36t）・単位 t', labs(df3)[D2] === '0.24t' && hv(df3) === '最新 11/250.36t' && unitOf(df3) === 't', JSON.stringify(labs(df3)));
+  ok('E7 ★1,000kg 未満は kg の整数（240kg・360kg）・単位「総挙上量」', labs(df3)[D2] === '240kg' && hv(df3) === '最新 11/25360kg' && unitOf(df3) === '総挙上量', JSON.stringify(labs(df3)));
   ok('E7 胸の合計（12/3）＝1.8t（ベンチだけ）', hv(row(w, '胸')) === '最新 12/31.8t', hv(row(w, '胸')));
   ok('E8 ★総挙上量でも左の自己ベストは最大重量の規則', row(w, 'ベンチプレス').querySelector('.k-trbest').textContent === '自己ベスト 60×10（12/3）');
   await part(w, '背中');
@@ -174,7 +175,7 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
 // ================= E14 覚える値の壊れ =================
 {
   const a = boot({ store: 'c' }); await openTab(a);
-  ok('E14 覚えた値（総挙上量）で開く', EH(a).querySelector('.k-ehmseg button.on').textContent === '総挙上量' && unitOf(row(a, 'ベンチプレス')) === 't');
+  ok('E14 覚えた値（総挙上量）で開く', EH(a).querySelector('.k-ehmseg button.on').textContent === '総挙上量' && unitOf(row(a, 'ベンチプレス')) === '総挙上量');
   const b = boot({ store: 'zzz' }); await openTab(b);
   ok('E14 ★知らない値は最大重量', EH(b).querySelector('.k-ehmseg button.on').textContent === '最大重量');
   const c = boot({ getThrows: true }); await openTab(c);
@@ -261,6 +262,18 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E20 ★3ヶ月にしてレッグカール（9/1 だけ）が消えても、開いた行が0にならない（既定の開き方に戻る）', !row(w, 'レッグカール') && op.length >= 1 && op.includes('スクワット'), JSON.stringify(op));
   row(w, 'スクワット').querySelector('button.k-bhlab').click(); await settle();
   ok('E20 その1行は最後の1行として畳めない', isOpen(row(w, 'スクワット')));
+}
+
+// ---------------------------------------------------------------- E19 総挙上量の書式の境目（本番の ehT をそのまま取り出す）
+{
+  const m = SRC.match(/function ehT\(kg\) \{[^\n]*\}/);
+  ok('E19 ehT が本番の karte.js にある', !!m);
+  if (m) {
+    const ehT = new Function(m[0] + '; return ehT;')();
+    const C = [[310, '310kg'], [999, '999kg'], [999.4, '999kg'], [999.6, '1.0t'], [1000, '1.0t'], [5840, '5.8t'], [1440, '1.4t'], [0.4, '<1kg'], [0, '0kg'], [12345, '12.3t']];
+    C.forEach(([v, want]) => ok('E19 ★' + v + 'kg → ' + want, ehT(v) === want, ehT(v)));
+    ok('E19 3桁区切りを入れない', !/,/.test(ehT(999)) && !/,/.test(ehT(5840)));
+  }
 }
 
 console.log(`${fail ? '❌' : '✅'} 種目ごとの推移（設計90・画面） 検証: ${pass} passed / ${fail} failed`);
