@@ -43,7 +43,7 @@ datahealth_fail・orphan_fail・metrics_fail・notify_retry_read_fail・consec_r
 | both_fail / both_fail_broken / both_fail_overflow | 写しも予約一覧も送れなかった（会員番号で見る） |
 | d1_read_none / dualwrite_too_large / dup_pack_prefix / edge_push_off | D1 の配線・容量（edge_push_off は意図して止めている場合がある） |
 | gen_behind_capacity / shadow_diff / shadow_idle / shadow_incomplete / shadow_sweep_state_broken | D1 と写しの照合 |
-| trigger_near_limit / trigger_create_fail / job_lock_miss | トリガーの上限・作成失敗・ロック待ち |
+| trigger_near_limit / trigger_create_fail / job_lock_miss | トリガーの上限・作成失敗・ロック待ち（trigger_near_limit は 19本以上で鳴る＝普段の18本では鳴らない・自己修理が足すのは18本まで・2026-12-07 CEO 判断） |
 
 ## B　部隊が判断する・いまは名前が入っている（8）→ GAS で「違いの種類」と会員番号に替えてから渡す
 | key | 名前 | 替え方 |

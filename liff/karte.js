@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-08b main（PR #82・#86）の上に設計90・91 を載せ直した版（中身は 2026-12-08a と同じ）＋2026-12-08a 種目ごとの推移で期間を替えて開いていた行が消えても開いた行が0にならない（開き方を今の行へ絞り、0なら既定に戻す・設計90/91）＋2026-12-07d 会員カルテの種目ごとの推移が部位を同じ規則で決められるよう KarteUI.exPartKey（共有の一覧→固定の表→名前の推定・設計91）＋2026-12-07b 種目ごとの推移を体成分の履歴と同じ部品に（1行1種目・自分の目盛り・点の上に数値・印字は34px以上最大8・行の名前で畳む開く・なぞると全部の行・期間 1ヶ月／3ヶ月／全部）・1日の値［最大重量｜推定1RM｜総挙上量］を端末に覚える・すべて＝全身の合計＋直近の回の種目・部位のチップ・総挙上量のときは部位の合計・自重は回数・実施のみは帯だけ・左の自己ベストは最大重量の規則・種目のチップをやめた（設計90）／2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-08e キーパッドの［次へ］で次の欄へ移らない端末を直す（focus が効かない・focusin が届かない WebView でも打つ先を次の欄に＝印の欄・描き直しで外れた移り先は同じセットの同じ欄へ・閉じるは blur が効かなくても確定して閉じる・設計93）＋2026-12-08d 記録の画面に今日の合計の帯（総挙上量・セット）・種目のページのセットの表に前回の列・自前の数字キーパッド（inputmode=none・4段・±は重さ2.5kg／回数1回・空の欄は前回→直前のセットから・「.」は重さだけ1回・小数第2位まで・次へ・閉じる・端末のキーボードに戻す切り替え・iPad の実キーは今どおり）・休憩タイマーを戻す（キーパッドの上の帯・−15秒／＋15秒／スキップ）・入力中は前回のカードを1行・セットのメモは ✎ の中（書いてあれば点）・元に戻すは上へ（設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg の整数（310kg）・以上は t の小数1桁（5.8t）に・単位の行は「総挙上量」「総挙上量・合計」（設計90）＋2026-12-08b main（PR #82・#86）の上に設計90・91 を載せ直した版（中身は 2026-12-08a と同じ）＋2026-12-08a 種目ごとの推移で期間を替えて開いていた行が消えても開いた行が0にならない（開き方を今の行へ絞り、0なら既定に戻す・設計90/91）＋2026-12-07d 会員カルテの種目ごとの推移が部位を同じ規則で決められるよう KarteUI.exPartKey（共有の一覧→固定の表→名前の推定・設計91）＋2026-12-07b 種目ごとの推移を体成分の履歴と同じ部品に（1行1種目・自分の目盛り・点の上に数値・印字は34px以上最大8・行の名前で畳む開く・なぞると全部の行・期間 1ヶ月／3ヶ月／全部）・1日の値［最大重量｜推定1RM｜総挙上量］を端末に覚える・すべて＝全身の合計＋直近の回の種目・部位のチップ・総挙上量のときは部位の合計・自重は回数・実施のみは帯だけ・左の自己ベストは最大重量の規則・種目のチップをやめた（設計90）／2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -257,10 +257,10 @@
     '#karteRoot .k-tl-dot{position:absolute;left:-21px;top:4px;width:12px;height:12px;border-radius:6px;background:var(--k-acc);}',
     '#karteRoot .k-bar{height:12px;border-radius:6px;background:#eeeeec;} #karteRoot .k-bar>div{height:12px;border-radius:6px;background:var(--k-acc);}',
     //   ★設計55：セットを消すボタンは全部の幅で ✎ の中（✎ の右 6px に × があると押し間違えて消えた）＝5列
-    '#karteRoot .k-setrow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px;}',   // 設計78：✓ の列をやめて4列
+    '#karteRoot .k-setrow{display:grid;grid-template-columns:22px 58px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px;}',   // 設計78：✓ の列をやめた・設計93：前回の列（58px）を足して5列
     '#karteRoot .k-setnote{margin:-2px 0 8px 28px;}',
     //   幅の狭い端末（380px 以下＝iPhone SE・mini を含む）：数字の欄を広く取る
-    '@media (max-width:380px){#karteRoot .k-setrow{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr) 44px;gap:4px;} #karteRoot .k-setrow input{padding:0 6px;} #karteRoot .k-setnote{margin-left:24px;}}',
+    '@media (max-width:380px){#karteRoot .k-setrow{grid-template-columns:20px 50px minmax(0,1fr) minmax(0,1fr) 44px;gap:4px;} #karteRoot .k-setrow input{padding:0 6px;} #karteRoot .k-setnote{margin-left:24px;}}',
     '#karteRoot .k-setnote input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;}',
     '#karteRoot .k-setrow input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;}',
     //   ★設計55：種目の欄の決定ボタンは下の帯（.k-savebar）の中に置く（76px に浮かせると保存の帯の裏に隠れた・2026-11-24 実機）
@@ -297,7 +297,37 @@
     '#karteRoot .k-grid2>*,#karteRoot .k-grid3>*{min-width:0;}',
     '#karteRoot .k-pill,#karteRoot .k-btn.small{max-width:100%;}',
     //   休憩の帯：数えていないとき（中身が空）は出さない。inline の display:none と二重に守る
-    '#karteRoot .k-restbar{background:var(--k-acc-l);border:1px solid #d2ddf0;border-radius:10px;padding:6px 6px 6px 12px;display:flex;align-items:center;gap:8px;margin:0 0 8px 28px;}',
+    //   設計93：休憩の帯は画面の下の箱（.k-kpdock）の中・キーパッドの上（金の淡色）
+    '#karteRoot .k-restbar{background:#f3ecdc;border-top:1px solid var(--k-line);padding:6px 8px;display:flex;align-items:center;gap:6px;margin:0;}',
+    '#karteRoot .k-resttime{flex:none;min-width:84px;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;color:#6b5427;}',
+    '#karteRoot .k-restmid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:11px;color:#6b5427;}',
+    '#karteRoot .k-restprog{display:block;height:3px;background:#e6dcc4;border-radius:2px;overflow:hidden;} #karteRoot .k-restprog>i{display:block;height:3px;background:#b8965a;}',
+    '#karteRoot .k-restbar .k-restbtn{flex:none;min-height:44px;min-width:0;padding:0 8px;margin:0;font-size:13px;}',
+    //   設計93：自前の数字キーパッド（4段×4列・押せる高さ 48px・本物の button）
+    '#karteRoot .k-kpdock{position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--k-line);}',
+    '#karteRoot .k-kp{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px 6px calc(8px + env(safe-area-inset-bottom));background:#e7ebf0;}',
+    '#karteRoot.k-kp .k-kp{display:grid;}',
+    '#karteRoot .k-kpkey{min-height:48px;border:0;border-radius:10px;background:#fff;color:var(--k-ink);font-size:22px;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;-webkit-user-select:none;user-select:none;touch-action:manipulation;}',
+    '#karteRoot .k-kpkey small{font-size:10px;font-weight:400;}',
+    '#karteRoot .k-kpkey:disabled{opacity:.35;}',
+    '#karteRoot .k-kpf{font-size:18px;font-weight:700;background:var(--k-acc-l);color:var(--k-acc);}',
+    '#karteRoot .k-kpp{font-size:16px;font-weight:700;background:var(--k-acc);color:#fff;}',
+    '#karteRoot .k-kpclose{font-size:15px;}',
+    '#karteRoot .k-trform.k-kpform{padding-bottom:var(--k-dockh,0px);}',
+    //   設計93 案1：今日の合計の帯（キーパッドの間は隠す＝見えるセットを増やす）・前回の列
+    '#karteRoot .k-sumbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--k-acc);color:#fff;border-radius:12px;padding:6px;margin:0 0 8px;}',
+    '#karteRoot .k-sumbar>div{text-align:center;} #karteRoot .k-sumbar b{display:block;font-size:17px;line-height:1.2;} #karteRoot .k-sumbar span{font-size:11px;opacity:.85;}',
+    '#karteRoot.k-kp .k-sumbar{display:none !important;}',
+    '#karteRoot .k-prevc{font-size:12px;color:var(--k-sub);line-height:1.25;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '#karteRoot .k-prevh{text-align:center;}',
+    //   設計93：入力中は前回・自己ベストのカードを1行に（押すと開く）・セットのメモは ✎ の中（書いてあれば点）・元に戻すは上へ
+    '#karteRoot .k-pgmini{display:none;}',
+    '#karteRoot.k-kp .k-pgmini{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;min-height:32px;margin:0 0 6px;padding:0 10px;border:1px solid var(--k-line);border-radius:10px;background:#fff;color:var(--k-acc);font-size:13px;font-family:inherit;text-align:left;}',
+    '#karteRoot .k-pgminit{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '#karteRoot.k-kp .k-pginfo:not(.k-pgopen){display:none;}',
+    '#karteRoot .k-setpen{position:relative;}',
+    '#karteRoot .k-setpen.k-hasnote::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:4px;background:var(--k-acc);}',
+    '#karteRoot .k-undo.k-undotop{padding-top:2px;padding-bottom:2px;}',
     '#karteRoot .k-restbar:empty{display:none !important;}',
     '#karteRoot.k-entry .k-head,#karteRoot.k-entry .k-tabs{display:none;}',
     '#karteRoot .k-entryhead{background:var(--k-acc);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:4;}',
@@ -326,6 +356,8 @@
     '#karteRoot .k-dayrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;border:0;background:transparent;padding:0;font-family:inherit;font-size:14px;color:var(--k-ink);}',
     '#karteRoot .k-daycard.focus{border-color:var(--k-acc);}',
     '#karteRoot input:focus,#karteRoot textarea:focus,#karteRoot select:focus{outline:none;border-color:var(--k-acc) !important;box-shadow:0 0 0 3px rgba(36,59,102,.18);}',
+    //   2026-12-08e：focus が効かない端末で［次へ］の打つ先（印の欄）を、フォーカスのある見た目にする（アンカーの欄は普通の見た目）
+    '#karteRoot input.k-kpcur{outline:none;border-color:var(--k-acc) !important;box-shadow:0 0 0 3px rgba(36,59,102,.18);} #karteRoot.k-kpv input[data-kp]:focus:not(.k-kpcur){border-color:#8692a6 !important;box-shadow:none;}',
     '#karteRoot .k-link{font-weight:700;}',
     '#karteRoot .k-memo{box-sizing:border-box;width:100%;border:1px solid #8692a6;border-radius:10px;padding:10px;font-size:16px;font-family:inherit;line-height:1.6;resize:vertical;background:#fff;color:var(--k-ink);}',
     '#karteRoot .k-admin{background:#f0f3f7;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-top:6px;}',
@@ -361,7 +393,7 @@
     '#karteRoot .k-lprow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
     //   設計81：記録の画面の「一覧 ⇄ 種目のページ」。ページの間はフォームのほかの子を隠す（スクロールの入れ物は #karteRoot の1つのまま）
     '#karteRoot .k-trform:not(.k-pgmode)>.k-expage{display:none;}',
-    '#karteRoot .k-trform.k-pgmode>:not(.k-expage){display:none !important;}',
+    '#karteRoot .k-trform.k-pgmode>:not(.k-expage):not(.k-sumbar){display:none !important;}',   // 設計93：合計の帯はページでも出す
     '#karteRoot .k-trform.k-pgmode{overflow-x:clip;}',
     '#karteRoot:has(.k-trform.k-pgmode) .k-wrap:not(.k-wide)>.k-entryhead{display:none;}',   // スマホ：ページの間は上の見出しを隠す（iPad は残す）
     '#karteRoot .k-excard{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;min-height:60px;background:#fff;border:1px solid #dde3ea;box-shadow:0 1px 3px rgba(28,35,33,.07);border-radius:12px;padding:8px 12px;margin:0;font-family:inherit;color:var(--k-ink);text-align:left;}',
@@ -735,6 +767,7 @@
     if (cur.undoPlace) cur.undoPlace();   // 設計79：元に戻すも見える範囲の下端へ
     if (cur.sheetPlace) cur.sheetPlace();   // 設計79：切り替えの検索も見える範囲へ
     var ab0 = root.querySelector('#kAccessory'); if (ab0) placeRight(ab0, true);   // 設計74：広いときだけ右の列へ
+    kpPlace();   // 設計93
     var open = (kb.base - h) > 120;   // 120px 以上縮んだ＝キーパッドが出ている
     if (open !== kb.on) {
       kb.on = open; root.classList.toggle('k-kb', open);
@@ -776,11 +809,186 @@
   function onFocusIn(e) {
     var t = e.target;
     if (t && t.closest && t.closest('.k-setrow')) kb.lastInput = t;
-    if (t && t.tagName === 'INPUT' && t.type === 'number') { try { t.select(); } catch (er) {} }   // 数字は触ったら全選択＝そのまま打ち直せる
+    if (t && t.tagName === 'INPUT' && (t.type === 'number' || t.hasAttribute('data-kp'))) { try { t.select(); } catch (er) {} }   // 数字は触ったら全選択＝そのまま打ち直せる
+    if (t && t.hasAttribute && t.hasAttribute('data-kp')) kpFor(t);   // 設計93：自前のキーパッド
+    else if (kp.open) kpClose();
     if (kb.on) revealFocused();   // すでにキーパッドが出ているときは、ここで1回だけ動かす（出る前なら「閉→開」で動かす）
     accessory();
   }
-  function onFocusOut() { setTimeout(accessory, 0); }
+  function onFocusOut(e) {
+    var t = e && e.target, tg = kp.target;
+    //   2026-12-08e：打つ先が印の欄（focus が効かなかった次の欄）なら、離れたのはアンカーの欄＝印の欄を確定する
+    if (t && (t === tg || (tg && tg !== t && tg.classList && tg.classList.contains('k-kpcur')))) kpLeave(tg, e.relatedTarget || null);
+    setTimeout(function () {
+      accessory();
+      //   設計93 関門① 中9：閉じるのは移った先が自前のキーパッドの欄でないときだけ（次へで別の欄へ移る間に閉じて開かない）
+      var a = document.activeElement;
+      if ((kp.open || kp.hw) && !(a && a.hasAttribute && a.hasAttribute('data-kp') && cur.root && cur.root.contains(a))) kpClose();
+    }, 0);
+  }
+  // ---------------------------------------------------------------- 設計93 自前の数字キーパッド（2026-12-08 オーナー決定）
+  //   欄は type=text inputmode=none＋data-kp（'kg'＝重さ／'回'＝回数・補助）。端末のキーボードは出さず、画面の下の箱（.k-kpdock）に4段のキーを出す
+  //   ★戻す：KP_DEFAULT を 'device' に（全員が端末のキーボード＝今までの type=number と「前へ／次へ／完了」）。端末ごとの切り替えは記録の画面の上の行
+  var KP_DEFAULT = 'pad', KP_STEP = { kg: 2.5, '回': 1 };
+  var kp = { open: false, target: null, fresh: false, start: '', changed: false, hw: false, dock: null, pad: null, mem: '' };
+  function kpMode() { var v = null; try { v = window.localStorage.getItem('karte_kp'); } catch (e) { v = null; } return v === 'device' || v === 'pad' ? v : (kp.mem || KP_DEFAULT); }
+  function setKpMode(m) { kp.mem = m; try { window.localStorage.setItem('karte_kp', m); } catch (e) {} }
+  function kpUse() { return kpMode() !== 'device'; }
+  /** 画面の指の操作を止める判定（I-TRL2 ①）：端末のキーボードか自前のキーパッドが出ている */
+  function kbUp() { return kb.on || kp.open; }
+  /** 打った値を直す（キーパッドも実キーも同じ・関門① 重1）：重さ＝数字と「.」1つ・整数3桁・小数第2位まで／回数＝数字だけ・100まで */
+  function kpNorm(v, kind) {
+    var t = String(v == null ? '' : v).normalize('NFKC').replace(/,/g, '.');
+    if (kind !== 'kg') { t = t.replace(/[^0-9]/g, '').slice(0, 3); if (t !== '' && Number(t) > 100) t = '100'; return t; }
+    t = t.replace(/[^0-9.]/g, '');
+    var i = t.indexOf('.'), ip = i >= 0 ? t.slice(0, i) : t, fp = i >= 0 ? t.slice(i + 1).replace(/\./g, '').slice(0, 2) : null;
+    if (ip.length > 3) ip = ip.slice(0, 3);
+    return fp == null ? ip : (ip === '' ? '0' : ip) + '.' + fp;
+  }
+  function kpFmt(n) { var x = Math.round(n * 100) / 100; return String(x); }
+  /** ±：空の欄は前回の同じセット→直前のセット（input._kpBase）から。重さ 0 以下は空（自重）・回数は 1〜100 */
+  function kpStep(t, kind, d) {
+    var v = String(t.value || '').trim(), base = v;
+    if (base === '' && typeof t._kpBase === 'function') base = String(t._kpBase() == null ? '' : t._kpBase()).trim();
+    var n = base === '' ? NaN : Number(base);
+    if (!isFinite(n)) { if (d < 0) return v; n = 0; }
+    var x = n + d * KP_STEP[kind === 'kg' ? 'kg' : '回'];
+    if (kind === 'kg') return x <= 0 ? '' : kpFmt(Math.min(x, 999.99));
+    return String(Math.max(1, Math.min(100, Math.round(x))));
+  }
+  function kpKey(k) {
+    var t = kp.target;
+    if (!t || !t.isConnected) { kpClose(); return; }
+    //   2026-12-08e：focusin が届かず打つ先が古いまま（いまフォーカスのある欄と違う）＝いまの欄に合わせ直す（印の欄のときは合わせない）
+    var a = document.activeElement;
+    if (a && a !== t && a.isConnected && a.hasAttribute && a.hasAttribute('data-kp') && cur.root && cur.root.contains(a) && !t.classList.contains('k-kpcur')) { kpLeave(t, a); kpFor(a); t = kp.target; if (!t) return; }
+    if (k === 'next') { var n = typeof t._kpNext === 'function' ? t._kpNext() : (t.blur(), null); if (n) kpArrive(t, n); else kpEnd(t); return; }
+    if (k === 'close') { t.blur(); kpEnd(t); return; }
+    var kind = t.getAttribute('data-kp'), v = String(t.value || '');
+    if (/^[0-9]$/.test(k)) v = kp.fresh ? k : v + k;
+    else if (k === '.') { if (kind !== 'kg') return; if (kp.fresh || v === '') v = '0.'; else if (v.indexOf('.') < 0) v = v + '.'; else return; }
+    else if (k === 'bs') v = kp.fresh ? '' : v.slice(0, -1);
+    else if (k === 'plus' || k === 'minus') v = kpStep(t, kind, k === 'plus' ? 1 : -1);
+    else return;
+    kp.fresh = false;
+    var nv = kpNorm(v, kind);
+    try { t.setSelectionRange(nv.length, nv.length); } catch (e) {}
+    if (nv === t.value) return;
+    t.value = nv; kp.changed = true;
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function kpDock() {
+    var root = cur.root; if (!root) return null;
+    if (kp.dock && kp.dock.parentNode === root) return kp.dock;
+    function keep(e) { e.preventDefault(); }
+    function key(text, k, label, cls, small) {
+      return el('button', { type: 'button', class: 'k-kpkey' + (cls ? ' ' + cls : ''), 'data-k': k, 'aria-label': label, onpointerdown: keep, onmousedown: keep, onclick: function () { kpKey(k); } },
+        small != null ? [document.createTextNode(text), el('small', { text: small })] : [document.createTextNode(text)]);
+    }
+    var pad = el('div', { class: 'k-kp', role: 'group', 'aria-label': '数字のキー' }, [
+      key('1', '1', '1'), key('2', '2', '2'), key('3', '3', '3'), key('−', 'minus', 'マイナス', 'k-kpf k-kpminus', ''),
+      key('4', '4', '4'), key('5', '5', '5'), key('6', '6', '6'), key('＋', 'plus', 'プラス', 'k-kpf k-kpplus', ''),
+      key('7', '7', '7'), key('8', '8', '8'), key('9', '9', '9'), key('次へ', 'next', '次の欄へ', 'k-kpp'),
+      key('.', '.', '小数点', 'k-kpdot'), key('0', '0', '0'), key('⌫', 'bs', '1字消す'), key('閉じる', 'close', 'キーを閉じる', 'k-kpclose')]);
+    var dock = el('div', { class: 'k-kpdock', 'data-nodirty': '1' }, [el('div', { class: 'k-kprest' }), pad]);
+    root.appendChild(dock);
+    kp.dock = dock; kp.pad = pad;
+    return dock;
+  }
+  /** 欄の種類に合わせて ±の小さい字・「.」の可否を書く */
+  function kpLabel(t) {
+    var pad = kp.pad; if (!pad) return;
+    var kind = t.getAttribute('data-kp'), stepT = kind === 'kg' ? '2.5kg' : '1回', stepR = kind === 'kg' ? '2.5キロ' : '1回';
+    ['minus', 'plus'].forEach(function (k) {
+      var b = pad.querySelector('[data-k="' + k + '"]'); if (!b) return;
+      b.lastChild.textContent = stepT; b.setAttribute('aria-label', (k === 'plus' ? 'プラス ' : 'マイナス ') + stepR);
+    });
+    var dot = pad.querySelector('[data-k="."]');
+    if (dot) { dot.disabled = kind !== 'kg'; dot.setAttribute('aria-disabled', kind !== 'kg' ? 'true' : 'false'); }
+  }
+  function kpFor(t) {
+    if (!kpUse() || !cur.root) return;
+    kpUnmark();
+    kp.target = t; kp.fresh = true; kp.start = String(t.value || ''); kp.changed = false;
+    if (kp.hw) return;   // 実キーで打っている（iPad）＝出さない
+    kpDock(); kpLabel(t);
+    var was = kp.open;
+    kp.open = true; cur.root.classList.add('k-kp');
+    kpPlace();
+    if (!was && cur.undoPlace) cur.undoPlace();
+    kpReveal(t);
+  }
+  /** 2026-12-08e（実機の［次へ］で移らない）：同じセット（同じオブジェクト）の同じ欄を探し直す（描き直しで作り直された欄・aria-label は別の種目にも当たる） */
+  function kpRefind(x) {
+    if (!x) return null;
+    if (x.isConnected) return x;
+    if (!x._kpObj || !cur.root) return null;
+    return Array.prototype.filter.call(cur.root.querySelectorAll('input[data-kp]'), function (y) { return y._kpObj === x._kpObj && y._kpF === x._kpF; })[0] || null;
+  }
+  function kpUnmark() {
+    if (!cur.root) return;
+    cur.root.classList.remove('k-kpv');
+    Array.prototype.forEach.call(cur.root.querySelectorAll('.k-kpcur'), function (y) { y.classList.remove('k-kpcur'); });
+  }
+  /** 次へで移った後：focus が効かない（WebView）・focusin が届かない端末でも、打つ先を次の欄にする。
+   *  フォーカスが移らなければ次の欄に印（k-kpcur）を付けて打つ先にし、元の欄はアンカーとして残す（外を押せばアンカーの focusout で確定して閉じる） */
+  function kpArrive(t, n) {
+    n = kpRefind(n);
+    if (n && kp.target === n && document.activeElement === n) return;   // ふつうの端末：focusin で済んでいる
+    if (kp.target === t) kpLeave(t, n);   // focusout が来なかった＝離れたのと同じに確定
+    n = kpRefind(n);   // 確定の change で描き直されたら作り直した同じ欄
+    if (!n) { kpEnd(null); return; }
+    if (document.activeElement !== n) { try { n.focus(); } catch (e) {} }   // 確定の描き直しの間に移り先が外れた（入れ子の focus が外れた欄へ向いた）＝作り直した欄へもう一度
+    if (kp.target !== n) kpFor(n);
+    if (document.activeElement !== n && kp.target === n) { n.classList.add('k-kpcur'); if (cur.root) cur.root.classList.add('k-kpv'); }
+  }
+  /** 閉じる・最後の欄の次へ：blur が効かない・focusout が来ない端末でも確定して閉じる */
+  function kpEnd(t) {
+    if (t && kp.target === t) kpLeave(t, null);
+    var a = document.activeElement;
+    if (a && a.hasAttribute && a.hasAttribute('data-kp') && cur.root && cur.root.contains(a)) { try { a.blur(); } catch (e) {} }
+    if (kp.open || kp.hw || kp.target) kpClose();
+  }
+  /** 欄を離れる：キーパッドで値を変えていれば change を1回（休憩の開始・補助の描き直し）。描き直しで移り先が外れたら同じ欄へ戻す（関門① 重3） */
+  function kpLeave(t, rel) {
+    var fire = kp.changed && String(t.value || '') !== kp.start;
+    kp.changed = false; kp.target = null; kpUnmark();
+    if (!fire) return;
+    t.dispatchEvent(new Event('change', { bubbles: true }));
+    //   2026-12-08e：移り先が描き直しで外れたら、同じセット（同じオブジェクト）の同じ欄へ（aria-label で探すと別の種目の同じ名前の欄に当たる）
+    if (rel && !rel.isConnected && rel._kpObj) {
+      var n = kpRefind(rel);
+      if (n) { try { n.focus(); } catch (e) {} }
+    }
+  }
+  function kpClose() {
+    kp.open = false; kp.hw = false; kp.target = null; kpUnmark();
+    if (cur.root) cur.root.classList.remove('k-kp');
+    kpPlace();
+    if (cur.undoPlace) cur.undoPlace();
+  }
+  /** 箱の位置（見える範囲の下端・広い画面は右の列）と、フォームの下の余白（最後のセットも上に出せる） */
+  function kpPlace() {
+    var d = kp.dock, root = cur.root; if (!d || !root || d.parentNode !== root) return;
+    var vv = window.visualViewport, gap = vv ? Math.max(0, Math.round((window.innerHeight || 0) - (vv.offsetTop + vv.height))) : 0;
+    d.style.bottom = gap + 'px';
+    placeRight(d, true);
+    root.style.setProperty('--k-dockh', (d.offsetHeight || 0) + 'px');
+  }
+  /** 出た瞬間：欄が箱に隠れていれば上へ動かす */
+  function kpReveal(t) {
+    var d = kp.dock, root = cur.root; if (!d || !root || !t.getBoundingClientRect) return;
+    var r = t.getBoundingClientRect(), top = d.getBoundingClientRect().top;
+    if (top > 0 && r.bottom > top - 8) root.scrollTop += (r.bottom - top + 16);
+  }
+  //   実キー（iPad の外付けキーボード）：キーパッドを通らない keydown が来たら、その欄を離れるまで隠す
+  function onKeyDownKp(e) {
+    var t = e.target;
+    if (!t || !t.hasAttribute || !t.hasAttribute('data-kp') || !kp.open) return;
+    //   関門② 中3：スマホ（768px 未満）では隠さない（inputmode=none でも keydown を出す WebView を実キーと見誤らない）。iPad（広い画面）だけ
+    if (!isWide()) return;
+    if (e.key && (e.key.length === 1 || e.key === 'Backspace')) { kp.hw = true; kp.open = false; if (cur.root) cur.root.classList.remove('k-kp'); kpPlace(); if (cur.undoPlace) cur.undoPlace(); }
+  }
   // ---------------------------------------------------------------- 戻る・進む（2026-11-04 オーナー指示）
   //   ★カルテの画面を移るたびにブラウザの履歴へ1つ積む＝iPhone の左端スワイプ・Android の戻るボタンが
   //     LIFF を閉じずにカルテの前の画面へ戻る。履歴には顧客ID・タブだけ（氏名は入れない）
@@ -871,12 +1079,12 @@
   function onTouchStart(e) {
     edgeNudge();
     scrollFix.gen++;   // 指で触ったら、残っているスクロールの当て直しをやめる
-    if (kb.on || !e.touches || e.touches.length !== 1) { swipe = null; return; }
+    if (kbUp() || !e.touches || e.touches.length !== 1) { swipe = null; return; }   // 設計93：自前のキーパッドの間も
     var t = e.touches[0], tg = e.target;
     //   左端20pxは端末（iPhone）の戻るに任せる。入力欄・横に並ぶ選択肢・グラフ・セットの行の上では反応しない
     //   設計87：体成分の履歴（.k-bh）の上でも反応しない（左の名前・値の列から横になぞっても戻らない）
     //   設計79：種目とセットの行（.k-sw＝左へ滑らせて消す）・切り替えの検索・休憩の帯・元に戻すの上でも反応しない（行の削除と取り合わない）
-    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo,.k-bh'))) { swipe = null; return; }
+    if (t.clientX < 20 || (tg && tg.closest && tg.closest('input,textarea,select,button,a,svg,.k-pills,.k-seg,.k-setrow,.k-accessory,.k-sw,.k-sheet,.k-restbar,.k-undo,.k-bh,.k-kpdock'))) { swipe = null; return; }
     swipe = { x: t.clientX, y: t.clientY, at: Date.now() };
   }
   function onTouchEnd(e) {
@@ -904,6 +1112,7 @@
     document.documentElement.classList.add('karte-open');   // 後ろの予約画面がつられて動かないように
     root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
+    root.addEventListener('keydown', onKeyDownKp);   // 設計93：実キー
     root.addEventListener('touchstart', onTouchStart, { passive: true });
     root.addEventListener('touchend', onTouchEnd, { passive: true });
     root.addEventListener('input', onDirty);
@@ -932,6 +1141,7 @@
     window.removeEventListener('resize', fitViewport);
     document.documentElement.classList.remove('karte-open');
     kb.on = false; kb.base = 0; kb.w = 0; kb.resampleUntil = 0; kb.lastInput = null;
+    kp.open = false; kp.target = null; kp.hw = false; kp.changed = false; kp.dock = null; kp.pad = null;   // 設計93：箱はカルテの要素と一緒に消える
     if (kb.revealT) { clearTimeout(kb.revealT); kb.revealT = 0; }
     if (scrollSave.t) { clearTimeout(scrollSave.t); scrollSave.t = 0; }
     scrollFix.gen++;
@@ -968,6 +1178,7 @@
     sideEnsure();
     if (cur.undoPlace) cur.undoPlace();
     var ab = cur.root.querySelector('#kAccessory'); if (ab) placeRight(ab, true);
+    kpPlace();   // 設計93
     revealFocused();   // 守るのは「入力欄が見えること」（スクロールの位置は保証しない・設計74 §5）
   }
   //   読み取りのタブ：スマホの並びを cut の前で1か所で切る（左＝cut より上・右＝cut から下）。順番は入れ替えない
@@ -1692,15 +1903,16 @@
   //   ★点・合計は本セットかつ無理やりでない行だけ（I66・I-EH1）。自重・実施のみは合計に入れない（I-EH2）。値の無い日は補間しない
   var EH_MODE_KEY = 'karte_exhist_mode_v1';
   var EH_MODES = [['a', '最大重量'], ['b', '推定1RM'], ['c', '総挙上量']];
-  var EH_UNIT = { a: 'kg', b: 'kg・推定', c: 't' };
+  var EH_UNIT = { a: 'kg', b: 'kg・推定', c: '総挙上量' };   // 総挙上量は値に kg／t を付けるので単位の行は名前だけ
   var EH_COLORS = ['#243b66', '#2f7d5b', '#9a5b2e', '#6b4fa0', '#2c7a8c', '#a8456a', '#5b6661', '#7a6a2e'];
   var EH_OPEN_PART = 4, EH_OPEN_ALL = 8, EH_LEFT = 104, EH_ALL = 'すべて', EH_BODY = '全身';
-  var EH_HELP = '最大重量＝その日いちばん重いセット（同じ重さなら回数が多い方）。推定1RM＝重量×(1＋回数÷30)。実際に挙げた重さではなく、13回以上だけの日は点になりません（点線）。総挙上量＝本セットの重量×回数の合計（t）。無理やりを除き、ドロップの段と補助の回数は足しません。自重と実施のみの種目は合計に入りません。マシンとフリーウェイトを足した仕事量の目安で、強さの比較ではありません。左の自己ベストはどの値でも最大重量（無理やりを除く）。';
+  var EH_HELP = '最大重量＝その日いちばん重いセット（同じ重さなら回数が多い方）。推定1RM＝重量×(1＋回数÷30)。実際に挙げた重さではなく、13回以上だけの日は点になりません（点線）。総挙上量＝本セットの重量×回数の合計（1,000kg 未満は kg・以上は t）。無理やりを除き、ドロップの段と補助の回数は足しません。自重と実施のみの種目は合計に入りません。マシンとフリーウェイトを足した仕事量の目安で、強さの比較ではありません。左の自己ベストはどの値でも最大重量（無理やりを除く）。';
   var ehState = { cid: null, days: 0, part: EH_ALL, open: null, aopen: null };   // 開いている間だけ（端末に残さない）。値だけ端末に覚える
   function ehLoadMode() { try { var v = window.localStorage.getItem(EH_MODE_KEY); return (v === 'a' || v === 'b' || v === 'c') ? v : 'a'; } catch (e) { return 'a'; } }
   function ehSaveMode(v) { try { window.localStorage.setItem(EH_MODE_KEY, v); } catch (e) {} }
   function ehNum(v) { return String(Math.round(Number(v) * 10) / 10); }
-  function ehT(kg) { var t = Number(kg) / 1000; return (t < 1 ? t.toFixed(2) : t.toFixed(1)) + 't'; }
+  //   総挙上量の書式（2026-12-08 オーナー指摘「0.31t が分かりにくい」）：四捨五入して 1,000kg 未満は kg の整数（310kg・3桁区切りなし）、1,000kg 以上は t の小数1桁（5.8t）。0.5kg 未満の正の値は「<1kg」（0kg と見せない・関門②）。会員側 _mkEhT と同じ
+  function ehT(kg) { var n = Number(kg), k = Math.round(n); if (n > 0 && k < 1) return '<1kg'; return k < 1000 ? k + 'kg' : (k / 1000).toFixed(1) + 't'; }
   //   Worker の e1rm（routes/karte.js）と同じ式：1回はそのまま・13回以上は null
   function ehE1(w, r) { w = Number(w); r = Number(r); if (!(w >= 0) || !(r >= 1) || r > 12) return null; return r === 1 ? Math.round(w * 10) / 10 : Math.round(w * (1 + r / 30) * 10) / 10; }
   function ehColor(name) { var h = 0, s = String(name || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return EH_COLORS[h % EH_COLORS.length]; }
@@ -1881,7 +2093,7 @@
           return;
         }
         var hv = el('div', { class: 'k-bhhv' });
-        lab0.appendChild(el('div', { text: r.agg ? 't・合計' : r.bw ? '回・自重' : EH_UNIT[mode] })); lab0.appendChild(hv);
+        lab0.appendChild(el('div', { text: r.agg ? '総挙上量・合計' : r.bw ? '回・自重' : EH_UNIT[mode] })); lab0.appendChild(hv);
         if (r.agg) lab0.appendChild(el('div', { class: 'k-ehmax', text: '最大 ' + r.mx.lab + '（' + md(r.mx.d) + '）' }));
         else if (r.best) lab0.appendChild(el('div', { class: 'k-trbest', text: '自己ベスト ' + bestLab(r, r.best) + '（' + md(r.best.d) + (r.best.loaded ? '・直近' + sessions.length + '回の中' : '') + '）' }));
         var wrap = el('div', { class: 'k-bhcw' });
@@ -3035,12 +3247,14 @@
   //   休憩タイマーを使うか（端末に覚える・既定はあり＝今までの動き・2026-11-06 オーナー）。なしなら✓で数えず、帯も秒数・終了音の行も出さない
   //   2026-11-25 オーナー：画面をシンプルにするため休憩タイマーは一旦出さない（切り替えの行も・✓で数えるのも・種目ごとの秒数も）。
   //     戻すときは REST_UI を true にするだけ（端末に覚えた あり／なし はそのまま残している）
-  var REST_UI = (typeof window !== 'undefined' && window.__KARTE_REST_UI === true);   // 既定は出さない。検査だけが真にして、戻すときの動きを守り続ける
+  //   2026-12-08 オーナー決定（設計93）：戻す。帯はキーパッドの上（.k-kpdock の中）・±15秒・スキップ。隠すときは既定を偽に戻す（検査は __KARTE_REST_UI=false で隠れた形も守る）
+  var REST_UI = !(typeof window !== 'undefined' && window.__KARTE_REST_UI === false);
   function restOn() { if (!REST_UI) return false; try { return localStorage.getItem('karte_rest_on') !== 'off'; } catch (e) { return true; } }
   function setRestOn(on) { try { localStorage.setItem('karte_rest_on', on ? 'on' : 'off'); } catch (e) {} if (!on) restStop(); }
   function restStart(sec) {
     if (!restOn()) { restStop(); return; }   // ★二重の守り：呼ぶ側が止め忘れても数えない
-    rest.endAt = Date.now() + (REST_CHOICES.indexOf(Number(sec)) >= 0 ? Number(sec) : REST_DEFAULT) * 1000; rest.buzzed = false; audioUnlock();
+    rest.sec = REST_CHOICES.indexOf(Number(sec)) >= 0 ? Number(sec) : REST_DEFAULT;
+    rest.endAt = Date.now() + rest.sec * 1000; rest.buzzed = false; audioUnlock();
     if (rest.box) rest.box.classList.remove('k-rest-done');
     if (rest.iv) clearInterval(rest.iv);
     rest.iv = setInterval(restTick, 500); restTick();
@@ -3225,24 +3439,51 @@
     if (p.si === si) restStop(); else if (p.si > si) p.si--;
   }
   function restStop() { rest.endAt = 0; rest.pos = null; if (rest.iv) clearInterval(rest.iv); rest.iv = null; if (rest.box) restTick(); }
+  //   設計93：±15秒は終了予定の時刻だけを動かす（覚えた秒数は変えない）。−で今より前＝おわり。おわってから＋＝今から15秒
+  function restAdj(d) {
+    if (!rest.endAt) return;
+    var now = Date.now();
+    if (rest.buzzed) { if (d < 0) return; rest.endAt = now + d * 1000; rest.buzzed = false; if (rest.box) rest.box.classList.remove('k-rest-done'); }
+    else rest.endAt = Math.max(now, rest.endAt + d * 1000);
+    if (!rest.iv) rest.iv = setInterval(restTick, 500);
+    restTick();
+  }
   function restTick() {
     if (!rest.box || !rest.box.isConnected) { if (rest.iv) clearInterval(rest.iv); rest.iv = null; return; }   // 画面から外れたら止める（戻ったら trainingForm が続きを始める）
-    var left = Math.ceil((rest.endAt - Date.now()) / 1000);
-    rest.box.innerHTML = '';
-    if (!rest.endAt) { rest.box.style.display = 'none'; return; }
-    rest.box.style.display = '';
+    var b = rest.box, left = Math.ceil((rest.endAt - Date.now()) / 1000);
+    if (!rest.endAt) { b.innerHTML = ''; b._k = null; b.style.display = 'none'; if (kp.dock) kpPlace(); return; }
+    //   ★中身は1回だけ作り、毎回は文字だけ書き換える（押している途中のボタンを作り直さない）
+    if (!b._k) {
+      function keep(e) { e.preventDefault(); }   // キーパッドの欄のフォーカスを奪わない
+      function bt(t, lab, fn, cls) { return el('button', { type: 'button', class: 'k-btn out small k-restbtn' + (cls ? ' ' + cls : ''), 'aria-label': lab, 'data-nodirty': '1', onpointerdown: keep, onmousedown: keep, onclick: fn, text: t }); }
+      var tm = el('span', { class: 'k-resttime' }), lb = el('span', { class: 'k-restlbl' }), bar = el('span', { class: 'k-restprog' }, [el('i')]);
+      var minus = bt('−15秒', '休憩を15秒短く', function () { restAdj(-15); }, 'k-restminus');
+      var plus = bt('＋15秒', '休憩を15秒長く', function () { restAdj(15); }, 'k-restplus');
+      var skip = bt('スキップ', '休憩をやめる', restStop, 'k-restskip');
+      b.innerHTML = '';
+      b.appendChild(tm); b.appendChild(el('span', { class: 'k-restmid' }, [lb, bar])); b.appendChild(minus); b.appendChild(plus); b.appendChild(skip);
+      b._k = { tm: tm, lb: lb, bar: bar, minus: minus, skip: skip };
+    }
+    var k = b._k, was = b.style.display;
+    b.style.display = '';
+    b.setAttribute('data-rest-ei', rest.pos ? String(rest.pos.ei) : ''); b.setAttribute('data-rest-si', rest.pos ? String(rest.pos.si) : '');   // 設計93：帯は下の箱。どの種目の休憩か（論理の位置）は印で持つ（検査・読み上げの外）
+    k.lb.textContent = '休憩 ' + (rest.sec || REST_DEFAULT) + '秒';
     if (left <= 0) {
-      rest.box.appendChild(el('span', { style: 'font-weight:700;', text: '休憩おわり' }));
+      k.tm.textContent = '休憩おわり'; k.minus.disabled = true; k.skip.textContent = '閉じる';
+      k.bar.firstChild.style.width = '0%';
       if (!rest.buzzed) {
         rest.buzzed = true;
         //   長めの振動（Android）：0.6秒×3回（間を入れて約2.2秒）
         try { if (navigator.vibrate) navigator.vibrate([600, 200, 600, 200, 600]); } catch (e) {}
         beep();
-        rest.box.classList.add('k-rest-done');
+        b.classList.add('k-rest-done');
       }
-      if (rest.iv) { clearInterval(rest.iv); rest.iv = null; }   // 「休憩おわり」は次の✓か「止める」まで残す
-    } else rest.box.appendChild(el('span', { style: 'font-weight:700;font-size:18px;', text: '休憩 ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') }));
-    rest.box.appendChild(el('button', { type: 'button', class: 'k-btn out small', style: 'margin-left:auto;', text: '止める', onclick: restStop }));
+      if (rest.iv) { clearInterval(rest.iv); rest.iv = null; }   // 「休憩おわり」は次の回数の確定か「閉じる」まで残す
+    } else {
+      k.tm.textContent = '休憩 ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); k.minus.disabled = false; k.skip.textContent = 'スキップ';
+      k.bar.firstChild.style.width = Math.max(0, Math.min(100, Math.round(left * 100 / Math.max(rest.sec || REST_DEFAULT, left)))) + '%';
+    }
+    if (was === 'none' && kp.dock) kpPlace();
   }
 
   function tabTraining(box, draft) {
@@ -5486,7 +5727,7 @@
   }
 
   function trainingForm(sessions, exRestore, opts) {
-    var c = el('div', { class: 'k-trform' }), formC = c;   // formC：フォームの箱（c は直す画面で一時的に外の箱を指す・設計58）
+    var c = el('div', { class: 'k-trform k-kpform' }), formC = c;   // 設計93：k-kpform＝下の箱の高さだけ余白   // formC：フォームの箱（c は直す画面で一時的に外の箱を指す・設計58）
     var tid = String((window.state && state.trainerId) || ''), cid = cur.customerId, cname = cur.name;
     var EX = opts && opts.edit ? opts.edit : null, EDIT = !!EX;
     //   ★鍵・顧客・名前はフォームを作った時点で固定する（送信中に別の顧客を開いても、その顧客の下書きを触らない・関門②）
@@ -5671,6 +5912,20 @@
     if (!EDIT && trImportMsg && trImportMsg.cid === cid && trImportMsg.date) c.appendChild(el('div', { class: 'k-impdate', role: 'status', style: 'background:#fbefd9;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px;font-weight:700;color:#5c3a05;', text: trImportMsg.date }));   // 設計56：取り込みの日付の1行
     if (!EDIT) trImportMsg = null;   // 設計58：直す画面は取り込みの案内を使わない（今日の記録の画面に残す）
 
+    //   設計93 案1：今日の合計の帯（総挙上量・セット）。保存される本セットだけ・無理やり／ドロップ／自重は足さない＝設計90 の vol と同じ規則
+    var sumVol = el('b', { class: 'k-sumvol' }), sumN = el('b', { class: 'k-sumn' });
+    var sumBar = el('div', { class: 'k-sumbar', role: 'status', 'aria-live': 'off', 'data-nodirty': '1' }, [
+      el('div', null, [sumVol, el('span', { text: '総挙上量' })]), el('div', null, [sumN, el('span', { text: 'セット' })])]);
+    c.insertBefore(sumBar, c.firstChild);
+    function sumDraw() {
+      var vol = 0, n = 0;
+      buildPayload(D.items).forEach(function (x) { x.sets.forEach(function (st) {
+        n++;
+        var w = Number(st.weight), r = Number(st.reps);
+        if (st.forced !== true && isFinite(w) && isFinite(r) && w > 0 && r >= 1) vol += w * r;
+      }); });
+      sumVol.textContent = ehT(Math.round(vol * 10) / 10); sumN.textContent = String(n);
+    }
     //   日付は見出しに出す（モック K3）。見出しの日付を押すと端末の日付ピッカーで変えられる
     var d = field('日付', D.sessionDate, 'date'); d.el.max = today(); d.el.setAttribute('data-nodirty', '1');
     //   ★設計55：透明な日付の入力欄は日付の文字の部分（.k-datehit）だけに置く（見出しの右上の保存・タイトルを覆わない）。置くのは refreshTop
@@ -5717,14 +5972,25 @@
     function drawRestTg() {
       var on = restOn(); restTg.setAttribute('aria-pressed', on ? 'true' : 'false'); restTg.textContent = on ? '休憩タイマー：あり' : '休憩タイマー：なし';
       var so = restSound(); sndTg.setAttribute('aria-pressed', so ? 'true' : 'false'); sndTg.textContent = so ? '終了音：あり' : '終了音：なし';
-      if (on && sndTg.parentNode !== restRow) restRow.appendChild(sndTg);
+      if (on && sndTg.parentNode !== restRow && restTg.parentNode === restRow) restRow.insertBefore(sndTg, restTg.nextSibling);
       else if (!on && sndTg.parentNode) sndTg.parentNode.removeChild(sndTg);   // なし＝終了音の切り替えも出さない（文字も残さない）
     }
-    var restRow = el('div', { style: 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:0 0 8px;' }, [restTg]);
+    //   設計93：端末のキーボードに戻す切り替え（読み上げ・大きな文字の利用者向け・端末に覚える）。直す画面にも出す
+    var kpTg = el('button', { type: 'button', class: 'k-rtg k-kptg', 'data-nodirty': '1', onclick: function () {
+      setKpMode(kpUse() ? 'device' : 'pad');
+      var a = document.activeElement; if (a && a.blur && cur.root && cur.root.contains(a)) a.blur();
+      kpClose(); drawKpTg(); draw();
+    } });
+    function drawKpTg() { var dv = !kpUse(); kpTg.setAttribute('aria-pressed', dv ? 'true' : 'false'); kpTg.textContent = dv ? '端末のキーボード：使う' : '端末のキーボード：使わない'; }
+    drawKpTg();
+    var restRow = el('div', { class: 'k-setrowtg', style: 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:0 0 8px;' }, [(!EDIT && REST_UI) ? restTg : null, kpTg]);
     drawRestTg();
-    if (!EDIT && REST_UI) c.appendChild(restRow);   // 直す画面は休憩タイマーを出さない・REST_UI が偽なら行ごと出さない（2026-11-25）
-    var restBar = el('div', { class: 'k-restbar', style: 'display:none;' });   // ★見た目は CSS の .k-restbar（inline に display を2つ書くと後の flex が勝ち、空の帯が出ていた）
-    rest.box = restBar;   // ★置き場所は draw() が決める：✓を押したセットの真下（無ければ一覧の先頭＝空なので見えない）
+    if (!(!EDIT && REST_UI)) { if (sndTg.parentNode) sndTg.parentNode.removeChild(sndTg); }   // 直す画面・REST_UI が偽は休憩の切り替えを出さない（I88・2026-11-25）
+    c.appendChild(restRow);
+    var restBar = el('div', { class: 'k-restbar', style: 'display:none;', role: 'status' });   // ★見た目は CSS の .k-restbar（inline に display を2つ書くと後の flex が勝ち、空の帯が出ていた）
+    rest.box = restBar;
+    //   設計93：帯の置き場所は画面の下の箱（キーパッドの上）。キーパッドを閉じても残る。直す画面は数えない（rOn）
+    (function () { var dk = kpDock(); if (!dk) return; var slot = dk.querySelector('.k-kprest'); slot.innerHTML = ''; if (!EDIT) slot.appendChild(restBar); })();
     //   ★休憩中に上の「記録の入力」をもう一度押すと、この欄ごと作り直される。この時点の欄はまだ画面に無い（返してから置かれる）ので、
     //     ここで数えると「外れた帯」と見なして止まる。画面に置かれた後に、残り時間があれば新しい帯で続ける（関門②）
     setTimeout(function () {
@@ -5804,7 +6070,7 @@
     function swCancel(e) { var p = swp; if (!p || (e && e.pointerId != null && p.id != null && e.pointerId !== p.id)) return; swp = null; swOff(); if (p.mode === 'swipe') swReset(p); }
     function swTm(e) { if (swp && swp.mode === 'swipe') { try { e.preventDefault(); } catch (x) {} } }
     function swDown(e) {
-      if (swp || (e.button != null && e.button > 0) || kb.on || gripDrag || sending || D.pending || edFrozen) return;
+      if (swp || (e.button != null && e.button > 0) || kbUp() || gripDrag || sending || D.pending || edFrozen) return;
       var box = e.currentTarget, t = e.target, setW = t && t.closest ? t.closest('.k-setsw') : null, exW = t && t.closest ? t.closest('.k-sw[data-ei]') : null;
       if (!exW || !box.contains(exW)) return;   // 設計81：一覧（カード）とページ（セット）の両方で受ける。ページのセットの包みは自分で data-ei を持つ
       var vw = window.innerWidth || 0, x0 = e.clientX || 0;
@@ -5898,7 +6164,7 @@
     function edgeReset() { if (edge) { edge = null; edgeOffDoc(); } if (pageBox) { pageBox.style.transition = ''; pageBox.style.transform = ''; } }   // ★送り直し待ちの画面（pageBox を作る前に返す）からも呼ばれる
     function edgeDown(e) {
       if (!pgAlive()) { edgeUnbind(); return; }
-      if (D.openEi < 0 || edge || swp || gripDrag || kb.on || sending || D.pending || sheet || (e.button != null && e.button > 0)) return;
+      if (D.openEi < 0 || edge || swp || gripDrag || kbUp() || sending || D.pending || sheet || (e.button != null && e.button > 0)) return;
       var x0 = e.clientX || 0, left = wideOn() ? formC.getBoundingClientRect().left : (cur.root ? cur.root.getBoundingClientRect().left : 0);
       if (x0 - left < 0 || x0 - left >= SW_EDGE_PX) return;
       edge = { id: e.pointerId, x0: x0, y0: e.clientY || 0, w: pageBox.getBoundingClientRect().width || window.innerWidth || 375, dx: 0, on: false, ei: D.openEi };
@@ -5959,7 +6225,7 @@
       if (h.kind === 'row' && D.openEi < 0) wrap = list.querySelector('.k-sw[data-ei]');
       if (h.kind === 'set' && D.openEi >= 0) wrap = pageBox.querySelector('.k-setsw');
       var fg = wrap ? swFg(wrap) : null;
-      if (!fg || !formC.isConnected || !wrap.isConnected || kb.on || sending || D.pending || edFrozen || sheet || swp || gripDrag || lpArm || edge || reducedMotion() || hintCount(h.key) >= HINT_MAX || !hintBump(h.key)) { hintStop(); return; }
+      if (!fg || !formC.isConnected || !wrap.isConnected || kbUp() || sending || D.pending || edFrozen || sheet || swp || gripDrag || lpArm || edge || reducedMotion() || hintCount(h.key) >= HINT_MAX || !hintBump(h.key)) { hintStop(); return; }
       var dist = Math.round((wrap.getBoundingClientRect().width || 300) * HINT_DIST);
       h.wrap = wrap; h.fg = fg;
       wrap.classList.add('k-swiping', 'k-hinting');
@@ -6030,18 +6296,31 @@
     d.el.onchange = function () { D.sessionDate = d.get() || today(); save(); refreshTop(); drawDateWarn(); ensurePrev(); draw(); };
 
     function numInput(val, kind, label, onv) {   // kind：'kg'（重量）／'回'
-      var i = el('input', { type: 'number', step: kind === 'kg' ? '0.5' : '1', placeholder: kind === 'kg' ? '自重なら空のまま' : '回', 'aria-label': label, enterkeyhint: 'next', autocomplete: 'off' });
+      var pad = kpUse();   // 設計93：自前のキーパッド＝type=text inputmode=none＋data-kp／端末のキーボード＝今までの type=number
+      var i = pad
+        ? el('input', { type: 'text', inputmode: 'none', 'data-kp': kind === 'kg' ? 'kg' : '回', placeholder: kind === 'kg' ? '自重は空' : '回', 'aria-label': label, enterkeyhint: 'next', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false' })
+        : el('input', { type: 'number', step: kind === 'kg' ? '0.5' : '1', placeholder: kind === 'kg' ? '自重なら空のまま' : '回', 'aria-label': label, enterkeyhint: 'next', autocomplete: 'off' });
       //   キーパッドの「次へ」で、重量→回数→次のセットの重量…と進む（最後はキーパッドを閉じる）
+      //   2026-12-08e：探すのは自分のいる箱（種目のページ／一覧）の中・移り先を返す（最後・見つからない＝null で閉じる）
+      function next() {
+        var box = pageBox.contains(i) ? pageBox : list.contains(i) ? list : view();
+        var all = Array.prototype.slice.call(box.querySelectorAll('.k-setrow input')).filter(function (x) { return !x.disabled; });
+        var k = all.indexOf(i);
+        if (k >= 0 && k < all.length - 1) { var n = all[k + 1]; try { n.focus(); } catch (e) {} return n; }
+        i.blur(); return null;
+      }
+      i._kpNext = next;
       i.onkeydown = function (ev) {
         if (ev.key !== 'Enter') return;
         ev.preventDefault();
-        var all = Array.prototype.slice.call(view().querySelectorAll('.k-setrow input'));
-        var k = all.indexOf(i);
-        if (k >= 0 && k < all.length - 1) all[k + 1].focus(); else i.blur();
+        next();
       };
-      i.inputMode = kind === 'kg' ? 'decimal' : 'numeric';
-      if (val !== '' && val != null) i.value = val;
-      i.oninput = function () { onv(i.value.trim()); save(); };
+      if (pad) i.setAttribute('inputmode', 'none'); else i.inputMode = kind === 'kg' ? 'decimal' : 'numeric';
+      if (val !== '' && val != null) i.value = val;   // 関門② 中2：下書きの値をそのまま見せる（直すのは打ったときだけ＝画面と下書きを食い違わせない）
+      i.oninput = function () {
+        if (pad) { var nv = kpNorm(i.value, i.getAttribute('data-kp')); if (nv !== i.value) i.value = nv; }   // 関門① 重1：実キー・貼り付けも同じ規則
+        onv(i.value.trim()); save(); sumDraw();
+      };
       return i;
     }
     //   ---- 設計55 → 設計79：外す・セットを消す・左へ滑らせて消す・種目の切り替えの直後に、画面の下へ5秒「〇〇を外しました［元に戻す］」（確認のダイアログは増やさない）
@@ -6060,6 +6339,13 @@
     }
     function placeUndo() {   // 見える範囲の下端（キーパッドが出ていればその上）。広い画面は右の列の幅
       if (!undoEl) return;
+      //   設計93：自前のキーパッドの間は紺の見出しの下（上）に細く
+      if (kp.open && cur.root) {
+        var hd = (!wideOn() && cur.root.querySelector('.k-trform.k-pgmode .k-pghead')) || cur.root.querySelector('.k-entryhead'), hr = hd ? hd.getBoundingClientRect() : null;   // 関門② 軽4：広い画面はページの見出しが static＝残る上の見出しの下
+        undoEl.classList.add('k-undotop');
+        undoEl.style.top = Math.max(0, Math.round(hr ? hr.bottom : 0) + 4) + 'px'; undoEl.style.bottom = 'auto';
+      } else { undoEl.classList.remove('k-undotop'); undoEl.style.top = ''; }
+      if (kp.open) { var fm0 = wideOn() && cur.root ? cur.root.querySelector('.k-trform') : null, r0 = fm0 ? fm0.getBoundingClientRect() : null; if (r0 && r0.width > 0) { undoEl.style.left = Math.round(r0.left) + 'px'; undoEl.style.width = Math.round(r0.width) + 'px'; undoEl.style.right = 'auto'; } else { undoEl.style.left = ''; undoEl.style.width = ''; undoEl.style.right = ''; } return; }
       var vv = window.visualViewport;
       var gap = vv ? Math.max(0, Math.round((window.innerHeight || 0) - (vv.offsetTop + vv.height))) : 0;
       undoEl.style.bottom = 'calc(' + (gap + 12) + 'px + env(safe-area-inset-bottom))';
@@ -6180,7 +6466,22 @@
       cur.sheetPlace = placeSheet; placeSheet();
       var q = pk.querySelector('input[aria-label="種目を探す"]'); if (q) setTimeout(function () { try { q.focus(); } catch (e) {} }, 50);
     }
+    var kpDrawing = false;
     function draw() {
+      //   設計93 関門② 中1：入力中の欄が作り直される＝離れたのと同じに確定（change を1回）し、描いた後に同じ欄へ戻す（ブラウザが focusout を出さない端末でも漏らさない）
+      //   ★戻す先は同じセット（同じオブジェクト）の同じ欄だけ（関門② 2周目 重：aria-label は別の種目・消した後の別のセットにも当たる）。送信中・凍結は確定しない
+      var kpObj = null, kpF = '';
+      if (!kpDrawing && !sending && !edFrozen && kp.target && kp.target.isConnected && formC.contains(kp.target)) { kpObj = kp.target._kpObj || null; kpF = kp.target._kpF || ''; kpDrawing = true; try { kpLeave(kp.target, null); } finally { kpDrawing = false; } }
+      drawBody();
+      if (kpObj && cur.root) {
+        var a0 = document.activeElement;
+        if (!(a0 && a0.isConnected && a0.hasAttribute && a0.hasAttribute('data-kp'))) {
+          var n0 = Array.prototype.filter.call(formC.querySelectorAll('input[data-kp]'), function (x) { return x._kpObj === kpObj && x._kpF === kpF; })[0];
+          if (n0) { try { n0.focus(); } catch (e) {} if (kp.target !== n0) { kpFor(n0); if (document.activeElement !== n0 && kp.target === n0) { n0.classList.add('k-kpcur'); cur.root.classList.add('k-kpv'); } } } else kpClose();
+        }
+      }
+    }
+    function drawBody() {
       gripCancel();   // 設計53 関門②：描き直しで行が消える前に捨てる
       if (swp) { swp = null; swOff(); }   // 設計79：滑らせている途中の行も捨てる（消す前に同じものか確かめる＝swUp）
       if (hintCur && hintCur.wrap) hintStop();   // 設計81：描き直しの頭で、動かしている途中のちょい見せを止めて戻す（行が作り直される）。待っている間は残す（動かす時に行を探し直す）
@@ -6206,10 +6507,10 @@
       });
       formC.classList.toggle('k-pgmode', pg);
       pageBox.innerHTML = '';
-      var placed = pg ? drawPage(D.items[D.openEi], D.openEi) : false;
-      if (!placed && rOn()) { var host = pg ? (pageBox.querySelector('.k-pgsets') || pageBox) : list; host.insertBefore(restBar, host.firstChild); }   // ✓のセットが見えていない：見えている方の先頭
-      else if (!placed && restBar.parentNode) restBar.parentNode.removeChild(restBar);
+      if (pg) drawPage(D.items[D.openEi], D.openEi);   // 設計93：休憩の帯は画面の下の箱（ここでは動かさない・関門① 重6）
+      if (rest.box === restBar) { restBar.setAttribute('data-rest-ei', rest.pos ? String(rest.pos.ei) : ''); restBar.setAttribute('data-rest-si', rest.pos ? String(rest.pos.si) : ''); }
       drawStart();   // 設計56：種目が0件なら上に始め方の3つ・1件以上なら下に追加の取り込みと前回から写す
+      sumDraw();   // 設計93
       var t = totalSets(D.items), rec = 0;
       buildPayload(D.items).forEach(function (x) { rec += x.sets.length; });
       remain.textContent = '記録する ' + rec + 'セット・記録しない入力 ' + uncheckedCount(D.items) + '件（合計 ' + t + '／' + TR_TOTAL + '）';   // 設計78：記録しないものはセットとメモを1件ずつ数える
@@ -6255,10 +6556,15 @@
           el('span', { class: 'k-pgname', text: it.exercise }),
           el('button', { type: 'button', class: 'k-swbtn', 'aria-label': it.exercise + 'を別の種目に切り替える', 'data-nodirty': '1', onclick: function (e) { try { e.stopPropagation(); } catch (x) {} openSwitch(it); } }, [el('span', { class: 'k-swmark', 'aria-hidden': 'true', text: '⇄' })])]),
         el('span', { class: 'k-pgno', 'aria-label': n + '種目中' + (ei + 1) + '番目', text: (ei + 1) + '/' + n })]));
-      var bl = bestLabel(it.exercise);
+      var bl = bestLabel(it.exercise), pvl = prevLabel(it.exercise);
+      //   設計93：キーパッドの間は1行（押すと元のカードを開く・フォーカスは奪わない）
+      var mini = el('button', { type: 'button', class: 'k-pgmini', 'data-nodirty': '1', 'aria-expanded': 'false', onpointerdown: function (e) { e.preventDefault(); }, onmousedown: function (e) { e.preventDefault(); },
+        onclick: function () { var cd = pageBox.querySelector('.k-pginfo'); if (!cd) return; var o = !cd.classList.contains('k-pgopen'); cd.classList.toggle('k-pgopen', o); mini.setAttribute('aria-expanded', o ? 'true' : 'false'); } },
+        [el('span', { class: 'k-pgminit', text: [pvl, bl].filter(Boolean).join(' ｜ ').replace(/ × /g, '×') }), el('span', { 'aria-hidden': 'true', text: '›' })]);
+      pageBox.appendChild(mini);
       pageBox.appendChild(el('div', { class: 'k-card k-pginfo' }, [
         el('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, [it.fromMemo ? el('span', { class: 'k-frommemo', text: 'メモから' }) : null, el('span', { class: 'k-tag', text: partOf(it.exercise) })]),
-        el('div', { class: 'k-sub k-prev k-pgprev', style: 'font-size:14px;color:var(--k-acc);', text: prevLabel(it.exercise) }),   // 設計55：実施中にいちばん見る行＝14px・ネイビー
+        el('div', { class: 'k-sub k-prev k-pgprev', style: 'font-size:14px;color:var(--k-acc);', text: pvl }),   // 設計55：実施中にいちばん見る行＝14px・ネイビー
         bl ? el('div', { class: 'k-sub k-pgbest', text: bl }) : null]));
       var blk = el('div', { class: 'k-pgsets', style: 'border:1px solid ' + (warn ? '#f5c9bb' : 'var(--k-line)') + ';border-radius:12px;padding:10px;background:' + bg + ';' });
       var placed = exBody(it, ei, blk, bg);
@@ -6288,24 +6594,32 @@
         blk.appendChild(el('div', { class: 'k-setnote', style: 'margin-left:0;' }, [eni, noteHint()]));   // I55：入力欄の真下（設計78：お客様に見えるときは「お客様に見えます」＋?）
       }
       if (it.regPart && !registeredEx(it.exercise) && !MEMO_PII_WEAK.test(String(it.exercise || ''))) blk.appendChild(regCard(it));   // 設計52：名前らしい印の名前は登録の欄を出さない
-      if (it.sets.length) blk.appendChild(el('div', { class: 'k-setrow k-sethead', style: 'margin-bottom:2px;font-size:12px;color:var(--k-sub);' }, [el('span'), el('span', { text: '重量 kg' }), el('span', { text: '回数' }), el('span', { style: 'text-align:center;line-height:1.2;', text: extOk() ? 'メモ・補助' : 'メモ' })]));   // 設計78：「実施」の列はやめた
+      if (it.sets.length) blk.appendChild(el('div', { class: 'k-setrow k-sethead', style: 'margin-bottom:2px;font-size:12px;color:var(--k-sub);' }, [el('span'), el('span', { class: 'k-prevh', text: '前回' }), el('span', { text: '重量 kg' }), el('span', { text: '回数' }), el('span', { style: 'text-align:center;line-height:1.2;', text: extOk() ? 'メモ・補助' : 'メモ' })]));   // 設計78：「実施」の列はやめた・設計93：前回の列
+      var pv = prevSetsFor(it);   // 設計93：前回の同じセット番号（null＝読み込み中／読めない／無い）
       it.sets.forEach(function (s, si) {
-        //   設計78：休憩タイマー（いまは REST_UI で出していない）は、回数の欄を確定したとき（change・値あり）に数え始める（✓ の代わり）。描き直さない（次の欄へ移るフォーカスを奪わない）
+        //   設計78：休憩タイマーは、回数の欄を確定したとき（change・値あり）に数え始める（✓ の代わり）。描き直さない（次の欄へ移るフォーカスを奪わない）
+        //   設計93：帯は画面の下の箱（キーパッドの上）。ここでは位置（rest.pos）だけ覚える
         var ri = numInput(s.r, '回', (si + 1) + 'セット目の回数', function (v) { s.r = v; });
+        var wi = numInput(s.w, 'kg', (si + 1) + 'セット目の重量', function (v) { s.w = v; });
+        var ps = pv.sets ? pv.sets[si] : null;
+        //   ±の起点（空の欄だけ）：前回の同じセット → 直前のセット
+        wi._kpObj = s; wi._kpF = 'w'; ri._kpObj = s; ri._kpF = 'r';   // 描き直しの後に同じ欄へ戻すための印（同じオブジェクト）
+        wi._kpBase = function () { if (ps) return isBw(ps.weight_kg) ? '' : ps.weight_kg; var b = it.sets[si - 1]; return b && hasW(b) ? b.w : ''; };
+        ri._kpBase = function () { if (ps) return ps.reps; var b = it.sets[si - 1]; return b && hasR(b) ? b.r : ''; };
         var srow = null, sw = null;
         ri.onchange = function () {
           if (!hasR(s) || !rOn()) return;   // ★タイマーなしなら数えない
           rest.pos = { ei: ei, si: si }; save();
-          if (sw && sw.parentNode) sw.parentNode.insertBefore(restBar, sw.nextSibling);   // 設計79 関門① 重大2：帯はセットの包みの外（滑らせる・消す対象にしない）
           restStart(restSecondsFor(it.exercise));
         };
+        var hasN = hasNote(s), open1 = s.memoOpen === true;
+        var pen = el('button', { type: 'button', class: 'k-setpen' + (hasN ? ' k-hasnote' : ''), 'aria-label': (si + 1) + 'セット目のメモ' + (hasN ? '（メモあり）' : ''), 'aria-expanded': open1 ? 'true' : 'false',
+            style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (hasN || hasExt(s) ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
+            text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen === true); save(); draw(); if (s.memoOpen) focusMemo(ei, si); } });   // 設計93：メモは ✎ を押したときだけ開く（書いてあれば点）
         srow = el('div', { class: 'k-setrow', style: 'background:' + blkBg + ';' }, [
           el('span', { class: 'k-setno', style: 'color:var(--k-sub);font-size:15px;font-weight:700;text-align:center;', text: String(si + 1) }),
-          numInput(s.w, 'kg', (si + 1) + 'セット目の重量', function (v) { s.w = v; }),
-          ri,
-          el('button', { type: 'button', 'aria-label': (si + 1) + 'セット目のメモ', 'aria-expanded': (s.note || s.memoOpen) ? 'true' : 'false',
-            style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (s.note || hasExt(s) ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
-            text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen || s.note); if (!s.memoOpen && !s.note) { save(); draw(); return; } save(); draw(); focusMemo(ei, si); } })]);   // 設計55：× を隣に置かない（セットを消すのは左へ滑らせる・設計79）
+          el('span', { class: 'k-prevc', 'aria-label': (si + 1) + 'セット目の前回 ' + prevCell(pv, si), text: prevCell(pv, si) }),
+          wi, ri, pen]);   // 設計55：× を隣に置かない（セットを消すのは左へ滑らせる・設計79）
         sw = swWrap(srow, 'k-setsw');   // 設計79：セットの行を左へ滑らせて消す
         sw.setAttribute('data-si', String(si)); sw.setAttribute('data-ei', String(ei));   // 設計81：ページには種目の包みが無い＝セットの包みが種目の位置も持つ
         blk.appendChild(sw);
@@ -6316,7 +6630,7 @@
         //   設計50：種目名を変えた AI の数字は srcRenamed（src が無くても印を出す）
         if ((s.src && AI_SRC_TEXT[s.src]) || s.srcRenamed === true) blk.appendChild(el('div', { class: 'k-aisrc k-aisrc-' + (s.src && AI_SRC_TEXT[s.src] ? s.src : 'renamed'), style: 'font-size:12px;font-weight:700;' + (s.src === 'nobasis' ? 'color:var(--k-warn);' : 'color:#8a6d00;'), text: (s.src && AI_SRC_TEXT[s.src] ? AI_SRC_TEXT[s.src] : 'AIの数字') + (s.srcEdited ? '（直した）' : '') + (s.srcRenamed === true ? '（種目名を変更）' : '') }));
         //   セットのメモ（✎ で開く・入っていれば開いたまま）。痛み・診断は書かない（注意すること へ）
-        if (s.note || s.memoOpen) {
+        if (s.memoOpen === true) {   // 設計93：✎ の中（書いてあっても閉じたまま＝1行の背を約50px に）
           var mi = el('input', { type: 'text', maxlength: '200', placeholder: SET_MEMO_PH, 'aria-label': (si + 1) + 'セット目のメモ（200字まで）', 'data-memo': ei + ':' + si, enterkeyhint: 'done', autocomplete: 'off' });
           if (s.note) mi.value = s.note;
           mi.oninput = function () { s.note = mi.value; save(); };
@@ -6327,7 +6641,6 @@
             cur.setNoteMember === true ? noteHint() : null,
             extPanel(it, s, ei, si)]));   // 2026-12-03 オーナー：✎ の中に「このセットを消す」は置かない＝セットの行を左へ滑らせて消す（最後の1セットは種目ごと・設計79）
         }
-        if (rOn() && rest.pos && rest.pos.ei === ei && rest.pos.si === si) { blk.appendChild(restBar); placed = true; }   // ★休憩の帯は✓を押したセットの真下（2026-11-05 オーナー：スクロールが煩わしい）
       });
       //   セットを足す＝直前のセットを複製（設計78：写した値は消さなければ保存される）
       var addBtn = el('button', { type: 'button', class: 'k-addset', style: 'flex:1;min-width:0;width:auto;margin-top:0;', text: '＋ セット', 'aria-label': 'セットを足す（前のセットを複製）', onclick: function () {
@@ -6348,6 +6661,27 @@
       }
       blk.appendChild(el('div', { class: 'k-addrow', style: 'display:flex;align-items:stretch;gap:8px;margin-top:4px;' }, [addBtn, rs]));
       return placed;
+    }
+    //   ---- 設計93 案1：前回の列。同じ名前の種目が前の回に2つ（ord が2つ）なら、今の回でその名前が何番目か（j）と同じ段
+    //     返す値：{ st: 'ok'|'none'|'loading'|'fail', sets: [セット]|null }。★読めない・読み込み中を「無い（—）」と言わない（§0）
+    function prevSetsFor(it) {
+      var p = prevOfExercise(sessions, it.exercise, D.sessionDate);
+      if (!p) { var pw = prevWin[D.sessionDate]; return { st: pw === 'loading' ? 'loading' : pw === 'fail' ? 'fail' : 'none', sets: null }; }
+      var bySet = function (a, b) { return a.set_no - b.set_no; };
+      if (p.groups) {
+        var j = 0, k = D.items.indexOf(it);
+        for (var q = 0; q < k; q++) if (D.items[q].exercise === it.exercise) j++;
+        var g = p.groups[j];
+        return { st: 'ok', sets: g ? g.sets.slice().sort(bySet) : [] };
+      }
+      return { st: 'ok', sets: p.sets.slice().sort(bySet) };
+    }
+    function prevCell(pv, si) {
+      if (pv.st === 'loading') return '…';
+      if (pv.st === 'fail') return '?';
+      var x = pv.sets ? pv.sets[si] : null;
+      if (!x) return '—';
+      return (isBw(x.weight_kg) ? '自重' : String(Number(x.weight_kg))) + '×' + x.reps;
     }
     //   ---- 設計38：補助・無理やり・ドロップ（設計78：実施（数字なし）・全部✓ の印はやめた）
     function hasExt(s) { return String(s.assist == null ? '' : s.assist).trim() !== '' || s.forced === true || (Array.isArray(s.drops) && s.drops.length > 0); }
@@ -6372,7 +6706,7 @@
       if (!(extOk() || hasExt(s))) return null;
       var n = si + 1;
       var ai = numInput(s.assist == null ? '' : s.assist, '回', n + 'セット目の補助の回数', function (v) { s.assist = v; if (!v) delete s.assist; });
-      ai.onchange = function () { draw(); };
+      ai.onchange = function () { draw(); }; ai._kpObj = s; ai._kpF = 'a';
       var fz = el('button', { type: 'button', class: 'k-rtg', 'aria-pressed': s.forced === true ? 'true' : 'false', 'aria-label': n + 'セット目を無理やりにする', text: '無理やり', onclick: function () {
         if (s.forced === true) delete s.forced; else s.forced = true; save(); draw();
       } });
@@ -6381,9 +6715,9 @@
       var box = el('div', { class: 'k-extpanel', style: 'margin-top:8px;' }, [row]);
       (Array.isArray(s.drops) ? s.drops : []).forEach(function (d, k) {
         var lb = n + 'セット目のドロップ' + (k + 1) + '段目の';
-        var wi = numInput(d.w, 'kg', lb + '重量', function (v) { d.w = v; }); wi.onchange = function () { draw(); };
-        var ri = numInput(d.r, '回', lb + '回数', function (v) { d.r = v; }); ri.onchange = function () { draw(); };
-        var dai = numInput(d.assist == null ? '' : d.assist, '回', lb + '補助', function (v) { d.assist = v; if (!v) delete d.assist; }); dai.setAttribute('placeholder', '補助'); dai.onchange = function () { draw(); };
+        var wi = numInput(d.w, 'kg', lb + '重量', function (v) { d.w = v; }); wi.onchange = function () { draw(); }; wi._kpObj = d; wi._kpF = 'w';
+        var ri = numInput(d.r, '回', lb + '回数', function (v) { d.r = v; }); ri.onchange = function () { draw(); }; ri._kpObj = d; ri._kpF = 'r';
+        var dai = numInput(d.assist == null ? '' : d.assist, '回', lb + '補助', function (v) { d.assist = v; if (!v) delete d.assist; }); dai.setAttribute('placeholder', '補助'); dai.onchange = function () { draw(); }; dai._kpObj = d; dai._kpF = 'a';
         box.appendChild(el('div', { class: 'k-setrow k-droprow' }, [el('span', { style: 'color:var(--k-sub);text-align:center;', text: '→' }), wi, ri, dai,
           el('button', { type: 'button', 'aria-label': lb.replace(/の$/, '') + 'を消す', style: 'min-width:44px;min-height:44px;border:none;background:transparent;color:var(--k-warn);font-size:16px;', text: '×', onclick: function () {
             s.drops.splice(k, 1); if (!s.drops.length) delete s.drops; save(); draw();

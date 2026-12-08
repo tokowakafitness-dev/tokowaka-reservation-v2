@@ -134,7 +134,7 @@ const w = await openTr(KARTE);
   ok('3-1 ★すべて＝全身の行＋直近の回（' + mdOf(D) + '）の種目。並びは行った日数→最後の日→名前', JSON.stringify(names) === JSON.stringify(['*body', 'スクワット', 'プランク', 'ベンチプレス', 'レッグカール', EVIL + '謎', '腕立て伏せ']), JSON.stringify(names));
   ok('3-2 見出し「全身（その日の総挙上量）」「直近の回（m/d）の種目」', EH(w).textContent.includes('全身（その日の総挙上量）') && EH(w).textContent.includes('直近の回（' + mdOf(D) + '）の種目'));
   const body = row(w, '*body');
-  ok('3-3 ★全身の合計＝自重・実施のみを除く vol の和（' + mdOf(D) + '：780+700+450+100＝2.0t・' + mdOf(C) + '：0.45t）・最大 2.0t', body.textContent.includes('2.0t') && body.textContent.includes('最大 2.0t（' + mdOf(D) + '）') && body.querySelectorAll('circle.mk-ehpt').length === 4, body.textContent);
+  ok('3-3 ★全身の合計＝自重・実施のみを除く vol の和（' + mdOf(D) + '：780+700+450+100＝2.0t・' + mdOf(C) + '：450kg）・最大 2.0t・単位「総挙上量・合計」', body.textContent.includes('2.0t') && body.querySelector('.mk-ehunit').textContent === '総挙上量・合計' && body.textContent.includes('最大 2.0t（' + mdOf(D) + '）') && body.querySelectorAll('circle.mk-ehpt').length === 4, body.textContent);
   const sq = row(w, 'スクワット');
   ok('3-4 最大重量：最新「65×6」・自己ベスト 70×5（B）・単位 kg', sq.textContent.includes('65×6') && sq.textContent.includes('自己ベスト 70×5（' + mdOf(B) + '）') && sq.querySelector('.mk-ehunit').textContent === 'kg', sq.textContent);
   ok('3-5 ★自己ベストの日に★（点の代わり）・線は実線', !!sq.querySelector('.mk-ehstarpt[data-d="' + B + '"]') && !sq.querySelector('circle[data-d="' + B + '"]') && !sq.querySelector('polyline').hasAttribute('stroke-dasharray'));
@@ -172,7 +172,7 @@ const w = await openTr(KARTE);
 {
   await click(btnOf(w, '.mk-ehmseg .mk-pill', '総挙上量'));
   const sq = row(w, 'スクワット');
-  ok('5-1 総挙上量：t（1t 未満は小数2桁「0.78t」・以上は1桁「1.4t」）・単位「t・合計」・実線', sq.querySelector('.mk-bhhv').textContent.includes('0.78t') && [...sq.querySelectorAll('.mk-ehlab')].some((t) => t.textContent === '1.4t' || t.textContent === '1.1t') && sq.querySelector('.mk-ehunit').textContent === 't・合計' && !sq.querySelector('polyline').hasAttribute('stroke-dasharray'), sq.textContent);
+  ok('5-1 総挙上量：1,000kg 未満は kg の整数「780kg」・以上は t の小数1桁「1.4t」・単位「総挙上量」・実線', sq.querySelector('.mk-bhhv').textContent.includes('780kg') && [...sq.querySelectorAll('.mk-ehlab')].some((t) => t.textContent === '1.4t' || t.textContent === '1.1t') && sq.querySelector('.mk-ehunit').textContent === '総挙上量' && !sq.querySelector('polyline').hasAttribute('stroke-dasharray'), sq.textContent);
   const chips = [...EH(w).querySelectorAll('.mk-ehpart')].map((b) => b.textContent);
   ok('5-2 ★部位のチップ：すべて＋期間に行った部位だけ（固定の順・共有の一覧→固定の表→名前の推定）', JSON.stringify(chips) === JSON.stringify(['すべて', '胸', '脚・尻', '腕', '体幹']), JSON.stringify(chips));
   await click(btnOf(w, '.mk-ehpart', '脚・尻'));
@@ -266,6 +266,18 @@ const w = await openTr(KARTE);
     ok('9-2 ' + lang + '：値の切り替えと部位の表示名', [a, b, c, legs].every((x) => t0.includes(x)) && !t0.includes('最大重量') === (lang === 'en'), t0.slice(0, 200));
     await click(btnOf(wl, '.mk-ehmseg .mk-pill', b));
     ok('9-3 ★' + lang + '：推定の値に「' + est.replace('78', '') + '」', row(wl, 'スクワット').querySelector('.mk-bhhv').textContent.includes(est), row(wl, 'スクワット').textContent);
+  }
+}
+
+// ---------------------------------------------------------------- 6-x 総挙上量の書式の境目（本番の _mkEhT をそのまま取り出す・2026-12-08）
+{
+  const m = HTML.match(/function _mkEhT\(kg\)\{[^\n]*\}/);
+  ok('6-x _mkEhT が本番の index.html にある', !!m);
+  if (m) {
+    const f = new Function(m[0] + '; return _mkEhT;')();
+    [[310, '310kg'], [999, '999kg'], [999.6, '1.0t'], [1000, '1.0t'], [5840, '5.8t'], [450, '450kg'], [0.3, '<1kg']].forEach(([v, want]) => ok('6-x ★' + v + 'kg → ' + want, f(v) === want, f(v)));
+    const km = KSRC.match(/function ehT\(kg\) \{[^\n]*\}/), g = km && new Function(km[0] + '; return ehT;')();
+    ok('6-x ★トレーナー側 ehT と同じ書式（境目の前後で一致）', !!g && [0, 1, 310, 999, 999.5, 1000, 1049, 1050, 5840, 99999].every((v) => f(v) === g(v)));
   }
 }
 

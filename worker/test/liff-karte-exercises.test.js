@@ -433,11 +433,11 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const t0 = R(w).textContent;
-  ok('B2-1 ★見る側：前回・日別・自己ベストで 0 は「自重」', t0.includes('自重 × 12・10') && t0.includes('自重 × 8・5kg × 6') && !t0.includes('0kg'), t0.slice(0, 400));
+  ok('B2-1 ★見る側：前回・日別・自己ベストで 0 は「自重」', t0.includes('自重 × 12・10') && t0.includes('自重 × 8・5kg × 6') && !/(^|[^0-9.])0kg/.test(t0), t0.slice(0, 400));   // 0kg の前が数字なら総挙上量（30kg 等・2026-12-08）
   btn(R(w), '＋ 今日の記録').click(); await settle();
   await addByName(w, R(w), 'ディップス', settle);   // 設計80：押したら足す
   const win = R(w).querySelector('input[aria-label="1セット目の重量"]');
-  ok('B2-2 ★記録の画面：前回が自重なら重量は空・placeholder「自重なら空のまま」・前回の表示は「自重」', win.value === '' && win.getAttribute('placeholder') === '自重なら空のまま' && R(w).textContent.includes('前回 11/1：自重 × 12・10'), win.value + ' / ' + R(w).textContent.slice(0, 300));
+  ok('B2-2 ★記録の画面：前回が自重なら重量は空・placeholder「自重は空」（設計93：自前のキーパッドの欄）・前回の表示は「自重」', win.value === '' && win.getAttribute('placeholder') === '自重は空' && R(w).textContent.includes('前回 11/1：自重 × 12・10'), win.value + ' / ' + R(w).textContent.slice(0, 300));
   ok('B2-3 ★重量が空でも回数があれば赤枠（保存されない）にしない', !R(w).querySelector('div[style*="#fff7f4"]'));
   btn(R(w), '保存する').click(); await settle();
   const tr = sent.filter((x) => x.action === 'k_addTraining');

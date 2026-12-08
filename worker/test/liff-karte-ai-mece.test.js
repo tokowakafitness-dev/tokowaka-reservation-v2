@@ -131,6 +131,10 @@ const flowOf = (w) => (R(w).querySelector('.k-rvfield[data-field="flow"]') || {}
   ok('M1-7 ★置く先のセットが無い種目（プランク）のメモは捨てずに社内メモへ「種目名：」', memo.split('\n').includes('プランク：架空：体幹を意識'));
   ok('M1-8 片方にしか無い社内の欄の事実は残る（状態・指導・ヒアリング・次回）', ['状態：架空：少し疲れ気味', '架空：呼吸を止めない', 'ヒアリング：架空：最近は歩く量が増えた', '次回やること：架空：脚の日にする'].every((x) => memo.split('\n').includes(x)), JSON.stringify(memo));
   openEx(w, 'ベンチプレス');   // 設計81：種目のページを開いて確かめる
+  //   設計93：メモは ✎ の中（書いてあれば点）＝点を確かめてから ✎ で開く
+  const pen0 = R(w).querySelector('.k-expage button[aria-label^="1セット目のメモ"]');
+  ok('M1-9a ★設計93：メモが入ったセットの ✎ に点（閉じたまま）', !!pen0 && pen0.classList.contains('k-hasnote') && pen0.getAttribute('aria-label') === '1セット目のメモ（メモあり）' && !R(w).querySelector('.k-expage input[data-memo$=":0"]'));
+  pen0.click(); await settle();
   const mi = R(w).querySelector('.k-expage input[data-memo$=":0"]');
   ok('M1-9 記録の画面のベンチプレス1セット目の ✎ の欄にメモが出ている', !!mi && mi.value === '架空：肘を張りすぎない');
   //   全部✓ → 保存：セットのメモが payload に乗る
