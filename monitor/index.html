@@ -310,6 +310,16 @@ var SS_ID    = '194QWRg0qsrnal_sa-LeVcmozjsPJE9ClWGNgOjqqnxI';
 var SS_URL   = 'https://docs.google.com/spreadsheets/d/'+SS_ID+'/gviz/tq?tqx=out:csv&sheet=slots';
 var DAY      = ['日','月','火','水','木','金','土'];
 var H_START  = 8, H_END = 23, SESSION = 60, INTERVAL = 30;
+// 設計92：体験を見せる終了＝開始＋75分（2026-12-08 オーナー決定）。★表示だけ：送る startISO/endISO・枠には使わない。
+//   開始が "H:MM"/"HH:MM" でない・日をまたぐときは枠の endTime のまま
+var TRIAL_SHOWN_MIN = 60;
+function shownEnd(d) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String((d && d.startTime) || ''));
+  if (!m || +m[1] > 23 || +m[2] > 59) return d ? d.endTime : '';
+  var t = (+m[1]) * 60 + (+m[2]) + TRIAL_SHOWN_MIN;
+  if (t >= 24 * 60) return d.endTime;
+  return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2);
+}
 
 var allSlots   = [];
 var selSlot    = null;
@@ -593,7 +603,7 @@ function pickSlot(idx) {
   selSlot = allSlots[idx];
   renderGrid();
   var d = selSlot;
-  var mainTxt = d.date+'（'+d.dayOfWeek+'）　'+d.startTime+' 〜 '+d.endTime;
+  var mainTxt = d.date+'（'+d.dayOfWeek+'）　'+d.startTime+' 〜 '+shownEnd(d);
   document.getElementById('selBannerMain').textContent = mainTxt;
   document.getElementById('scMain').textContent = mainTxt;
   document.getElementById('selBanner').classList.add('on');
@@ -659,7 +669,7 @@ function doSubmit() {
         document.getElementById('heroArea').style.display = 'none';
         document.getElementById('stepsArea').style.display = 'none';
         document.getElementById('selBanner').classList.remove('on');
-        document.getElementById('dDate').textContent = selSlot.date+'　'+selSlot.startTime+'〜'+selSlot.endTime;
+        document.getElementById('dDate').textContent = selSlot.date+'　'+selSlot.startTime+'〜'+shownEnd(selSlot);
         document.getElementById('doneWrap').classList.add('on');
         setStep(3);
         window.scrollTo({top:0,behavior:'smooth'});

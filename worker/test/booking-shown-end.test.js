@@ -2,10 +2,10 @@
 //   実行: node worker/test/booking-shown-end.test.js
 //
 //   ① 表示の関数（GAS _lbShownEndMs・LIFF shownEnd）
-//   ② 予約確定の通知（_lbNotifyReservation を本物のまま）：お客様・トレーナー・振替＝13:55／体験＝今のまま／配線（体験の判定は押さえる時間と同じ）
-//   ③ 予約変更（changeReservationLine を本物のまま）：お客様・トレーナー＝13:55／体験の契約＝14:30 のまま／新しい予約に渡す契約種別は今のまま
-//   ④ 前日リマインド（sendLineReminders を本物のまま）：お客様・トレーナーの集約＝13:55／体験の契約＝14:00 のまま／契約が読めなくても送る
-//   ⑤ スタッフグループの体験予約の通知（コード.js）：体験は変えない＝押さえる90分の終了のまま
+//   ② 予約確定の通知（_lbNotifyReservation を本物のまま）：お客様・トレーナー・振替＝13:55／体験＝開始＋75分（設計92）／配線（体験の判定は押さえる時間と同じ）
+//   ③ 予約変更（changeReservationLine を本物のまま）：お客様・トレーナー＝13:55／体験の契約＝14:15（設計92）／新しい予約に渡す契約種別は今のまま
+//   ④ 前日リマインド（sendLineReminders を本物のまま）：お客様・トレーナーの集約＝13:55／体験の契約＝開始＋75分（設計92）／契約が読めなくても送る
+//   ⑤ スタッフグループの体験予約の通知（コード.js）：開始＋75分（設計92）・モニターは60分・分数が読めなければ押さえる終了のまま
 //   ⑥ 押さえる時間は変えない：カレンダーの予定・台帳・重なり判定に表示の終了を流さない
 //   ⑦ LIFF（本番の liff/index.html を jsdom で）：開始時刻の選択・確認・完了・照合で入っていた＝〜13:55・送る中身は今と同じ
 //   ★値は架空（個人情報を書かない）
@@ -43,15 +43,19 @@ function fmt(d, tz, f) {
   const Y = j.getUTCFullYear(), M = j.getUTCMonth() + 1, D = j.getUTCDate(), h = j.getUTCHours(), mi = j.getUTCMinutes();
   return f.replace('yyyy', Y).replace('MM', p(M)).replace('dd', p(D)).replace('HH', p(h)).replace('mm', p(mi)).replace('M/d', M + '/' + D);
 }
-const SET = { TIMEZONE: 'Asia/Tokyo', SESSION_MINUTES: 60, TRIAL_SESSION_MINUTES: 90, GYM_NAME: 'ジム' };
+const SET = { TIMEZONE: 'Asia/Tokyo', SESSION_MINUTES: 60, TRIAL_SESSION_MINUTES: 90, TRIAL_SHOWN_MINUTES: 75, GYM_NAME: 'ジム' };
 
 // ================= ① =================
 console.log('=== ① 表示の関数 ===');
 {
-  const c = { Number, isFinite }; vm.createContext(c); vm.runInContext(SHOWN, c);
+  const c = { Number, isFinite, SETTINGS: SET }; vm.createContext(c); vm.runInContext(SHOWN, c);
   const s = new Date(2026, 11, 7, 13).getTime();
   ok('①-1 60分の終了 → 55分', c._lbShownEndMs(s + 3600000, false) === s + 55 * 60000);
-  ok('①-2 体験は今のまま', c._lbShownEndMs(s + 90 * 60000, true) === s + 90 * 60000);
+  ok('①-2 体験は開始＋75分（設計92）', c._lbShownEndMs(s + 90 * 60000, true, s) === s + 75 * 60000);
+  ok('①-2b 体験で開始が無い・数でないときは押さえる終了のまま', c._lbShownEndMs(s + 90 * 60000, true) === s + 90 * 60000 && c._lbShownEndMs(s + 90 * 60000, true, NaN) === s + 90 * 60000);
+  const c2 = { Number, isFinite }; vm.createContext(c2); vm.runInContext(SHOWN, c2);
+  const c3 = { Number, isFinite, SETTINGS: { TRIAL_SHOWN_MINUTES: '75' } }; vm.createContext(c3); vm.runInContext(SHOWN, c3);
+  ok('①-2c 分数が読めない（SETTINGS が無い・数でない）ときは押さえる終了のまま', c2._lbShownEndMs(s + 90 * 60000, true, s) === s + 90 * 60000 && c3._lbShownEndMs(s + 90 * 60000, true, s) === s + 90 * 60000);
   ok('①-3 数でなければそのまま', c._lbShownEndMs(undefined, false) === undefined && Number.isNaN(c._lbShownEndMs(NaN, false)));
   const liffFn = HTML.match(/\n  var SHOWN_END_TRIM_MIN = 5;\n  function shownEnd\(hhmm\)\{[\s\S]*?\n  \}/);
   ok('①-4 LIFF の shownEnd がある', !!liffFn);
@@ -86,7 +90,7 @@ function notifyWorld() {
   ok('②-3 振替も 13:55（お客様・トレーナー）', b.sent.length === 2 && b.sent.every((x) => /13:00〜13:55/.test(x.text)), JSON.stringify(b.sent));
   const c = notifyWorld();
   c.ctx._lbNotifyReservation('U' + 'c'.repeat(32), tr, st, en90, 'テスト 太郎', 'line', 'C1', 'R1', true);
-  ok('②-4 ★体験の契約は今のまま（押さえる90分の終了 14:30）', c.sent.length === 2 && c.sent.every((x) => /13:00〜14:30/.test(x.text)), JSON.stringify(c.sent));
+  ok('②-4 ★体験の契約は開始＋75分（14:15・設計92）', c.sent.length === 2 && c.sent.every((x) => /13:00〜14:15/.test(x.text)), JSON.stringify(c.sent));
   const d = notifyWorld();
   d.ctx._lbNotifyReservation('U' + 'c'.repeat(32), tr, st, en60, 'テスト 太郎', 'line', 'C1', 'R1');
   ok('②-5 体験の印が無い呼び方は −5分', d.sent.every((x) => /13:55/.test(x.text)));
@@ -149,7 +153,7 @@ function changeWorld(ctype) {
   ok('③-3 新しい予約は今と同じ開始・契約種別で作る（表示の終了を渡さない）', w.log.core[0].body.startISO === newISO && w.log.core[0].ci.contractType === '通常' && !('endISO' in w.log.core[0].body));
   const t = changeWorld('体験');
   t.ctx.changeReservationLine('U' + 't'.repeat(32), 'R1', newISO);
-  ok('③-4 ★体験の契約は今のまま（〜14:30・お客様もトレーナーも）', t.log.push.filter((x) => /change_/.test(x.kind)).length === 2 && t.log.push.filter((x) => /change_/.test(x.kind)).every((x) => /13:00〜14:30/.test(x.text)), JSON.stringify(t.log.push));
+  ok('③-4 ★体験の契約は開始＋75分（〜14:15・お客様もトレーナーも・設計92）', t.log.push.filter((x) => /change_/.test(x.kind)).length === 2 && t.log.push.filter((x) => /change_/.test(x.kind)).every((x) => /13:00〜14:15/.test(x.text)), JSON.stringify(t.log.push));
   ok('③-5 体験の契約は新しい予約にも体験のまま渡る', t.log.core[0].ci.contractType === '体験');
 }
 
@@ -179,8 +183,8 @@ function remWorld(rows, ctypeOf) {
   const cus = w.pushes.filter((x) => x.kind === 'reminder_customer'), trn = w.pushes.find((x) => x.kind === 'reminder_trainer');
   ok('④-0 2件とも送る', r.sent === 2 && cus.length === 2, JSON.stringify(r));
   ok('④-1 お客様：13:00〜13:55', /13:00〜13:55/.test(cus[0].text), cus[0] && cus[0].text);
-  ok('④-2 ★体験の契約のお客様は今のまま（15:00〜16:00）', /15:00〜16:00/.test(cus[1].text), cus[1] && cus[1].text);
-  ok('④-3 トレーナーの集約：13:00〜13:55 と 15:00〜16:00', trn && /1\. 13:00〜13:55/.test(trn.text) && /2\. 15:00〜16:00/.test(trn.text), trn && trn.text);
+  ok('④-2 ★体験の契約のお客様は開始＋75分（15:00〜16:15・設計92）', /15:00〜16:15/.test(cus[1].text), cus[1] && cus[1].text);
+  ok('④-3 トレーナーの集約：13:00〜13:55 と 15:00〜16:15', trn && /1\. 13:00〜13:55/.test(trn.text) && /2\. 15:00〜16:15/.test(trn.text), trn && trn.text);
   const e = remWorld([row(tm, 'テスト 太郎')], () => { throw new Error('契約が読めない'); });
   const re = e.ctx.sendLineReminders();
   ok('④-4 ★契約が読めなくてもリマインドは送る（体験でない側＝13:55）', re.sent === 1 && re.rowErrors.length === 0 && /13:00〜13:55/.test(e.pushes[0].text), JSON.stringify(re));
@@ -195,11 +199,17 @@ console.log('=== ⑤ スタッフグループの体験予約の通知 ===');
     UrlFetchApp: { fetch: (u, o) => { fetched.push(JSON.parse(o.payload)); return { getResponseCode: () => 200, getContentText: () => '' }; } },
     _lbNqOnFail: () => {}, _lbLogNotifyFail: () => {} };
   vm.createContext(ctx);
-  vm.runInContext(SHOWN + pluckFn(CODE, 'sendLineReservationNotice'), ctx);
+  vm.runInContext(SHOWN + pluckFn(CODE, 'sendLineReservationNotice') + pluckFn(CODE, 'isMonitor_') + pluckFn(CODE, 'trialShownMinutes_'), ctx);
   const st = new Date(2026, 11, 7, 13), en90 = new Date(st.getTime() + 90 * 60000);
-  try { ctx.sendLineReservationNotice({ customerName: 'テスト', customerPhone: '090-0000-0000' }, { name: '担当' }, st, en90); } catch (e) { /* 結果の記録の部品が無くても文は作られている */ }
-  const txt = fetched.length ? JSON.stringify(fetched[0]) : '';
-  ok('⑤-1 ★体験は変えない：押さえる90分の終了のまま（13:00〜14:30）', /13:00〜14:30/.test(txt) && !/14:25/.test(txt), txt.slice(0, 200));
+  const send = (p) => { fetched.length = 0; try { ctx.sendLineReservationNotice(Object.assign({ customerName: 'テスト', customerPhone: '090-0000-0000' }, p), { name: '担当' }, st, en90); } catch (e) { /* 結果の記録の部品が無くても文は作られている */ } return fetched.length ? JSON.stringify(fetched[0]) : ''; };
+  const txt = send({});
+  ok('⑤-1 ★体験は開始＋75分（13:00〜14:15・押さえる90分の終了ではない・設計92）', /13:00〜14:15/.test(txt) && !/14:30/.test(txt), txt.slice(0, 200));
+  const mon = send({ utmMedium: 'monitor' });
+  ok('⑤-2 モニターは60分（13:00〜14:00・時間割が60分）', /13:00〜14:00/.test(mon) && !/14:15/.test(mon), mon.slice(0, 200));
+  const save = SET.TRIAL_SHOWN_MINUTES; SET.TRIAL_SHOWN_MINUTES = undefined;
+  const unk = send({});
+  SET.TRIAL_SHOWN_MINUTES = save;
+  ok('⑤-3 分数が読めなければ今の表示（押さえる終了 14:30）', /13:00〜14:30/.test(unk), unk.slice(0, 200));
 }
 
 // ================= ⑥ =================
