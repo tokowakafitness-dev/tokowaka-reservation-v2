@@ -46,6 +46,14 @@ console.log('=== 招待の1画面（お客様） ===');
   ok('F1 日時・担当・入力欄・ボタン', /12\/9（水）14:00〜15:00/.test(doc.body.textContent) && doc.getElementById('triLast') && doc.getElementById('triFirst') && doc.getElementById('triPhone') && doc.querySelector('[data-tri="confirm"]'));
   ok('F2 友だちでなければ友だち追加を出す', /友だち追加/.test(doc.querySelector('[data-tri="friend"]').textContent));
   ok('F3 料金を書かない', !/円|無料|料金/.test(doc.body.textContent));
+  // 決定0258/0259：確定のボタンのすぐ上に1行とリンク（同意のチェックは付けない）
+  const pp = doc.querySelector('[data-tri="privacy"]');
+  ok('PP1 ★プライバシーポリシーの1行が［この日時で予約する］のすぐ上にある', pp && pp.nextElementSibling === doc.querySelector('[data-tri="confirm"]'), pp ? String(pp.nextElementSibling && pp.nextElementSibling.outerHTML).slice(0, 80) : '1行が無い');
+  ok('PP2 文はオーナー承認のとおり', pp && pp.textContent === 'ご入力いただいた情報は、プライバシーポリシーに従って取り扱います。', pp && pp.textContent);
+  const pa = pp && pp.querySelector('a');
+  ok('PP3 ★リンク先は本番のポリシー・新しいタブ', pa && pa.textContent === 'プライバシーポリシー' && pa.getAttribute('href') === 'https://tokowaka-gym.com/privacy-policy.html' && pa.getAttribute('target') === '_blank' && /noopener/.test(pa.getAttribute('rel') || ''), pa && pa.outerHTML);
+  ok('PP4 同意のチェックを足していない', !doc.querySelector('input[type="checkbox"]'));
+  ok('PP5 リンクの押す場所は 44px 以上', /\.tri-note a\{[^}]*min-height:44px/.test(SRC));
   doc.querySelector('[data-tri="confirm"]').click(); await settle();
   ok('F4 空のまま押すと「姓をご入力ください」・送らない', /姓をご入力ください/.test(doc.querySelector('[data-tri="err"]').textContent) && !calls.some((c) => c.action === 'line_trialInviteConfirm'));
   doc.getElementById('triLast').value = '甲野'; doc.getElementById('triFirst').value = '太郎'; doc.getElementById('triPhone').value = '090-0000-0000';
@@ -64,6 +72,23 @@ console.log('=== 招待の1画面（お客様） ===');
   const { w: w2, doc: d2 } = win({ reply: () => ({ success: true, state: 'member' }) });
   w2.TrialUI.openInvite(INV); await settle();
   ok('V2 会員は通常のご予約へ', /会員の方は通常のご予約/.test(d2.body.textContent) && !d2.getElementById('triLast'));
+}
+
+{
+  // LINE の中では外のブラウザで開く（LIFF の中で開くと戻れなくなる）
+  const { w, doc } = win({ reply: (p) => (p.action === 'line_trialInviteOpen' ? { success: true, state: 'open', startLabel: '12/9（水）14:00〜15:00' } : {}) });
+  w.eval('liff.isInClient = function(){ return true; }; liff.openWindow = function(o){ window.__opened = o; };');
+  w.TrialUI.openInvite(INV); await settle();
+  const a = doc.querySelector('[data-tri="privacy"] a');
+  const ev = new w.MouseEvent('click', { bubbles: true, cancelable: true });
+  a.dispatchEvent(ev);
+  ok('PP6 LINE の中では liff.openWindow（external）で開く', w.__opened && w.__opened.url === 'https://tokowaka-gym.com/privacy-policy.html' && w.__opened.external === true && ev.defaultPrevented, JSON.stringify(w.__opened));
+  const { w: w2, doc: d2 } = win({ reply: (p) => (p.action === 'line_trialInviteOpen' ? { success: true, state: 'open', startLabel: 'x' } : {}) });
+  w2.eval('liff.isInClient = function(){ return false; }; liff.openWindow = function(o){ window.__opened = o; };');
+  w2.TrialUI.openInvite(INV); await settle();
+  const ev2 = new w2.MouseEvent('click', { bubbles: true, cancelable: true });
+  d2.querySelector('[data-tri="privacy"] a').dispatchEvent(ev2);
+  ok('PP7 LINE の外（Web）ではふつうのリンクのまま', !w2.__opened && !ev2.defaultPrevented);
 }
 
 console.log('=== トレーナーの行 ===');
@@ -91,6 +116,20 @@ console.log('=== 招待URLを作る（枠を作るの画面） ===');
   const c = calls.find((x) => x.action === 'line_trialInviteCreate');
   ok('H3 作る：担当と日時を送る（名前は送らない）', c && c.trainerId === 'A' && c.startISO === '2026-12-09T14:00:00+09:00' && !('customerName' in c));
   ok('H4 URL と期限を出す・［コピー］', /12\/8（火）17:00 まで/.test(doc.body.textContent) && /inv=/.test(doc.querySelector('[data-tri="url"]').textContent) && /コピー/.test(doc.body.textContent));
+}
+
+{
+  // 3時間を切って招待を作れないときの案内は、実物のボタン名を指す
+  const alerts = [];
+  const { w, doc } = win({ reply: (p) => (p.action === 'line_trialHome' ? { success: true, invite: true, result: false, inviting: 0, results: 0 } : { success: false, code: 'TOO_LATE' }) });
+  w.alert = (m) => alerts.push(m);
+  w.TrialUI.entry(doc.getElementById('box')); await settle();
+  doc.body.insertAdjacentHTML('beforeend', '<div id="card"><select id="ahKind"><option value="体験">体験</option></select><input id="ahDate" value="2026-12-09"><input id="ahTime" value="14:00"><select id="ahTrainer"><option value="A">A</option></select></div><div id="bar"></div>');
+  w.TrialUI.holdAddon(doc.getElementById('card'), doc.getElementById('bar'));
+  doc.querySelector('[data-tri="invite-make"]').click(); await settle();
+  const label = (HTML.match(/submit\.className='btn'; submit\.textContent='([^']+)'/) || [])[1];
+  ok('H5 ★作れないとき（TOO_LATE）の案内が、枠を作るの実物のボタン名を指す', label === 'この内容で予約枠を作る' && alerts.length === 1 && alerts[0].includes('［' + label + '］'), JSON.stringify({ label, alerts }));
+  ok('H6 無いボタン名［お名前で押さえる］を出さない', !/お名前で押さえる/.test(SRC));
 }
 
 console.log('=== 結果の入力（最大3タップ） ===');
@@ -124,6 +163,7 @@ console.log('=== 押す場所・配線 ===');
   ok('P1 押す場所は 44px 以上', /\.tri-main\{[^}]*min-height:52px/.test(SRC) && /\.tri-seg button\{[^}]*min-height:48px/.test(SRC) && /\.tri-chips button\{[^}]*min-height:44px/.test(SRC) && /\.tri-back\{[^}]*min-height:44px/.test(SRC));
   ok('P2 名前は textContent で入れる（innerHTML に値を入れない）', !/innerHTML\s*=\s*[^'"]/.test(SRC.replace(/innerHTML = ''/g, '')));
   ok('P3 index.html：trial.js を読む', /<script src="trial\.js\?v=[^"]+"><\/script>/.test(HTML));
+  ok('P3b index.html の trial.js?v= が trial.js の版の印と同じ（古いものが端末に残らない）', (HTML.match(/trial\.js\?v=([^"]+)"/) || [])[1] === (SRC.match(/TRIAL_UI_BUILD = '([^']+)'/) || [])[1]);
   ok('P4 index.html：起動で ?inv= を先に見る（会員・トレーナーの起動より前）', /if \(window\.TrialUI && TrialUI\.invParam\(\)\) \{ TrialUI\.openInvite\(TrialUI\.invParam\(\)\); return; \}[\s\S]{0,1500}return fetchBoot\(\);/.test(HTML));
   ok('P5 index.html：一覧に行・枠を作るに［招待URLを作る］', /if \(window\.TrialUI\) TrialUI\.entry\(box\);/.test(HTML) && /if \(window\.TrialUI\) TrialUI\.holdAddon\(d, holdBar\);/.test(HTML));
 }
