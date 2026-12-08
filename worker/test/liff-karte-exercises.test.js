@@ -433,7 +433,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   });
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const t0 = R(w).textContent;
-  ok('B2-1 ★見る側：前回・日別・自己ベストで 0 は「自重」', t0.includes('自重 × 12・10') && t0.includes('自重 × 8・5kg × 6') && !t0.includes('0kg'), t0.slice(0, 400));
+  ok('B2-1 ★見る側：前回・日別・自己ベストで 0 は「自重」', t0.includes('自重 × 12・10') && t0.includes('自重 × 8・5kg × 6') && !/(^|[^0-9.])0kg/.test(t0), t0.slice(0, 400));   // 0kg の前が数字なら総挙上量（30kg 等・2026-12-08）
   btn(R(w), '＋ 今日の記録').click(); await settle();
   await addByName(w, R(w), 'ディップス', settle);   // 設計80：押したら足す
   const win = R(w).querySelector('input[aria-label="1セット目の重量"]');
