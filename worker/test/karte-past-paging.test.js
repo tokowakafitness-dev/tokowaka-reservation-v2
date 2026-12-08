@@ -133,7 +133,7 @@ env.KARTE_TRAINING_EXT = 'on';
 env.KARTE_TRAINING_EDIT = 'on';
 d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, created_at, updated_at) VALUES
   ('P1', '見本会員五', NULL, 't1', 1, 1), ('P2', '見本会員六', NULL, 't1', 1, 1), ('P3', '見本会員七', NULL, 't1', 1, 1),
-  ('P4', '見本会員八', NULL, 't1', 1, 1), ('P5', '見本会員九', NULL, 't1', 1, 1), ('P6', '見本会員十', NULL, 't1', 1, 1), ('P7', '見本会員十一', NULL, 't1', 1, 1)`);
+  ('P4', '見本会員八', NULL, 't1', 1, 1), ('P5', '見本会員九', NULL, 't1', 1, 1), ('P6', '見本会員十', NULL, 't1', 1, 1), ('P7', '見本会員十一', NULL, 't1', 1, 1), ('P9', '見本会員十三', NULL, 't1', 1, 1)`);
 fresh();
 //   直接入れる（API の上限・回数制限を通さず、並びの境の形を作るため）。sets：[[種目, 重さ, 回数], …]
 let seq = 0;
@@ -331,6 +331,40 @@ const outWin = (n) => dayOffset(-(100 + n));  // 100日より前は必ず境界�
   const v1 = a7.seriesAll.filter((x) => x.d === dayOffset(-1))[0];
   ok('P13 ★打ち切りが同じ日の途中に来る → その日（-2）は丸ごと外れ、含めた日（-1）は全セットから（80）', a7.agg.series === 'truncated' && a7.seriesFrom === dayOffset(-1)
      && !a7.seriesAll.some((x) => x.d === dayOffset(-2)) && v1 && v1.e1rm === 80, JSON.stringify(a7.seriesAll));
+}
+
+// ================= P18 設計90 種目の推移の点に w・r・vol・数字の無い種目の日（doneAll） =================
+{
+  clearRate();
+  //   同じ日に2回（同じ日の点は全 session から）・同じ重さ×回数の3セット（DISTINCT で潰れない）・無理やり・補助・ドロップ・13回以上・自重・数字の無い種目
+  await add('U_t1', 'P9', dayOffset(-5), [
+    { exercise: 'ベンチプレス', sets: [{ weight: 60, reps: 10 }, { weight: 60, reps: 10 }, { weight: 60, reps: 10 }, { weight: 80, reps: 3, forced: true }] },
+    { exercise: 'レッグプレス', sets: [{ weight: 100, reps: 15 }, { weight: 100, reps: 15, assist: 3 }] },
+    { exercise: 'チェストプレス', sets: [{ weight: 40, reps: 10, drops: [{ weight: 30, reps: 8 }] }] },
+    { exercise: '懸垂', sets: [{ weight: 0, reps: 5 }, { weight: 0, reps: 7 }] },
+    { exercise: 'プランク', sets: [], doneOnly: true }]);
+  await add('U_t1', 'P9', dayOffset(-5), [
+    { exercise: 'ベンチプレス', sets: [{ weight: 62.5, reps: 8 }, { weight: 62.5, reps: 9 }] },
+    { exercise: 'プランク', sets: [], doneOnly: true }]);
+  const a = await call('U_t2', 'k_trainingAll', { customerId: 'P9' });
+  const pt = (ex) => (a.seriesAll || []).filter((x) => x.exercise === ex && x.d === dayOffset(-5));
+  const bp = pt('ベンチプレス'), lp = pt('レッグプレス'), cp = pt('チェストプレス'), pu = pt('懸垂');
+  ok('P18 ★同じ日の2回は1点・w/r は重さ最大→回数最大（62.5×9）・無理やり（80）は入らない', bp.length === 1 && bp[0].w === 62.5 && bp[0].r === 9, JSON.stringify(bp));
+  ok('P18 ★総挙上量は同じ重さ×回数の3セットを潰さない（60×10×3＋62.5×17＝2862.5）・無理やりを除く', bp[0] && bp[0].vol === 2862.5, JSON.stringify(bp));
+  ok('P18 e1rm はその日の最大（今と同じ・62.5×9＝81.3）', bp[0] && bp[0].e1rm === 81.3, JSON.stringify(bp));
+  ok('P18 ★13回以上だけの日も点（e1rm:null・w/r/vol は入る）・補助は自分の回数（100×15×2＝3000）', lp.length === 1 && lp[0].e1rm === null && lp[0].w === 100 && lp[0].r === 15 && lp[0].vol === 3000, JSON.stringify(lp));
+  ok('P18 ★ドロップの段は入らない（40×10＝400）', cp.length === 1 && cp[0].vol === 400 && cp[0].w === 40, JSON.stringify(cp));
+  ok('P18 自重は w=0・r は最大回数・vol=0', pu.length === 1 && pu[0].w === 0 && pu[0].r === 7 && pu[0].vol === 0, JSON.stringify(pu));
+  ok('P18 ★数字の無い種目の日は doneAll（日×種目で1つ）・seriesAll には入らない・agg.done=ok', a.agg.done === 'ok' && Array.isArray(a.doneAll) && a.doneAll.length === 1
+     && a.doneAll[0].d === dayOffset(-5) && a.doneAll[0].exercise === 'プランク' && !pt('プランク').length, JSON.stringify(a.doneAll));
+  env._failRe = /done_only = 1 AND s.session_date/;
+  const f = await call('U_t2', 'k_trainingAll', { customerId: 'P9' });
+  env._failRe = null;
+  ok('P18 ★doneAll の読みが失敗：null・agg.done=unavailable（空配列にしない）・推移は返る', f.status === 200 && f.doneAll === null && f.agg.done === 'unavailable' && Array.isArray(f.seriesAll), JSON.stringify(f.agg));
+  env._failRe = /SELECT session_date FROM karte_tr_sessions WHERE customer_id/;
+  const g = await call('U_t2', 'k_trainingAll', { customerId: 'P9' });
+  env._failRe = null;
+  ok('P18 推移が読めなければ doneAll も null（範囲が決まらない）', g.seriesAll === null && g.doneAll === null && g.agg.done === 'unavailable', JSON.stringify(g.agg));
 }
 
 // ================= P14 1件の読み直し：置き換わった版をたどる・消えた・たどれない（I95） =================

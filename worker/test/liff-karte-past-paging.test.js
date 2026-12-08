@@ -74,15 +74,25 @@ async function openTab(w) { w.KarteUI.open('C1', NAME, 'training'); await settle
 const dayRows = (w) => [...R(w).querySelectorAll('.k-daycard .k-dayrow')].map((r) => r.textContent.split('(')[0]);
 const oldRows = (w) => [...R(w).querySelectorAll('.k-oldcard .k-dayrow:not(.k-oldtoggle)')].map((r) => r.textContent.split('(')[0]);
 const oldToggle = (w) => R(w).querySelector('.k-oldcard .k-oldtoggle');
-async function pick(w, ex) { const b = [...R(w).querySelectorAll('.k-pill')].find((x) => x.textContent === ex); if (b) { b.click(); await settle(); } return !!b; }
-const bestText = (w) => { const b = R(w).querySelector('.k-trbest'); return b ? b.textContent : ''; };
+//   設計90：種目ごとの推移は1行1種目。部位のチップを順に押してその種目の行を探し、畳んでいれば開く
+let picked = null;
+async function pick(w, ex) {
+  picked = ex;
+  const row = () => [...R(w).querySelectorAll('.k-eh .k-bhrow')].find((x) => x.getAttribute('data-ex') === ex);
+  for (const c of [...R(w).querySelectorAll('.k-eh .k-ehpart')].map((x) => x.textContent)) {
+    const b = [...R(w).querySelectorAll('.k-eh .k-ehpart')].find((x) => x.textContent === c); b.click(); await settle();
+    const r = row(); if (r) { if (r.classList.contains('shut')) { r.querySelector('button.k-bhlab').click(); await settle(); } return true; }
+  }
+  return false;
+}
+const bestText = (w) => { const r = [...R(w).querySelectorAll('.k-eh .k-bhrow')].find((x) => x.getAttribute('data-ex') === picked); const b = r && r.querySelector('.k-trbest'); return b ? b.textContent : ''; };
 
 // ================= L1 古い Worker（集計・more の鍵が無い）：読んだ回の中で計算し「直近◯回の中」・同点は早い日（I66・I94） =================
 {
   const { w, sent } = boot(first());
   await openTab(w);
   await pick(w, 'スクワット');
-  ok('L1 ★古い Worker は読んだ回の中で計算し「直近3回の中」と書く（全期間と言わない）・同点（60×8）は早い日 11/10', bestText(w) === '自己ベスト 60kg × 8（11/10・直近3回の中）', bestText(w));
+  ok('L1 ★古い Worker は読んだ回の中で計算し「直近3回の中」と書く（全期間と言わない）・同点（60×8）は早い日 11/10', bestText(w) === '自己ベスト 60×8（11/10・直近3回の中）', bestText(w));
   ok('L1 もっと前のボタンは出ない（more が分からない）', !btn(w, 'もっと前の記録を見る') && sent.filter((b) => b.cursor).length === 0);
 }
 
@@ -90,22 +100,22 @@ const bestText = (w) => { const b = R(w).querySelector('.k-trbest'); return b ? 
 {
   const agg = { agg: { best: 'ok', series: 'truncated', dates: 'ok' }, seriesFrom: '2025-03-01',
     bestAll: [{ exercise: 'スクワット', w: 100, r: 5, d: '2025-04-01' }, { exercise: 'ベンチプレス', w: 50, r: 10, d: '2026-11-20' }, { exercise: 'レッグプレス', w: 140, r: 8, d: '2025-03-01' }],
-    seriesAll: [{ d: '2025-03-01', exercise: 'レッグプレス', e1rm: 177.3 }, { d: '2025-04-01', exercise: 'スクワット', e1rm: 116.7 }], allDates: [] };
+    seriesAll: [{ d: '2025-03-01', exercise: 'レッグプレス', e1rm: 177.3, w: 140, r: 8, vol: 1120 }, { d: '2025-04-01', exercise: 'スクワット', e1rm: 116.7, w: 100, r: 5, vol: 500 }], allDates: [] };   // 設計90：点に w・r・vol
   const { w } = boot(first(agg));
   await openTab(w);
   const has = await pick(w, 'レッグプレス');
-  ok('L2 ★20回の外にしか無い種目（レッグプレス）が推移の種目に出て、自己ベストは全期間の値（注記なし）', has && bestText(w) === '自己ベスト 140kg × 8（3/1）', bestText(w));
+  ok('L2 ★20回の外にしか無い種目（レッグプレス）が推移の種目に出て、自己ベストは全期間の値（注記なし）', has && bestText(w) === '自己ベスト 140×8（3/1）', bestText(w));
   ok('L2 推移を打ち切ったときは「推移は 3/1 から」', txt(w).includes('推移は 3/1 から'));
   await pick(w, 'スクワット');
-  ok('L2 ★読んだ回の中（60×8）ではなく全期間の自己ベスト（100×5）', bestText(w) === '自己ベスト 100kg × 5（4/1）', bestText(w));
+  ok('L2 ★読んだ回の中（60×8）ではなく全期間の自己ベスト（100×5）', bestText(w) === '自己ベスト 100×5（4/1）', bestText(w));
 }
 
 // ================= L3 集計の一部が unavailable（null）：その集計だけ読んだ回の中に戻る =================
 {
-  const { w } = boot(first({ agg: { best: 'unavailable', series: 'ok', dates: 'ok' }, bestAll: null, seriesAll: [], seriesFrom: null, allDates: [] }));
+  const { w } = boot(first({ agg: { best: 'unavailable', series: 'unavailable', dates: 'ok' }, bestAll: null, seriesAll: null, seriesFrom: null, allDates: [] }));   // 設計90：推移も読めない＝読んだ回で行を作る
   await openTab(w);
   await pick(w, 'スクワット');
-  ok('L3 ★bestAll が null（unavailable）なら「直近3回の中」で出す（空＝記録なしと扱わない）', bestText(w) === '自己ベスト 60kg × 8（11/10・直近3回の中）', bestText(w));
+  ok('L3 ★bestAll が null（unavailable）なら「直近3回の中」で出す（空＝記録なしと扱わない）', bestText(w) === '自己ベスト 60×8（11/10・直近3回の中）', bestText(w));
 }
 
 // ================= L4 直近3か月の続き（R）・3か月より前（older → O）（§4-3・§4-5） =================

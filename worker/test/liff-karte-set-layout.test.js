@@ -135,10 +135,9 @@ const SESS = () => ({ session_id: 'A1', session_date: '2026-11-27', created_at: 
   const dr = R(w).querySelector('.k-daycard .k-dayrow'); dr.click(); await settle();
   const dblocks = [...R(w).querySelectorAll('.k-daycard .k-exblock')];
   ok('D7 ★日別の記録も同じ部品（名前の行とセットの行）', dblocks.length === 5 && dblocks[1].querySelector('.k-setline').textContent === '70kg × 10・90kg × 10・100kg × 15・15・15・15');
-  //   推移のチップ
-  const chips = [...R(w).querySelectorAll('.k-exchip')];
-  const longChip = chips.find((c) => c.textContent === LONG), shortChip = chips.find((c) => c.textContent === 'ヒップスラスト');
-  ok('D8 推移のチップ：短い名前は1行（nowrap）・とても長い名前はチップの中で折り返す（省略しない）', !!shortChip && w.getComputedStyle(shortChip).whiteSpace === 'nowrap' && !!longChip && longChip.classList.contains('long') && w.getComputedStyle(longChip).whiteSpace === 'normal' && longChip.textContent === LONG);
+  //   設計90：推移は1行1種目（種目のチップはやめた）。長い種目名は左の欄（104px）の中で折り返す（省略しない）
+  const nmEl = [...R(w).querySelectorAll('.k-eh .k-bhrow')].map((r) => r.querySelector('.k-bhnm')).find((n) => n && n.textContent.indexOf(LONG) >= 0);
+  ok('D8 推移の行の名前：とても長い名前も省略せず、左の欄の中で折り返す（nowrap にしない）', !!nmEl && nmEl.querySelector('.k-ehname').textContent === LONG && w.getComputedStyle(nmEl).whiteSpace === 'normal' && !R(w).querySelector('.k-exchip'));
 }
 
 console.log(`${fail ? '❌' : '✅'} セットの書き方と折り返し 検証: ${pass} passed / ${fail} failed`);

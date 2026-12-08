@@ -21,7 +21,9 @@ export const MEMBER_LIMITS = {
   SERIES: 500,      // 推移（古い→新しい）。会員の画面の期間の切替（1か月／3か月／全期間）に全期間を渡す（2026-12-01 オーナー決定・1日1点）
   RECENT: 10,       // 最近の記録（新しい→古い）
   SESSIONS: 20,     // トレーニング（新しい→古い）
-  BEST: 50,         // 自己ベストの種目数
+  BEST: 200,        // 自己ベストの種目数（トレーナーの bestAll と同じ上限・上限+1 を読んで bestState・設計91）
+  SERIES_SESSIONS: 1000,  // 種目ごとの推移を作る回の上限（トレーナーの PAST_LIMITS.SERIES_SESSIONS と同じ・設計91）
+  SERIES_POINTS: 4000,    // 会員の応答に載せる推移の点の上限（超えたら古い日から日ごと外して truncated・設計91 関門① 中7）
   NOTES: 20,        // 「お客様へ」の履歴（新しい→古い）
 };
 
@@ -180,6 +182,112 @@ export function bestAllQuery(db, cid, limit) {
   ).bind(cid);
 }
 
+/** 推定1RM（Epley）。回数1は重量そのもの・13回以上は出さない・重量0は0。★式はここ1か所（トレーナーの routes/karte.js もこれを使う・設計91） */
+export function e1rm(weight, reps) {
+  const w = Number(weight), r = Number(reps);
+  if (!(w >= 0) || !(r >= 1)) return null;
+  if (r > 12) return null;
+  if (r === 1) return Math.round(w * 10) / 10;
+  return Math.round(w * (1 + r / 30) * 10) / 10;
+}
+
+/**
+ * 種目ごとの推移の材料（設計90・設計91）。★トレーナーの k_trainingAll（seriesAll）と会員の history が同じこの関数を通る（I-M13）
+ *   回を LIMIT N+1 で選び、打ち切りは日の境（N件目と N+1件目が同じ日ならその日を丸ごと外す）。採る日が決まってからセットを読む
+ *   点 {d, exercise, e1rm, w, r, vol}：本セットだけ（ドロップは別の表）・無理やりを除く（印は条件にだけ書く）・同じ重さ×回数のセットを潰さない（I-EH4）
+ *     w・r＝重さ最大→同じなら回数最大／vol＝Σ重さ×回数（小数1桁）／e1rm＝その日の最大（13回以上は null・点は返す）。補助の回数は足さない
+ *   返す {series, from, truncated}。読む列は日付・種目名・重さ・回数だけ
+ */
+export async function exerciseSeries(db, cid, N) {
+  const ss = await db.prepare(
+    `SELECT session_date FROM karte_tr_sessions WHERE customer_id = ? AND deleted_at IS NULL
+      ORDER BY session_date DESC, created_at DESC, session_id DESC LIMIT ${N + 1}`
+  ).bind(cid).all();
+  const rows = (ss && ss.results) || [];
+  let fromDay = null, truncated = false;
+  if (rows.length > N) {
+    truncated = true;
+    const cut = rows[N - 1].session_date;
+    if (rows[N].session_date === cut) {
+      const kept = rows.slice(0, N).filter((x) => x.session_date !== cut);
+      fromDay = kept.length ? kept[kept.length - 1].session_date : null;
+    } else fromDay = cut;
+  } else fromDay = rows.length ? rows[rows.length - 1].session_date : null;
+  const series = [];
+  if (fromDay) {
+    const st = await db.prepare(
+      `SELECT s.session_date, t.exercise, t.weight_kg, t.reps
+         FROM karte_tr_sets t JOIN karte_tr_sessions s ON s.session_id = t.session_id
+         LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
+        WHERE s.customer_id = ? AND s.deleted_at IS NULL AND e.forced IS NULL AND s.session_date >= ?`
+    ).bind(cid, fromDay).all();
+    const day = new Map();
+    for (const x of ((st && st.results) || [])) {
+      const w = Number(x.weight_kg), r = Number(x.reps);
+      if (!(w >= 0) || !(r >= 1)) continue;
+      const v = e1rm(w, r);
+      const k = x.session_date + '\u0000' + x.exercise;
+      let p = day.get(k);
+      if (!p) { p = { d: x.session_date, exercise: x.exercise, e1rm: null, w, r, vol: 0 }; day.set(k, p); }
+      if (v != null && (p.e1rm == null || v > p.e1rm)) p.e1rm = v;
+      if (w > p.w || (w === p.w && r > p.r)) { p.w = w; p.r = r; }
+      p.vol += w * r;
+    }
+    for (const v of day.values()) { v.vol = Math.round(v.vol * 10) / 10; series.push(v); }
+    series.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.exercise < b.exercise ? -1 : a.exercise > b.exercise ? 1 : 0)));
+  }
+  return { series, from: fromDay, truncated };
+}
+
+/** 数字の無い種目（実施のみ）の日 [{d, exercise}]。範囲は exerciseSeries の from 以後（日単位）。日×種目で1つ。読む列は日付と種目名だけ（設計90・91） */
+export async function exerciseDoneDays(db, cid, fromDay) {
+  const r = await db.prepare(
+    `SELECT DISTINCT s.session_date AS d, x.exercise AS exercise
+       FROM karte_tr_exercises x JOIN karte_tr_sessions s ON s.session_id = x.session_id
+      WHERE s.customer_id = ? AND s.deleted_at IS NULL AND x.done_only = 1 AND s.session_date >= ?
+      ORDER BY s.session_date, x.exercise`
+  ).bind(cid, fromDay).all();
+  return ((r && r.results) || []).map((x) => ({ d: x.d, exercise: x.exercise }));
+}
+
+/**
+ * 会員に返す推移（設計91）。★readTraining の中からだけ呼ぶ＝MEMBER_KARTE_TRAINING が on のときだけ（I-M9）
+ *   series が読めなければ null（画面は「いまは表示できません」）。done だけ読めなければ done:null。parts だけ読めなければ {}（画面は固定の表と名前の推定）
+ *   点が SERIES_POINTS を超えたら古い日から日ごと丸ごと外し、state:'truncated'・from を残した最古の日に
+ *   parts：共有の種目の一覧（名前と部位だけ・上限 500＝トレーナーの k_exercises と同じ範囲）のうち、この会員の点・実施のみに出る名前だけ（他の会員の種目名を返さない）
+ */
+//   倒れたことを見えるように（どの段か だけ・ID や中身は書かない＝I-M8）。Cloudflare のログで数える
+function histWarn(stage) { try { console.warn('[member-karte] history fallback ' + stage); } catch (_) {} }
+async function readExerciseHistory(db, cid) {
+  let x;
+  try { x = await exerciseSeries(db, cid, MEMBER_LIMITS.SERIES_SESSIONS); } catch (_) { histWarn('series'); return null; }
+  let series = x.series, from = x.from, truncated = x.truncated;
+  if (series.length > MEMBER_LIMITS.SERIES_POINTS) {
+    const days = [...new Set(series.map((p) => p.d))].sort();   // 古い→新しい
+    let n = series.length, i = 0;
+    const cnt = {};
+    for (const p of series) cnt[p.d] = (cnt[p.d] || 0) + 1;
+    while (n > MEMBER_LIMITS.SERIES_POINTS && i < days.length) { n -= cnt[days[i]]; i++; }
+    from = i < days.length ? days[i] : null;
+    series = from ? series.filter((p) => p.d >= from) : [];
+    truncated = true;
+  }
+  let done = null;
+  try { done = from ? await exerciseDoneDays(db, cid, from) : []; } catch (_) { done = null; histWarn('done'); }
+  const parts = {};
+  try {
+    const mine = new Set(series.map((p) => String(p.exercise)).concat((done || []).map((p) => String(p.exercise))));
+    if (mine.size) {
+      const r = await db.prepare(`SELECT name, part FROM karte_exercises WHERE deleted_at IS NULL ORDER BY name LIMIT 501`).all();
+      for (const e of ((r && r.results) || []).slice(0, 500)) {
+        const nm = String(e.name);
+        if (mine.has(nm) && typeof e.part === 'string') parts[nm] = e.part;
+      }
+    }
+  } catch (_) { for (const k of Object.keys(parts)) delete parts[k]; histWarn('parts'); }
+  return { series, from, state: truncated ? 'truncated' : 'ok', done, parts };
+}
+
 async function readTraining(env, db, cid) {
   //   担当（2026-12-03 オーナー「記録者の名前を載せて」）：回を最初に保存したトレーナー（author_trainer_id）を名簿の表示名に直して返す。
   //     ★ID は返さない。名簿に当たらなければ null（会員の画面は出さない）。同じ1本の文で引く（回の数だけ問い合わせない）
@@ -193,14 +301,14 @@ async function readTraining(env, db, cid) {
   //   ★無理やりのセットは会員に出さない（設計38 §6-3・オーナー確定・I67）。出さない集合は SQL の WHERE で決める
   //     ＝日別・自己ベスト・推移が同じ集合から作られ、食い違わない。印の列は WHERE と JOIN の条件にだけ書き、SELECT 句には書かない
   //   自己ベスト：生きた記録すべてから、種目ごとに重さ最大→同じなら回数最大→同じなら早い日。本セットだけ（ドロップは別の表）
-  const bestQ = bestAllQuery(db, cid, MEMBER_LIMITS.BEST).all();
+  const bestQ = bestAllQuery(db, cid, MEMBER_LIMITS.BEST + 1).all();
   if (!sessions.length) {
     await bestQ;
-    return { sessions: [], best: [] };
+    return { sessions: [], best: [], bestState: 'ok', history: { series: [], from: null, state: 'ok', done: [], parts: {} } };
   }
   const ids = sessions.map((x) => x.session_id);
   const ph = ids.map(() => '?').join(',');
-  const [st, xs, ds, tg, bs] = await Promise.all([
+  const [st, xs, ds, tg, bs, history] = await Promise.all([
     //   ★セットは種目・番号・重さ・回数・補助だけ（セットに付けた文は読まない）。
     //     新しい回（付加あり）は ord の順、古い回は ord が NULL＝今までどおり入力の順（set_id の順）
     db.prepare(
@@ -226,6 +334,7 @@ async function readTraining(env, db, cid) {
         WHERE customer_id = ? AND deleted_at IS NULL AND session_id IN (${ph})`
     ).bind(cid, ...ids).all(),
     bestQ,
+    readExerciseHistory(db, cid).catch(() => { histWarn('build'); return null; }),   // 設計91：種目ごとの推移（トレーナーと同じ関数）。思わぬ失敗でも日別の回を巻き込まない（history:null・関門②）
   ]);
   const setsBy = {};
   for (const s of ((st && st.results) || [])) (setsBy[s.session_id] = setsBy[s.session_id] || []).push(s);
@@ -279,10 +388,11 @@ async function readTraining(env, db, cid) {
     return { date: se.session_date, items, tags: tagsBy[se.session_id] || [], trainerName: strOrNull(se.trainer_name) };
   });
   await attachMemberSetNotes(db, env, refs);
-  const best = ((bs && bs.results) || []).map((b) => ({
+  const bRows = (bs && bs.results) || [];
+  const best = bRows.slice(0, MEMBER_LIMITS.BEST).map((b) => ({
     exercise: String(b.exercise), weight: numOrNull(b.weight_kg), reps: numOrNull(b.reps), date: b.session_date,
   }));
-  return { sessions: out, best };
+  return { sessions: out, best, bestState: bRows.length > MEMBER_LIMITS.BEST ? 'truncated' : 'ok', history };
 }
 
 // ---------------------------------------------------------------- 「お客様へ」

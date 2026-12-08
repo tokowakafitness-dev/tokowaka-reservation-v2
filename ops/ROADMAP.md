@@ -126,6 +126,28 @@ push・PR・マージ                   ⬜ ★オーナー（GAS 反映なし�
 実機で見る                         ⬜ スマホの会員画面・お客様の見え方（iPad）・畳む・開く
 ```
 
+## ■ 種目ごとの推移を1行1種目に・3つの値・全身と部位の合計（設計90・2026-12-07）
+```
+オーナー承認（見本）                ✅ 12/7
+設計・関門①                        ✅ 12/7（重3・中4・軽2 → 直した5・範囲外2・受け入れ1）
+Worker（seriesAll に w・r・vol・doneAll）✅ 枝 claude/exercise-history（WORKER_BUILD 2026-12-07a）
+画面（ehHistory・種目のチップをやめた）✅ 同じ枝（KARTE_BUILD 2026-12-07b・LIFF_BUILD 2026-12-07c）
+関門②                              🔄
+push・PR・マージ                   ⬜ ★オーナー（Worker は自動デプロイ・LIFF は Pages・GAS 反映なし）
+実機で見る                         ⬜ スマホ・iPad・3つの値・部位・なぞる
+```
+
+## ■ 会員カルテのトレーニングに種目ごとの推移（設計91・2026-12-07）
+```
+オーナー要望                        ✅ 12/7（作るだけ・スイッチは on にしない）
+設計・関門①                        ✅ 12/7（重3・中4・軽1 → 全部設計に反映）
+Worker（同じ関数・history・bestState）✅ 枝 claude/member-exercise-history（土台 claude/exercise-history）
+会員の画面（_mkExHistory・4言語）   ✅ 同じ枝
+関門②③                            🔄
+push・PR・マージ                   ⬜ ★オーナー（設計90 の後・GAS 反映なし）
+MEMBER_KARTE_TRAINING を on        ⬜ ★オーナー判断（関門③の残りを見てから・wrangler.toml の [vars]・単独 PR）
+```
+
 ## ■ D1 の書き込み枠と支払いの写し（設計75 §16・2026-12-04）
 ```
 原因の推定                         ✅ 12/4 支払いの写し（15分ごとに全部入れ直し）＝推定6〜9万行/日（83%の通知）

@@ -43,7 +43,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut)\b/.test(sel));   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut|eh[a-z]*)\b/.test(sel));   // 設計90：種目ごとの推移（.k-eh*）   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -178,7 +178,7 @@ if (WRITE) {
   ok('T1a 写しは採ったときのまま（SHA-256）', sha(fx) === FX_CSS_SHA, sha(fx));
   const now = cssRules(SRC);
   const kept = now.filter((r) => !isNewRule(r) && !isLaterRule(r));
-  const old = fx.split('\n').map(STEP2_CSS).filter((r) => !/\.k-pickbar|\.k-pickpad|\.k-memochips/.test(r));   // 2026-12-04d 案A：定型のメモのボタンをやめた   // 設計80：下の帯［選んだ種目を足す］とフォームの余白をやめた   // 設計78：セットの行の ✓ の列（44px）をやめた分だけ揃える
+  const old = fx.split('\n').map(STEP2_CSS).filter((r) => !/\.k-pickbar|\.k-pickpad|\.k-memochips|\.k-exchip/.test(r));   // 設計90：種目のチップ（.k-exchip）をやめた   // 2026-12-04d 案A：定型のメモのボタンをやめた   // 設計80：下の帯［選んだ種目を足す］とフォームの余白をやめた   // 設計78：セットの行の ✓ の列（44px）をやめた分だけ揃える
   const diff = old.map((r, i) => (r === kept[i] ? null : i + ': ' + r + '\n   → ' + kept[i])).filter(Boolean);
   ok('T1b ★既存の CSS の行が1文字も変わっていない（足したのは 768px 以上の @media か新しいクラスだけ）', kept.length === old.length && diff.length === 0, 'old=' + old.length + ' kept=' + kept.length + '\n' + diff.slice(0, 3).join('\n'));
   ok('T1c 足した行がある（2列の CSS）', now.some((r) => /^@media \(min-width:768px\)/.test(r)));
@@ -225,6 +225,12 @@ const heads = (n) => [...n.querySelectorAll('.k-h')].map((x) => x.textContent);
 }
 //   設計87（2026-12-06 オーナー決定）：体組成の「推移」カードを体成分の履歴（案E）に作り替えた＝写しと今の両方からそのカードだけ外して比べる（中身は liff-karte-body-history で見る）
 function dropTrend(k, html) {
+  if (k === 'training') {   // 設計90（2026-12-07 オーナー承認）：種目ごとの推移を1行1種目の部品に作り替えた＝写しと比べない（liff-karte-exercise-history で見る）
+    const d = new JSDOM('<div id="x"></div>').window.document;
+    const x = d.getElementById('x'); x.innerHTML = html;
+    x.querySelectorAll('.k-card').forEach((c) => { const h = c.firstElementChild; if (c.classList.contains('k-ehcard') || (h && h.classList.contains('k-h') && h.textContent === '種目ごとの推移')) c.remove(); });
+    return x.innerHTML;
+  }
   if (k !== 'body') return html;
   const d = new JSDOM('<div id="x"></div>').window.document;
   const x = d.getElementById('x'); x.innerHTML = html;
