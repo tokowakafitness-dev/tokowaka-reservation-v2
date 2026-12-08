@@ -209,6 +209,9 @@ const restBar = (w) => R(w).querySelector('.k-kpdock .k-restbar');
   [...R(w).querySelectorAll('.k-expage button')].find((x) => x.textContent === '＋ セット').click(); await settle();
   ok('K5-12 ★描き直しで欄が作り直されても change を1回（3セット目の休憩が始まる）', shown(w, restBar(w)) && restBar(w).getAttribute('data-rest-si') === '2' && draft(w).items[0].sets[2].r === '9' && draft(w).items[0].sets.length === 5, restBar(w) && restBar(w).getAttribute('data-rest-si'));
   ok('K5-13 ★描いた後も同じ欄（3セット目の回数）にいてキーパッドは出たまま', w.document.activeElement === inp(w, '3セット目の回数') && padOpen(w));
+  inp(w, '1セット目の重量').focus(); await settle(); await press(w, '5');
+  R(w).querySelector('.k-expage .k-pgnextbtn').click(); await settle();
+  ok('K5-14 ★次の種目のページへ移ったら、同じ名前の欄（スクワットの1セット目の重量）へ飛ばない・キーパッドは閉じる', R(w).querySelector('.k-expage .k-pgname').textContent === 'スクワット' && w.document.activeElement !== inp(w, '1セット目の重量') && !padOpen(w) && draft(w).items[0].sets[0].w === '5');
 }
 {
   const { w } = boot({ restUi: false });

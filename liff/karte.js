@@ -6428,13 +6428,14 @@
     var kpDrawing = false;
     function draw() {
       //   設計93 関門② 中1：入力中の欄が作り直される＝離れたのと同じに確定（change を1回）し、描いた後に同じ欄へ戻す（ブラウザが focusout を出さない端末でも漏らさない）
-      var kpLab = null;
-      if (!kpDrawing && kp.target && kp.target.isConnected && formC.contains(kp.target)) { kpLab = kp.target.getAttribute('aria-label'); kpDrawing = true; try { kpLeave(kp.target, null); } finally { kpDrawing = false; } }
+      //   ★戻す先は同じセット（同じオブジェクト）の同じ欄だけ（関門② 2周目 重：aria-label は別の種目・消した後の別のセットにも当たる）。送信中・凍結は確定しない
+      var kpObj = null, kpF = '';
+      if (!kpDrawing && !sending && !edFrozen && kp.target && kp.target.isConnected && formC.contains(kp.target)) { kpObj = kp.target._kpObj || null; kpF = kp.target._kpF || ''; kpDrawing = true; try { kpLeave(kp.target, null); } finally { kpDrawing = false; } }
       drawBody();
-      if (kpLab && cur.root) {
+      if (kpObj && cur.root) {
         var a0 = document.activeElement;
         if (!(a0 && a0.isConnected && a0.hasAttribute && a0.hasAttribute('data-kp'))) {
-          var n0 = Array.prototype.filter.call(formC.querySelectorAll('input[data-kp]'), function (x) { return x.getAttribute('aria-label') === kpLab; })[0];
+          var n0 = Array.prototype.filter.call(formC.querySelectorAll('input[data-kp]'), function (x) { return x._kpObj === kpObj && x._kpF === kpF; })[0];
           if (n0) { try { n0.focus(); } catch (e) {} } else kpClose();
         }
       }
@@ -6561,6 +6562,7 @@
         var wi = numInput(s.w, 'kg', (si + 1) + 'セット目の重量', function (v) { s.w = v; });
         var ps = pv.sets ? pv.sets[si] : null;
         //   ±の起点（空の欄だけ）：前回の同じセット → 直前のセット
+        wi._kpObj = s; wi._kpF = 'w'; ri._kpObj = s; ri._kpF = 'r';   // 描き直しの後に同じ欄へ戻すための印（同じオブジェクト）
         wi._kpBase = function () { if (ps) return isBw(ps.weight_kg) ? '' : ps.weight_kg; var b = it.sets[si - 1]; return b && hasW(b) ? b.w : ''; };
         ri._kpBase = function () { if (ps) return ps.reps; var b = it.sets[si - 1]; return b && hasR(b) ? b.r : ''; };
         var srow = null, sw = null;
@@ -6663,7 +6665,7 @@
       if (!(extOk() || hasExt(s))) return null;
       var n = si + 1;
       var ai = numInput(s.assist == null ? '' : s.assist, '回', n + 'セット目の補助の回数', function (v) { s.assist = v; if (!v) delete s.assist; });
-      ai.onchange = function () { draw(); };
+      ai.onchange = function () { draw(); }; ai._kpObj = s; ai._kpF = 'a';
       var fz = el('button', { type: 'button', class: 'k-rtg', 'aria-pressed': s.forced === true ? 'true' : 'false', 'aria-label': n + 'セット目を無理やりにする', text: '無理やり', onclick: function () {
         if (s.forced === true) delete s.forced; else s.forced = true; save(); draw();
       } });
@@ -6672,9 +6674,9 @@
       var box = el('div', { class: 'k-extpanel', style: 'margin-top:8px;' }, [row]);
       (Array.isArray(s.drops) ? s.drops : []).forEach(function (d, k) {
         var lb = n + 'セット目のドロップ' + (k + 1) + '段目の';
-        var wi = numInput(d.w, 'kg', lb + '重量', function (v) { d.w = v; }); wi.onchange = function () { draw(); };
-        var ri = numInput(d.r, '回', lb + '回数', function (v) { d.r = v; }); ri.onchange = function () { draw(); };
-        var dai = numInput(d.assist == null ? '' : d.assist, '回', lb + '補助', function (v) { d.assist = v; if (!v) delete d.assist; }); dai.setAttribute('placeholder', '補助'); dai.onchange = function () { draw(); };
+        var wi = numInput(d.w, 'kg', lb + '重量', function (v) { d.w = v; }); wi.onchange = function () { draw(); }; wi._kpObj = d; wi._kpF = 'w';
+        var ri = numInput(d.r, '回', lb + '回数', function (v) { d.r = v; }); ri.onchange = function () { draw(); }; ri._kpObj = d; ri._kpF = 'r';
+        var dai = numInput(d.assist == null ? '' : d.assist, '回', lb + '補助', function (v) { d.assist = v; if (!v) delete d.assist; }); dai.setAttribute('placeholder', '補助'); dai.onchange = function () { draw(); }; dai._kpObj = d; dai._kpF = 'a';
         box.appendChild(el('div', { class: 'k-setrow k-droprow' }, [el('span', { style: 'color:var(--k-sub);text-align:center;', text: '→' }), wi, ri, dai,
           el('button', { type: 'button', 'aria-label': lb.replace(/の$/, '') + 'を消す', style: 'min-width:44px;min-height:44px;border:none;background:transparent;color:var(--k-warn);font-size:16px;', text: '×', onclick: function () {
             s.drops.splice(k, 1); if (!s.drops.length) delete s.drops; save(); draw();
