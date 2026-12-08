@@ -872,6 +872,12 @@ function trialShownMinutes_(params) {
   return isMonitor_(params && params.utmMedium) ? SETTINGS.SESSION_MINUTES : SETTINGS.TRIAL_SHOWN_MINUTES;
 }
 
+/** 設計92：メールの「所要時間：◯分」の分数。TRIAL_SHOWN_MINUTES が数でなければ今までの60分（「undefined分」を出さない・関門③） */
+function trialMailMinutes_() {
+  var m = SETTINGS.TRIAL_SHOWN_MINUTES;
+  return (typeof m === 'number' && isFinite(m) && m > 0) ? m : SETTINGS.SESSION_MINUTES;
+}
+
 /** 道案内。モニター用と通常用で同じものを使う（住所を変えたとき片方だけ古くなるのを防ぐ） */
 function placeText_() {
   return '吉祥寺駅からサンロード商店街を通り抜け、住宅街をまっすぐお進みください。' +
@@ -1009,7 +1015,7 @@ function sendCustomerMail(params, trainer, start, end) {
     '誠にありがとうございます！\n\n' +
     '当日の詳細をお送りいたします。\n\n' +
     '◼️ 日時\n' +
-    s + '〜 所要時間：' + SETTINGS.TRIAL_SHOWN_MINUTES + '分\n' +   // 設計92：体験は75分を目安（通常の文面だけ・モニターは別の文面）
+    s + '〜 所要時間：' + trialMailMinutes_() + '分\n' +   // 設計92：体験は75分を目安（通常の文面だけ・モニターは別の文面）
     'お時間ちょうど〜5分前頃にお越しください。\n\n' +
     '◼️ 場所\n' +
     SETTINGS.GYM_ADDRESS + '\n' +
@@ -1095,7 +1101,7 @@ function sendReminderMails() {
         SETTINGS.GYM_NAME + 'の中野と申します。\n\n' +
         '明日のご予約についてご確認のご連絡です。\n\n' +
         '◼️ 日時\n' +
-        dateLabel + '〜 所要時間：' + SETTINGS.TRIAL_SHOWN_MINUTES + '分\n' +   // 設計92
+        dateLabel + '〜 所要時間：' + trialMailMinutes_() + '分\n' +   // 設計92
         'お時間ちょうど〜5分前頃にお越しください。\n\n' +
         '◼️ 担当トレーナー\n' +
         trainerName + '\n\n' +

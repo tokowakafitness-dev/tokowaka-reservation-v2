@@ -96,7 +96,7 @@ function mailWorld(extra) {
   const ctx = Object.assign({ Date, String, Number, isFinite, isNaN, Logger: { log() {} }, SETTINGS: SETM,
     Utilities: { formatDate: fmtJ }, GmailApp: { sendEmail: (to, subj, body) => mails.push({ to, subj, body }) } }, extra || {});
   vm.createContext(ctx);
-  vm.runInContext(['sendCustomerMail', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_', 'sendReminderMails', 'trialShownMinutes_'].map((n) => pluckFn(CODE, n)).join('\n') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);', ctx);
+  vm.runInContext(['sendCustomerMail', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_', 'sendReminderMails', 'trialShownMinutes_', 'trialMailMinutes_'].map((n) => pluckFn(CODE, n)).join('\n') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);', ctx);
   return { ctx, mails };
 }
 {
@@ -116,6 +116,9 @@ function mailWorld(extra) {
   ok('②-3 通常の前日：所要時間：75分', !!nrm && /13:00〜 所要時間：75分\n/.test(nrm.body) && !/60分/.test(nrm.body), nrm && nrm.body.slice(0, 300));
   ok('②-4 モニターの前日：当日の60分のまま・75分は無い', !!mon && /■ 当日の60分/.test(mon.body) && !/75分/.test(mon.body), mon && mon.body.slice(0, 300));
   ok('②-5 「所要時間：60分」の固定の文がコード.js に残っていない', !/所要時間：60分/.test(CODE));
+  const u = mailWorld({ SETTINGS: Object.assign({}, SETM, { TRIAL_SHOWN_MINUTES: undefined }) });
+  u.ctx.sendCustomerMail({ customerName: '試験 太郎', customerEmail: 'a@example.invalid', utmMedium: 'none' }, { name: '担当' }, st, en60);
+  ok('②-6 分数が読めなければ「所要時間：60分」（undefined分を出さない）', u.mails.length === 1 && /所要時間：60分\n/.test(u.mails[0].body) && !/undefined/.test(u.mails[0].body), u.mails[0] && u.mails[0].body.slice(0, 200));
 }
 
 // ================= ③ 招待の知らせ =================
@@ -136,7 +139,7 @@ console.log('=== ④ 押さえる時間・台帳は変えない ===');
   ok('④-2 台帳は endShown（60分）のまま・TRIAL_SHOWN_MINUTES を流さない', /recordReservation\(params, assigned, start, endShown\);/.test(mk) && !/TRIAL_SHOWN_MINUTES/.test(mk));
   ok('④-3 TRIAL_SHOWN_MINUTES は75・SESSION 60・TRIAL 90', /TRIAL_SHOWN_MINUTES: 75,/.test(CODE) && /SESSION_MINUTES:\s+60,/.test(CODE) && /TRIAL_SESSION_MINUTES: 90,/.test(CODE));
   const nC = (CODE.match(/SETTINGS\.TRIAL_SHOWN_MINUTES/g) || []).length, nL = (LB.match(/SETTINGS\.TRIAL_SHOWN_MINUTES\s*[;:]/g) || []).length;
-  ok('④-4 TRIAL_SHOWN_MINUTES を読むのは表示だけ（コード.js＝スタッフ通知の分数・メール2通／LineBooking.js＝_lbShownEndMs・_lbTrialWhenRange）', nC === 3 && nL === 2, 'CODE=' + nC + ' LB=' + nL);
+  ok('④-4 TRIAL_SHOWN_MINUTES を読むのは表示だけ（コード.js＝スタッフ通知の分数・メールの分数／LineBooking.js＝_lbShownEndMs・_lbTrialWhenRange）', nC === 2 && nL === 2, 'CODE=' + nC + ' LB=' + nL);
 }
 
 console.log(`trial-shown-75: ${pass} 合格 / ${fail} 不合格`);
