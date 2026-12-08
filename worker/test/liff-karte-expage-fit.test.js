@@ -80,7 +80,7 @@ for (const snm of [false, true]) {
   const tag = snm ? '（お客様に見える）' : '';
   const { w } = boot({ snm });
   await openPage(w, 0);
-  R(w).querySelector('.k-expage button[aria-label="1セット目のメモ"]').click(); await settle();
+  R(w).querySelector('.k-expage button[aria-label^="1セット目のメモ"]').click(); await settle();
   const note = R(w).querySelector('.k-expage .k-setnote');
   const kids = note ? [...note.children] : [];
   const mi = note && note.querySelector('input[aria-label="1セット目のメモ（200字まで）"]');

@@ -126,6 +126,9 @@ for (const snm of [true, false, undefined]) {
   const { w, sent } = boot({ snm });
   await startEdit(w, 'S1');
   await openHip(w);
+  //   設計93：セットのメモは ✎ の中（書いてあれば点）。「お客様に見えます」の印も ✎ の中＝閉じている間は出さない
+  ok('N1-0 ★設計93：✎ を押すまでメモの欄・「お客様に見えます」は出さない（' + snm + '）', !R(w).querySelector('input[aria-label="1セット目のメモ（200字まで）"]') && !R(w).querySelector('.k-expage .k-notevis'));
+  { const p0 = R(w).querySelector('.k-expage button[aria-label^="1セット目のメモ"]'); if (p0) { p0.click(); await settle(); } }
   const vis = [...R(w).querySelectorAll('.k-notevis')];
   const memo = R(w).querySelector('input[aria-label="1セット目のメモ（200字まで）"]');
   const box = memo && memo.parentNode;

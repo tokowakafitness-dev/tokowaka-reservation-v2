@@ -103,7 +103,7 @@ for (const roster of [true, false]) {
   const h0 = w.history.length, r0 = reads(sent);
   cards(w)[1].click();
   ok('P2 ★カードを押すと種目のページ（同じ click の中で描く）：← 一覧・名前・2/3' + tag, onPage(w) && pgName(w) === 'スクワット' && pgNo(w) === '2/3' && R(w).querySelector('.k-expage .k-pgback').textContent === '← 一覧' && draft(w).openEi === 1);
-  ok('P2 ★前回・自己ベスト（直近の回の中）・セット（重さ・回数・✎）・＋ セット' + tag, /^前回 11\/20：60kg × 8・6/.test(R(w).querySelector('.k-expage .k-pgprev').textContent) && R(w).querySelector('.k-expage .k-pgbest').textContent === '自己ベスト 60kg × 8（11/20・直近1回の中）' && !!R(w).querySelector('.k-expage input[aria-label="1セット目の重量"]') && !!R(w).querySelector('.k-expage button[aria-label="1セット目のメモ"]') && !!R(w).querySelector('.k-expage button.k-addset'), R(w).querySelector('.k-expage .k-pgbest') && R(w).querySelector('.k-expage .k-pgbest').textContent);
+  ok('P2 ★前回・自己ベスト（直近の回の中）・セット（重さ・回数・✎）・＋ セット' + tag, /^前回 11\/20：60kg × 8・6/.test(R(w).querySelector('.k-expage .k-pgprev').textContent) && R(w).querySelector('.k-expage .k-pgbest').textContent === '自己ベスト 60kg × 8（11/20・直近1回の中）' && !!R(w).querySelector('.k-expage input[aria-label="1セット目の重量"]') && !!R(w).querySelector('.k-expage button[aria-label^="1セット目のメモ"]') && !!R(w).querySelector('.k-expage button.k-addset'), R(w).querySelector('.k-expage .k-pgbest') && R(w).querySelector('.k-expage .k-pgbest').textContent);
   ok('P2 前後のボタン：‹ 前の種目（ベンチプレス）・次の種目 ›（ラットプルダウン）' + tag, R(w).querySelector('.k-pgprevbtn').textContent === '‹ 前の種目ベンチプレス' && !R(w).querySelector('.k-pgprevbtn').disabled && R(w).querySelector('.k-pgnextbtn').textContent === '次の種目 ›ラットプルダウン');
   ok('P3 ★開くと履歴を1つ積む（state に ex・同じ記録の画面）・読み直さない' + tag, w.history.length === h0 + 1 && w.history.state.ex === 1 && w.history.state.sub === 'trform' && reads(sent) === r0);
   R(w).scrollTop = 90;
@@ -358,7 +358,7 @@ const cnt = (w, k) => w.localStorage.getItem(k);
   ok('P12 ★ページは右の列（.k-trform）の中・左の参照の欄は残る・上の見出し（保存）も残る', onPage(w) && !!R(w).querySelector('.k-trform > .k-expage') && !!R(w).querySelector('.k-side') && !!R(w).querySelector('.k-wrap.k-wide > .k-entryhead .k-hsave'));
   ok('P12 iPad のページの見出しは sticky にしない（CSS）', /'#karteRoot \.k-wide \.k-pghead\{position:static;/.test(SRC0));
   ok('P12 ★スマホはページの間だけ上の見出しを隠す（CSS・iPad は除く）', SRC0.includes("'#karteRoot:has(.k-trform.k-pgmode) .k-wrap:not(.k-wide)>.k-entryhead{display:none;}'"));
-  ok('P12 ページの間はフォームのほかの子を隠す・ページはページの間だけ（CSS）', SRC0.includes("'#karteRoot .k-trform.k-pgmode>:not(.k-expage){display:none !important;}'") && SRC0.includes("'#karteRoot .k-trform:not(.k-pgmode)>.k-expage{display:none;}'"));
+  ok('P12 ページの間はフォームのほかの子を隠す・ページはページの間だけ（CSS）', SRC0.includes("'#karteRoot .k-trform.k-pgmode>:not(.k-expage):not(.k-sumbar){display:none !important;}'") && SRC0.includes("'#karteRoot .k-trform:not(.k-pgmode)>.k-expage{display:none;}'"));
 }
 {
   //   保存の後（完了の画面）はページの印を外す＝完了の文を隠さない

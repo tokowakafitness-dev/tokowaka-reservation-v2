@@ -189,14 +189,14 @@ const ITEMS = () => [
   R(w).querySelector('button.k-excard').click(); await settle();   // 設計81：ベンチプレスのページ
   R(w).querySelector('.k-expage input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
   const before = R(w).querySelector('.k-restbar');
-  ok('S3 前提：回数の確定で休憩の帯がベンチプレスのセットの下に出る', !!before && !!before.closest('.k-expage[data-page="0"]') && before.previousElementSibling && before.previousElementSibling.getAttribute('data-ei') === '0');
+  ok('S3 前提：回数の確定で休憩の帯が出る（設計93：画面の下の箱＝キーパッドの上）', !!before && !!before.closest('.k-kpdock') && /休憩 \d:\d\d/.test(before.textContent));
   R(w).querySelector('.k-expage .k-pgback').click(); await settle(); await new Promise((r) => setTimeout(r, 30));
   const g = grip(w, 0);
   g.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); await settle();
   ok('S7 ★矢印キーで1つ動く・フォーカスは動いた先のつまみ', JSON.stringify(names(w)) === '["スクワット","ベンチプレス","レッグプレス"]' && w.document.activeElement === grip(w, 1));
   R(w).querySelectorAll('button.k-excard')[1].click(); await settle();
   const bar = R(w).querySelector('.k-restbar');
-  ok('S3 ★休憩の帯は動いた後もベンチプレスのセットの下（添字を付け替える）', !!bar && !!bar.closest('.k-pgsets') && bar.parentNode.firstElementChild !== bar && !!bar.closest('.k-expage[data-page="1"]') && R(w).querySelector('.k-expage .k-pgname').textContent === 'ベンチプレス');
+  ok('S3 ★並べ替えた後も休憩は数え続ける（設計93：帯は下の箱のまま・同じ帯）', !!bar && bar === before && !!bar.closest('.k-kpdock') && /休憩 \d:\d\d/.test(bar.textContent) && R(w).querySelector('.k-expage .k-pgname').textContent === 'ベンチプレス');
 }
 // ---------- S4 並べ替えてから保存 → payload の items が並べ替えた順 ----------
 {

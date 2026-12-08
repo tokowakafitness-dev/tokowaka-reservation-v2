@@ -43,7 +43,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut|eh[a-z]*)\b/.test(sel));   // 設計90：種目ごとの推移（.k-eh*）   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut|eh[a-z]*|kpdock|kprest|kp|kpkey|kpf|kpp|kpclose|kpform|sumbar|prevc|prevh|pgmini|pgminit|setpen|resttime|restmid|restprog|restbtn|undotop)\b/.test(sel));   // 設計93：自前のキーパッド・合計の帯・前回の列・休憩の帯の中身   // 設計90：種目ごとの推移（.k-eh*）   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -135,7 +135,11 @@ function intendedOut(root) {
 }
 //   設計78（2026-12-03 ✓ をやめた）：写しを採った後のわざとの変更。比べる前に今までの写しと今の両方から同じ所を落として揃える
 //     ・✓ のボタン・全部✓・✓ 実施した・セットの見出しの「実施」・畳んだ行の「（✓n）」「実施（✓）」・種目の枠の色（保存されない色の決まりが変わった）
-const STEP2_CSS = (r) => r.replace(/(k-setrow\{(?:display:grid;)?grid-template-columns:2[02]px minmax\(0,1fr\) minmax\(0,1fr\) 44px) 44px;/g, '$1;');
+const STEP2_CSS = (r) => r.replace(/(k-setrow\{(?:display:grid;)?grid-template-columns:2[02]px minmax\(0,1fr\) minmax\(0,1fr\) 44px) 44px;/g, '$1;')
+  //   設計93：前回の列を足した（22px→22px 58px・380px 以下 20px→20px 50px）・休憩の帯は下の箱へ（見た目を替えた）・ページの間も合計の帯は出す
+  .replace(/k-setrow\{display:grid;grid-template-columns:22px minmax/, 'k-setrow{display:grid;grid-template-columns:22px 58px minmax').replace(/k-setrow\{grid-template-columns:20px minmax/, 'k-setrow{grid-template-columns:20px 50px minmax')
+  .replace(/^#karteRoot \.k-restbar\{background:var\(--k-acc-l\).*$/, '#karteRoot .k-restbar{background:#f3ecdc;border-top:1px solid var(--k-line);padding:6px 8px;display:flex;align-items:center;gap:6px;margin:0;}')
+  .replace('#karteRoot .k-trform.k-pgmode>:not(.k-expage){display:none !important;}', '#karteRoot .k-trform.k-pgmode>:not(.k-expage):not(.k-sumbar){display:none !important;}');
 function step2Dom(html) {
   const d = new JSDOM('<div id="x"></div>').window.document;
   const x = d.getElementById('x'); x.innerHTML = html;
