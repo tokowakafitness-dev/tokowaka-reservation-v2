@@ -82,6 +82,7 @@ GAS の反映（数値タブと1回）・Worker のマージ ⬜ オーナー
 相乗りするトリガーの所要時間（作業依頼）     ⬜
 段1 LB_TRIAL_LOG を on → 2週間「予定の数＝行の数」 ⬜
 段2 LB_TRIAL_RESULT（文案の確認の後）        ⬜
+お客様の文面の直し（場所＝店名・地図のリンク）    ✅ 12/8 オーナー確認済み・枝 claude/trial-messages-ok（未 push）→ GAS の反映は段3（招待）を入れる前の反映にまとめる ⬜
 段3 LB_TRIAL_INVITE=list:<1名> → 関門③ → on ⬜（LINE Developers で shareTargetPicker を有効に＝無くてもコピーで進む）
 段4 HPB の取り込み                            ⬜ 別に関門①（HPB の同期にシートの権限＝CEO の §10）
 ```
