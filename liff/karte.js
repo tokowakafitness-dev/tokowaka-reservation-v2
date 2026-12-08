@@ -386,8 +386,11 @@
     '#karteRoot .k-quiet .k-mtab,#karteRoot .k-quiet .k-pill,#karteRoot .k-quiet .k-voicelog{position:relative;isolation:isolate;background:transparent;border:0;font-size:12px;font-weight:400;color:var(--k-sub);}',
     "#karteRoot .k-quiet .k-mtab::before,#karteRoot .k-quiet .k-pill::before,#karteRoot .k-quiet .k-voicelog::before{content:'';position:absolute;left:0;right:0;top:7px;bottom:7px;z-index:-1;border:1px solid #dde3ea;border-radius:8px;background:#fff;}",
     '#karteRoot .k-quiet .k-pill::before{border-radius:999px;}',
+    '#karteRoot .k-quiet .k-mtab.mem{color:var(--k-acc);}',   // 関門②中：選んでいないお客様へのタブも紺の文字（社内＝灰と見分ける）
     '#karteRoot .k-quiet .k-pill.on,#karteRoot .k-quiet .k-mtab.on{background:transparent;border:0;color:var(--k-acc);font-weight:700;}',
     '#karteRoot .k-quiet .k-pill.on::before,#karteRoot .k-quiet .k-mtab.on::before{background:#e8edf5;border-color:#b9c6da;}',
+    '#karteRoot .k-quiet .k-mtab.on:not(.mem){color:var(--k-ink);}',   // 社内を選んだときは灰（元の .k-mtab.on と同じ色の考え方）
+    '#karteRoot .k-quiet .k-mtab.on:not(.mem)::before{background:#f0f3f7;border-color:#8692a6;}',
     '#karteRoot .k-quiet .k-mtab.mem.on{color:#fff;}',
     '#karteRoot .k-quiet .k-mtab.mem.on::before{background:var(--k-acc);border-color:var(--k-acc);}',   // ★お客様へを選んだときの紺は残す（社内＝灰／お客様＝紺で取り違えない・設計35 C2）
     '#karteRoot .k-mtabdot{font-size:11px;font-weight:700;color:#fff;background:#c2410c;border-radius:999px;padding:1px 6px;white-space:nowrap;}',

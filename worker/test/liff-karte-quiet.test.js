@@ -135,6 +135,7 @@ const typeIn = (w, e, v) => { e.value = v; e.dispatchEvent(new w.Event('input', 
   const on = pills.find((p) => p.classList.contains('on'));
   ok('Q5-5 選んだタグは紺の塗りをやめる（ボタンの背景は透明・文字は紺）', !!on && /rgba\(0, 0, 0, 0\)|transparent/.test(cs(w, on).backgroundColor), on && cs(w, on).backgroundColor);
   ok('Q5-6 ★取り込みのボタンは枠なし（見た目のチップは疑似要素）', /border:\s*(0|none)/.test(mic.getAttribute('style')), mic.getAttribute('style'));
+  ok('Q5-6b ★選んでいないお客様へのタブは社内のタブと違う色（紺の文字・関門②）', cs(w, tabs[1]).color !== cs(w, tabs[0]).color && cs(w, tabs[1]).color === cs(w, on).color && cs(w, tabs[1]).color !== cs(w, mic).color && !tabs[1].classList.contains('on'), cs(w, tabs[0]).color + ' / ' + cs(w, tabs[1]).color);
   tabs[1].click();
   ok('Q5-7 ★お客様へのタブを選ぶと紺の塗り（社内＝灰／お客様＝紺の取り違えの守りは残す）', tabs[1].classList.contains('on') && /\.k-quiet \.k-mtab\.mem\.on::before\{[^}]*background:var\(--k-acc\)/.test(SRC) && cs(w, tabs[1]).color === 'rgb(255, 255, 255)', cs(w, tabs[1]).color);
 }
