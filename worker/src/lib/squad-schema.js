@@ -32,14 +32,16 @@ export const SQ_KEYS = [
   'reminder_stale', 'resv_dup_ev', 'resv_dup_slot', 'resv_future', 'resv_unlinked', 'selfheal_practice_long',
   'selfheal_stale', 'selfheal_watch_fail', 'shadow_diff', 'shadow_idle', 'shadow_incomplete', 'shadow_sweep_expired',
   'shadow_sweep_read_fail', 'shadow_sweep_short', 'shadow_sweep_stale', 'shadow_sweep_state_broken',
-  'squad_check_fail', 'squad_quiet', 'sync_never', 'sync_stale', 'transfer_seen', 'trigger_check_fail',
+  'squad_check_fail', 'squad_quiet', 'sync_never', 'sync_stale', 'transfer_seen',
+  'trial_check_fail', 'trial_late_noshow', 'trial_notice_late', 'trial_notice_stuck', 'trial_ok', 'trial_push_many', 'trial_recon_added',
+  'trial_repair', 'trial_schema_bad', 'trial_sweep_stale', 'trial_ticket_overdue', 'trigger_check_fail',
   'trigger_create_fail', 'trigger_dup', 'trigger_missing', 'trigger_near_limit', 'vacancy_stale', 'ws_backlog',
   'ws_check_fail', 'ws_danger', 'ws_erase_stuck', 'ws_not_running', 'ws_partial'
 ];
 export const SQ_STAGES = [
   'トリガーの揃い', 'キャンセル理由', '定期処理の鮮度', '世代の追いつき', '通知', '会員データ', '予約データ', 'カレンダー', '支払い待ち', '二重書き', '枠のすぐ押し出し', '契約の入力',
   'うながしの取りこぼし', '翌月の解放', '空き枠のお知らせ', '押し出しの元栓', 'shadowの心拍', '作業依頼のロック', 'LINE通数', 'カルテのAI', '自己修理の見張り', '書き込みの比較',
-  '保全部隊の見張り', '支払いの写し', '数値'
+  '保全部隊の見張り', '支払いの写し', '数値', '体験の記録'
 ];
 export const SQ_ACTIONS = [
   'add_trigger:multi', 'practice_add_trigger:multi', 'skip_no_config', 'skip_near_limit', 'skip_no_target',

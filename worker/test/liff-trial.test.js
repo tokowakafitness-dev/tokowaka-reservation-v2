@@ -1,0 +1,150 @@
+// 設計90 段2〜3 の画面（liff/trial.js・numbers.js の体験のタブ）を jsdom で入口から通す検査
+//   実行: node worker/test/liff-trial.test.js
+//   招待の1画面（?inv=・liff.state に包まれた ?inv=）：名前と電話を入れて送る値の鍵＝検証の鍵（憲法 §8-3）・使えない券・会員／
+//   トレーナーの行（off なら出さない）・結果の入力は最大3タップ・検討中のチップは30日を超えない・押す場所 44px・index.html の配線
+//   ★値は架空
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '../..');
+const require = createRequire(join(homedir(), '.cache/claude-node/package.json'));
+const { JSDOM } = require('jsdom');
+const SRC = readFileSync(join(ROOT, 'liff/trial.js'), 'utf8');
+const NUM = readFileSync(join(ROOT, 'liff/numbers.js'), 'utf8');
+const HTML = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
+let pass = 0, fail = 0;
+function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
+const INV = 'Abcdefghijklmnopqrstuvwxyz0123456789_-AbCd';
+function win(opt = {}) {
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="box"><button id="first">x</button></div></body></html>', { runScripts: 'outside-only', url: opt.url || 'https://reservation.example/liff/' });
+  const w = dom.window; const calls = [];
+  w.eval(`var state = { trainerId: 'A' }; var liff = { getFriendship: function(){ return Promise.resolve({ friendFlag: ${opt.friend === false ? 'false' : 'true'} }); }, isApiAvailable: function(){ return false; } };
+          function _adminBuildISO(d, t){ return d && t ? d + 'T' + t + ':00+09:00' : ''; }`);
+  w.api = (p) => { calls.push(p); return Promise.resolve(opt.reply ? opt.reply(p) : { success: false, code: 'NOT_OPEN' }); };
+  w.alert = () => {};
+  w.eval(SRC);
+  return { w, calls, doc: w.document };
+}
+
+console.log('=== 招待の1画面（お客様） ===');
+{
+  const { w } = win({ url: 'https://reservation.example/liff/?inv=' + INV });
+  ok('I1 ?inv= を読む', w.TrialUI.invParam() === INV);
+  const { w: w2 } = win({ url: 'https://reservation.example/liff/?liff.state=' + encodeURIComponent('?inv=' + INV) });
+  ok('I2 liff.state に包まれた ?inv= も読む', w2.TrialUI.invParam() === INV);
+  const { w: w3 } = win({ url: 'https://reservation.example/liff/?inv=short' });
+  ok('I3 形の違う inv は読まない', w3.TrialUI.invParam() === '');
+}
+{
+  const { w, doc, calls } = win({ friend: false, reply: (p) => (p.action === 'line_trialInviteOpen' ? { success: true, state: 'open', startLabel: '12/9（水）14:00〜15:00', trainerName: 'テスト 一郎', place: 'テストジム' } : (p.action === 'line_trialInviteConfirm' ? { success: true } : {})) });
+  w.TrialUI.openInvite(INV); await settle();
+  ok('F1 日時・担当・入力欄・ボタン', /12\/9（水）14:00〜15:00/.test(doc.body.textContent) && doc.getElementById('triLast') && doc.getElementById('triFirst') && doc.getElementById('triPhone') && doc.querySelector('[data-tri="confirm"]'));
+  ok('F2 友だちでなければ友だち追加を出す', /友だち追加/.test(doc.querySelector('[data-tri="friend"]').textContent));
+  ok('F3 料金を書かない', !/円|無料|料金/.test(doc.body.textContent));
+  doc.querySelector('[data-tri="confirm"]').click(); await settle();
+  ok('F4 空のまま押すと「姓をご入力ください」・送らない', /姓をご入力ください/.test(doc.querySelector('[data-tri="err"]').textContent) && !calls.some((c) => c.action === 'line_trialInviteConfirm'));
+  doc.getElementById('triLast').value = '甲野'; doc.getElementById('triFirst').value = '太郎'; doc.getElementById('triPhone').value = '090-0000-0000';
+  doc.querySelector('[data-tri="confirm"]').click(); await settle();
+  const c = calls.find((x) => x.action === 'line_trialInviteConfirm');
+  ok('F5 ★全部入れると送る・送る値の鍵は GAS が読む鍵（lastName・firstName・phone・inv）', c && c.lastName === '甲野' && c.firstName === '太郎' && c.phone === '090-0000-0000' && c.inv === INV, JSON.stringify(c));
+  ok('F6 完了の1枚', doc.querySelector('[data-tri="done"]') && /承りました/.test(doc.querySelector('[data-tri="done"]').textContent));
+  const LBsrc = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
+  ok('F7 ★GAS の入口が同じ鍵を読む（params.lastName・firstName・phone・inv）', /trialInviteConfirm\(lineUserId, \{ inv: params\.inv, lastName: params\.lastName, firstName: params\.firstName, phone: params\.phone \}\)/.test(LBsrc));
+  ok('F8 検証：電話が短い・名が空', w.TrialUI._check({ lastName: 'a', firstName: '', phone: '09000000000' }) === '名をご入力ください' && w.TrialUI._check({ lastName: 'a', firstName: 'b', phone: '0900' }) === '電話番号をご確認ください' && w.TrialUI._check({ lastName: 'a', firstName: 'b', phone: '090-0000-0000' }) === '');
+}
+{
+  const { w, doc } = win({ reply: () => ({ success: true, state: 'invalid' }) });
+  w.TrialUI.openInvite(INV); await settle();
+  ok('V1 使えない券は1文と［公式 LINE で問い合わせる］', /この招待は使えません/.test(doc.body.textContent) && /公式 LINE で問い合わせる/.test(doc.body.textContent) && !doc.getElementById('triLast'));
+  const { w: w2, doc: d2 } = win({ reply: () => ({ success: true, state: 'member' }) });
+  w2.TrialUI.openInvite(INV); await settle();
+  ok('V2 会員は通常のご予約へ', /会員の方は通常のご予約/.test(d2.body.textContent) && !d2.getElementById('triLast'));
+}
+
+console.log('=== トレーナーの行 ===');
+{
+  const { w, doc } = win({ reply: () => ({ success: false, code: 'NOT_OPEN' }) });
+  w.TrialUI.entry(doc.getElementById('box')); await settle();
+  ok('E1 ★off（NOT_OPEN）なら何も出さない', !doc.querySelector('[data-tri-row]') && !doc.querySelector('[data-tri-entry]'));
+  const { w: w2, doc: d2 } = win({ reply: () => ({ success: true, invite: true, result: true, inviting: 2, results: 1 }) });
+  w2.TrialUI.entry(d2.getElementById('box')); await settle();
+  ok('E2 招待中 n・体験の結果 n の行', /招待中\s*2/.test(d2.querySelector('[data-tri-row="invite"]').textContent) && /体験の結果\s*1/.test(d2.querySelector('[data-tri-row="result"]').textContent));
+}
+
+console.log('=== 招待URLを作る（枠を作るの画面） ===');
+{
+  const { w, doc, calls } = win({ reply: (p) => (p.action === 'line_trialHome' ? { success: true, invite: true, result: false, inviting: 0, results: 0 } : { success: true, url: 'https://liff.line.me/x?inv=' + INV, expiresLabel: '12/8（火）17:00', startLabel: '12/9（水）14:00〜15:00' }) });
+  w.TrialUI.entry(doc.getElementById('box')); await settle();
+  doc.body.insertAdjacentHTML('beforeend', '<div id="card"><div id="ahKindSeg"><button data-kind="体験">体験</button><button data-kind="通常">通常</button></div><select id="ahKind"><option value="体験">体験</option><option value="通常">通常</option></select><input id="ahDate" value="2026-12-09"><input id="ahTime" value="14:00"><select id="ahTrainer"><option value="A">A</option></select></div><div id="bar"></div>');
+  w.TrialUI.holdAddon(doc.getElementById('card'), doc.getElementById('bar'));
+  const b = doc.querySelector('[data-tri="invite-make"]');
+  ok('H1 種別が体験のとき［招待URLを作る］が出る', b && b.style.display !== 'none');
+  doc.getElementById('ahKind').value = '通常'; doc.querySelector('[data-kind="通常"]').click(); await settle();
+  ok('H2 種別が体験でなければ隠す', b.style.display === 'none');
+  doc.getElementById('ahKind').value = '体験'; doc.querySelector('[data-kind="体験"]').click(); await settle();
+  b.click(); await settle();
+  const c = calls.find((x) => x.action === 'line_trialInviteCreate');
+  ok('H3 作る：担当と日時を送る（名前は送らない）', c && c.trainerId === 'A' && c.startISO === '2026-12-09T14:00:00+09:00' && !('customerName' in c));
+  ok('H4 URL と期限を出す・［コピー］', /12\/8（火）17:00 まで/.test(doc.body.textContent) && /inv=/.test(doc.querySelector('[data-tri="url"]').textContent) && /コピー/.test(doc.body.textContent));
+}
+
+console.log('=== 結果の入力（最大3タップ） ===');
+{
+  const saves = [];
+  const items = [{ trialId: 'EV1', name: '甲野 花子', startLabel: '12/7（月）10:00', attended: '', outcome: '', rev: 1, choices: [{ days: 3, day: '2026-12-10' }, { days: 7, day: '2026-12-14' }] }];
+  const { w, doc } = win({ reply: (p) => {
+    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [{ key: 'price', label: '料金' }, { key: 'other', label: 'その他' }] };
+    if (p.action === 'line_trialResultSave') { saves.push(p); return { success: true, rev: (p.rev || 1) + 1, undoable: true }; }
+    return { success: true };
+  } });
+  w.TrialUI.openResults(); await settle();
+  const card = doc.querySelector('[data-tri-item="EV1"]');
+  const btns = (sel) => Array.from(card.querySelectorAll(sel + ' button'));
+  ok('R1 1件＝1枚・［来た］［来なかった］', card && btns('[data-tri="attend"]').map((b) => b.textContent).join('|') === '来た|来なかった');
+  btns('[data-tri="attend"]')[0].click();
+  btns('[data-tri="outcome"]')[2].click();
+  card.querySelector('[data-reason="price"]').click(); await settle();
+  ok('R2 ★来た→見送り→理由＝3タップで保存', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reason === 'price', JSON.stringify(saves));
+  ok('R3 保存後に［元に戻す］', /元に戻す/.test(doc.getElementById('triUndo').textContent));
+  btns('[data-tri="outcome"]')[1].click(); await settle();
+  ok('R4 検討中は押した時点で1週間後で保存', saves.length === 2 && saves[1].outcome === 'considering' && Number(saves[1].recheckDays) === 7);
+  const chips = btns('[data-tri="recheck"]');
+  ok('R5 ★チップは渡された選択肢だけ（30日を超える2週間後は出ない）・1週間後が選ばれた状態', chips.map((b) => b.textContent).join('|') === '3日後|1週間後' && chips[1].className === 'on');
+  chips[0].click(); await settle();
+  ok('R6 チップで選び直して保存', saves.length === 3 && Number(saves[2].recheckDays) === 3);
+}
+
+console.log('=== 押す場所・配線 ===');
+{
+  ok('P1 押す場所は 44px 以上', /\.tri-main\{[^}]*min-height:52px/.test(SRC) && /\.tri-seg button\{[^}]*min-height:48px/.test(SRC) && /\.tri-chips button\{[^}]*min-height:44px/.test(SRC) && /\.tri-back\{[^}]*min-height:44px/.test(SRC));
+  ok('P2 名前は textContent で入れる（innerHTML に値を入れない）', !/innerHTML\s*=\s*[^'"]/.test(SRC.replace(/innerHTML = ''/g, '')));
+  ok('P3 index.html：trial.js を読む', /<script src="trial\.js\?v=[^"]+"><\/script>/.test(HTML));
+  ok('P4 index.html：起動で ?inv= を先に見る（会員・トレーナーの起動より前）', /if \(window\.TrialUI && TrialUI\.invParam\(\)\) \{ TrialUI\.openInvite\(TrialUI\.invParam\(\)\); return; \}[\s\S]{0,1500}return fetchBoot\(\);/.test(HTML));
+  ok('P5 index.html：一覧に行・枠を作るに［招待URLを作る］', /if \(window\.TrialUI\) TrialUI\.entry\(box\);/.test(HTML) && /if \(window\.TrialUI\) TrialUI\.holdAddon\(d, holdBar\);/.test(HTML));
+}
+
+console.log('=== 数値の「体験」のタブ（numbers.js） ===');
+{
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="box"></div></body></html>', { runScripts: 'outside-only', url: 'https://reservation.example/' });
+  const w = dom.window;
+  const reply = { n_mine: { success: true, month: '2026-12', now: 1, sessions: { state: 'none' }, estimate: { state: 'hidden' }, closed: null, members: null } };
+  w.eval(`var idToken = 'tok'; var EDGE_URL = 'https://w.example'; var state = { _isOwner: false }; var liff = { getIDToken: function(){ return 'tok'; } };`);
+  w.fetch = (url, o) => { const b = JSON.parse(o.body); return Promise.resolve({ json: () => Promise.resolve(reply[b.action] || { success: false }) }); };
+  w.eval(NUM);
+  reply.n_trial = { success: true, state: 'checking' };
+  w.NumbersUI.open('trial'); await settle();
+  ok('N1 ★表の形が違う（checking）は「確認中」・数を出さない', /確認中/.test(w.document.querySelector('[data-num="trial-state"]').textContent));
+  const t = { trials: 4, came: 3, noshow: 1, unentered: 0, upcoming: 0, cancelled: 0, joined: 1, considering: 1, declined: 1, outcomeUnentered: 0, unlinked: 1, persons: 4, reasons: { price: 1 }, basis: { none: 4 } };
+  reply.n_trial = { success: true, state: 'ok', now: 1, months: [{ month: '2026-12', total: t, by: { source: { tr_nakano: t }, trainer: {}, referrer: {} } }] };
+  w.NumbersUI.close(); w.NumbersUI.open('trial'); await settle();
+  const card = w.document.querySelector('[data-num="trial"]');
+  ok('N2 体験・来店・入会と内訳・HPB は含まないの注記', card && /12月の体験（HPB は含まない）/.test(card.textContent) && /4体験3来店1入会/.test(card.textContent.replace(/\s+/g, '')) && /見送りの理由 料金 1/.test(card.textContent) && /未結合 1/.test(card.textContent) && /流入元 tr_nakano/.test(card.textContent), card && card.textContent);
+}
+
+console.log(`${fail ? '❌' : '✅'} 設計90 画面: ${pass} passed / ${fail} failed`);
+if (fail) process.exit(1);

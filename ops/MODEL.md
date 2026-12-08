@@ -133,6 +133,14 @@ D1                      その写し ＋ D1で作った枠・引当
 | Script Property `SELF_HEAL_MODE`／`LB_SELFHEAL_LAST`／`LB_SELFHEAL_DONE` ほか | — | 人（モード・既定 practice）／`lbSelfHeal`（lbNudgeDaily の最後から） | 点検（selfheal_stale） | — |
 | CacheService `lb_squad_beat`／`lb_squad_fail`（保全部隊・設計68） | — | `lbSquadBeat`（心拍を送れたら55分）／`_lbSquadCount`（送れなかった理由ごとの数・6時間で消える） | 心拍の間引き・次の要約の `send_fail` | ★Script Property を増やさない。消えても困らない（止まったかの正は Worker の受け取り時刻） |
 
+| シート `trial_log`（設計90・体験の記録の正本） | trial_id＝B1 の予定 ID（1回の体験＝1行） | `_lbTrialRowPut` だけ（作る：`_lbTrialOnAdmin`〔makeAdminBooking の体験・LB_TRIAL_LOG〕／`_lbTrialOnWeb`〔コード.js makeReservation〕／`trialInviteConfirm`〔招待・LB_TRIAL_LOG が off でも〕／`_lbTrialReconcile`〔lbCalSyncTick の最後・route=sweep〕・直す：結果の入力・知らせの写し・日次）。全部 `_lbTrialWithLock` の中 | トレーナー画面（結果の入力・招待の一覧＝担当と紹介者の分だけ氏名）・`lbTrialPushRows`（D1 へ・許可した列だけ） | 消さない（入会しなかった方も＝決定0253）。氏名・電話・LINE ID はここだけ |
+| シート `entry_tickets`（設計90・入口の券） | ticket_id | `trialInviteCreate`／`trialInviteConfirm`／`trialInviteRevoke`／`trialInviteWeb`／`lbTrialSweepTick`（warmupCache の末尾・スイッチに関係なく） | 同じ処理・日次点検（数だけ） | 消さない。鍵は持たない（SHA-256 だけ）・D1 へ写さない |
+| シート `trial_notices`（設計90・結果の知らせの正本） | notice_key＝`trial_id｜r1/r2/recheck｜対象の日`（同じ鍵は1行） | `lbTrialNoticeStage`（lbCalSyncTick のいちばん最後・LB_TRIAL_RESULT）／`lbTrialNoticeClose`／`lbTrialNoticeResendStuck`（手で） | 同じ処理・日次点検 | 消さない。本文・氏名を持たない |
+| D1 `trial_log`（設計90・写し・migration 0049） | trial_id | `/trial/rows`（GAS・合言葉・rev が大きい行だけ UPSERT・表の形が違えば 503） | `n_trial`（数値タブの体験）・`/quota/status?trial=1` | 消さない。氏名・電話・LINE ID・HPB の予約番号の列は無い |
+| Script Property `LB_TRIAL_LOG`／`LB_TRIAL_RESULT`／`LB_TRIAL_INVITE`（設計90・既定オフ） | — | 人（`lbTrialLogSetOn/Off`・`lbTrialResultSetOn/Off`・`lbTrialInviteSetList('C')`／`SetOn`／`SetOff`） | 各段 | — |
+| Script Property `LB_TRIAL_SWEEP`（設計90・数と時刻だけ） | 節（sweep・recon・notice・push・since・route・guard ほか） | `_lbTrialStat`／`_lbTrialStatAdd` | 日次点検の段「体験の記録」（`lbTrialDailyCheck`） | — |
+| KV `trial:hb`（設計90） | — | `/trial/rows`（0行の心拍も・LB_TRIAL_LOG が off でも15分ごとに心拍＝`gas-trial-sweep.test.js` M1） | `n_trial`（45分より古ければ stale） | 7日で消える |
+
 - ★`cancel_notes.note_purged_at` は「ひとことが残っていない」印を兼ねる（ひとことが無い行は書いた時点で `-`）。だから点検と作業依頼は **note 列を一度も読まずに**「残っている行」を数えられる（I-C6）。
 - ★**キャンセルした時刻は cancel_notes の `cancelled_at` にしか無い**（台帳にキャンセルの時刻の列は無い。当日消化のときだけ transfer_credits の付与時刻が実質の時刻）。設計37 の計測の土台。
 - 見出し（14列・完全一致）：res_id, cancelled_at, start_at, trainer_id, customer_id, actor（customer／trainer／owner）, outcome（free／consumed／owner_free）, transfer, reason_key（work／family／condition／other／空）, trainer_reason（第2段・trainer_convenience／customer_proxy／空）, note, note_purged_at, notified（slot／slot+owner_trainer／none）, ids_purged_at
@@ -410,6 +418,27 @@ trg_alloc_return_pack       同
 | I-NUM15 | **公開の予約 repo の fixture・検査には架空の値と公開してよい仕様だけを置く。受け口（/numbers/*）は許可した欄だけ受け（余分な欄＝氏名が付いた行は丸ごと 400）、担当の欄は trainer_id の形か '?' だけ。billing のシート（numbers_closed・numbers_counts）にも氏名・先方名の列を作らない** | `countable.test.js`（I-NUM15）・`numbers.test.js`（BAD_ROW）・`gas-numbers-forward.test.js`・会社 repo `billing/test/numbers-export.test.js` ①・`ops/prepush-scan.mjs` |
 | I-NUM16 | **統計（numbers_stat）の加算は n_* の応答の後に waitUntil で1文の条件付き UPSERT（1つの鍵 1日2,000まで）。失敗は KV の `numstat_fail:<日>`（TTL 35日・読む→足す→書く＝下限）に足し、日次点検が「少なくとも N 回」と出す。KV も失敗したら console.error** | `numbers.test.js`（失敗を KV に・2,000で止まる・日次点検の capped）・`gas-numbers-forward.test.js` F5 |
 | I-NUM17 | **計上対象の仕様の表（`worker/test/fixtures/countable-cases.json`）は会社 repo の billing に写しがあり、中身のハッシュ（`.sha256`・billing の `expected.sha256`）が4つとも同じ。billing の検査は予約 repo が無い環境で「同期は未確認」と出し、run-all の最後の行を成功の印にしない** | `countable.test.js`（ハッシュ）・会社 repo `billing/test/countable.test.js`・`billing/test/countable-sync.test.js`・`billing/test/run-all.sh` |
+| I-TRI1 | **体験の予定1つに trial_log は1行（鍵＝B1 の予定 ID）。作る処理が落としても見回りが route=sweep で足す（1回20件まで・記録を始める前に始まる予定は作らない）。2行目は作らない。段1〜3 は HPB の予定（題に HPB体験）に行を作らず数えもしない（見回りの除外と題の判定の完全一致の2重）。予定が見つからない行を cancelled にするのは体験の前・招待でない行だけ（招待の行は券が持ち主）。前の段が3分を超えた回は入らない** | `gas-trial-log.test.js`（4経路・B5）・`gas-trial-sweep.test.js`（Y1〜Y10・Y2b・Y7b・Y8b） |
+| I-TRI2 | **招待の鍵は表に持たない（SHA-256 だけ）。確定は1回だけ：同じロックの中で status=open・期限内（now ≤ expires_at）・押さえの2つの予定が在り印・券・担当・時刻が合う、の全部のときだけ。確定した本人の二度押しは already。LB_TRIAL_INVITE が作った人に開いていなければ、既にある URL も開く・確定とも NOT_OPEN（掃除は off でも動く）** | `gas-trial-invite.test.js`（C3・F12〜F15・X1〜X3・M1〜M2・Q1〜Q3） |
+| I-TRI3 | **押さえは「ブロック_招待の仮押さえ」の題で B1 と担当の cal に置き、確定で同じ予定を書き換える（消して作り直さない）。押さえの題は billing（_ が3未満）と countable（block）で数えない** | `gas-trial-invite.test.js`（C4〜C6・F2）・`gas-trial-contract.test.js`（K2・V1） |
+| I-TRI4 | **期限を過ぎた押さえは、スイッチが off でも見回り（warmupCache の末尾）が外す。外したら作ったトレーナーへ1回だけ** | `gas-trial-sweep.test.js`（W1〜W3） |
+| I-TRI5 | **紹介したトレーナー（referrer_id）と担当（trainer_id）は別の列。自動で付けるのは作った人（招待・枠を作る）と utm の tr_（Web）だけ。tr_<slug> の対応 LB_TRIAL.SLUGS は紹介 URL の唯一の定義（utm-referral.test.js）と同じ** | `gas-trial-log.test.js`（A3・B2〜B4・S1）・`gas-trial-invite.test.js`（R2） |
+| I-TRI6 | **判定できないときは数に入れない：未入力は「未入力」、来たけれど結果が空は「結果の未入力」、結べない契約は「未結合」、見回りの行は source=unknown。数値タブは表の形が違えば checking・写しが無ければ none・心拍が45分より古ければ stale で数を出さない** | `trial-numbers.test.js`（N1〜N10・W1〜W3）・`trial-rows.test.js`（G2） |
+| I-TRI7 | **D1 の trial_log・ログ・作業依頼・LIFF への応答に電話・LINE ID を出さない。D1 の列は許可リスト（GAS の LB_TRIAL.D1_COLS＝Worker の TRIAL_D1_COLS）で、余分な欄の付いた要求は丸ごと 400。氏名は担当と紹介者のトレーナー画面にだけ** | `trial-rows.test.js`（T1・T2・U7〜U9）・`gas-trial-invite.test.js`（C2・O1・F10） |
+| I-TRI8 | **自動で結果を変えるのは2つだけ：検討中が最初の体験の日（JST）の30日後の 0:00 で見送り（auto_30d）、契約（名簿の active・verified）と電話か LINE ID で1件に結べたら入会（auto_contract）。どちらも前の値を prev_outcome に。候補が2つ以上は結ばない（ambiguous）。日次の自動（lbTrialDaily）は LB_TRIAL_LOG と LB_TRIAL_RESULT の両方が on のときだけ** | `gas-trial-result.test.js`（A1〜A5・O1）・`gas-trial-sweep.test.js`（K6） |
+| I-TRI9 | **来なかった体験の予定（B1）を消すのは、その月を billing がまだ締めていない（OPEN）ときだけ。CLOSED・UNKNOWN は残し、記録の noshow_kept に「状態｜月」・日次点検 trial_late_noshow（オーナー）** | `gas-trial-result.test.js`（N1〜N4・B1） |
+| I-TRI10 | **person_key は乱数（Utilities.getUuid）で作り、電話・そのハッシュから作らない。同じ正規化した電話か LINE ID の行の値を使い回し、契約と結べて同じ customer_id になった行はいちばん古い行の値にそろえる。D1 には person_key だけ** | `gas-trial-log.test.js`（P1〜P4）・`trial-rows.test.js`（T1） |
+| I-TRI11 | **作る・確定・取り消し・掃除・突き合わせ・結果の入力・知らせの印は、全部 `_lbTrialWithLock`（`_lbTakeWriteLock('trial')`＝予約と同じロック）を通る。取れなければ BUSY で何も書かない・見回りはその回を飛ばして数える** | `gas-trial-invite.test.js`（L1〜L2）・`gas-trial-sweep.test.js`（W7）・`gas-lock-syntax.test.js`（④-2） |
+| I-TRI12 | **B1 と担当の cal は2つで1組。作るとき片方が置けなければもう片方を消す。確定で担当の cal が失敗したら B1 を戻し BUSY。戻すのも失敗したら券 repair_required・行 repair=cal_pair・オーナーと担当へ。見回りが券を正として直し（置き直したら読み直す）、直せたら確定の LINE を送る。確定済みで予定が外から消えた（片方・両方）、または両方在っても印・券・担当・時刻が券と合わない（_lbTrialEvMatches）ときも掃除が直し中にして直す（時刻は動かし戻さず期限でオーナーへ）。両方無いときは B1 の競合を見て置き直す（重なりがあれば置かずにオーナーへ1回・予定は消さない）** | `gas-trial-invite.test.js`（P1〜P5）・`gas-trial-sweep.test.js`（G1〜G6）・`gas-trial-contract.test.js`（Z0） |
+| I-TRI13 | **説明欄の印：仮押さえ＝channel：invite_hold・確定済み＝channel：trial_invite（どちらも admin_hold を入れない）。管理枠の一覧・削除（deleteAdminSlot）は消せない。確定済みを消すのは招待の取り消しだけ** | `gas-trial-invite.test.js`（C7・F4）・`gas-trial-contract.test.js`（K4〜K6） |
+| I-TRI14 | **招待の処理が返す値は許可リスト（_lbTrialPick）。Logger は券の下4桁だけ。応答・Logger に架空の名前と電話が出ない。読むだけの処理（掃除・日次点検・一覧・リマインド）は本番のブックにシートを作らない（最初に書くときに作る）** | `gas-trial-invite.test.js`（C2・C8・O1・F10）・`gas-trial-sweep.test.js`（Z1） |
+| I-TRI15 | **1回目の結果の知らせは予定の終わりの時刻（end_at）を過ぎ・未入力のときだけ。送る前にロックの中で読み直す。遅れは最大で見回りの間隔（5分）＋前の段の長さ** | `gas-trial-sweep.test.js`（N1〜N4・N8〜N9） |
+| I-TRI16 | **招待の予定を消すのは券に保存した ID の2件だけ（getEventById）。説明欄の印・券 ID・担当・開始と終わりが全部合うときだけ消し、1つでも合わなければ何も消さず repair_required。時刻で走査しない** | `gas-trial-invite.test.js`（D1〜D3・B2） |
+| I-TRI17 | **/resv の取り込み（_lbResvCalendarOnly）は招待の予定（invite_hold・trial_invite）を明示して除外し、除外した数を trial_skipped に出す。Worker の calendarToBooking も trial_invite を cal_bad で断る。calsync の埋まりからは除外しない** | `gas-trial-contract.test.js`（R1〜R5・K1） |
+| I-TRI18 | **締めの状態（_lbTrialMonthState）は OPEN／CLOSED／UNKNOWN。billing の numbers_closed の1行目（最新の1回）だけを読み、開けない・形が違う・書き出し（export）しか無いときは今の月以外 UNKNOWN。予定を消すのは OPEN だけ** | `gas-trial-result.test.js`（M1〜M9） |
+| I-TRI19 | **知らせは1つの体験に結果の知らせ2回（終わりの時刻・翌朝 9:00）まで＋確かめ直しの日ごとに1回。1回目が送れていなければ2回目も送らない。知らせの段は tick の開始から3分30秒を過ぎたら入らず、独自の予算30秒・1回20件、続きは作業の状態で決める** | `gas-trial-sweep.test.js`（N5〜N7・N14・K1〜K5・Q1〜Q4） |
+| I-TRI20 | **知らせの正本は trial_notices（同じ鍵は1行）。sending のまま10分を過ぎたら stuck（自動でも手でも pending に戻さない）。failed は3回で dead。30日の期限の判定は知らせを作る前に同じロックの中。手で送り直すのは鍵 <元>\|resend の1件だけ** | `gas-trial-sweep.test.js`（N10〜N13・T1〜T10・K6） |
+| I-TRI21 | **D1 の trial_log の形は trialSchemaOk（列の名前・型・NOT NULL・既定値・主キー・CHECK）で、受け口・数値タブ・日次点検の3か所が同じように確かめる。合わなければ受け口 503（何も書かない）・数値タブ checking・日次点検 warn。basis は NOT NULL・3つの CHECK・受け口も3つ以外の行を書かずに数える。GAS の _lbTrialRowPut は段1〜3 で basis を引数に取らず常に none** | `trial-rows.test.js`（T3〜T6・U10・G1〜G5）・`gas-trial-log.test.js`（Q1〜Q3） |
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
 
@@ -456,6 +485,18 @@ trg_alloc_return_pack       同
 | condition／coaching／hearing／next_actions | 各欄 | 社内メモ `状態：`／（接頭辞なし）／`ヒアリング：`／`次回やること：` |
 | caution・unclear | 見るだけ | どこにも入れない（注意することへ） |
 | member_message／member_todo | お客様に見える欄（既定オフ） | お客様へ／次回までに（社内と重なってよい） |
+
+### 体験の記録（設計90）の語彙（★2026-12-07）
+
+| 体験の記録 | 意味 | 別の場所での呼び名 |
+|---|---|---|
+| trial_id | B1 の予定 ID | billing の明細の ev:・bookings.b1_event_id と同じ種類の値 |
+| route | invite（招待）／admin（枠を作る）／web（Web の体験予約）／sweep（見回りが見つけた）／hpb（段4 から） | — |
+| trainer_id／referrer_id | 担当（枠の持ち主）／紹介したトレーナー。★混ぜない（流入元の表と同じ考え方） | reservations の5・6列目／utm_source の tr_<slug> |
+| attended | 空＝未入力／yes／no／cancelled（体験の前に予定が消えた・取り消した） | — |
+| outcome | 空／joined（入会）／considering（検討中）／declined（見送り） | — |
+| 仮押さえ／確定済み／直し中 | 説明欄の channel：invite_hold／channel：trial_invite／券が repair_required | 未登録客の枠は channel：admin_hold（別のもの） |
+| 締めの状態 | OPEN／CLOSED／UNKNOWN（billing の numbers_closed の1行目から） | 設計84 の source=close |
 
 ### 流入元（`utm_source`）の値の意味（★2026-11-05 に確定）
 
@@ -649,7 +690,7 @@ transferCredits   振替権（ホームの「振替 N回」＋予約画面の①
 
 | | 上限 | いまの状況 | 当たったら |
 |---|---|---|---|
-| GASのトリガー | 20本 | コード上21ハンドラ分。既存に相乗りで回避（設計45 の写しの後ろ回しも既存の一回限りトリガーと5分ごとの同期に相乗り・`gas-edge-defer.test.js` ⑦ が集合を固定。設計45b の LINE 通知の後ろ回しも同じ2つと `warmupCache` に相乗り・`gas-notify-defer.test.js` ⑥） | 新しい定期処理を作れない |
+| GASのトリガー | 20本 | コード上21ハンドラ分。既存に相乗りで回避（設計45 の写しの後ろ回しも既存の一回限りトリガーと5分ごとの同期に相乗り・`gas-edge-defer.test.js` ⑦ が集合を固定。設計45b の LINE 通知の後ろ回しも同じ2つと `warmupCache` に相乗り・`gas-notify-defer.test.js` ⑥。★設計90 の体験の記録・招待も新しいトリガーを作らない：掃除＝warmupCache の末尾・突き合わせと結果の知らせ＝lbCalSyncTick の最後・写し＝pushToEdgeLight の最後・日次＝lbNudgeDaily・リマインド＝sendLineReminders の末尾＝`gas-trial-log.test.js` R1〜R6） | 新しい定期処理を作れない |
 | Script Property の数 | 画面から追加できるのは50個まで（2026-11-17 に超えた） | ★設計47 でコードが書く記録を3つ足した（`LB_WRITE_LOCK_COUNT`・`LB_EDGE_PUSH_COUNT`・`LB_LOCK_COUNT_BAD`）。スイッチは画面で足さず、エディタで押す関数で切り替える（`lbEdgeDeferSetOn/Off`・`lbNotifyDeferSetOn/Off`・`lbConsecSetOn` 等）。★エディタでコードを一時的に書き換えて実行しない（11/17 に HEAD を古い版で上書きした）。Off は値を消す（`'0'` を置かない） | 画面から新しいスイッチを足せない |
 | 設計54 S1a | **トリガーを作らない**（一回限りトリガーと5分ごとの同期の最後に相乗り）。booking_metrics の6列目はセル1つ（既定の26列なら増えない＝グリッドの増分は 最大行数×max(0, 6−最大列数)）。送る段の1回は最大500行の読み・50件の送信 | 実装前に作業依頼 `remaining {wsPrecheck}` でグリッドと行数を数える | 超えたら次の回に続きから（カーソル） |
 | 自己修理 P1 | **専用のトリガーは作らない**（lbNudgeDaily に相乗り）。修理で足すのは足した後 18本以下まで（普段の本数を超えない） | 本番は 2026-10-09 時点で18本（設計15） | `skip_near_limit`（escalated） |

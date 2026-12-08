@@ -102,8 +102,19 @@ cal_manual・cancel_notify_slow・consec_counts・d1_read_served・gen_behind・
 | numbers_stat_capped | info | 数値：統計の数が上限（2,000）に達した鍵がある＝不完全 |
 | numbers_fwd_fail | B | 数値：予約 GAS の中継（_lbNumbersForward_）の送信の失敗（件数・締め） |
 | numbers_check_fail | AB | 数値：上の点検そのものが失敗した（Worker が読めない・古い Worker）。facts は exception だけ |
+| trial_ok | info | 体験の記録（設計90）：3つのスイッチの状態（記録・結果・招待） |
+| trial_sweep_stale | B | 招待の掃除（warmupCache の末尾・スイッチに関係なく動く）が30分より長く走っていない。券が1枚でもあるときだけ見る |
+| trial_ticket_overdue | B | 期限を30分以上過ぎても外れていない仮押さえ（枠が塞がったまま） |
+| trial_repair | B | 直し中の券・消せなかった押さえ（B1 と担当の cal の片方だけ変わった） |
+| trial_notice_stuck | B | 結果の知らせが sending のまま10分を過ぎた（stuck＝送ったか分からない）・3回失敗した（dead） |
+| trial_notice_late | B | 予定の終わりから30分たっても1回目の結果の知らせが送れていない体験 |
+| trial_late_noshow | C | 締めた月（か締めたか分からない月）の来なかった体験＝予定を残した＝報酬の調整が要る（月ごとの件数） |
+| trial_recon_added | info | 見回りが足した行（作る処理が落とした数＝倒れた回数） |
+| trial_push_many | B | 体験の記録の写しが1日500行を超えた（毎回全部を送る誤りの疑い） |
+| trial_schema_bad | B | D1 の trial_log の形が決めた形と違う（受け口は 503 で止まっている） |
+| trial_check_fail | AB | 体験の記録：上の点検そのものが失敗した。facts は exception だけ |
 
-## 数え（111）
+## 数え（122）
 A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ 記録 8 ＝ **76**（抜き出した74 key ＋ `_ppKey` の2種）。
 ＋ P1 で足した 5（2026-11-24 に heal_save_fail・selfheal_watch_fail を足した）＝ 81。
 ＋ 設計54 S1a で足した 9（表の8・A→B の ws_check_fail）＝ 90（2026-11-24・ws_erase_stuck は関門② 再審3回目）。
@@ -111,7 +122,8 @@ A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ �
 ＋ 設計37 改訂5 で足した 1（vacancy_stale）＝ 95（2026-11-26）。
 ＋ 保全部隊で足した 2（squad_quiet・squad_check_fail）＝ 97（2026-11-27）。
 ＋ 設計75 §16 で足した 5（pay_snap_quiet・pay_snap_fail・pay_snap_stat_broken・pay_snap_check_fail・pay_snap_ok）＝ 102（2026-12-04）。
-＋ 設計84 で足した 9（numbers_ok・numbers_stale・numbers_reconcile_diff・numbers_count_diff・numbers_write_cap・numbers_stat_fail・numbers_stat_capped・numbers_fwd_fail・numbers_check_fail）＝ **111**（2026-12-05）。
+＋ 設計84 で足した 9（numbers_ok・numbers_stale・numbers_reconcile_diff・numbers_count_diff・numbers_write_cap・numbers_stat_fail・numbers_stat_capped・numbers_fwd_fail・numbers_check_fail）＝ 111（2026-12-05）。
+＋ 設計90 で足した 11（trial_ok・trial_sweep_stale・trial_ticket_overdue・trial_repair・trial_notice_stuck・trial_notice_late・trial_late_noshow・trial_recon_added・trial_push_many・trial_schema_bad・trial_check_fail）＝ **122**（2026-12-07）。
 部隊だけが出す key（GAS は出さない＝この表の数えに入れない）：`squad_gas_quiet`（心拍・要約が届かない）・`squad_read_fail`（部隊が読めない）・`squad_not_completed`（未完走が続く）。Mac の台本が作り、報告（④）でオーナーへ届く。
 子の点検（calslots・karte_ai・contract_input）が出す細かい項目は未分類＝P1 で足す。
 
