@@ -404,7 +404,7 @@ async function fromPrev(root) {
   //   開き直しても入力の途中が戻る
   w.KarteUI.open('C1', '会員', 'training'); await settle(); root = w.document.getElementById('karteRoot');
   openEx(w, 0);
-  ok('10-8 ★開き直すと入力の途中が戻る', repsIn().length === 3 && repsIn()[0].value !== '' && repsIn()[1].value === '' && root.textContent.includes('最大24時間'));
+  ok('10-8 ★開き直すと入力の途中が戻る', repsIn().length === 3 && repsIn()[0].value !== '' && repsIn()[1].value === '' && root.textContent.includes('途中を戻しました（'));   // 設計94：1行に短く
   //   1回目：通信の結果が分からない（BAD_RESPONSE）
   addResp = { success: false, code: 'BAD_RESPONSE' };
   btn(root, '保存する').click(); await settle();
@@ -805,7 +805,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   ok('14-1 日別・種目別に、保存したセットのメモが出る（前回の表示にも）', root.textContent.includes('2セット目：最後の2回は補助'));
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  ok('14-1b 種目の「前回」の表示に前回のメモ', root.textContent.includes('（メモ：最後の2回は補助）'));
+  ok('14-1b 設計94：種目のページの前回の行はやめた＝前回のセットのメモは記録の一覧で見る（種目のページには出さない）', !root.textContent.includes('（メモ：最後の2回は補助）'));
   ok('14-2 ★前回の内容で始めてもメモは写さない（その日の出来事なので）', !root.querySelector('input[data-memo]'));
   root.querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   const mi = root.querySelector('input[data-memo="0:0"]');
@@ -1030,7 +1030,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   w.KarteUI.open('C1', '会員', 'training'); await settle();
   const atList = !root.querySelector('.k-trform.k-pgmode') && !!root.querySelector('button.k-excard');   // 設計81：開き直したら一覧から
   openEx(w, 0);
-  ok('18-10 種目が入っていれば開き直すと記録の画面（一覧）に戻る・ページに前回（書き方はモックどおり）', atList && root.classList.contains('k-entry') && root.textContent.includes('前回 11/1：40kg × 10・8'), root.textContent.slice(0, 300));
+  ok('18-10 種目が入っていれば開き直すと記録の画面（一覧）に戻る・ページに前回（書き方はモックどおり）', atList && root.classList.contains('k-entry') && root.querySelector('.k-expage .k-prevh').textContent === '前回 11/1' && [...root.querySelectorAll('.k-expage .k-setrow:not(.k-sethead) .k-prevc')].map((x) => x.textContent).join(',') === '40×10,40×8', root.textContent.slice(0, 300));   // 設計94：前回は表の列
   w.KarteUI.close && w.KarteUI.close();
 }
 

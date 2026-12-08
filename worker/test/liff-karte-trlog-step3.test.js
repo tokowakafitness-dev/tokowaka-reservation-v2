@@ -217,7 +217,7 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   ok('W4 ★選ぶと名前だけ替わる（重さ・回数・メモ・補助は残る）・検索は閉じる', !sheet(w) && after[0].exercise === 'ヒップリフト' && JSON.stringify(after[0].sets) === JSON.stringify(before[0].sets), JSON.stringify(after[0]));
   ok('W4 ★他の種目は1文字も変わらない', JSON.stringify(after.slice(1)) === JSON.stringify(before.slice(1)));
   ok('W4 手の切り替えは srcRenamed を付けない', !JSON.stringify(after).includes('srcRenamed'));
-  ok('W5 ★前回は新しい種目のもの（ヒップリフト 11/20）', /^前回 11\/20：/.test(rowOf(w, 0).querySelector('.k-prev').textContent), rowOf(w, 0).querySelector('.k-prev').textContent);
+  ok('W5 ★前回は新しい種目のもの（ヒップリフト 11/20・設計94：表の列の見出し）', rowOf(w, 0).querySelector('.k-prevh').textContent === '前回 11/20', rowOf(w, 0).querySelector('.k-prevh').textContent);
   ok('W6 ★画面の下に「「ベンチプレス」→「ヒップリフト」に切り替えました［元に戻す］」', !!undoEl(w) && undoEl(w).textContent.indexOf('「ベンチプレス」→「ヒップリフト」に切り替えました') === 0 && undoEl(w).parentElement === R(w) && undoEl(w).getAttribute('role') === 'status');
   btn(undoEl(w), '元に戻す').click(); await settle();
   ok('W7 ★元に戻すと名前が戻る（セットはそのまま）', JSON.stringify(draft(w).items) === JSON.stringify(before), JSON.stringify(draft(w).items[0]));
@@ -313,8 +313,8 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   const memo = rowOf(w, 0).querySelector('input[data-memo="0:0"]');
   if (memo) await swipe(w, memo);
   ok('S9 ★開いた枠のメモの欄から始めた指は種目もセットも消さない', !!memo && draft(w).items.length === 3 && draft(w).items[0].sets.length === 2);
-  await swipe(w, rowOf(w, 0).querySelector('.k-prev'));
-  ok('S10a ★種目のページの前回の行から左へ滑らせても種目は消えない（ページで消せるのはセットだけ・設計81）', draft(w).items.length === 3 && !!pageOf(w, 0));
+  await swipe(w, rowOf(w, 0).querySelector('.k-pginfo'));
+  ok('S10a ★種目のページの上のカード（設計94：前回の行はやめた）から左へ滑らせても種目は消えない（ページで消せるのはセットだけ・設計81）', draft(w).items.length === 3 && !!pageOf(w, 0));
   R(w).querySelector('.k-expage .k-pgback').click(); await settle(); await wait(30);
   await swipe(w, listRow(w, 0));
   ok('S10 ★一覧のカードを左へ＝その種目が消える', JSON.stringify(names(w)) === '["スクワット","レッグプレス"]');
@@ -364,7 +364,7 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
     const e = new w.Event('touchend', { bubbles: true }); e.changedTouches = [{ clientX: x0 + dx, clientY: 200 }]; target.dispatchEvent(e);
   }
   tswipe(rowOf(w, 1).querySelector('.k-exname'), 300, -150);
-  tswipe(rowOf(w, 0).querySelector('.k-prev'), 300, -150);
+  tswipe(rowOf(w, 0).querySelector('.k-pginfo'), 300, -150);
   tswipe(setW(w, 0, 0).querySelector('.k-setno'), 300, 150);
   ok('N1 ★種目の行・開いた枠・セットの行の上では画面の戻る／進むが起きない', navs === 0, String(navs));
   tswipe(R(w).querySelector('.k-trform'), 300, -150);

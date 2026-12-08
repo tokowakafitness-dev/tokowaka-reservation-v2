@@ -189,7 +189,7 @@ for (const [label, mem] of [['次回までにの3つ目だけ', { message: '', t
   seed(w, ITEM());
   await openRecord(w);
   const v = R(w).querySelectorAll('button.k-voicelog');
-  ok('B6-5 1件以上のときも「音声・メモから取り込む」1つ', v.length === 1 && v[0].textContent === '音声・メモから取り込む');
+  ok('B6-5 1件以上のときも「音声・メモから取り込む」1つ（設計94：メモの見出しの右・🎤）', v.length === 1 && v[0].textContent === '🎤 音声・メモから取り込む' && !!v[0].closest('.k-memocard'));
 }
 for (const [label, set] of [['同意なし', (w) => { w.consent = 'none'; }], ['AI 無効', (w) => { w.aiOff = true; }]]) {
   const w = boot(); set(w);

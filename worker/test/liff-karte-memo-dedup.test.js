@@ -91,7 +91,7 @@ const memoOf = (w) => (draftOf(w) || {}).memo || '';
 const lines = (s) => String(s).split('\n');
 const msgOf = (w) => { const m = R(w).querySelector('.k-trform > .k-toast'); return m ? m.textContent : ''; };   // 設計65：入れた直後の短い通知
 async function readAndPlace(w, text) {
-  R(w).querySelector('.k-start button.k-voicelog, .k-start button.k-impgo, button.k-voicelog').click(); await settle();
+  R(w).querySelector('button.k-voicelog, .k-start button.k-impgo, button.k-voicelog').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = text; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
   btn(R(w), '読み取る').click(); await settle();
   const toMemo = btn(R(w), '社内メモに足す'); if (toMemo) { toMemo.click(); await settle(); }
@@ -120,7 +120,7 @@ async function readAndPlace(w, text) {
   const w = boot();
   seed(w, [{ exercise: 'ラットプルダウン', sets: [] }], { memo: '既存だけの行\n架空の指導\nヒアリング：架空のヒアリング', member: { message: '既存のお客様へ', todo: ['架空の宿題', '', ''], tags: [] } });
   await openRecord(w);
-  await voiceAndPlace(w, R(w).querySelector('.k-start button.k-voicelog'), { member: true });
+  await voiceAndPlace(w, R(w).querySelector('button.k-voicelog'), { member: true });
   const d = draftOf(w);
   const want = ['既存だけの行', '架空の指導', 'ヒアリング：架空のヒアリング'].concat(DAY_LINES.filter((l) => l !== '架空の指導' && l !== 'ヒアリング：架空のヒアリング'));
   ok('D2 ★社内メモ：既存の3行はそのまま・新しい3行だけ足す（同じ2行は1回）', JSON.stringify(lines(d.memo)) === JSON.stringify(want), JSON.stringify(lines(d.memo)));

@@ -437,7 +437,7 @@ async function afterReload(st, resp) { const e = boot(resp || baseResp(), { toke
   btn(R(w), '＋ 今日の記録').click(); await settle();
   await addByName(w, R(w), 'ディップス', settle);   // 設計80：押したら足す
   const win = R(w).querySelector('input[aria-label="1セット目の重量"]');
-  ok('B2-2 ★記録の画面：前回が自重なら重量は空・placeholder「自重は空」（設計93：自前のキーパッドの欄）・前回の表示は「自重」', win.value === '' && win.getAttribute('placeholder') === '自重は空' && R(w).textContent.includes('前回 11/1：自重 × 12・10'), win.value + ' / ' + R(w).textContent.slice(0, 300));
+  ok('B2-2 ★記録の画面：前回が自重なら重量は空・placeholder「自重は空」（設計93：自前のキーパッドの欄）・前回の表示は「自重」（設計94：前回は表の列）', win.value === '' && win.getAttribute('placeholder') === '自重は空' && R(w).querySelector('.k-expage .k-prevh').textContent === '前回 11/1' && R(w).querySelector('.k-expage .k-setrow:not(.k-sethead) .k-prevc').textContent === '自重×12', win.value + ' / ' + R(w).textContent.slice(0, 300));
   ok('B2-3 ★重量が空でも回数があれば赤枠（保存されない）にしない', !R(w).querySelector('div[style*="#fff7f4"]'));
   btn(R(w), '保存する').click(); await settle();
   const tr = sent.filter((x) => x.action === 'k_addTraining');
