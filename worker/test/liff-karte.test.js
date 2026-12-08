@@ -543,7 +543,7 @@ async function fromPrev(root) {
 {
   //   操作の大きさ・行の幅（片手で使う）
   ok('11-5 ★押すものは44px以上（小さいボタン・選択肢・切り替え）', /k-btn\.small\{[^}]*min-height:44px/.test(SRC) && /k-pill\{[^}]*min-height:44px/.test(SRC) && /k-seg button\{[^}]*min-height:44px/.test(SRC));
-  ok('11-6 セットの行は幅に合わせて縮む（はみ出さない）', /k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\)/.test(SRC) && /k-setrow input\{box-sizing:border-box;width:100%;min-width:0/.test(SRC));
+  ok('11-6 セットの行は幅に合わせて縮む（はみ出さない）', /k-setrow\{display:grid;grid-template-columns:22px 58px minmax\(0,1fr\) minmax\(0,1fr\)/.test(SRC) && /k-setrow input\{box-sizing:border-box;width:100%;min-width:0/.test(SRC));
 }
 
 {
@@ -655,7 +655,7 @@ async function fromPrev(root) {
   const realNow = w.Date.now; let vibN = 0; w.navigator.vibrate = (p) => { vib = p; vibN++; return true; };
   w.Date.now = () => realNow() + 200000;
   await new Promise((r) => setTimeout(r, 1300));
-  const doneBox = [...root.querySelectorAll('div')].find((x) => x.textContent.startsWith('休憩おわり'));
+  const doneBox = [...root.querySelectorAll('div.k-restbar')].find((x) => x.textContent.startsWith('休憩おわり'));   // 設計93：帯は下の箱の中
   ok('12-6b ★休憩が終わると長い振動を1回・点滅・「休憩おわり」を残す', JSON.stringify(vib) === '[600,200,600,200,600]' && vibN === 1 && doneBox && doneBox.classList.contains('k-rest-done'), JSON.stringify(vib) + ' n=' + vibN);
   w.Date.now = realNow;
   w.KarteUI.close && w.KarteUI.close();
@@ -807,7 +807,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   await fromPrev(root);
   ok('14-1b 種目の「前回」の表示に前回のメモ', root.textContent.includes('（メモ：最後の2回は補助）'));
   ok('14-2 ★前回の内容で始めてもメモは写さない（その日の出来事なので）', !root.querySelector('input[data-memo]'));
-  root.querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
+  root.querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   const mi = root.querySelector('input[data-memo="0:0"]');
   ok('14-3 ✎でそのセットのメモ欄が開き、そこに入力できる', !!mi && w.document.activeElement === mi);
   mi.value = 'フォーム良好'; mi.dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -831,7 +831,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   await fromPrev(root);
   //   2セット目は数字を消して「メモだけ」にする
   for (const lab of ['2セット目の重量', '2セット目の回数']) { const x = root.querySelector('input[aria-label="' + lab + '"]'); x.value = ''; x.dispatchEvent(new w.Event('input', { bubbles: true })); }
-  root.querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
+  root.querySelector('button[aria-label^="2セット目のメモ"]').click(); await settle();
   const note = root.querySelector('.k-setnote');
   //   2026-12-04d 案A：注意は欄の下の行でなく入力欄の placeholder（I55）・定型のボタンはやめた
   const memoIn = root.querySelector('input[data-memo="0:1"]');
@@ -842,7 +842,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   btn(root, '保存する').click(); await settle();
   ok('14-11 ★回数の空のメモだけのセットは「記録されない入力」として保存の前に知らせる（やめたら送らない・設計78）', msgs.some((m) => m.includes('記録されない入力が 1 件')) && !sent.some((x) => x.action === 'k_addTraining'), msgs.join(' / '));
   //   設計55（2026-11-24）：セットを消すボタンは全部の幅でメモ欄の中（✎ の右に × を置かない）＝5列が既定。狭い端末は数字の欄をさらに広く取る
-  ok('14-12 セットの行は全部の幅で4列（✓ の列をやめた＝設計78・× を行に置かない）・380px 以下は余白を詰めて数字の欄を広く取る', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC) && /@media \(max-width:380px\)\{[^}]*k-setrow\{grid-template-columns:20px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC) && !/class: 'k-setdel'/.test(SRC));
+  ok('14-12 セットの行は全部の幅で5列（✓ の列をやめた＝設計78・設計93 で前回の列・× を行に置かない）・380px 以下は余白を詰めて数字の欄を広く取る', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px 58px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC) && /@media \(max-width:380px\)\{[^}]*k-setrow\{grid-template-columns:20px 50px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC) && !/class: 'k-setdel'/.test(SRC));
 }
 
 {
@@ -853,7 +853,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   const root = w.document.getElementById('karteRoot');
   btn(root, '＋ 今日の記録').click(); await settle();
   await fromPrev(root);
-  root.querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
+  root.querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   ok('14-13 ★広い画面でもセットを消すボタンは無い（行に × も、✎ の中の「このセットを消す」も無い・2026-12-03 オーナー）', !root.querySelector('.k-setdel2') && !root.querySelector('.k-setdel') && !btn(root, 'このセットを消す'));
 }
 
@@ -951,12 +951,11 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   ok('17-3 選んだ秒数はその種目に覚える（端末）', JSON.parse(w.localStorage.getItem('karte_rest_ex') || '{}')['スクワット'] === 30);
   root.querySelector('input[aria-label="2セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   let bar = root.querySelector('.k-restbar');
-  const before = bar && bar.previousElementSibling;
-  ok('17-4 ★回数を確定したセットの真下に休憩の帯が出る（設計78）', !!before && !!before.querySelector('input[aria-label="2セット目の回数"]') && bar.textContent.includes('休憩 0:'), before && before.textContent);
+  ok('17-4 ★回数を確定したセットの休憩が始まる（設計78）・帯は画面の下の箱（設計93）', !!bar && bar.getAttribute('data-rest-si') === '1' && !!bar.closest('.k-kpdock') && bar.textContent.includes('休憩 0:'), bar && bar.textContent);
   ok('17-5 ★その種目の秒数で数える（30秒）', /休憩 0:(30|29)/.test(bar.textContent), bar.textContent);
   root.querySelector('input[aria-label="1セット目の回数"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：✓ の代わりに回数の欄の確定で休憩を数える
   bar = root.querySelector('.k-restbar');
-  ok('17-6 次に回数を確定したセットの下へ移る', !!bar.previousElementSibling.querySelector('input[aria-label="1セット目の回数"]'));
+  ok('17-6 次に回数を確定したセットの休憩に替わる（設計93：位置の印が移る）', bar.getAttribute('data-rest-si') === '0');
   const w2sel = root.querySelectorAll('select[aria-label$="の休憩の秒数"]');
   //   設計55：秒数は「＋ セット」と同じ行・終了音は上部に1つ（端末で1つの設定）
   const sndB = [...root.querySelectorAll('button')].filter((x) => x.textContent.indexOf('終了音') === 0);
@@ -1007,7 +1006,7 @@ ok('12-8 ★予約画面全体の viewport は変えない（会員の画面に�
   //   設計55→2026-12-03：セットを消すのは左へ滑らせる操作だけ（✎ の中の「このセットを消す」は外した）
   await swipeLeft(w, setRow(root, 0, 0), settle);   // 2026-12-03：消すのは左へ滑らせる操作だけ
   let bar = root.querySelector('.k-restbar');
-  ok('17-8 ★休憩中に前のセットを消しても、帯は休憩中のセット（いまの2セット目）の下に残る', !!bar.previousElementSibling && !!bar.previousElementSibling.querySelector('input[aria-label="2セット目の回数"]') && bar.textContent.includes('休憩'), bar.previousElementSibling && bar.previousElementSibling.textContent);
+  ok('17-8 ★休憩中に前のセットを消しても、休憩は休憩中のセット（いまの2セット目）に付いたまま（設計93：位置の印・帯は下の箱）', bar.getAttribute('data-rest-si') === '1' && bar.textContent.includes('休憩'), bar.getAttribute('data-rest-si'));
   await swipeLeft(w, setRow(root, 0, 1), settle);
   bar = root.querySelector('.k-restbar');
   ok('17-9 ★休憩中のセットそのものを消したら止める（別のセットの下に出さない）', bar.children.length === 0 && w.getComputedStyle(bar).display === 'none');

@@ -90,7 +90,8 @@ const exBlock = (w, ei) => {
 };
 const undoBar = (w) => R(w).querySelector('.k-undo');
 //   設計81：ページの中で、✓のセットの下にある＝そのページの種目。ページ／一覧の先頭（置き場所が無い）＝'top'
-const restHost = (w) => { const b = R(w).querySelector('.k-restbar'); if (!b || !b.children.length) return null; const pg = b.closest('.k-expage[data-page]'); if (pg) return b.parentNode.firstElementChild === b ? 'top' : pg.getAttribute('data-page'); const h = b.closest('[data-ei]'); return h ? h.getAttribute('data-ei') : 'top'; };
+//   設計93：帯は画面の下の箱（.k-kpdock）。どの種目の休憩か（rest.pos）は data-rest-ei で見る
+const restHost = (w) => { const b = R(w).querySelector('.k-restbar'); if (!b || !b.children.length || b.style.display === 'none') return null; if (b.closest('.k-kpdock')) return b.getAttribute('data-rest-ei') || 'top'; const pg = b.closest('.k-expage[data-page]'); if (pg) return b.parentNode.firstElementChild === b ? 'top' : pg.getAttribute('data-page'); const h = b.closest('[data-ei]'); return h ? h.getAttribute('data-ei') : 'top'; };
 const shown = (w, e) => !!e && w.getComputedStyle(e).display !== 'none';
 //   ✎ を押すとセットに memoOpen（画面の開閉の印）が付く＝中身の比べ合わせからは外す
 const itemsOf = (w) => JSON.stringify((draftOf(w) || { items: [] }).items, (k, v) => (k === 'memoOpen' ? undefined : v));
@@ -110,10 +111,10 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   await openRecord(w);
   const rows = [...exBlock(w, 0).querySelectorAll('.k-setrow')].filter((r) => r.querySelector('input'));
   ok('U2 ★セットの行に × のボタンが無い（✎ の右に消すボタンを置かない）', rows.length === 2 && rows.every((r) => !r.querySelector('.k-setdel') && ![...r.querySelectorAll('button')].some((b) => /消す/.test(b.getAttribute('aria-label') || ''))));
-  ok('U2 セットの行は4列（番号・重量・回数・✎＝設計78 で ✓ をやめた）', rows.every((r) => r.children.length === 4) && rows.every((r) => !r.querySelector('button[aria-label$="実施済みにする"]')), rows.map((r) => r.children.length).join(','));
-  ok('U2 ★4列の幅の指定（22px 1fr 1fr 44px）が既定', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC));
+  ok('U2 セットの行は5列（番号・前回・重量・回数・✎＝設計78 で ✓ をやめた・設計93 で前回の列）', rows.every((r) => r.children.length === 5 && r.children[1].classList.contains('k-prevc')) && rows.every((r) => !r.querySelector('button[aria-label$="実施済みにする"]')), rows.map((r) => r.children.length).join(','));
+  ok('U2 ★5列の幅の指定（22px 58px 1fr 1fr 44px）が既定（設計93）', /#karteRoot \.k-setrow\{display:grid;grid-template-columns:22px 58px minmax\(0,1fr\) minmax\(0,1fr\) 44px;/.test(SRC));
   ok('U2 行のボタンは44px以上', rows.every((r) => [...r.querySelectorAll('button')].every((b) => /min-width:\s*44px/.test(b.style.cssText) && /min-height:\s*44px/.test(b.style.cssText))));
-  exBlock(w, 0).querySelector('button[aria-label="2セット目のメモ"]').click(); await settle();
+  exBlock(w, 0).querySelector('button[aria-label^="2セット目のメモ"]').click(); await settle();
   //   2026-12-03 オーナー：✎ の中にも消すボタンは置かない（消すのは左へ滑らせる操作だけ・設計79）
   ok('U2 ★✎ を開いても「このセットを消す」は無い', !btn(exBlock(w, 0), 'このセットを消す') && !R(w).querySelector('.k-setdel2') && ![...R(w).querySelectorAll('button')].some((b) => /セット目を消す$/.test(b.getAttribute('aria-label') || '')) && !!R(w).querySelector('input[aria-label^="2セット目のメモ"]'));
 }
@@ -164,13 +165,13 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   seed(w, ITEMS());
   await openRecord(w);
   const before = itemsOf(w);
-  exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
+  exBlock(w, 0).querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   await swipeLeft(w, setRow(R(w), 0, 0), settle);
   ok('U3c セットを消すとすぐ消える', draftOf(w).items[0].sets.length === 1 && w.confirms === 0);
   ok('U3c ★「ベンチプレスの1セット目を消しました［元に戻す］」', !!undoBar(w) && undoBar(w).textContent.indexOf('ベンチプレスの1セット目を消しました') === 0, undoBar(w) && undoBar(w).textContent);
   btn(undoBar(w), '元に戻す').click(); await settle();
   ok('U3c ★元に戻すと同じ位置に・メモごと戻る', itemsOf(w) === before, itemsOf(w));
-  exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]');   // 開いたまま
+  exBlock(w, 0).querySelector('button[aria-label^="1セット目のメモ"]');   // 開いたまま
   await swipeLeft(w, setRow(R(w), 0, 0), settle);
   btn(exBlock(w, 0), '＋ セット').click(); await settle();
   ok('U3c ★次の操作（＋ セット）をしたら案内は消える＝古い「元に戻す」を後から押せない', !undoBar(w));
@@ -181,7 +182,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   seed(w, ITEMS(), { openEi: 1 });
   await openRecord(w);
   const before = itemsOf(w);
-  exBlock(w, 1).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
+  exBlock(w, 1).querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   await swipeLeft(w, setRow(R(w), 1, 0), settle);
   ok('U3d 最後のセットを消すと種目ごと消える（今までどおり）', JSON.stringify(names(w)) === '["ベンチプレス","レッグプレス"]');
   btn(undoBar(w), '元に戻す').click(); await settle();
@@ -193,7 +194,7 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   const { w, sent } = boot();
   seed(w, ITEMS());
   await openRecord(w);
-  exBlock(w, 0).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
+  exBlock(w, 0).querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   await swipeLeft(w, setRow(R(w), 0, 0), settle);   // 50×10（✓・メモA）を消す → 残りは 50×8
   const wIn = exBlock(w, 0).querySelector('input[aria-label="1セット目の重量"]'), rIn = exBlock(w, 0).querySelector('input[aria-label="1セット目の回数"]');
   wIn.value = '55'; wIn.dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -213,13 +214,14 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   seed(w, ITEMS());
   await openRecord(w);
   exBlock(w, 0).querySelector('input[aria-label=\"2セット目の回数\"]').dispatchEvent(new w.Event('change')); await settle();   // 設計78：回数の欄の確定で休憩を数える
-  const host = () => { const b = R(w).querySelector('.k-restbar'); return b && b.children.length && b.previousElementSibling ? b.previousElementSibling : null; };
-  ok('U3f 前提：休憩の帯は2セット目の下', !!host() && !!host().querySelector('input[aria-label="2セット目の回数"]'));
+  //   設計93：帯は画面の下の箱。どのセットの休憩か（rest.pos）は data-rest-ei／data-rest-si で見る
+  const at = () => { const b = R(w).querySelector('.k-restbar'); return b && b.children.length && b.style.display !== 'none' ? b.getAttribute('data-rest-ei') + ':' + b.getAttribute('data-rest-si') : null; };
+  ok('U3f 前提：休憩はベンチプレスの2セット目', at() === '0:1', String(at()));
   await swipeLeft(w, setRow(R(w), 0, 1), settle);   // 2026-12-03：消すのは左へ滑らせる操作だけ
   ok('U3f 休憩中のセットを消すと休憩は止まる（今までどおり）', restHost(w) === null, String(restHost(w)) + ' ' + (R(w).querySelector('.k-restbar') || {}).textContent);
   btn(undoBar(w), '元に戻す').click(); await settle();
   const bar = R(w).querySelector('.k-restbar');
-  ok('U3f ★元に戻すと休憩の帯が同じセットの下に戻り、数え続ける', !!bar && /休憩 \d:\d\d/.test(bar.textContent) && !!bar.closest('.k-expage[data-page="0"]') && [...bar.closest('.k-expage[data-page="0"]').querySelectorAll('.k-setrow, .k-restbar, .k-setnote')].some((x, i, a) => x === bar && a[i - 1] && (a[i - 1].querySelector('input[aria-label="2セット目の回数"]') || (a[i - 2] && a[i - 2].querySelector && a[i - 2].querySelector('input[aria-label="2セット目の回数"]')))), bar && bar.textContent);
+  ok('U3f ★元に戻すと休憩が同じセット（ベンチプレスの2セット目）に戻り、数え続ける（帯は下の箱）', !!bar && /休憩 \d:\d\d/.test(bar.textContent) && !!bar.closest('.k-kpdock') && at() === '0:1', String(at()));
 }
 
 // ================= U4 文字の大きさ =================

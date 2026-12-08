@@ -306,9 +306,10 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   btn(undoEl(w), '元に戻す').click(); await settle();
   ok('S8 元に戻すと同じ位置に戻る', JSON.stringify(names(w)) === '["ベンチプレス","スクワット","レッグプレス"]');
   //   開いた枠：メモの欄の上から始めた指は種目を消さない／見出しの上からなら消える
-  rowOf(w, 0).querySelector('button[aria-label="1セット目のメモ"]');
+  rowOf(w, 0).querySelector('button[aria-label^="1セット目のメモ"]');
   await swipe(w, rowOf(w, 0).querySelector('button.k-swbtn'));
   ok('S9 ★⇄ の上から左へ滑らせても種目を消さない（関門②）', draft(w).items.length === 3 && !sheet(w));
+  { const p0 = rowOf(w, 0).querySelector('button[aria-label^="1セット目のメモ"]'); if (p0 && p0.getAttribute('aria-expanded') !== 'true') { p0.click(); await settle(); } }   // 設計93：メモは ✎ を押して開く
   const memo = rowOf(w, 0).querySelector('input[data-memo="0:0"]');
   if (memo) await swipe(w, memo);
   ok('S9 ★開いた枠のメモの欄から始めた指は種目もセットも消さない', !!memo && draft(w).items.length === 3 && draft(w).items[0].sets.length === 2);

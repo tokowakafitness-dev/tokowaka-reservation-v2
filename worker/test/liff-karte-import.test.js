@@ -303,7 +303,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w, sent } = boot();
   await openForm(w);
   await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
-  R(w).querySelector('button[aria-label="1セット目のメモ"]').click(); await settle();
+  R(w).querySelector('button[aria-label^="1セット目のメモ"]').click(); await settle();
   const chips = [...R(w).querySelectorAll('.k-memochips button')].map((x) => x.textContent);
   ok('M9-0 定型のメモのボタンは出さない（2026-12-04d 案A）', chips.length === 0, chips.join(','));
   const ai = R(w).querySelector('input[aria-label="1セット目の補助の回数"]'); ai.value = '3'; ai.oninput(); ai.onchange(); await settle();
@@ -500,6 +500,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
     { items: [['ベンチプレス', [['40', '10', '肘を上げる意識・胸を張る'], ['50', '10', '']], undefined], ['プランク', [], false], ['ヒップリフト', [['30', '10', '50キロ10回やろう']], undefined]], memo: 'プランク：体幹を意識' });
   ok('M24-5 ★設計65：入れた後は短い通知だけ（行き先の件数は出さない）', !R(w).textContent.includes('種目のメモ 3件') && /^\d+種目を入れました$|^\d+\/\d+ に \d+種目を入れました$/.test((R(w).querySelector('.k-toast') || {}).textContent || ''), (R(w).querySelector('.k-toast') || {}).textContent);
   openEx(w, 'ベンチプレス');   // 設計81
+  { const p0 = R(w).querySelector('.k-expage button[aria-label="1セット目のメモ（メモあり）"]'); if (p0) { p0.click(); await settle(); } }   // 設計93：メモは ✎ の中
   ok('M24-6 記録の画面（種目のページ）で1セット目のメモが開いて見える', [...R(w).querySelectorAll('input,textarea')].some((x) => x.value === '肘を上げる意識・胸を張る'));
   for (let i = 0; i < 3; i++) { const b = R(w).querySelector('button.k-allchk'); if (!b) break; b.click(); await settle(); }
   for (let i = 0; i < 2; i++) { const b = R(w).querySelector('button.k-donechk[aria-pressed="false"]'); if (!b) break; b.click(); await settle(); }
