@@ -46,7 +46,7 @@ function boot(o = {}) {
   w.state = { trainerId: 'T1', _isOwner: false, _allTrainers: [{ id: 'T1', name: '一郎' }] };
   w.alert = () => {}; w.confirm = () => true; w.__karteReload = () => {};
   w.liff = { getIDToken: () => w.idToken, logout: () => {} };
-  w.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
+  w.matchMedia = (q) => ({ matches: /min-width:768px/.test(q) ? !!o.wide : false, media: q, addEventListener() {}, removeEventListener() {} });
   const sent = [];
   const sessions = o.sessions || [S_PREV(), S_OLD()];
   w.fetch = async (url, opt) => {
@@ -201,6 +201,16 @@ const restBar = (w) => R(w).querySelector('.k-kpdock .k-restbar');
   ok('K5-10 値を変えずに離れたら始めない', restBar(w).style.display === 'none');
 }
 {
+  //   関門② 中1：打っている途中に描き直し（＋ セット）＝離れたのと同じに確定して休憩を始め、同じ欄へ戻す
+  const { w } = boot();
+  await openRec(w); await openPage(w, 0);
+  inp(w, '3セット目の回数').focus(); await settle();
+  await press(w, '9');
+  [...R(w).querySelectorAll('.k-expage button')].find((x) => x.textContent === '＋ セット').click(); await settle();
+  ok('K5-12 ★描き直しで欄が作り直されても change を1回（3セット目の休憩が始まる）', shown(w, restBar(w)) && restBar(w).getAttribute('data-rest-si') === '2' && draft(w).items[0].sets[2].r === '9' && draft(w).items[0].sets.length === 5, restBar(w) && restBar(w).getAttribute('data-rest-si'));
+  ok('K5-13 ★描いた後も同じ欄（3セット目の回数）にいてキーパッドは出たまま', w.document.activeElement === inp(w, '3セット目の回数') && padOpen(w));
+}
+{
   const { w } = boot({ restUi: false });
   await openRec(w); await openPage(w, 0);
   inp(w, '1セット目の回数').focus(); await settle(); await press(w, '8', 'next'); await settle();
@@ -337,7 +347,15 @@ for (const snm of [false, true]) {
 
 // ================= K12 実キー（iPad の外付けキーボード） =================
 {
+  //   関門② 中3：スマホでは keydown でキーパッドを隠さない（inputmode=none でも keydown を出す WebView がある）
   const { w } = boot();
+  await openRec(w); await openPage(w, 0);
+  const wi = inp(w, '1セット目の重量'); wi.focus(); await settle();
+  wi.dispatchEvent(new w.KeyboardEvent('keydown', { key: '7', bubbles: true, cancelable: true })); await settle();
+  ok('K12-6 ★スマホ（768px 未満）は keydown でも隠さない', padOpen(w));
+}
+{
+  const { w } = boot({ wide: true });
   await openRec(w); await openPage(w, 0);
   const wi = inp(w, '1セット目の重量'); wi.focus(); await settle();
   ok('K12-0 前提：キーパッドが出ている', padOpen(w));

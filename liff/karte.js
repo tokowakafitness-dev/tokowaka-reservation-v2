@@ -947,6 +947,8 @@
   function onKeyDownKp(e) {
     var t = e.target;
     if (!t || !t.hasAttribute || !t.hasAttribute('data-kp') || !kp.open) return;
+    //   関門② 中3：スマホ（768px 未満）では隠さない（inputmode=none でも keydown を出す WebView を実キーと見誤らない）。iPad（広い画面）だけ
+    if (!isWide()) return;
     if (e.key && (e.key.length === 1 || e.key === 'Backspace')) { kp.hw = true; kp.open = false; if (cur.root) cur.root.classList.remove('k-kp'); kpPlace(); if (cur.undoPlace) cur.undoPlace(); }
   }
   // ---------------------------------------------------------------- 戻る・進む（2026-11-04 オーナー指示）
@@ -6273,7 +6275,7 @@
         next();
       };
       if (pad) i.setAttribute('inputmode', 'none'); else i.inputMode = kind === 'kg' ? 'decimal' : 'numeric';
-      if (val !== '' && val != null) i.value = pad ? kpNorm(val, kind === 'kg' ? 'kg' : '回') || String(val) : val;
+      if (val !== '' && val != null) i.value = val;   // 関門② 中2：下書きの値をそのまま見せる（直すのは打ったときだけ＝画面と下書きを食い違わせない）
       i.oninput = function () {
         if (pad) { var nv = kpNorm(i.value, i.getAttribute('data-kp')); if (nv !== i.value) i.value = nv; }   // 関門① 重1：実キー・貼り付けも同じ規則
         onv(i.value.trim()); save(); sumDraw();
@@ -6298,7 +6300,7 @@
       if (!undoEl) return;
       //   設計93：自前のキーパッドの間は紺の見出しの下（上）に細く
       if (kp.open && cur.root) {
-        var hd = cur.root.querySelector('.k-trform.k-pgmode .k-pghead') || cur.root.querySelector('.k-entryhead'), hr = hd ? hd.getBoundingClientRect() : null;
+        var hd = (!wideOn() && cur.root.querySelector('.k-trform.k-pgmode .k-pghead')) || cur.root.querySelector('.k-entryhead'), hr = hd ? hd.getBoundingClientRect() : null;   // 関門② 軽4：広い画面はページの見出しが static＝残る上の見出しの下
         undoEl.classList.add('k-undotop');
         undoEl.style.top = Math.max(0, Math.round(hr ? hr.bottom : 0) + 4) + 'px'; undoEl.style.bottom = 'auto';
       } else { undoEl.classList.remove('k-undotop'); undoEl.style.top = ''; }
@@ -6423,7 +6425,21 @@
       cur.sheetPlace = placeSheet; placeSheet();
       var q = pk.querySelector('input[aria-label="種目を探す"]'); if (q) setTimeout(function () { try { q.focus(); } catch (e) {} }, 50);
     }
+    var kpDrawing = false;
     function draw() {
+      //   設計93 関門② 中1：入力中の欄が作り直される＝離れたのと同じに確定（change を1回）し、描いた後に同じ欄へ戻す（ブラウザが focusout を出さない端末でも漏らさない）
+      var kpLab = null;
+      if (!kpDrawing && kp.target && kp.target.isConnected && formC.contains(kp.target)) { kpLab = kp.target.getAttribute('aria-label'); kpDrawing = true; try { kpLeave(kp.target, null); } finally { kpDrawing = false; } }
+      drawBody();
+      if (kpLab && cur.root) {
+        var a0 = document.activeElement;
+        if (!(a0 && a0.isConnected && a0.hasAttribute && a0.hasAttribute('data-kp'))) {
+          var n0 = Array.prototype.filter.call(formC.querySelectorAll('input[data-kp]'), function (x) { return x.getAttribute('aria-label') === kpLab; })[0];
+          if (n0) { try { n0.focus(); } catch (e) {} } else kpClose();
+        }
+      }
+    }
+    function drawBody() {
       gripCancel();   // 設計53 関門②：描き直しで行が消える前に捨てる
       if (swp) { swp = null; swOff(); }   // 設計79：滑らせている途中の行も捨てる（消す前に同じものか確かめる＝swUp）
       if (hintCur && hintCur.wrap) hintStop();   // 設計81：描き直しの頭で、動かしている途中のちょい見せを止めて戻す（行が作り直される）。待っている間は残す（動かす時に行を探し直す）
