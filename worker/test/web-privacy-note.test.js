@@ -20,8 +20,10 @@ const TEXT = 'ご入力いただいた情報は、プライバシーポリシー
 let pass = 0, fail = 0;
 function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
 
-// 根の index.html と、そこから生成するモニターの予約ページ（monitor/index.html・tools/build-monitor-page.py）
-const PAGES = [['index.html', ''], ['monitor/index.html', 'monitor/']];
+// 根の index.html と、そこから生成するモニターの予約ページ（monitor/index.html・tools/build-monitor-page.py）・トレーナーごとの予約ページ
+// トレーナーごとの予約ページ（nakano 等）は index.html の写しで、生成していない＝1枚ずつ見る（2026-12-08 オーナー：入れる）
+const PAGES = [['index.html', ''], ['monitor/index.html', 'monitor/'],
+  ['nakano.html', 'nakano.html'], ['suzuki.html', 'suzuki.html'], ['oki.html', 'oki.html'], ['oki_anon.html', 'oki_anon.html'], ['preview.html', 'preview.html']];
 for (const [file, path] of PAGES) {
   const html = LIVE
     ? execFileSync('curl', ['-fsS', LIVE_URL + path + '?v=' + Date.now()], { encoding: 'utf8', maxBuffer: 8 << 20 })

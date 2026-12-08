@@ -130,6 +130,7 @@ table.cal tbody td.slot-cell:last-child{border-right:none}
 .fd input::placeholder,.fd textarea::placeholder{color:rgba(0,0,0,.18)}
 .fd textarea{min-height:80px;resize:none;line-height:1.75;font-size:14px}
 .note-hint{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.6}
+.pp-note{font-size:11px;color:var(--soft);text-align:center;margin-top:12px;line-height:1.6}.pp-note a{color:inherit;text-decoration:underline;display:inline-block;padding:14px 2px}
 .err{background:rgba(180,60,60,.06);border:1px solid rgba(180,60,60,.2);border-radius:6px;padding:10px 13px;color:#8b3030;font-size:12px;margin-top:12px;display:none}
 .sbtn{margin-top:16px;width:100%;padding:16px;background:var(--gold);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:500;letter-spacing:.14em;transition:all .2s;min-height:52px;-webkit-appearance:none}
 .sbtn:active,.sbtn:hover{background:var(--gold-l)}
@@ -263,6 +264,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </div>
       </div>
       <div class="err" id="err"></div>
+      <p class="pp-note" id="ppNote">ご入力いただいた情報は、<a href="https://tokowaka-gym.com/privacy-policy.html" target="_blank" rel="noopener">プライバシーポリシー</a>に従って取り扱います。</p>
       <button class="sbtn" id="sbtn" onclick="doSubmit()">予約確認</button>
     </div>
   </div>
