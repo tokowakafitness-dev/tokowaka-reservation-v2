@@ -134,7 +134,7 @@ const w = await openTr(KARTE);
   ok('3-1 ★すべて＝全身の行＋直近の回（' + mdOf(D) + '）の種目。並びは行った日数→最後の日→名前', JSON.stringify(names) === JSON.stringify(['*body', 'スクワット', 'プランク', 'ベンチプレス', 'レッグカール', EVIL + '謎', '腕立て伏せ']), JSON.stringify(names));
   ok('3-2 見出し「全身（その日の総挙上量）」「直近の回（m/d）の種目」', EH(w).textContent.includes('全身（その日の総挙上量）') && EH(w).textContent.includes('直近の回（' + mdOf(D) + '）の種目'));
   const body = row(w, '*body');
-  ok('3-3 ★全身の合計＝自重・実施のみを除く vol の和（' + mdOf(D) + '：780+700+450+100＝2.0t・' + mdOf(C) + '：450kg）・最大 2.0t・単位「総挙上量・合計」', body.textContent.includes('2.0t') && body.querySelector('.mk-ehunit').textContent === '総挙上量・合計' && body.textContent.includes('最大 2.0t（' + mdOf(D) + '）') && body.querySelectorAll('circle.mk-ehpt').length === 4, body.textContent);
+  ok('3-3 ★全身の合計＝自重・実施のみを除く vol の和（' + mdOf(D) + '：780+700+450+100＝2,030kg・' + mdOf(C) + '：450kg）・最大 2,030kg・単位「総挙上量・合計」', body.textContent.includes('2,030kg') && body.querySelector('.mk-ehunit').textContent === '総挙上量・合計' && body.textContent.includes('最大 2,030kg（' + mdOf(D) + '）') && body.querySelectorAll('circle.mk-ehpt').length === 4, body.textContent);
   const sq = row(w, 'スクワット');
   ok('3-4 最大重量：最新「65×6」・自己ベスト 70×5（B）・単位 kg', sq.textContent.includes('65×6') && sq.textContent.includes('自己ベスト 70×5（' + mdOf(B) + '）') && sq.querySelector('.mk-ehunit').textContent === 'kg', sq.textContent);
   ok('3-5 ★自己ベストの日に★（点の代わり）・線は実線', !!sq.querySelector('.mk-ehstarpt[data-d="' + B + '"]') && !sq.querySelector('circle[data-d="' + B + '"]') && !sq.querySelector('polyline').hasAttribute('stroke-dasharray'));
@@ -172,13 +172,16 @@ const w = await openTr(KARTE);
 {
   await click(btnOf(w, '.mk-ehmseg .mk-pill', '総挙上量'));
   const sq = row(w, 'スクワット');
-  ok('5-1 総挙上量：1,000kg 未満は kg の整数「780kg」・以上は t の小数1桁「1.4t」・単位「総挙上量」・実線', sq.querySelector('.mk-bhhv').textContent.includes('780kg') && [...sq.querySelectorAll('.mk-ehlab')].some((t) => t.textContent === '1.4t' || t.textContent === '1.1t') && sq.querySelector('.mk-ehunit').textContent === '総挙上量' && !sq.querySelector('polyline').hasAttribute('stroke-dasharray'), sq.textContent);
+  ok('5-1 総挙上量：kg の整数・千の位にカンマ「780kg」「1,440kg」（t は使わない・設計96）・単位「総挙上量」・実線', sq.querySelector('.mk-bhhv').textContent.includes('780kg') && [...sq.querySelectorAll('.mk-ehlab')].some((t) => /^\d{1,3}(,\d{3})+kg$/.test(t.textContent)) && sq.querySelector('.mk-ehunit').textContent === '総挙上量' && !sq.querySelector('polyline').hasAttribute('stroke-dasharray'), sq.textContent);
+  //   設計96：5桁＋kg の印字が描く幅の中（左右とも切れない）＝置き場所の関数が画面の配線に入っている
+  const inBox = (scope, sel) => [...scope.querySelectorAll(sel)].every((t) => { const vb = t.ownerSVGElement.getAttribute('viewBox').split(' ').map(Number), x = Number(t.getAttribute('x')), wd = [...t.textContent].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 10 : 6.2), 0); return x - wd / 2 >= 0 && x + wd / 2 <= vb[2]; });
+  ok('5-1b ★設計96：点の上の数字（1,440kg 等）は描く幅の中・左右の端で切れない', EH(w).querySelectorAll('text.mk-ehlab').length > 0 && inBox(EH(w), 'text.mk-ehlab'), [...EH(w).querySelectorAll('text.mk-ehlab')].map((t) => t.getAttribute('x') + ':' + t.textContent).join(' '));
   const chips = [...EH(w).querySelectorAll('.mk-ehpart')].map((b) => b.textContent);
   ok('5-2 ★部位のチップ：すべて＋期間に行った部位だけ（固定の順・共有の一覧→固定の表→名前の推定）', JSON.stringify(chips) === JSON.stringify(['すべて', '胸', '脚・尻', '腕', '体幹']), JSON.stringify(chips));
   await click(btnOf(w, '.mk-ehpart', '脚・尻'));
   const names = [...EH(w).querySelectorAll('.mk-bhrow')].map((r) => r.getAttribute('data-ex'));
   ok('5-3 ★部位（総挙上量）＝先頭に部位の合計・その部位の全種目（期間の最後の日に行っていない種目も）', JSON.stringify(names) === JSON.stringify(['legs', 'スクワット', 'レッグカール']) && EH(w).textContent.includes('その日の合計') && EH(w).textContent.includes('種目ごと'), JSON.stringify(names));
-  ok('5-4 部位の合計（' + mdOf(D) + '）＝780+450＝1.2t', row(w, 'legs').querySelector('.mk-bhhv').textContent.includes('1.2t'), row(w, 'legs').textContent);
+  ok('5-4 部位の合計（' + mdOf(D) + '）＝780+450＝1,230kg', row(w, 'legs').querySelector('.mk-bhhv').textContent.includes('1,230kg'), row(w, 'legs').textContent);
   await click(btnOf(w, '.mk-ehmseg .mk-pill', '最大重量'));
   ok('5-5 部位で最大重量なら合計の行は出さない', !row(w, 'legs') && !!row(w, 'スクワット'));
   await click(btnOf(w, '.mk-ehpart', '腕'));
@@ -275,7 +278,7 @@ const w = await openTr(KARTE);
   ok('6-x _mkEhT が本番の index.html にある', !!m);
   if (m) {
     const f = new Function(m[0] + '; return _mkEhT;')();
-    [[310, '310kg'], [999, '999kg'], [999.6, '1.0t'], [1000, '1.0t'], [5840, '5.8t'], [450, '450kg'], [0.3, '<1kg']].forEach(([v, want]) => ok('6-x ★' + v + 'kg → ' + want, f(v) === want, f(v)));
+    [[310, '310kg'], [999, '999kg'], [999.6, '1,000kg'], [1000, '1,000kg'], [5400, '5,400kg'], [5840, '5,840kg'], [12345, '12,345kg'], [450, '450kg'], [0.3, '<1kg'], [0, '0kg']].forEach(([v, want]) => ok('6-x ★' + v + 'kg → ' + want, f(v) === want, f(v)));
     const km = KSRC.match(/function ehT\(kg\) \{[^\n]*\}/), g = km && new Function(km[0] + '; return ehT;')();
     ok('6-x ★トレーナー側 ehT と同じ書式（境目の前後で一致）', !!g && [0, 1, 310, 999, 999.5, 1000, 1049, 1050, 5840, 99999].every((v) => f(v) === g(v)));
   }
