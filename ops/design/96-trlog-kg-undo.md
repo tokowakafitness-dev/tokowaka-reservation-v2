@@ -40,3 +40,11 @@
 
 ## 版の印
 KARTE_BUILD・LIFF_BUILD・karte.js?v= を 2026-12-09b（会員カルテの書式は liff/index.html の中＝LIFF_BUILD）。
+
+## 関門②（2026-12-09・Codex read-only・1周）
+重0・中1・軽1。placeUndo の座標系（visualViewport・innerHeight）・送りの暴走・切断済みの kp.target・iPad の左右・ex/set の守り・switchEx の戻し・addHook を外した影響・pgSumVol の宣言順・_mkEhT のエスケープ・4言語の文・個人情報は問題なし。
+- 中1 ある種目の最新の日が全行で共通の印字の日（lab・最大8）から外れると、その点の上に数字が出ない → **残す**：設計89/90 からの決まり（印字は全部の行で同じ日・縦の点線と揃える）で今回の変更が持ち込んだものではない。最新の値は左の欄（最新 12/8 ＋値）に必ず出る。ehLabPlace の「新しい日から残す」は lab の中での順
+- 軽1 PW が文字の幅＋2px 未満なら x が負になりうる → **残す**：呼び出し側は PW ≥ 160（8字＝約50px）で起きない
+
+## 関門③
+2026-12-09 オーナー指示で今回は省く（会員カルテのトレーニングのタブは Worker の MEMBER_KARTE_TRAINING が既定 off＝準備中。今回本番で見えるのはトレーナーの画面だけ）
