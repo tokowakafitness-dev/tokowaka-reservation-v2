@@ -95,10 +95,12 @@ const typeIn = (w, e, v) => { e.value = v; e.dispatchEvent(new w.Event('input', 
   await openRec(w);
   const sb = F(w).querySelector('.k-sumbar');
   ok('Q2-1 ★一覧の合計の帯は1行（flex）・淡い灰の塗り（紺でない）', cs(w, sb).display === 'flex' && cs(w, sb).backgroundColor === 'rgb(240, 243, 247)', cs(w, sb).display + ' ' + cs(w, sb).backgroundColor);
-  ok('Q2-2 中身は「540kg 総挙上量・3 セット」の形（値は今のまま）', sb.querySelector('.k-sumvol').textContent === '1.6t' || /^\d/.test(sb.querySelector('.k-sumvol').textContent), sb.textContent);
+  ok('Q2-2 中身は「540kg 総挙上量・3 セット」の形（値は今のまま）', /^\d[\d,]*kg$/.test(sb.querySelector('.k-sumvol').textContent), sb.textContent);
   ok('Q2-3 数字の文字は小さく（16px 未満）', px(cs(w, sb.querySelector('b')).fontSize) < 16, cs(w, sb.querySelector('b')).fontSize);
   R(w).querySelectorAll('.k-trform button.k-excard')[0].click(); await settle();
-  ok('Q2-4 ★種目のページの合計の帯は元のまま（紺の2つ並び＝grid）', F(w).classList.contains('k-pgmode') && cs(w, sb).display === 'grid', cs(w, sb).display);
+  //   設計96：種目のページでは紺の帯をやめ、合計は見出しの下の白いカードの中の1行（一覧と同じ形）
+  const pgs = F(w).querySelector('.k-expage .k-pginfo .k-pgsum');
+  ok('Q2-4 ★種目のページでは紺の帯は隠れ、合計は白いカード（.k-pginfo）の中の1行（flex・値 13px＝一覧と同じ）', F(w).classList.contains('k-pgmode') && cs(w, sb).display === 'none' && !!pgs && cs(w, pgs).display === 'flex' && px(cs(w, pgs.querySelector('b')).fontSize) === 13 && px(cs(w, pgs.querySelector('span')).fontSize) === 11 && pgs.querySelector('.k-pgsumvol').textContent === sb.querySelector('.k-sumvol').textContent, cs(w, sb).display + ' ' + (pgs && pgs.textContent));
 }
 // ================= Q3 日付の帯 =================
 {

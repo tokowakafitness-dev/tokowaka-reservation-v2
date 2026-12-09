@@ -358,7 +358,7 @@ const cnt = (w, k) => w.localStorage.getItem(k);
   ok('P12 ★ページは右の列（.k-trform）の中・左の参照の欄は残る・上の見出し（保存）も残る', onPage(w) && !!R(w).querySelector('.k-trform > .k-expage') && !!R(w).querySelector('.k-side') && !!R(w).querySelector('.k-wrap.k-wide > .k-entryhead .k-hsave'));
   ok('P12 iPad のページの見出しは sticky にしない（CSS）', /'#karteRoot \.k-wide \.k-pghead\{position:static;/.test(SRC0));
   ok('P12 ★スマホはページの間だけ上の見出しを隠す（CSS・iPad は除く）', SRC0.includes("'#karteRoot:has(.k-trform.k-pgmode) .k-wrap:not(.k-wide)>.k-entryhead{display:none;}'"));
-  ok('P12 ページの間はフォームのほかの子を隠す・ページはページの間だけ（CSS）', SRC0.includes("'#karteRoot .k-trform.k-pgmode>:not(.k-expage):not(.k-sumbar){display:none !important;}'") && SRC0.includes("'#karteRoot .k-trform:not(.k-pgmode)>.k-expage{display:none;}'"));
+  ok('P12 ページの間はフォームのほかの子を隠す・ページはページの間だけ（CSS）', SRC0.includes("'#karteRoot .k-trform.k-pgmode>:not(.k-expage){display:none !important;}'") && SRC0.includes("'#karteRoot .k-trform:not(.k-pgmode)>.k-expage{display:none;}'"));
 }
 {
   //   保存の後（完了の画面）はページの印を外す＝完了の文を隠さない

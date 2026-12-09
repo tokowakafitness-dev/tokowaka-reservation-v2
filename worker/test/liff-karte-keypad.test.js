@@ -250,16 +250,17 @@ async function openPage2(w, i) { const bk = R(w).querySelector('.k-expage .k-pgb
   await openRec(w);
   const sb = R(w).querySelector('.k-trform > .k-sumbar');
   //   62.5×10＋60×8＋40×12＝1585kg（無理やり 100×5・ドロップ 20×10・自重×15 は足さない）・セットは回数のある本セット 5
-  ok('K7-1 ★総挙上量は無理やり・ドロップ・自重を足さない（1585kg → 1.6t）・セット数は保存される本セット（5）', !!sb && sb.querySelector('.k-sumvol').textContent === '1.6t' && sb.querySelector('.k-sumn').textContent === '5', sb && sb.textContent);
+  ok('K7-1 ★総挙上量は無理やり・ドロップ・自重を足さない（1585kg → 1,585kg・設計96）・セット数は保存される本セット（5）', !!sb && sb.querySelector('.k-sumvol').textContent === '1,585kg' && sb.querySelector('.k-sumn').textContent === '5', sb && sb.textContent);
   ok('K7-2 帯は「総挙上量」「セット」の2つ（経過時間は出さない）', sb.children.length === 2 && sb.textContent.includes('総挙上量') && sb.textContent.includes('セット') && !sb.textContent.includes('開始'));
   await openPage(w, 0);
-  ok('K7-3 種目のページでも出る（k-pgmode で隠さない）', shown(w, R(w).querySelector('.k-trform > .k-sumbar')));
+  const pgs = R(w).querySelector('.k-expage .k-pginfo .k-pgsum');
+  ok('K7-3 ★設計96：種目のページでは紺の帯は隠し、合計は見出しの下の白いカード（.k-pginfo）の中に同じ値', !shown(w, R(w).querySelector('.k-trform > .k-sumbar')) && !!pgs && shown(w, pgs) && pgs.querySelector('.k-pgsumvol').textContent === '1,585kg' && pgs.querySelector('.k-pgsumn').textContent === '5', pgs && pgs.textContent);
   const r2 = inp(w, '2セット目の回数'); r2.focus(); await settle();
-  ok('K7-4 ★キーパッドの間は隠す', !shown(w, R(w).querySelector('.k-trform > .k-sumbar')));
+  ok('K7-4 ★キーパッドの間は隠す', !shown(w, R(w).querySelector('.k-trform > .k-sumbar')) && !shown(w, R(w).querySelector('.k-expage .k-pginfo')));   // 合計の入ったカードごと畳む
   await press(w, '1', '0');   // 2セット目：重さ空（自重）×10 → セット 6・総挙上量は変わらない
   const w2 = inp(w, '2セット目の重量'); w2.focus(); await settle(); await press(w, '5', '0');   // 50×10 を足す → 2085kg
   await press(w, 'close'); await settle();
-  ok('K7-5 ★打つたびに数え直す（2.1t・6セット）', sb.querySelector('.k-sumvol').textContent === '2.1t' && sb.querySelector('.k-sumn').textContent === '6' && shown(w, sb), sb.textContent);
+  ok('K7-5 ★打つたびに数え直す（2,085kg・6セット・ページのカードの中も）', sb.querySelector('.k-sumvol').textContent === '2,085kg' && sb.querySelector('.k-sumn').textContent === '6' && R(w).querySelector('.k-expage .k-pgsumvol').textContent === '2,085kg' && R(w).querySelector('.k-expage .k-pgsumn').textContent === '6' && shown(w, R(w).querySelector('.k-expage .k-pgsum')), sb.textContent);
 }
 {
   const { w } = boot({ items: [{ exercise: 'ベンチプレス', sets: [sx(31, 10)] }] });
@@ -300,14 +301,17 @@ for (const snm of [false, true]) {
   ok('K9-5 ★入力中は1行（部位 ｜ 自己ベスト …・設計94：前回は表の列）・元のカードは隠す', shown(w, mini) && !shown(w, info) && mini.textContent.startsWith('胸 ｜ 自己ベスト') && !mini.textContent.includes('前回'), mini.textContent);
   mini.click(); await settle();
   ok('K9-6 1行を押すと元のカードを開く・フォーカスはそのまま', shown(w, info) && w.document.activeElement === inp(w, '1セット目の重量') && padOpen(w));
-  //   元に戻すは上（紺の見出しの下）
+  //   設計96：元に戻すはキーパッドの箱のすぐ上（紺の見出しの下には出さない）。jsdom は大きさを測らないので、箱の位置だけ与える
   await press(w, 'close'); await settle();
   await swipeLeft(w, setRow(R(w), 0, 3), settle);
+  const gbr0 = w.HTMLElement.prototype.getBoundingClientRect, IH = w.innerHeight;
+  w.HTMLElement.prototype.getBoundingClientRect = function () { return this.classList && this.classList.contains('k-kpdock') ? { top: IH - 300, bottom: IH, height: 300, left: 0, right: 400, width: 400 } : gbr0.call(this); };
   inp(w, '1セット目の重量').focus(); await settle();
   const u = R(w).querySelector('.k-undo');
-  ok('K9-7 ★キーパッドの間は「元に戻す」を上へ（bottom:auto・k-undotop）', !!u && u.classList.contains('k-undotop') && u.style.bottom === 'auto' && u.style.top !== '', u && u.getAttribute('style'));
+  ok('K9-7 ★キーパッドの間は「元に戻す」を箱のすぐ上（bottom＝箱の高さ＋4px・top は auto・見出しの下の k-undotop は無い）', !!u && !u.classList.contains('k-undotop') && u.style.bottom === '304px' && u.style.top === 'auto', u && u.getAttribute('style'));
+  w.HTMLElement.prototype.getBoundingClientRect = gbr0;
   await press(w, 'close'); await settle();
-  ok('K9-8 閉じたら下へ戻す', !!R(w).querySelector('.k-undo') && !R(w).querySelector('.k-undo').classList.contains('k-undotop') && R(w).querySelector('.k-undo').style.bottom !== 'auto');
+  ok('K9-8 閉じたら一番下（safe-area の上 8px）', !!R(w).querySelector('.k-undo') && /^calc\(8px \+ env\(safe-area-inset-bottom\)\)$/.test(R(w).querySelector('.k-undo').style.bottom) && R(w).querySelector('.k-undo').style.top === 'auto', R(w).querySelector('.k-undo') && R(w).querySelector('.k-undo').getAttribute('style'));
 }
 
 // ================= K10 直す画面も同じ部品（前回の列・帯・キーパッド）・休憩は出ない・自分の回を前回にしない =================
@@ -318,7 +322,7 @@ for (const snm of [false, true]) {
   row.click(); await settle();
   R(w).querySelector('button.k-dayedit').click(); await settle();
   ok('K10-0 前提：直す画面', R(w).textContent.includes('の記録を直す'));
-  ok('K10-1 合計の帯（60×10＋60×10＋60×8＝1680kg → 1.7t・4セット）', !!R(w).querySelector('.k-sumbar') && R(w).querySelector('.k-sumvol').textContent === '1.7t' && R(w).querySelector('.k-sumn').textContent === '4', R(w).querySelector('.k-sumbar') && R(w).querySelector('.k-sumbar').textContent);
+  ok('K10-1 合計の帯（60×10＋60×10＋60×8＝1680kg → 1,680kg・4セット）', !!R(w).querySelector('.k-sumbar') && R(w).querySelector('.k-sumvol').textContent === '1,680kg' && R(w).querySelector('.k-sumn').textContent === '4', R(w).querySelector('.k-sumbar') && R(w).querySelector('.k-sumbar').textContent);
   await openPage(w, 0);
   const cells = [...R(w).querySelectorAll('.k-expage .k-setrow:not(.k-sethead) .k-prevc')].map((x) => x.textContent);
   ok('K10-2 ★前回は直している回（11/24）より前（11/10 の1つ目＝55×10・55×8）', JSON.stringify(cells) === JSON.stringify(['55×10', '55×8', '—']), JSON.stringify(cells));
