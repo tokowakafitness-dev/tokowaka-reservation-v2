@@ -225,7 +225,7 @@ const restBar = (w) => R(w).querySelector('.k-kpdock .k-restbar');
   const { w } = boot();
   await openRec(w); await openPage(w, 0);
   const head = R(w).querySelector('.k-expage .k-sethead');
-  ok('K6-1 見出しは「# ｜前回｜重量｜回数｜メモ」の5列', !!head && head.children.length === 5 && head.children[1].textContent === '前回');
+  ok('K6-1 見出しは「# ｜前回 11/24｜重量｜回数｜メモ」の5列（設計94：前回の日付は列の見出し）', !!head && head.children.length === 5 && head.children[1].textContent === '前回 11/24', head && head.children[1].textContent);
   const cells = [...R(w).querySelectorAll('.k-expage .k-setrow:not(.k-sethead):not(.k-droprow) .k-prevc')].map((x) => x.textContent);
   ok('K6-2 ★前回の同じセット番号（11/24 のベンチプレス）・無ければ —', JSON.stringify(cells) === JSON.stringify(['60×10', '60×10', '60×8', '—']), JSON.stringify(cells));
   R(w).querySelector('.k-expage .k-pgnextbtn').click(); await settle();
@@ -297,7 +297,7 @@ for (const snm of [false, true]) {
   const info = R(w).querySelector('.k-expage .k-pginfo'), mini = R(w).querySelector('.k-expage .k-pgmini');
   ok('K9-4 前提：入力していない間は元のカード（1行は出さない）', shown(w, info) && !shown(w, mini));
   inp(w, '1セット目の重量').focus(); await settle();
-  ok('K9-5 ★入力中は1行（前回 … ｜ 自己ベスト …）・元のカードは隠す', shown(w, mini) && !shown(w, info) && mini.textContent.startsWith('前回 11/24：60kg×10・10・8') && mini.textContent.includes('｜ 自己ベスト'), mini.textContent);
+  ok('K9-5 ★入力中は1行（部位 ｜ 自己ベスト …・設計94：前回は表の列）・元のカードは隠す', shown(w, mini) && !shown(w, info) && mini.textContent.startsWith('胸 ｜ 自己ベスト') && !mini.textContent.includes('前回'), mini.textContent);
   mini.click(); await settle();
   ok('K9-6 1行を押すと元のカードを開く・フォーカスはそのまま', shown(w, info) && w.document.activeElement === inp(w, '1セット目の重量') && padOpen(w));
   //   元に戻すは上（紺の見出しの下）

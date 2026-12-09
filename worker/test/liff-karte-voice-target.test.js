@@ -151,7 +151,7 @@ function checkPlaced(label, w, x, exp) {
   const before = [{ exercise: 'デッドリフト', sets: [{ w: 80, r: 5, done: true, note: '既存のセットのメモ' }, { w: 80, r: 5, done: false }] }, { exercise: 'プランク', sets: [], doneOnly: true }];
   seed(w, before, { memo: '既存の社内メモ', member: { message: '既存のお客様へ', todo: ['既存の宿題', '', ''], tags: [] } });
   await openRecord(w);
-  const x = await voiceAndPlace(w, R(w).querySelector('.k-start button.k-voicelog'), { member: true });
+  const x = await voiceAndPlace(w, R(w).querySelector('button.k-voicelog'), { member: true });
   ok('V3 ★設計65：案内は出さない（足された結果は下で確かめる）', x.addNote === null, x.addNote);
   checkPlaced('V3', w, x, { names: ['デッドリフト', 'プランク', 'ベンチプレス', 'スクワット'], before, memo0: '既存の社内メモ', member: true, mem0: '既存のお客様へ', todo: ['既存の宿題', '架空の宿題', ''] });
 }
@@ -161,7 +161,7 @@ function checkPlaced(label, w, x, exp) {
   const before = [{ exercise: 'ラットプルダウン', sets: [] }];
   seed(w, before);
   await openRecord(w);
-  const x = await voiceAndPlace(w, R(w).querySelector('.k-start button.k-voicelog'));
+  const x = await voiceAndPlace(w, R(w).querySelector('button.k-voicelog'));
   ok('V4 ★設計65：案内は出さない', x.addNote === null, x.addNote);
   checkPlaced('V4', w, x, { names: ['ラットプルダウン', 'ベンチプレス', 'スクワット'], before });
 }
@@ -197,7 +197,7 @@ async function toReview(w, entrySel, text) {
   const w = boot();
   seed(w, [{ exercise: 'ラットプルダウン', sets: [] }], { memo: 'う'.repeat(3950) });
   await openRecord(w);
-  await toReview(w, '.k-start button.k-voicelog');
+  await toReview(w, 'button.k-voicelog');
   const why = R(w).querySelector('.k-rvwhy');
   ok('V6 ★「いまの社内メモ 3950字＋この下書き n字＝m字」・押せない', R(w).querySelector('button.k-rvput').disabled === true && !!why && /いまの社内メモ 3950字＋この下書き \d+字＝\d+字/.test(why.textContent), why && why.textContent);
 }
@@ -226,7 +226,7 @@ for (const pre of [false, true]) {
   const sc = []; w.Element.prototype.scrollIntoView = function () { sc.push(this); };
   if (pre) seed(w, [{ exercise: 'ラットプルダウン', sets: [{ w: '', r: '', done: false }] }]);
   await openRecord(w);
-  const sel = pre ? '.k-start button.k-voicelog' : '.k-start button.k-impgo';
+  const sel = pre ? 'button.k-voicelog' : '.k-start button.k-impgo';
   await toReview(w, sel);
   await openRecord(w);
   R(w).querySelector(sel).click(); await nav();
@@ -249,8 +249,8 @@ for (const restore of [false, true]) {
   w.draftFn = () => { const d = DRAFT(); d.exercises.unshift({ name: 'デッドバグ', heard: 'デッドバグ', note: '架空の体幹のメモ', sets: [{ status: 'inferred', w: null, r: 6, bw: false, evidence: 'デッドバグ6回', unsure: '', note: '' }] }); return d; };
   seed(w, [{ exercise: 'ラットプルダウン', sets: [] }]);
   await openRecord(w);
-  await toReview(w, '.k-start button.k-voicelog');
-  if (restore) { await openRecord(w); R(w).querySelector('.k-start button.k-voicelog').click(); await nav(); R(w).querySelector('button.k-airgo').click(); await nav(); }
+  await toReview(w, 'button.k-voicelog');
+  if (restore) { await openRecord(w); R(w).querySelector('button.k-voicelog').click(); await nav(); R(w).querySelector('button.k-airgo').click(); await nav(); }
   const c0 = R(w).querySelector('.k-rvex');
   ok(label + '：1つ目は「?×6」だけ（入れない）・押せる', c0.querySelector('.k-rvline').value === '?×6' && [...c0.querySelectorAll('.k-rvchip')].every((c) => c.dataset.st === 'skip') && R(w).querySelector('button.k-rvput').disabled === false);
   R(w).querySelector('button.k-rvput').click(); await nav();
@@ -291,7 +291,7 @@ for (const restore of [false, true]) {
   const w = boot(); w.aiOff = true;
   seed(w, [{ exercise: 'ラットプルダウン', sets: [] }]);
   await openRecord(w);
-  R(w).querySelector('.k-start button.k-voicelog').click(); await settle();
+  R(w).querySelector('button.k-voicelog').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = 'スクワット\n60×8'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
   btn(R(w), '読み取る').click(); await settle();
   const T = draftOf(w); T.memoPending = { date: TODAY, body: '架空', tag: '', reqId: 'm1', withTraining: false, memberSaved: false }; w.localStorage.setItem(DKEY, JSON.stringify(T));

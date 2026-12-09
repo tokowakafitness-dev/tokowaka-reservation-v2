@@ -322,7 +322,9 @@ const sumRows = (o = {}) => ['normal', 'monitor', 'rental', 'ticket', 'transfer'
 {
   const toml = readFileSync(join(HERE, '../wrangler.toml'), 'utf8');
   const live = (re) => toml.split('\n').filter((l) => re.test(l));
-  ok('wrangler.toml：NUMBERS・NUMBERS_TRAINER・NUMBERS_COUNT_SRC・NUMBERS_CLOSED_SRC を書かない（既定オフ＝誰にも出ない）', live(/^\s*NUMBERS(_TRAINER|_COUNT_SRC|_CLOSED_SRC)?\s*=/).length === 0);
+  //   ★2026-12-09 NUMBERS だけ on（オーナーだけに公開）。トレーナーに広げる NUMBERS_TRAINER は関門③の後の単独の PR まで書かない
+  ok('wrangler.toml：NUMBERS は書くなら "on" の1行だけ（オーナーだけ）', live(/^\s*NUMBERS\s*=/).every((l) => /^\s*NUMBERS\s*=\s*"on"\s*$/.test(l)) && live(/^\s*NUMBERS\s*=/).length <= 1);
+  ok('wrangler.toml：NUMBERS_TRAINER・NUMBERS_COUNT_SRC・NUMBERS_CLOSED_SRC は書かない（トレーナーには出ない・件数は billing・確定は billing）', live(/^\s*NUMBERS_(TRAINER|COUNT_SRC|CLOSED_SRC)\s*=/).length === 0);
 }
 console.log(`numbers: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

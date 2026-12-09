@@ -230,8 +230,8 @@ for (const [label, sessions] of [['過去の記録なし', []], ['過去の記�
   seed(w, [{ exercise: 'スクワット', sets: [set(50, 10, false)] }]);
   await openRecord(w);
   exBlock(w, 0);   // 設計81：種目のページ
-  const pv = R(w).querySelector('.k-prev');
-  ok('U4 ★前回の行は14px・ネイビー', !!pv && pv.textContent.indexOf('前回 10/25') === 0 && /font-size:\s*14px/.test(pv.style.cssText) && /color:\s*var\(--k-acc\)/.test(pv.style.cssText), pv && pv.style.cssText);
+  const pv = R(w).querySelector('.k-prevh');
+  ok('U4 ★前回は上の行でなく表の列の見出し（設計94：上のカードの前回の行はやめた）', !R(w).querySelector('.k-pgprev') && !!pv && pv.textContent === '前回 10/25', pv && pv.textContent);
   const no = R(w).querySelector('.k-setno');
   ok('U4 セットの番号は15px', !!no && no.textContent === '1' && /font-size:\s*15px/.test(no.style.cssText));
   const hd = R(w).querySelector('.k-sethead');

@@ -331,7 +331,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   ok('M10-4 古い回は今までどおり（名前でまとめる・まとめ書き）', T.setLineOf(S_OLD.sets) === '80kg × 5' && T.exOrder(S_OLD).groups.length === 1);
   btn(R(w), '＋ 今日の記録').click(); await settle();
   await addByName(w, R(w), 'スクワット', settle);   // 設計80：押したら足す
-  ok('M11-1 ★前回の値：同じ名前の ord を「 ／ 」でつなぐ・無理やりも印つき', R(w).textContent.includes('前回 11/3：60kg × 10・100kg × 3（無理） ／ 50kg × 8（ドロップ 30kg × 10）'), R(w).textContent.slice(0, 400));
+  ok('M11-1 ★前回の列（設計94）：見出し「前回 11/3」・1つ目のスクワットは1つ目の ord の1セット目（60×10）', R(w).querySelector('.k-expage .k-prevh').textContent === '前回 11/3' && R(w).querySelector('.k-expage .k-setrow:not(.k-sethead) .k-prevc').textContent === '60×10', R(w).querySelector('.k-expage .k-sethead') && R(w).querySelector('.k-expage .k-sethead').textContent);
   const wIn = R(w).querySelector('input[aria-label="1セット目の重量"]'), rIn = R(w).querySelector('input[aria-label="1セット目の回数"]');
   ok('M12-1 ★1セット目は前回の全 ord の本セットのうち無理やりでない最大（60×10・100×3 ではない）', wIn.value === '60' && rIn.value === '10', wIn.value + '×' + rIn.value);
 }
