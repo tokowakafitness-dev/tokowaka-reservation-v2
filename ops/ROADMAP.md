@@ -28,7 +28,7 @@
   会員画面の同意（設計44・MEMBER_CONSENT=allow）／メモの新項目（設計38）       ✅
 
 設計中
-  🔄 録音・AI の同意を店頭で口頭で記録（設計98・2026-12-10 オーナー決定）：12/10 実装・検査（claude/consent-verbal・未 push）→ 関門②③ → マージ ⬜ ★オーナー → KARTE_CONSENT_VERBAL="on" の push ⬜
+  🔄 録音・AI の同意を店頭で口頭で記録（設計98・2026-12-10 オーナー決定）：12/10 実装・検査・関門②③済み（claude/consent-verbal・未 push）→ マージ ⬜ ★オーナー → KARTE_CONSENT_VERBAL="on" の push ⬜
   🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
       → オーナー操作（billing の clasp push・トリガー画面で numbersTick を1本・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜
       スイッチは全部既定オフ（NUMBERS・NUMBERS_TRAINER 未設定＝誰にも出ない／件数・確定は billing）。自動の締め（設計85 §14〜）は作らない＝実装の前に関門① をもう一度

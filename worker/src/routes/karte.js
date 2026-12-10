@@ -519,7 +519,7 @@ async function saveConsent(c) {
   if (state !== 'agreed' && state !== 'revoked') return err('BAD_REQUEST', 400, 'state');
   const tid = String(c.who.trainerId || '');
   //   ★設計98：録音・AI の口頭の同意（kind rec_ai・state agreed・method staff_verbal・readAloud true・docVer）
-  //     スイッチ（KARTE_CONSENT_VERBAL）と版は replay の後に見る（preGate）。off なら今までと同じ 400 'rec_ai'
+  //     スイッチ（KARTE_CONSENT_VERBAL）と版は replay の後に見る（preGate）。off なら今までと同じ 400 'method'（staff_verbal は paper/line でない取り方＝今までの答え・関門② 中）
   if (kind === 'rec_ai' && state === 'agreed' && method === 'staff_verbal') return saveRecVerbal(c, cid, tid);
   if (method !== null && method !== 'paper' && method !== 'line') return err('BAD_REQUEST', 400, 'method');
   if (kind === 'rec_ai' && (state !== 'revoked' || method !== null)) return err('BAD_REQUEST', 400, 'rec_ai');
@@ -579,7 +579,7 @@ function saveRecVerbal(c, cid, tid) {
     action: 'k_saveConsent', section: 'consent', customerId: cid,
     payload: { cid, kind: 'rec_ai', state: 'agreed', method: 'staff_verbal', docVer, readAloud: b.readAloud === true },
     preGate: () => {
-      if (!consentVerbalOn(c.env)) return err('BAD_REQUEST', 400, 'rec_ai');   // 今までと同じ答え
+      if (!consentVerbalOn(c.env)) return err('BAD_REQUEST', 400, 'method');   // 今までと同じ答え（旧：method の検査で 400 'method'）
       if (!shapeOk) return err('BAD_REQUEST', 400, 'verbal');
       if (docVer !== ver) return err('DOC_CHANGED', 409);
       return null;

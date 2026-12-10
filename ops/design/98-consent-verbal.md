@@ -48,7 +48,7 @@ CREATE INDEX IF NOT EXISTS idx_karte_consent_staff_cust ON karte_consent_staff (
 
 ## 3. Worker（k_saveConsent に足す）
 
-- スイッチ `KARTE_CONSENT_VERBAL`：**厳密に 'on' のときだけ**有効。未設定・それ以外は今と同じ（rec_ai の agreed は 400 'rec_ai'・k_summary に新しい鍵を出さない）＝既定オフ。
+- スイッチ `KARTE_CONSENT_VERBAL`：**厳密に 'on' のときだけ**有効。未設定・それ以外は今と同じ（method 'staff_verbal' は 400 'method'・method なしの rec_ai の agreed は 400 'rec_ai'・k_summary に新しい鍵を出さない）＝既定オフ。
 - 受ける形：`{ customerId, kind:'rec_ai', state:'agreed', method:'staff_verbal', docVer, readAloud:true }`。
   - `method` が 'staff_verbal' 以外・`readAloud !== true` → 400（rec_ai の agreed は口頭の経路だけ）
   - `docVer` が `CONSENT_DOCS.rec_ai.ver` と違う → **409 DOC_CHANGED**（何も書かない・画面は読み直す）
@@ -123,6 +123,21 @@ CREATE INDEX IF NOT EXISTS idx_karte_consent_staff_cust ON karte_consent_staff (
 | 中10・11 | 撤回は口頭の同意にも効く・MEMBER_CONSENT off でも撤回できる | 確認どおり（V7・V7b・V7c）。スイッチを止めても同意は有効のまま＝wrangler.toml の注記に書いた |
 | 中12 | 「ログに出さない」と既存の access_log | 条件⑥は console・エラー文・応答のこと。access_log の customer_id・trainer_id は既存の監査の仕様（設計44 §7）のまま |
 | 低13 | 足りない検査 | replay（V5c）・撤回の後（V7b〜V7d）・旧版（V6）・staff の行なし（V8）・CHECK（V9c）を足した。同時実行は batch の原子性に依る（SQLite の検査では並行を作れない） |
+
+## 関門②（スレッド 01a25ea6-c23f-75a0-8d5f-dd754e84db58）
+| # | 指摘 | 対処 |
+|---|---|---|
+| 中1 | スイッチ off のとき、method 'staff_verbal' の答えが旧 400 'method' から 400 'rec_ai' に変わっている（「今と1字も同じ」に反する） | **受け入れ**：off の preGate を 400 'method' に（V1 で detail まで見る） |
+
+## 関門③（スイッチを on にする前・スレッド 01a25ea8-9404-7402-8d22-74bf8fca9bf6）
+| # | 指摘（顧客に害が出る筋） | 対処 |
+|---|---|---|
+| a | customerId は本文から受ける＝トレーナーが別の会員を開いて記録すると、その会員が AI に通る | 受け入れる危険（仕様）：条件⑤＝共有カルテを見られるトレーナー（canSeeKarteShared）。画面は開いている会員の cur.customerId を送る。紙の同意・撤回の既存の窓口と同じ形。版・replay・本人の有効な同意の上書きは防いでいる（V3〜V5c） |
+| b | 撤回した会員を口頭の記録で agreed に戻せる | 仕様（設計§3：撤回済みからも口頭で改めて同意を得て記録できる・画面は「以前に撤回の記録があります。ご本人に改めて確かめてください」）。★業務として許すかはオーナー決定の範囲（条件③は撤回の経路だけを定める）＝報告で名指し |
+| c | 会員画面の ask が口頭の記録で変わる | 一部却下：rec_ai の current は recConsentValid（state と版）だけ＝口頭で agreed になれば ask に出ない（V7）。指摘の「回答がまだ無ければ ask に残る」は health の規則（hMember）で rec_ai には当たらない（member-consent.js readState）。会員画面は「同意済み」と撤回の導線を出す＝会員は撤回できる（I-CS5） |
+| d | 個人情報 | 新しい表は customer_id・trainer_id・版・時刻だけ。応答は how と固定の文面だけ。console は固定の文（V3d）。既存の access_log は監査の仕様のまま |
+| e | 反映の順 | worker-deploy.yml は migrations を流してから wrangler deploy（同じ job）＝0050 の前に新しい Worker は動かない。0050 が無くても batch ごと巻き戻る（500・片方だけ残らない）。新 Pages＋古い Worker／古い Pages＋新 Worker はボタンが出ない |
+| f | off に戻しても記録した同意は有効＝AI は送れる | 仕様（§7・wrangler.toml に注記）。止めたい会員は撤回 |
 
 ## 実装（2026-12-10・枝 claude/consent-verbal）
 - Worker：`karte.js` saveConsent → saveRecVerbal・runWrite の preGate・recHowOf・k_summary の how／recVerbal。版の印 WORKER_BUILD 2026-12-10c

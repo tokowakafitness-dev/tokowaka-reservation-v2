@@ -117,7 +117,7 @@ const send = (cid) => call('U_T2', 'k_aiDraft', { customerId: cid, text: '20キ�
   const sm = await call('U_TA', 'k_summary', { customerId: 'C1' });
   delete env.KARTE_CONSENT_VERBAL;
   const sm0 = await call('U_TA', 'k_summary', { customerId: 'C1' });
-  ok('V1 ★スイッチ off（未設定・"ON"）：口頭の同意は 400 rec_ai・何も書かない・k_summary に recVerbal なし', r.status === 400 && r.detail === 'rec_ai' && r2.status === 400
+  ok('V1 ★スイッチ off（未設定・"ON"）：口頭の同意は今どおり 400 method・何も書かない・k_summary に recVerbal なし', r.status === 400 && r.detail === 'method' && r2.status === 400 && r2.detail === 'method'
      && same(counts(), c0) && staffN() === s0 && sm.recVerbal === undefined && sm0.recVerbal === undefined && sm0.status === 200, JSON.stringify([r.raw, r2.raw]));
   const old = await call('U_TA', 'k_saveConsent', { customerId: 'C1', kind: 'rec_ai', state: 'agreed', clientReqId: rid() });
   ok('V1b off：method なしの rec_ai agreed は今どおり 400 rec_ai', old.status === 400 && old.detail === 'rec_ai');
