@@ -474,7 +474,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-10b カルテの読み込みを karte.js 2026-12-10b に（録音・AI の同意を店頭で口頭で記録・設計98）＋2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -1195,7 +1195,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   var _NO_RETRY = [
     'makeReservationLine', 'makeReservationLineProxy', 'makeTransferReservation',
     'makeRecurringReservation', 'makeBatchReservation', 'makeBatchReservationProxy',
-    'changeReservation', 'cancelReservation', 'undoSameDayCancel', 'ownerFreeCancel', 'ownerFreeChange', 'makeAdminBooking', 'makeBlock',
+    'changeReservation', 'cancelReservation', 'undoSameDayCancel', 'ownerFreeCancel', 'ownerFreeChange', 'makeAdminBooking', 'makeBlock', 'reassignTrainer',
     'linkUnlinked', 'addTicketRefill', 'addRecurringPatternByTrainer', 'deleteRecurringPattern',
     'verifyMembership'
   ];
@@ -1346,7 +1346,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   書き込みをしたら、残数まわりはしばらくGASに直接聞く（正しさを優先）。
   //   ★期限は端末に残す。画面を閉じたり再読み込みすると変数は消えるが、
   //     写しが新しくなるわけではないので、古い残数がまた出てしまう。
-  var EDGE_WRITE_ACTIONS = /^(makeReservation|makeRecurring|makeBatch|makeTransfer|changeReservation|cancelReservation|undoSameDayCancel|ownerFreeCancel|ownerFreeChange|makeAdminBooking|makeBlock|linkUnlinked|addTicketRefill|addRecurringPatternByTrainer|deleteRecurringPattern|deleteAdminSlot|selfRegister)/;
+  var EDGE_WRITE_ACTIONS = /^(makeReservation|makeRecurring|makeBatch|makeTransfer|changeReservation|cancelReservation|undoSameDayCancel|ownerFreeCancel|ownerFreeChange|reassignTrainer|makeAdminBooking|makeBlock|linkUnlinked|addTicketRefill|addRecurringPatternByTrainer|deleteRecurringPattern|deleteAdminSlot|selfRegister)/;
   //   枠も対象にする。自分が取った枠が「まだ空いている」と見えるのを防ぐ。
   var EDGE_HOME_ACTIONS = { getMemberStatus:1, getCustomerHome:1, getBookingOptions:1,
                             getTrainerSlots:1, getMyReservations:1, getTrainerReservations:1,
@@ -2163,10 +2163,14 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // 担当選択用の全トレーナー取得（オーナーのみ他トレーナーを選べる／一般は自分固定）。1度取得したらstateにキャッシュ。
   function _ensureAdminTrainers(cb){
     if (state._allTrainers) { cb(); return; }
+    //   設計82：顧客の詳細では予約の行ごとに呼ぶ＝読み込み中は待ちに足し、通信は1回だけ（関門②）
+    if (state._allTrainersWait) { state._allTrainersWait.push(cb); return; }
+    state._allTrainersWait = [cb];
+    function _flush(){ var q = state._allTrainersWait || []; state._allTrainersWait = null; for (var i = 0; i < q.length; i++) { try { q[i](); } catch (e) {} } }
     api({ action:'line_getAllTrainers' }).then(function(res){
-      if (res && res.success) { state._allTrainers = res.trainers || []; state._isOwner = !!res.isOwner; }
-      cb();
-    }).catch(function(){ cb(); });
+      if (res && res.success) { state._allTrainers = res.trainers || []; state._isOwner = !!res.isOwner; state._reassignMode = String(res.reassign || 'off'); }   // 設計82：古い GAS は reassign が無い＝off
+      _flush();
+    }).catch(function(){ _flush(); });
   }
   function _adminTrainerSelect(elId){
     var trs = (state._isOwner && state._allTrainers && state._allTrainers.length) ? state._allTrainers : [{ id: state.trainerId, name: state.trainerName }];
@@ -2515,6 +2519,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     //   受け皿が空のまま通信回数が減らない（むしろ1回増える）。
     //   下の3つは api() の中でこの約束を待ってから受け皿を見る。
     fetchCustomerCard(customerId);
+    state._detailGen = (state._detailGen || 0) + 1;   // 設計82：開き直したら古い読みの結果を捨てる
     var box = document.getElementById('tadminList'); box.innerHTML = '';
     document.getElementById('tadminName').textContent = name + ' 様のご予約';
     var back = document.createElement('button'); back.className = 'btn btn-outline'; back.style.marginTop = '0'; back.textContent = '← 顧客一覧に戻る'; back.setAttribute('data-back', '');
@@ -2588,6 +2593,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       }
       d.appendChild(btns);
       box.appendChild(d);
+      _addReassignButton(r, btns, d);   // 設計82：オーナーと今の担当だけ・スイッチが許すときだけ（読んでから足す・画面に入れた後）
     });
     if (_cId) {
       var add = document.createElement('button'); add.className = 'btn btn-outline'; add.textContent = '＋ 予約を代行'; add.setAttribute('aria-label', 'この方の予約を代行');
@@ -2654,6 +2660,74 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _proxyDefaultOf(customerId){
     var c = (state._trainerCustomers || []).filter(function(x){ return x && String(x.customerId) === String(customerId); })[0];
     return (c && typeof c.defaultTrainerId === 'string') ? c.defaultTrainerId : '';
+  }
+  // ── 設計82：予約の担当だけを替える（オーナーと今の担当・スイッチ LB_REASSIGN を getAllTrainers の reassign で知る）──
+  //   ★ボタンはトレーナー一覧を読んでから足す（読み終わる前・読めない・古い GAS＝reassign が無い ときは出さない）
+  //   ★押せる行はサーバーが最後に決める（振替・体験は可／レンタル・カレンダー起点は NOT_SUPPORTED）
+  function _reassignAllowed(r){
+    var m = state._reassignMode;
+    if (m !== 'owner' && m !== 'on') return false;
+    if (!r || !r.trainerId || !r.reservationId) return false;
+    if (r.startISO && !(new Date(r.startISO).getTime() > Date.now())) return false;   // 開始前だけ（Q9）
+    if (state._isOwner) return true;
+    return m === 'on' && !!state.myTrainerId && String(r.trainerId) === String(state.myTrainerId);
+  }
+  function _addReassignButton(r, btns, card){
+    var gen = state._detailGen;
+    _ensureAdminTrainers(function(){
+      if (gen !== state._detailGen || !card.isConnected || !_reassignAllowed(r)) return;   // 開き直した画面に古い読みの結果を足さない
+      var b = document.createElement('button'); b.className = 'btn btn-outline'; b.style.margin = '0'; b.textContent = '担当を替える';
+      b.setAttribute('data-reassign', '');
+      b.onclick = function(){ _openReassign(r, card); };
+      btns.appendChild(b);
+    });
+  }
+  function _openReassign(r, card){
+    var cur = card.querySelector('.sreassign');
+    if (cur) { cur.parentNode.removeChild(cur); return; }
+    var p = document.createElement('div'); p.className = 'sreassign'; p.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+    var hd = document.createElement('div'); hd.style.cssText = 'display:flex;align-items:center;gap:8px;';
+    var ht = document.createElement('b'); ht.textContent = '新しい担当'; hd.appendChild(ht);
+    var help = document.createElement('p'); help.className = 'muted'; help.style.cssText = 'margin:0;display:none;';
+    help.textContent = 'お客様には通知しません。前と新しい担当に LINE が届きます。残数は変わりません。';
+    var q = document.createElement('button'); q.className = 'btn btn-outline'; q.style.cssText = 'margin:0;min-width:44px;min-height:44px;padding:0;flex:0 0 44px;'; q.textContent = '?';
+    q.setAttribute('aria-label', '担当を替えるときのこと'); q.setAttribute('aria-expanded', 'false');
+    q.onclick = function(){ var on = help.style.display === 'none'; help.style.display = on ? '' : 'none'; q.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    hd.appendChild(q); p.appendChild(hd); p.appendChild(help);
+    (state._allTrainers || []).filter(function(x){ return String(x.id) !== String(r.trainerId); }).forEach(function(tr){
+      var b = document.createElement('button'); b.className = 'btn btn-outline'; b.style.cssText = 'margin:0;min-height:44px;width:100%;';
+      b.textContent = String(tr.name || '');   // ★名前は文字として
+      b.setAttribute('data-reassign-to', String(tr.id));
+      b.onclick = function(){ _doReassign(r, tr, p); };
+      p.appendChild(b);
+    });
+    var no = document.createElement('button'); no.className = 'btn btn-outline'; no.style.cssText = 'margin:0;min-height:44px;width:100%;'; no.textContent = 'やめる';
+    no.onclick = function(){ if (p.parentNode) p.parentNode.removeChild(p); };
+    p.appendChild(no);
+    card.appendChild(p);
+  }
+  function _doReassign(r, tr, panel){
+    if (state._reassignBusy) return;   // 二度押しで2回送らない
+    var curTr = (state._allTrainers || []).filter(function(x){ return String(x.id) === String(r.trainerId); })[0];
+    if (!window.confirm(String(r.customerName || '') + '様の予約（' + String(r.dateLabel || '') + '）の担当を ' + (curTr ? curTr.name : '今の担当') + ' から ' + String(tr.name || '') + ' に替えます。よろしいですか？')) return;
+    state._reassignBusy = true;
+    var bs = panel.querySelectorAll('button'); for (var i = 0; i < bs.length; i++) bs[i].disabled = true;
+    function done(){ state._reassignBusy = false; for (var j = 0; j < bs.length; j++) bs[j].disabled = false; }
+    api({ action:'line_reassignTrainer', reservationId: r.reservationId, newTrainerId: tr.id, expectTrainerId: r.trainerId }).then(function(res){
+      done();
+      if (res && res.success) {
+        var w0 = (res.warn || []);
+        window.alert('担当を替えました。' + (w0.indexOf('old_event_left') >= 0 ? '\n前の担当のカレンダーに予定が残りました。消してください。' : ''));
+        loadTrainerReservations(); return;
+      }
+      if (res && (res.code === 'CHANGED' || res.code === 'ALREADY')) { _edgeMarkStale(); window.alert('予約が変わっています。一覧を読み直しました。'); loadTrainerReservations(); return; }
+      if (res && res.code === 'BUSY') { showError(t('busy_retry')); return; }
+      showError((res && res.message) ? res.message : '担当を替えられませんでした（' + ((res && res.code) || '不明') + '）。');
+    }).catch(function(e){
+      done();
+      //   ★時間切れは成否が分からない＝成功と言わず、一覧を読み直して担当を見せる
+      _edgeMarkStale(); showError('通信に失敗しました。一覧を読み直します：' + e); loadTrainerReservations();
+    });
   }
   function startProxyReservation(customerId, name, defaultTrainerId){
     state.proxyMode = true;
@@ -4904,7 +4978,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   boot();
 </script>
 <!-- 顧客カルテ（設計28・トレーナー画面だけ）。全体の変数（idToken・EDGE_URL・state）を使う -->
-<script src="karte.js?v=2026-12-10a"></script>
+<script src="karte.js?v=2026-12-10b"></script>
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 <script src="numbers.js?v=2026-12-07d"></script>

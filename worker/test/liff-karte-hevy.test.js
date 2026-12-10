@@ -311,7 +311,7 @@ for (const layout of ['single', 'pages']) {
 // ================= H11 版の印 =================
 {
   const LIFF = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
-  ok('H11 版の印 2026-12-10a（KARTE_BUILD・LIFF_BUILD・karte.js?v=）', /var KARTE_BUILD = '2026-12-10a /.test(SRC) && /var LIFF_BUILD = '2026-12-10a /.test(LIFF) && LIFF.includes('karte.js?v=2026-12-10a'));
+  ok('H11 版の印 2026-12-10a が履歴に残る（KARTE_BUILD・LIFF_BUILD。設計98 で 2026-12-10b に進めた）', /var KARTE_BUILD = '[^']*2026-12-10a /.test(SRC) && /var LIFF_BUILD = '[^']*2026-12-10a /.test(LIFF));
 }
 
 console.log(`${fail ? '❌' : '✅'} 記録の画面を Hevy の寸法と並びに（設計97・liff） 検証: ${pass} passed / ${fail} failed`);

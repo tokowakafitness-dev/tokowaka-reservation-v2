@@ -2,7 +2,7 @@
 
 > **これは「いまどこにいるか」を1枚で見るための図。** 作業のたびにCEOが更新する。
 > オーナーから「いまどこ？」と聞かれたら、まずこれを見せる。
-> 最終更新：2026-12-07（設計90 段1〜3 の実装・claude/trial-referral-impl・未 push）
+> 最終更新：2026-12-10（設計98 口頭の同意の実装・claude/consent-verbal・未 push）
 
 ## ■ 全体像（2026-11-24・まずここを見る）
 ```
@@ -28,6 +28,7 @@
   会員画面の同意（設計44・MEMBER_CONSENT=allow）／メモの新項目（設計38）       ✅
 
 設計中
+  🔄 録音・AI の同意を店頭で口頭で記録（設計98・2026-12-10 オーナー決定）：12/10 実装・検査・関門②③済み（claude/consent-verbal・未 push）→ マージ ⬜ ★オーナー → KARTE_CONSENT_VERBAL="on" の push ⬜
   🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
       → オーナー操作（billing の clasp push・トリガー画面で numbersTick を1本・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜
       スイッチは全部既定オフ（NUMBERS・NUMBERS_TRAINER 未設定＝誰にも出ない／件数・確定は billing）。自動の締め（設計85 §14〜）は作らない＝実装の前に関門① をもう一度
@@ -36,6 +37,9 @@
       → GAS の反映（数値タブの反映と1回にまとめる）→ 段1 LB_TRIAL_LOG を on・2週間の突き合わせ → 段2 結果 → 段3 招待を1名 → 関門③ → 全員 ⬜
       スイッチは全部既定オフ（LB_TRIAL_LOG／LB_TRIAL_RESULT／LB_TRIAL_INVITE）。招待の掃除だけはスイッチに関係なく動く（券が無ければ何もしない）
       文案はオーナーが確かめてから on（ops/design/90-trial-messages.md）。段4（HPB）は作らない＝別に関門①
+  🔄 予約の担当だけを替える機能（設計82 改訂1・決定0254 の Q1〜Q9）：12/10 実装・検査（claude/trainer-reassign・未 push・GAS 版 2026-12-10a）→ 関門② ⬜ CEO
+      → main へ（オーナー）→ GAS の反映1回（他の待ちとまとめる）→ lbReassignSetOwner でオーナーが1件 → 関門③ → lbReassignSetOn ⬜
+      スイッチ LB_REASSIGN は既定オフ（未設定＝ボタンも出ない）。★設計69 S3 で truth を d1 に変える前に、付け替えも D1 へ書くか LB_REASSIGN を off に（設計82 §12-2）
 
 作ったがスイッチを入れていない
   キャンセル理由を会員画面に（CXL_DEFAULT_ON=false）＝取消が13〜18秒で上限20秒に近い  ⬜

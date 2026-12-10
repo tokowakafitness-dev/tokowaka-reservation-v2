@@ -89,7 +89,8 @@ D1                      その写し ＋ D1で作った枠・引当
 |---|---|---|---|---|
 | `karte_profile` / `karte_safety` | customer_id | `k_saveProfile` / `k_saveSafety`（rev） | `k_summary` / `k_safety` | 安全面は同意の JOIN でだけ読む |
 | `karte_consent` / `karte_consent_log` | (customer_id, kind) / id | `k_saveConsent`（撤回で safety を同じ batch で消す）・`m_saveConsent`（会員の health agreed・recorded_by '@member'） | 同意の判定（I48） | log は全ての状態の変化（rec_ai も・追記だけ）。kind の CHECK は 'health' だけ＝録音・AI は別の表 |
-| `karte_consent_rec`（設計44） | customer_id | `m_saveConsent`（会員の agreed／revoked）・`k_saveConsent` kind:'rec_ai'（トレーナーは revoked だけ） | `k_aiDraft` の同意の関門（I76-8）・`k_summary`・`k_training` の aiConsent・起動の印 | 録音・AI の同意のいまの状態。state は agreed/revoked だけ・doc_ver＝同意した文面の版 |
+| `karte_consent_rec`（設計44） | customer_id | `m_saveConsent`（会員の agreed／revoked）・`k_saveConsent` kind:'rec_ai'（トレーナーは revoked。★設計98：KARTE_CONSENT_VERBAL='on' のとき口頭の agreed＝method NULL・recorded_by trainer_id・doc_ver 現行） | `k_aiDraft` の同意の関門（I76-8）・`k_summary`・`k_training` の aiConsent・起動の印 | 録音・AI の同意のいまの状態。state は agreed/revoked だけ・doc_ver＝同意した文面の版 |
+| `karte_consent_staff`（設計98・0050） | id | `k_saveConsent` rec_ai agreed staff_verbal（追記だけ・rec・log と同じ batch） | `k_summary` の recConsent.how（rec の行と時刻・版・記録者が一致するときだけ staff_verbal） | 口頭の同意の証拠：誰が（trainer_id）・いつ（at）・どの版（doc_ver）・取り方（how='staff_verbal'）・確かめ（confirm='read_aloud'）。CHECK は kind・how・confirm。氏名・文面なし。応答に出さない |
 | `karte_consent_answers`（設計44） | id | `m_saveConsent`（追記だけ） | `m_myConsent`（ask・健康情報の会員の版） | 会員が会員画面で答えた内容と版（agreed／declined／revoked）。declined はここにだけ。応答に出さない |
 | `karte_consent_guard`（設計44） | （行は入らない） | 同意の状態の見張り | — | 制約 KARTE_GUARD_CSTATE → CONFLICT 409 |
 | `karte_notes` / `karte_tr_sessions` / `karte_tr_sets` | TEXT の ID（Worker が作る） | `k_add*` / `k_edit*` / `k_delete*`（deleted_at）。★`k_editTraining`（設計58）は**置き換え**：1つの batch で新しい session を作り（顧客・作者・作成時刻は古い行から）、古い session を論理削除する＝前の版は論理削除した行として子の表ごと残る | `k_notes` / `k_training` | 1行1セット。論理削除された session は「削除」か「直す前の版」（karte_revisions の reason='edit'・before_json.replaced_by で見分ける） |
@@ -285,7 +286,8 @@ trg_alloc_return_pack       同
 | I-CS4 | **declined はいまの状態を変えない**（回答の表にだけ）。★紙で同意済みの人の declined も撤回しない・健康情報を消さない（CEO 裁定 2026-11-16）＝k_summary の consent.memberDeclined でトレーナーに見せる。**会員画面からの健康情報の撤回は受ける**（オーナー決定 2026-11-16・agreed の見張りつき・I48 のとおり同じ batch で karte_safety を消す・メモ・トレーニングは消さない・画面は2段の確かめ）。再送（同じ状態・同じ版）は状態・log・回答に何も書かない（access_log だけ）。録音・AI の撤回は agreed の見張りつき（無ければ CONFLICT） | `member-consent.test.js` D3〜D7・D3b・D11・D12・D13・D13b（回数の守りは書き込みと同じ batch の見張り KARTE_GUARD_CRATE）・D2-1〜D2-3（健康情報の会員の版は専用の SQL で引く）・K1〜K10・K9b（オーナーの答え・読めなければ memberDeclined を付けない）、`liff-member-consent.test.js` 6-9〜6-12、`liff-karte-ai.test.js` L9-4・L9-5 |
 | I-CS5 | **切替 MEMBER_CONSENT（厳密に on／allow＋担当・既定 off）は勧誘と新しい同意にだけ効く**。閉じていても録音・AI に同意済みの本人と、健康情報に**会員画面で**同意済みの本人は revoke_only で状態を読み撤回できる（紙の同意だけの人には出さない＝既定 off の約束）。紙で同意済みの会員にも会員画面で健康情報を聞く（オーナー決定 2026-11-16）。起動の印は true／false／'unknown'（読めなければ unknown・偽に潰さない・起動は落とさない）。画面は true／'unknown' のときだけ聞き、起動ごとに1回 | `member-consent.test.js` B1〜B5・E1〜E4・F1〜F5、`liff-member-consent.test.js` 1-1・4-1・5-1・6-1〜6-8（撤回は版に関係なく出す）・6-13・6-14、`member-consent.test.js` C3・K11〜K13 |
 | I-CS6 | **文面は Worker（consent-docs.js）が正本で、版と SHA-256 を検査で固定**（文を変えて版を上げ忘れると落ちる）。画面は返された文を textContent で描く（** だけ太字）。版が現行と違う送信は 409 DOC_CHANGED | `member-consent.test.js` I1〜I4・D8、`liff-member-consent.test.js` 2-3 |
-| I-CS7 | **トレーナーは録音・AI の同意を記録できない（撤回だけ）**。健康情報の agreed に agreed は CONFLICT（会員の版つきの記録を紙で置き換えない・replay が先）。k_summary は state・日付・byMember だけ（版を返さない） | `member-consent.test.js` H1〜H7、`liff-karte-ai.test.js` L9-1〜L9-3 |
+| I-CS7 | **トレーナーは録音・AI の同意を、KARTE_CONSENT_VERBAL が厳密に 'on' のときだけ口頭の経路（設計98・I-CS8）で記録できる。それ以外は記録できない（撤回だけ）**。健康情報の agreed に agreed は CONFLICT（会員の版つきの記録を紙で置き換えない・replay が先）。k_summary は state・日付・byMember・how だけ（版を返さない） | `member-consent.test.js` H1〜H7、`liff-karte-ai.test.js` L9-1〜L9-3、`consent-verbal.test.js` V1・V1b |
+| I-CS8 | **口頭の同意（設計98）**：(1) 記録できるのは canSeeKarteShared（trainer／owner）だけ・会員本人は403 (2) スイッチ・形（method 'staff_verbal'・readAloud===true）・版（docVer＝CONSENT_DOCS.rec_ai.ver・違えば 409 DOC_CHANGED）は runWrite の **replay の後・回数の前**（preGate）で見る＝保存済みの再送はスイッチを止めた後でも replay (3) 同じ batch：有効な同意（agreed かつ CONSENT_VALID_REC）が既にあれば CONFLICT（会員本人の記録を上書きしない）・rec（method NULL・recorded_by trainer_id・doc_ver 現行）・log（method 'staff_verbal'）・karte_consent_staff（how・confirm・版・trainer_id・at）。**karte_consent_answers には書かない** (4) AI の関門 recConsentValid は取り方を見ない（変えない） (5) 撤回は今の経路（会員画面＝MEMBER_CONSENT が off でも revoke_only・店頭）が取り方に依らず効く (6) 取り方（how）は recorded_by から推測しない＝staff の行が rec と一致するときだけ staff_verbal (7) 画面は Worker が返した recVerbal（会員画面と同じ文面・同じ版）を textContent で出し、読み上げのチェック1つで送る（window.confirm を足さない）。記録の後は概要の控えを捨てて開き直す | `consent-verbal.test.js` V2〜V9c、`liff-consent-verbal.test.js` C1〜C5 |
 | I-C1 | **台帳の備考（9列目）は予約の鍵。理由・ひとことを一切入れない**（書く値は設計36の前と1文字も同じ）。備考を鍵として読む4か所（`cancelReservationLine` の完全一致・`undoSameDayCancel` の前方一致・`_lbNqFindResv`・`_lbNudgeResId`）が今どおり（設計36） | `gas-cancel-reason.test.js` 1-1〜1-4・10-1〜10-5 |
 | I-C2 | **理由・ひとことのせいでキャンセルを失敗させない**：知らない鍵・101字以上・文字列でない値・数式（sanitizeCell）・保存の失敗・見出しの不一致は、キャンセルを成立させて印（noteDropped・booking_metrics の CXL_）だけ残す。長すぎるひとことは切り詰めず丸ごと捨てる | `gas-cancel-reason.test.js` 2-1〜2-12・8-1〜8-6 |
 | I-C3 | **cancel_notes からカルテ（karte_*）へ何も写さない**。ひとことは健康情報を書く場所ではない＝入力欄の真下に注意書き・選択肢「体調・コンディション」は区分だけ | `gas-cancel-reason.test.js` 11-7、`liff-cancel-reason.test.js` 1-5・1-6 |
@@ -443,6 +445,12 @@ trg_alloc_return_pack       同
 | I-TRI19 | **知らせは1つの体験に結果の知らせ2回（終わりの時刻・翌朝 9:00）まで＋確かめ直しの日ごとに1回。1回目が送れていなければ2回目も送らない。知らせの段は tick の開始から3分30秒を過ぎたら入らず、独自の予算30秒・1回20件、続きは作業の状態で決める** | `gas-trial-sweep.test.js`（N5〜N7・N14・K1〜K5・Q1〜Q4） |
 | I-TRI20 | **知らせの正本は trial_notices（同じ鍵は1行）。sending のまま10分を過ぎたら stuck（自動でも手でも pending に戻さない）。failed は3回で dead。30日の期限の判定は知らせを作る前に同じロックの中。手で送り直すのは鍵 <元>\|resend の1件だけ** | `gas-trial-sweep.test.js`（N10〜N13・T1〜T10・K6） |
 | I-TRI21 | **D1 の trial_log の形は trialSchemaOk（列の名前・型・NOT NULL・既定値・主キー・CHECK）で、受け口・数値タブ・日次点検の3か所が同じように確かめる。合わなければ受け口 503（何も書かない）・数値タブ checking・日次点検 warn。basis は NOT NULL・3つの CHECK・受け口も3つ以外の行を書かずに数える。GAS の _lbTrialRowPut は段1〜3 で basis を引数に取らず常に none** | `trial-rows.test.js`（T3〜T6・U10・G1〜G5）・`gas-trial-log.test.js`（Q1〜Q3） |
+| I-RA1 | **担当の付け替え（設計82・line_reassignTrainer）は台帳の E・F列、2人の担当のカレンダー、B1 の題の担当の姓と説明欄だけを変える。日時・status・予約ID・session_id・種別・来店人数・残数・名簿の契約上の担当は変えない** | `gas-reassign.test.js` 1-1・1-2・1-4 |
+| I-RA2 | **新しい担当の空き（シフト内かつ埋まりなし・1F が on なら 1F も・時間は元の予定の開始〜終了＝体験は90分）は書き込みのロック（reassign）の中で確かめ、同じロックの中で作る。ロックが取れなければ BUSY・読めなければ SLOT_CHECK_UNAVAILABLE で何も書かない** | `gas-reassign.test.js` 2-1〜2-6・7-14 |
+| I-RA3 | **書く順番は 新しい担当に作る → 台帳 → B1 の題 → 元の担当から消す。B1 を書けなければ台帳を戻し、戻せたときだけ新しい予定を消す＝「台帳は新しい担当・新しい担当のカレンダーに予定なし」をどの途中でも作らない** | `gas-reassign.test.js` 3-1〜3-7 |
+| I-RA4 | **認可は名簿を読み直した直後に、台帳の行の担当（r[4]）とオーナー役だけで決める。スイッチ LB_REASSIGN（無し＝off／owner／on）が許さなければ NOT_LIVE** | `gas-reassign.test.js` 4-1〜4-8、`liff-reassign.test.js` 1-1〜1-6 |
+| I-RA5 | **消す・書き換える予定は、ロックの中で「開始が一致・形（✅／[RESERVED] 種別_元の担当の姓_）・顧客名・_line・説明欄の customer_id・タグがあれば予約ID」でちょうど1件に決まったものだけ。決まらなければ TRAINER_EVENT_UNCLEAR／B1_EVENT_UNCLEAR で何も書かない。システムが作っていない行（ID が L で始まらない・calendar_sync・manual_link）とレンタルは NOT_SUPPORTED** | `gas-reassign.test.js` 5-1〜5-11・7-6〜7-10 |
+| I-RA6 | **お客様へは何も送らない。新しい担当と元の担当へ1通ずつ（残数の文なし＝I47）・ロックを放した後（I19）。結果は booking_metrics に REASSIGN_<コード>（氏名・予約ID・LINE ID なし）で、予約の成否とは別勘定** | `gas-reassign.test.js` 1-6〜1-8・7-18・9-5 |
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
 
@@ -489,6 +497,13 @@ trg_alloc_return_pack       同
 | condition／coaching／hearing／next_actions | 各欄 | 社内メモ `状態：`／（接頭辞なし）／`ヒアリング：`／`次回やること：` |
 | caution・unclear | 見るだけ | どこにも入れない（注意することへ） |
 | member_message／member_todo | お客様に見える欄（既定オフ） | お客様へ／次回までに（社内と重なってよい） |
+
+### 録音・AI の同意の取り方（設計98）の語彙（★2026-12-10）
+
+| 取り方 | karte_consent_rec | karte_consent_log.method | 証拠 | k_summary の recConsent.how |
+|---|---|---|---|---|
+| self（会員本人が会員画面で） | recorded_by '@member'・method 'line' | 'line' | karte_consent_answers（agreed・版） | 'self' |
+| staff_verbal（トレーナーが文面を読み上げ口頭で） | recorded_by＝trainer_id・method NULL（CHECK が paper/line だけ） | 'staff_verbal' | karte_consent_staff（how・confirm・版・trainer_id・at） | 'staff_verbal'（staff の行と時刻・版・記録者が一致するときだけ。一致しなければ how を付けない） |
 
 ### 体験の記録（設計90）の語彙（★2026-12-07）
 
