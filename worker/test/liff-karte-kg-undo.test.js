@@ -4,6 +4,7 @@
 //   実行: node worker/test/liff-karte-kg-undo.test.js
 //   名前・ID はすべて架空
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,7 +63,7 @@ function boot(o = {}) {
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
   if (o.kp) w.localStorage.setItem('karte_kp', o.kp);
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   if (o.items !== null) w.localStorage.setItem(DKEY, JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: TODAY, reqId: 'kreq1', pending: null, at: Date.now(), openEi: -1, items: o.items || ITEMS(), memo: '', member: null }));
   return { w, sent };
 }
@@ -196,7 +197,7 @@ const undoEl = (w) => R(w).querySelector('.k-undo');
 }
 
 // ================= G5 版の印 =================
-ok('G5 版の印 2026-12-09b（KARTE_BUILD・LIFF_BUILD・karte.js?v=）', /var KARTE_BUILD = '2026-12-09b /.test(SRC) && /var LIFF_BUILD = '2026-12-09b /.test(LIFF) && LIFF.includes('karte.js?v=2026-12-09b'));
+ok('G5 版の印 2026-12-09b が履歴に残る（KARTE_BUILD・LIFF_BUILD。設計97 で 2026-12-10a に進めた）', /var KARTE_BUILD = '[^']*2026-12-09b /.test(SRC) && /var LIFF_BUILD = '[^']*2026-12-09b /.test(LIFF));
 
 console.log(`${fail ? '❌' : '✅'} 総挙上量は kg・元に戻すは消したときだけ・種目のページの合計（設計96・liff） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

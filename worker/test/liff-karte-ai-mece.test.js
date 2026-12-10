@@ -7,6 +7,7 @@
 //     ・社内メモに「種目名：」が入らない（入らない分＝数字の無い種目・200字超え・対応が切れたセット、だけは今どおり社内メモへ＝捨てない）
 //     ・保存の payload にセットのメモが乗る
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -65,7 +66,7 @@ function boot() {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return w;
 }
 const R = (w) => w.document.getElementById('karteRoot');

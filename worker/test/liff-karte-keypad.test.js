@@ -3,6 +3,7 @@
 //   実行: node worker/test/liff-karte-keypad.test.js
 //   名前・ID はすべて架空
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,7 +62,7 @@ function boot(o = {}) {
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
   if (o.kp) w.localStorage.setItem('karte_kp', o.kp);
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   if (o.items !== null) w.localStorage.setItem(DKEY, JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: TODAY, reqId: 'kreq1', pending: null, at: Date.now(), openEi: -1, items: o.items || ITEMS(), memo: '', member: null }));
   return { w, sent };
 }
@@ -217,7 +218,7 @@ const restBar = (w) => R(w).querySelector('.k-kpdock .k-restbar');
   const { w } = boot({ restUi: false });
   await openRec(w); await openPage(w, 0);
   inp(w, '1セット目の回数').focus(); await settle(); await press(w, '8', 'next'); await settle();
-  ok('K5-11 REST_UI を偽に戻せば数えない・切り替えの行は端末のキーボードだけ', (!restBar(w) || restBar(w).style.display === 'none') && !R(w).querySelector('.k-rtg:not(.k-kptg)') && !!R(w).querySelector('.k-kptg'));
+  ok('K5-11 REST_UI を偽に戻せば数えない・切り替えの行は端末のキーボードだけ', (!restBar(w) || restBar(w).style.display === 'none') && !R(w).querySelector('.k-rtg:not(.k-kptg):not(.k-haptg)') && !!R(w).querySelector('.k-kptg'));   // 設計97：震えの切り替え（.k-haptg）は休憩とは別
 }
 
 // ================= K6 前回の列 =================

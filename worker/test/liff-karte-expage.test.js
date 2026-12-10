@@ -3,6 +3,7 @@
 //   ★身代わりは fetch（Worker）・LINE の SDK・matchMedia だけ。名前・ID はすべて架空。jsdom は本物の指・動き・CSS の :has を再現しない＝実機の確認は別に要る
 //   ★本番の初期状態から通す：名簿（state._allTrainers）を置かない起動も通す（2026-12-04 名簿の未読で「トレーナー」になった落とし穴と同じ形を避ける）
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +66,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent, mq };
 }
 const R = (w) => w.document.getElementById('karteRoot');

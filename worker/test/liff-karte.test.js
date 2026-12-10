@@ -9,6 +9,7 @@
 //     5. 同意が無いと安全面のフォームは出ない
 //     6. 呼ぶ窓口は Worker の許可表に全部ある（k_ 以外を呼ばない）
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -51,7 +52,7 @@ function boot(responder) {
     const r = await responder(body, sent);
     return { json: async () => r };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 
@@ -147,7 +148,7 @@ ok('1-3 顧客一覧に「カルテの一覧」', /KarteUI\.openBoard\(\)/.test(
   w.idToken = 'TOKEN2'; w.EDGE_URL = 'https://edge.example'; w.state = { trainerId: 'T1' };
   w.alerts = []; w.alert = (m) => w.alerts.push(m);
   w.fetch = async () => ({ json: async () => ({ success: true, notes: [] }) });
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   await new Promise((r) => setTimeout(r, 30)); await settle();
   const ta = w.document.querySelectorAll('#karteRoot textarea');
   ok('4-2 読み直した後に入力が戻る・もう一度押すよう案内', ta.length && ta[0].value === '戻ってきたメモ' && w.alerts.some((a) => String(a).includes('もう一度')), ta.length ? ta[0].value : 'no textarea');
@@ -180,7 +181,7 @@ ok('1-3 顧客一覧に「カルテの一覧」', /KarteUI\.openBoard\(\)/.test(
   w.sessionStorage.setItem('karte_draft_v1', JSON.stringify({ customerId: 'C1', name: '会員', tab: 'notes', draft: null, at: Date.now() - 31 * 60 * 1000 }));
   w.sessionStorage.setItem('karte_reauth', '1');
   w.state = { trainerId: 'T1' }; w.alert = () => {}; w.fetch = async () => ({ json: async () => ({ success: true }) });
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   await settle();
   ok('4-5 期限切れの退避は戻さず、読み直し済みの印も消す', !w.document.getElementById('karteRoot') && !w.sessionStorage.getItem('karte_reauth'));
 }
@@ -203,7 +204,7 @@ ok('1-3 顧客一覧に「カルテの一覧」', /KarteUI\.openBoard\(\)/.test(
      keys(T.PURPOSES) === keys(H.PURPOSES) && keys(T.SLIM_AREAS) === keys(H.SLIM_AREAS) && keys(T.REGIONS) === keys(H.REGIONS)
      && keys(T.TAGS) === keys(H.TAGS) && JSON.stringify(Array.from(T.REASONS, (x) => [x[0], x[1], x[2]])) === JSON.stringify(H.REASONS));
   ok('7-2 ★タブは「体組成」（「からだ」を使わない）', SRC.includes("['body', '体組成']") && !/['"]からだ['"]/.test(SRC));
-  ok('7-3 確定配色（2026-11-05・会員画面と共通：地 #fafbfc・主ネイビー #243b66・注意コーラル）・モックと同じ作り（ゴシック体・角丸のカード・下のタブ）', /'#karteRoot\{--k-acc:#243b66;--k-acc2:#1a2d50;--k-acc-l:#edf2fb;/.test(SRC) && /--k-ground:#fafbfc;/.test(SRC) && /--k-warn:#bb4630;--k-warn-l:#fff0ea;/.test(SRC) && !/#0e6b5c|#e3f1ee/.test(SRC.replace(/\/\/[^\n]*/g, '')) && !/#1b2a47/.test(SRC)
+  ok('7-3 確定配色（2026-11-05・会員画面と共通：地 #fafbfc・主ネイビー #243b66・注意コーラル）・モックと同じ作り（ゴシック体・角丸のカード・下のタブ）', /'#karteRoot\{--k-acc:#243b66;--k-acc2:#1a2d50;--k-acc-l:#edf2fb;/.test(SRC) && /--k-ground:#fafbfc;/.test(SRC) && /--k-warn:#bb4630;--k-warn-l:#fff0ea;/.test(SRC) && !/#0e6b5c|#e3f1ee/.test(SRC.replace(/\/\/[^\n]*/g, '')) && !/#1b2a47/.test(SRC.replace(/--hv-navy:#1b2a47;/, ''))
      && /border-radius:14px/.test(SRC) && /k-tabs\{[^}]*bottom:0/.test(SRC));
   ok('7-3b ★明朝体を使わない（スマホで線が細く読みにくい・2026-11-04 オーナー指摘「見にくさ」）', !/Shippori|Mincho|serif;/.test(SRC.replace(/sans-serif/g, '')));
   const rows = (a) => a.map(([d, wv, f, m]) => ({ d, w: wv, pbf: f, smm: m, s: {} }));

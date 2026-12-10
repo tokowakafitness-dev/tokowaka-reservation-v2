@@ -8,6 +8,7 @@
 //   T. 休憩タイマーのオン/オフ：なしなら✓で数えない・帯と秒数・終了音の行を出さない・なしにした瞬間に止める
 //   ★名前・ID は架空の値だけ
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf, openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -59,7 +60,7 @@ function boot(responder, o = {}) {
     const r = await responder(body, sent);
     return { json: async () => r };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const btn = (root, t) => [...root.querySelectorAll('button')].find((x) => x.textContent.indexOf(t) === 0);
@@ -199,7 +200,7 @@ let S1store = null;
   w.sessionStorage.setItem('karte_draft_v1', JSON.stringify({ customerId: 'C1', name: '', tab: 'training', draft: { kind: 'training' }, at: Date.now() }));
   w.liff = { init: () => { w.inits++; return Promise.resolve(); }, isLoggedIn: () => false, login: () => { w.logins++; }, getIDToken: () => null, isInClient: () => true, getAppLanguage: () => 'ja', getLanguage: () => 'ja', closeWindow() {} };
   w.eval(ISRC);
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   for (let i = 0; i < 60; i++) await tick();
   await new Promise((r) => setTimeout(r, 200));
   const err = w.document.getElementById('s-error');

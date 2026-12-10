@@ -5,6 +5,7 @@
 //     ・セットを足したらメモは1セット目へ移る・設計78：「実施した」の ✓ はやめた＝回数の無い種目は数字の無い種目として送る（セットのメモもつなぐ）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空（設計58 の検査の身代わりを写した）
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -91,7 +92,7 @@ function boot(o = {}) {
     if (body.action === 'k_training' && r && r.success && c.exNote !== undefined) r.exNote = c.exNote;   // 設計67
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');
