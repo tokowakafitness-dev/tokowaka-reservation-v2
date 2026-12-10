@@ -61,7 +61,7 @@ async function token(sub, iatAge = 0) {
 }
 
 // ---------------- 見本（架空）----------------
-db.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ('A', '乙川 二郎', 'U_TA', 'owner', 1), ('T2', '丁村 三郎', 'U_T2', 'trainer', 1)`);
+db.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ('A', '乙川 二郎', 'U_TA', 'owner', 1), ('T2', '丁村 三郎', 'U_T2', 'trainer', 1), ('T9', '戊田 四郎', 'U_T9', 'trainer', 0)`);
 const custs = [['C1', 'A'], ['C2', 'T2'], ['C3', 'A'], ['C4', 'A'], ['C5', ''], ['C6', 'A'], ['C7', 'A'], ['C8', 'A']];
 for (const [id, t] of custs) db.exec(`INSERT INTO customers (customer_id, name, kana, line_user_id, default_trainer_id, created_at, updated_at) VALUES ('${id}', '甲野 一郎', 'コウノ イチロウ', 'U_${id}', '${t}', 1, 1)`);
 const now0 = Date.now();
@@ -132,6 +132,9 @@ env.KARTE_CONSENT_VERBAL = 'on';
   ok('V2b 会員でない customerId は 404', ghost.status === 404 && staffN() === 0);
   const noOrigin = await verbal('U_TA', 'C1', { origin: null });
   ok('V2c Origin が無い書き込みは 403', noOrigin.status === 403 && staffN() === 0);
+  const gone = await verbal('U_T9', 'C1');
+  const stranger = await verbal('U_X9', 'C1');
+  ok('V2d ★辞めたトレーナー（active 0）・知らない LINE は記録できない（4xx・何も書かない）', gone.status >= 400 && gone.status < 500 && stranger.status >= 400 && stranger.status < 500 && staffN() === 0 && !recRow('C1'), JSON.stringify([gone.status, stranger.status]));
 }
 
 // V3 記録（担当でないトレーナー T2 が C1〔担当 A〕を）・AI が通る
