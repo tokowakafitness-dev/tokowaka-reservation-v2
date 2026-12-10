@@ -75,6 +75,7 @@ console.log('=== 2. 予約台帳を書き換える操作が、許可リストに
     'line_makeAdminBooking', 'line_makeBlock', 'line_deleteAdminSlot',
     'line_addTicketRefill', 'line_linkUnlinked', 'line_selfRegister',
     'line_addRecurringPatternByTrainer', 'line_deleteRecurringPattern',
+    'line_reassignTrainer',   // 設計82：担当だけを替える（残数は変わらないが予約の写しの担当が変わる）
   ];
   const notAllowed = writes.filter((k) => !(afterWriteKeys || []).includes(k));
   eq('②★書き換える操作は全部が許可リストにある', notAllowed, []);

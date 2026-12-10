@@ -98,11 +98,13 @@ ok('③-b 削除は引当を変えないと明記',
 //     中身は取消・変更と同じ関数（台帳の行の customerId を返す）を { ownerFree: true } で呼ぶだけであることを確かめる
 ok('②-c ownerFreeCancel は取消の関数をオーナー権限で呼ぶ', /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true \}\);/.test(LB));
 ok('②-c ownerFreeChange は変更の関数をオーナー権限で呼ぶ', /case 'line_ownerFreeChange':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ ownerFree: true \}\);/.test(LB));
-//   ★許可リストの19キーを全部、この検査で触っていること
+//   設計82：担当の付け替え（line_reassignTrainer）はトレーナー・オーナーが操作する＝③では会員を引けない。台帳の行の会員IDを res で返す
+ok('②-d ★reassignTrainer は成功時に台帳の行の customerId を返す', /var cid = String\(r\[2\] \|\| ''\)[\s\S]*?return \{ success: true, customerId: cid,/.test(LB.slice(LB.indexOf('function _lbReassignCore('))));
+//   ★許可リストの20キーを全部、この検査で触っていること
 {
   const m = PE.match(/var EDGE_AFTER_WRITE = \{([\s\S]*?)\};/);
   const keys = m ? (m[1].match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g) || []).map((x) => x.replace(/\s*:$/, '')) : [];
-  eq('③-b 許可リストは19キー', keys.length, 19);
+  eq('③-b 許可リストは20キー', keys.length, 20);
   //   この検査ファイルが各キーに触れているか（名前の一部で照合）
   const notCovered = keys.filter((k) => {
     const fn = k.replace(/^line_/, '');

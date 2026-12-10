@@ -443,6 +443,12 @@ trg_alloc_return_pack       同
 | I-TRI19 | **知らせは1つの体験に結果の知らせ2回（終わりの時刻・翌朝 9:00）まで＋確かめ直しの日ごとに1回。1回目が送れていなければ2回目も送らない。知らせの段は tick の開始から3分30秒を過ぎたら入らず、独自の予算30秒・1回20件、続きは作業の状態で決める** | `gas-trial-sweep.test.js`（N5〜N7・N14・K1〜K5・Q1〜Q4） |
 | I-TRI20 | **知らせの正本は trial_notices（同じ鍵は1行）。sending のまま10分を過ぎたら stuck（自動でも手でも pending に戻さない）。failed は3回で dead。30日の期限の判定は知らせを作る前に同じロックの中。手で送り直すのは鍵 <元>\|resend の1件だけ** | `gas-trial-sweep.test.js`（N10〜N13・T1〜T10・K6） |
 | I-TRI21 | **D1 の trial_log の形は trialSchemaOk（列の名前・型・NOT NULL・既定値・主キー・CHECK）で、受け口・数値タブ・日次点検の3か所が同じように確かめる。合わなければ受け口 503（何も書かない）・数値タブ checking・日次点検 warn。basis は NOT NULL・3つの CHECK・受け口も3つ以外の行を書かずに数える。GAS の _lbTrialRowPut は段1〜3 で basis を引数に取らず常に none** | `trial-rows.test.js`（T3〜T6・U10・G1〜G5）・`gas-trial-log.test.js`（Q1〜Q3） |
+| I-RA1 | **担当の付け替え（設計82・line_reassignTrainer）は台帳の E・F列、2人の担当のカレンダー、B1 の題の担当の姓と説明欄だけを変える。日時・status・予約ID・session_id・種別・来店人数・残数・名簿の契約上の担当は変えない** | `gas-reassign.test.js` 1-1・1-2・1-4 |
+| I-RA2 | **新しい担当の空き（シフト内かつ埋まりなし・1F が on なら 1F も・時間は元の予定の開始〜終了＝体験は90分）は書き込みのロック（reassign）の中で確かめ、同じロックの中で作る。ロックが取れなければ BUSY・読めなければ SLOT_CHECK_UNAVAILABLE で何も書かない** | `gas-reassign.test.js` 2-1〜2-6・7-14 |
+| I-RA3 | **書く順番は 新しい担当に作る → 台帳 → B1 の題 → 元の担当から消す。B1 を書けなければ台帳を戻し、戻せたときだけ新しい予定を消す＝「台帳は新しい担当・新しい担当のカレンダーに予定なし」をどの途中でも作らない** | `gas-reassign.test.js` 3-1〜3-7 |
+| I-RA4 | **認可は名簿を読み直した直後に、台帳の行の担当（r[4]）とオーナー役だけで決める。スイッチ LB_REASSIGN（無し＝off／owner／on）が許さなければ NOT_LIVE** | `gas-reassign.test.js` 4-1〜4-8、`liff-reassign.test.js` 1-1〜1-6 |
+| I-RA5 | **消す・書き換える予定は、ロックの中で「開始が一致・形（✅／[RESERVED] 種別_元の担当の姓_）・顧客名・_line・説明欄の customer_id・タグがあれば予約ID」でちょうど1件に決まったものだけ。決まらなければ TRAINER_EVENT_UNCLEAR／B1_EVENT_UNCLEAR で何も書かない。システムが作っていない行（ID が L で始まらない・calendar_sync・manual_link）とレンタルは NOT_SUPPORTED** | `gas-reassign.test.js` 5-1〜5-11・7-6〜7-10 |
+| I-RA6 | **お客様へは何も送らない。新しい担当と元の担当へ1通ずつ（残数の文なし＝I47）・ロックを放した後（I19）。結果は booking_metrics に REASSIGN_<コード>（氏名・予約ID・LINE ID なし）で、予約の成否とは別勘定** | `gas-reassign.test.js` 1-6〜1-8・7-18・9-5 |
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
 

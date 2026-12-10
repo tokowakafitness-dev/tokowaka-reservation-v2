@@ -101,7 +101,7 @@ function findCalls(src, names) {
 }
 
 const RECORD_FNS = ['_lbWlTally', '_lbWlTallyErr', '_lbWlFlush', '_lbLcMerge', '_edgeTallyRun', '_edgeTallyKey', '_edgeTallySkip', '_edgePushFlush', '_ejPushFlush'];
-const WRITE_OPS = ['reserve', 'cancel', 'change', 'undoSdc', 'recurAdd', 'recurDel', 'verify', 'selfReg', 'merge', 'offline', 'trial'];   // trial＝設計90（_lbTrialWithLock の1か所）
+const WRITE_OPS = ['reserve', 'cancel', 'change', 'undoSdc', 'recurAdd', 'recurDel', 'verify', 'selfReg', 'merge', 'offline', 'trial', 'reassign'];   // trial＝設計90（_lbTrialWithLock の1か所）・reassign＝設計82（_lbReassignCore）
 const STR_ALLOW = new Set(['jobHold', ...WRITE_OPS]);
 //   計測用のローカル変数（数値・真偽値・固定の名前）と定数だけ
 const IDENT_ALLOW = new Set(['key', 'kind', 'op', 'got', 'waitMs', 'holdMs', 'lockWaitMs', 'threw', 'nested', 't', 'true', 'false', 'null',
@@ -164,8 +164,9 @@ console.log('=== ④ 本物の gas/ ===');
   for (const f of files) for (const c of findCalls(SRC[f], ['_lbTakeWriteLock'])) tw.push({ f, fn: c.fn, op: (c.args[0] || '').replace(/^'|'$/g, '') });
   const fns = [...new Set(tw.map((x) => x.fn))].sort();
   //   ★設計90：体験の記録・招待の書き込みは全部 _lbTrialWithLock の1か所から取る（11関数目）
-  ok('④-2 ★_lbTakeWriteLock を呼ぶ関数が対象11関数と完全一致', JSON.stringify(fns) === JSON.stringify(['_lbAddRecurPattern', '_lbReserveCoreImpl', 'addOfflineMember', 'cancelReservationLine',
-    'changeReservationLine', 'deleteRecurringPattern', 'mergeMemberLink', 'selfRegister', 'undoSameDayCancel', 'verifyMembership', '_lbTrialWithLock'].sort()) && tw.length === 11, JSON.stringify(tw));
+    //   ★設計82：担当の付け替え _lbReassignCore（12関数目）
+  ok('④-2 ★_lbTakeWriteLock を呼ぶ関数が対象12関数と完全一致', JSON.stringify(fns) === JSON.stringify(['_lbAddRecurPattern', '_lbReserveCoreImpl', 'addOfflineMember', 'cancelReservationLine',
+    'changeReservationLine', 'deleteRecurringPattern', 'mergeMemberLink', 'selfRegister', 'undoSameDayCancel', 'verifyMembership', '_lbTrialWithLock', '_lbReassignCore'].sort()) && tw.length === 12, JSON.stringify(tw));
   ok('④-3 op は文字列リテラルで許可リストの値', tw.length > 0 && tw.every((x) => WRITE_OPS.includes(x.op)), JSON.stringify(tw));
   ok('④-4 取れなかったら BUSY を返す（各呼び出しの直後の行に if (!_wl.got) { … return … }）', tw.length > 0 && files.every((f) => {
     const s = strip(SRC[f]);
@@ -183,7 +184,7 @@ console.log('=== ④-5 releaseLock は「自分で取ったとき」の条件の
   for (const fl of files) for (const fn of unguardedReleases(SRC[fl])) all.push(fl + ':' + fn);
   ok('④-5 ★本物の gas/：_lbTakeWriteLock を使う10関数の releaseLock は全部 if (_wl.owned)／if (_lbOwnedLock) の中', all.length === 0, JSON.stringify(all));
   const cnt = files.reduce((a, fl) => a + (strip(SRC[fl]).match(/if \((_wl\.owned|_lbOwnedLock)\) lock\.releaseLock\(/g) || []).length, 0);
-  ok('④-5c 条件つきの releaseLock を11か所拾えている（0件で素通りしない）', cnt === 11, String(cnt));
+  ok('④-5c 条件つきの releaseLock を12か所拾えている（0件で素通りしない）', cnt === 12, String(cnt));
 }
 
 console.log('=== ⑪ 記録の関数の引数 ===');
