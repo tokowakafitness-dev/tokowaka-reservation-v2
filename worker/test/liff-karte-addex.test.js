@@ -3,6 +3,7 @@
 //   ★jsdom は iPhone のキーパッドを再現しない。確かめるのは「押した click の中で同期して重さの欄に focus した」こと（実機の確認は別に要る）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空。jsdom は本物の指（ブラウザのスクロールの決め方）を再現しない＝実機の確認は別に要る
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -89,7 +90,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

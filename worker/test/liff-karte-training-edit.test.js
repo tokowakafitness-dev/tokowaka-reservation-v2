@@ -3,6 +3,7 @@
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空
 //   ★ほかのタブは storage イベントを自分で投げて身代わりにする（jsdom の窓どうしは localStorage を共有しない）
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf, openEx } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -88,7 +89,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');
@@ -179,7 +180,7 @@ function storageEvt(w, oldV, newV) { w.dispatchEvent(new w.StorageEvent('storage
   ok('L22 ★記録済みのセットを全部そのまま開く・✓ の鍵は作らない（設計78）', E.items.every((it) => it.sets.every((s) => !('done' in s))) && E.items.reduce((n, it) => n + it.sets.length, 0) === 6);
   ok('L20 ★写した中身を送る形にすると元の記録と同じ（メモ・補助・無理やり・ドロップ・実施のみ・同名2種目・自重）', sortKeys(w.KarteUI._t.buildPayload(E.items)) === sortKeys(P1), JSON.stringify(w.KarteUI._t.buildPayload(E.items)));
   ok('L20 印の無い鍵を作らない（assist:null・forced:false・drops:[] を下書きに入れない）', !JSON.stringify(E.items).includes('"assist":null') && !JSON.stringify(E.items).includes('"forced":false') && !JSON.stringify(E.items).includes('"drops":[]'));
-  ok('L20 直す画面には写す・取り込み・社内メモ・お客様に見える欄・休憩タイマー・日付の［今日にする］を出さない', !R(w).querySelector('.k-pickgo') && !R(w).querySelector('.k-impgo') && !R(w).querySelector('.k-memo') && !R(w).querySelector('.k-member') && !R(w).querySelector('.k-rtg:not(.k-kptg)') && !R(w).querySelector('.k-restbar') && !!R(w).querySelector('.k-kptg') && !R(w).querySelector('.k-datetoday'));   // 設計93：端末のキーボードの切り替え（.k-kptg）だけは直す画面にも出す・休憩の帯は置かない
+  ok('L20 直す画面には写す・取り込み・社内メモ・お客様に見える欄・休憩タイマー・日付の［今日にする］を出さない', !R(w).querySelector('.k-pickgo') && !R(w).querySelector('.k-impgo') && !R(w).querySelector('.k-memo') && !R(w).querySelector('.k-member') && !R(w).querySelector('.k-rtg:not(.k-kptg):not(.k-haptg)') && !R(w).querySelector('.k-restbar') && !!R(w).querySelector('.k-kptg') && !R(w).querySelector('.k-datetoday'));   // 設計93：端末のキーボードの切り替え（.k-kptg）だけは直す画面にも出す・休憩の帯は置かない
   const dIn = R(w).querySelector('input[type="date"]');
   dIn.value = '2026-11-19'; dIn.dispatchEvent(new w.Event('change')); await settle();
   ok('L20 日付を変えても［今日にする］を出さない・下書きの日付が変わる', !R(w).querySelector('.k-datetoday') && ed(w).sessionDate === '2026-11-19');

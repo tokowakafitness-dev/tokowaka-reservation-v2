@@ -6,6 +6,7 @@
 //   ★検査は定数を置き換えて trial・full・不正値の3通りを通す（本番の値は 2026-11-21 から full＝R0 で固定）
 //   ★文字起こしは架空（実在の会員・録音の内容を書かない）
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { collectPages } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -89,7 +90,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(o.src || SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(o.src || SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

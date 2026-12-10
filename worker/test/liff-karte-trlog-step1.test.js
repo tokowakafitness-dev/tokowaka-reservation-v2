@@ -2,6 +2,7 @@
 //   実行: node worker/test/liff-karte-trlog-step1.test.js
 //   ★1枚：line-booking/ops/training-log-update-and-rollout.md（会社リポジトリ）。身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -85,7 +86,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');
@@ -183,7 +184,7 @@ const discard = (w) => R(w).querySelector('button.k-trdiscard');
   const D = JSON.parse(w.localStorage.getItem(DKEY)); D.pending = { payload: { customerId: 'C1', sessionDate: TODAY, items: [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 10 }] }] }, reqId: 'kreq1' };
   w.localStorage.setItem(DKEY, JSON.stringify(D));
   discard(w).click(); await settle();
-  ok('D1 ★結果待ちの下書きは捨てない（送り直しの控えを残す）', !!JSON.parse(w.localStorage.getItem(DKEY) || 'null') && !!JSON.parse(w.localStorage.getItem(DKEY)).pending && w.alerts.some((m) => m.includes('捨てられません')) && writesSent(sent).length === 0, JSON.stringify(w.alerts));
+  ok('D1 ★結果待ちの下書きは捨てない（送り直しの控えを残す）', !!JSON.parse(w.localStorage.getItem(DKEY) || 'null') && !!JSON.parse(w.localStorage.getItem(DKEY)).pending && w.alerts.some((m) => m.includes('破棄できません')) && writesSent(sent).length === 0, JSON.stringify(w.alerts));
 }
 {
   //   結果待ちの画面・直す画面には出さない
@@ -368,7 +369,7 @@ async function openLP(w, extra) { seed(w, Object.assign({ items: ITEMS3(), openE
   ok('D6 前提：戻すための1行がある', SRC2 !== SRC);
   const w2 = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true }).window;
   Object.assign(w2, { idToken: w.idToken, EDGE_URL: w.EDGE_URL, state: w.state, alerts: [], alert: () => {}, confirms: [], confirm: () => true, __karteReload: () => {}, liff: w.liff, cfg: w.cfg, fetch: w.fetch });
-  w2.eval(SRC2);
+  w2.__KARTE_TR_LAYOUT = 'pages'; w2.eval(SRC2);
   await openLP(w2);
   ok('D6 ★戻す1行で つまみは3・長押しの印も3', w2.document.querySelectorAll('.k-grip').length === 3 && w2.document.querySelectorAll('.k-lprow').length === 3);
 }
