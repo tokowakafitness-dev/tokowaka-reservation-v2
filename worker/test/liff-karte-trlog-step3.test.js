@@ -2,6 +2,7 @@
 //   実行: node worker/test/liff-karte-trlog-step3.test.js
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空。jsdom は本物の指（ブラウザのスクロールの決め方）を再現しない＝実機の確認は別に要る
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -87,7 +88,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');
@@ -218,9 +219,11 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   ok('W4 ★他の種目は1文字も変わらない', JSON.stringify(after.slice(1)) === JSON.stringify(before.slice(1)));
   ok('W4 手の切り替えは srcRenamed を付けない', !JSON.stringify(after).includes('srcRenamed'));
   ok('W5 ★前回は新しい種目のもの（ヒップリフト 11/20・設計94：表の列の見出し）', rowOf(w, 0).querySelector('.k-prevh').textContent === '前回 11/20', rowOf(w, 0).querySelector('.k-prevh').textContent);
-  ok('W6 ★画面の下に「「ベンチプレス」→「ヒップリフト」に切り替えました［元に戻す］」', !!undoEl(w) && undoEl(w).textContent.indexOf('「ベンチプレス」→「ヒップリフト」に切り替えました') === 0 && undoEl(w).parentElement === R(w) && undoEl(w).getAttribute('role') === 'status');
-  btn(undoEl(w), '元に戻す').click(); await settle();
-  ok('W7 ★元に戻すと名前が戻る（セットはそのまま）', JSON.stringify(draft(w).items) === JSON.stringify(before), JSON.stringify(draft(w).items[0]));
+  //   設計96（2026-12-09 オーナー）：切り替えは何も失わない＝「元に戻す」の帯は出さない。戻すときは ⇄ でもう一度選ぶ
+  ok('W6 ★切り替えても「元に戻す」の帯は出ない（設計96）', !undoEl(w));
+  rowOf(w, 0).querySelector('button.k-swbtn').click(); await settle();
+  (await pickInSheet(w, 'べんち', 'ベンチプレス')).click(); await settle();
+  ok('W7 ★⇄ でもう一度選べば名前が戻る（セットはそのまま）', JSON.stringify(draft(w).items) === JSON.stringify(before), JSON.stringify(draft(w).items[0]));
   //   もう一度切り替えて保存＝保存の中身に新しい名前・セットは同じ
   rowOf(w, 0).querySelector('button.k-swbtn').click(); await settle();
   (await pickInSheet(w, 'ひっぷ', 'ヒップリフト')).click(); await settle();
@@ -254,16 +257,13 @@ ok('U0 スワイプの閾値（横12px・1.5倍・端20px・半分）', /var SW_
   ok('W12 ★取り直しの退避に「足す」の欄（ex）を載せない', !JSON.stringify(reg).includes('"ex"'), JSON.stringify(reg).slice(0, 300));
 }
 {
-  //   数字の無い種目（実施のみ）とそのメモも切り替えられる・regPart は外れ、元に戻すで戻る
+  //   数字の無い種目（実施のみ）とそのメモも切り替えられる・regPart は外れる（設計96：切り替えの元に戻すはやめた）
   const { w, sent } = boot();
   await openWith(w, { items: [{ exercise: '架空ストレッチ', sets: [], note: '左右30秒', regPart: 'core' }, { exercise: 'スクワット', sets: [st(60, 8)] }], openEi: 0 });
   rowOf(w, 0).querySelector('button.k-swbtn').click(); await settle();
   (await pickInSheet(w, 'ぷらんく', 'プランク')).click(); await settle();
   ok('W13 ★実施のみの種目も名前だけ替わる・メモは残る・古い名前の登録の印（regPart）は外れる', draft(w).items[0].exercise === 'プランク' && draft(w).items[0].note === '左右30秒' && draft(w).items[0].regPart === undefined, JSON.stringify(draft(w).items[0]));
-  btn(undoEl(w), '元に戻す').click(); await settle();
-  ok('W13 元に戻すと名前と登録の印も戻る', draft(w).items[0].exercise === '架空ストレッチ' && draft(w).items[0].regPart === 'core');
-  rowOf(w, 0).querySelector('button.k-swbtn').click(); await settle();
-  (await pickInSheet(w, 'ぷらんく', 'プランク')).click(); await settle();
+  ok('W13 切り替えても「元に戻す」の帯は出ない（設計96）', !undoEl(w));
   const p = await saveAndGet(w, sent);
   ok('W13 保存の中身：プランク（実施）＋メモ', !!p && p.items[0].exercise === 'プランク' && p.items[0].doneOnly === true && p.items[0].note === '左右30秒', p && JSON.stringify(p.items[0]));
 }

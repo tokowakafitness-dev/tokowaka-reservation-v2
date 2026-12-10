@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -1028,7 +1028,8 @@ var EDGE_AFTER_WRITE = {
   line_cancelReservation: 1, line_changeReservation: 1, line_undoSameDayCancel: 1, line_ownerFreeCancel: 1, line_ownerFreeChange: 1,
   line_makeAdminBooking: 1, line_makeBlock: 1, line_deleteAdminSlot: 1,
   line_addTicketRefill: 1, line_linkUnlinked: 1, line_selfRegister: 1,
-  line_addRecurringPatternByTrainer: 1, line_deleteRecurringPattern: 1
+  line_addRecurringPatternByTrainer: 1, line_deleteRecurringPattern: 1,
+  line_reassignTrainer: 1   // 設計82：台帳の担当が変わる＝その会員の予約の写しを作り直す
 };
 
 function _edgeNameByCustomerId(customerId) {
@@ -2549,7 +2550,8 @@ var EDGE_CALSYNC_AFTER = {
   line_makeBatchReservationProxy: 1, line_makeTransferReservation: 1,
   line_cancelReservation: 1, line_changeReservation: 1, line_undoSameDayCancel: 1, line_ownerFreeCancel: 1, line_ownerFreeChange: 1,
   line_makeAdminBooking: 1, line_makeBlock: 1, line_deleteAdminSlot: 1,
-  line_addRecurringPatternByTrainer: 1, line_deleteRecurringPattern: 1
+  line_addRecurringPatternByTrainer: 1, line_deleteRecurringPattern: 1,
+  line_reassignTrainer: 1   // 設計82：2人の担当のカレンダーが変わる（EDGE_SLOTS_ONLY_LAG には載せない＝写しは応答の前）
 };
 
 function _calsyncSetProp(k, v) {

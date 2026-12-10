@@ -8,7 +8,7 @@
 //     E11 期間　E12 畳む・開く（最後の1行は畳めない）　E13 なぞる（全部の行・記録の無い行は—）　E14 覚える値の壊れ（投げる・変な値）
 //     E15 印字は最大8・34px 以上　E16 古い Worker（w の無い点）は読んだ回から「直近N回の中」・無理やり・ドロップ・補助の数え方
 //     E17 打ち切りの注記　E18 すべては最大8行まで開く・部位は4
-//     E19 総挙上量の書式の境目（310kg・999kg・999.6→1.0t・1,000kg→1.0t・5,840kg→5.8t・3桁区切りなし）＝本番の ehT を取り出して当てる（2026-12-08）
+//     E19 総挙上量の書式の境目（310kg・999kg・999.6→1,000kg・5,840kg・12,345kg・t は使わない・千の位にカンマ）＝本番の ehT を取り出して当てる（設計96・2026-12-09）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・記録はすべて架空
 
 import { readFileSync } from 'node:fs';
@@ -112,8 +112,8 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E4 ★自己ベストの日（12/3）は★の印・他の日は点', bp.querySelector(`text.k-ehstarpt[data-d="${D5}"]`) && bp.querySelector(`circle.k-ehpt[data-d="${D3}"]`) && !bp.querySelector(`circle.k-ehpt[data-d="${D5}"]`));
   ok('E4 実線（推定ではない）', bp.querySelector('polyline.k-ehline').getAttribute('stroke-dasharray') === 'none');
   const all = row(w, '全身');
-  ok('E5 ★全身の合計（12/3）＝ベンチ1800＋スクワット1920＝3.7t（懸垂・プランクは入らない）・単位「総挙上量・合計」', hv(all) === '最新 12/33.7t' && unitOf(all) === '総挙上量・合計', hv(all));
-  ok('E5 全身の点は日ごとの和（9/1＝ベンチ1500＋レッグカール360＝1.9t・10/1＝1680＋240＝1.9t・11/25＝1440＋360＋480＝2.3t）', (() => { const m = {}; [...all.querySelectorAll('circle.k-ehpt')].forEach((c) => { m[c.getAttribute('data-d')] = 1; }); return Object.keys(m).sort().join(',') === [D1, D2, D3, D4, D5].join(','); })() && all.textContent.includes('最大 3.7t（12/3）'), all.textContent);
+  ok('E5 ★全身の合計（12/3）＝ベンチ1800＋スクワット1920＝3,720kg（懸垂・プランクは入らない）・単位「総挙上量・合計」', hv(all) === '最新 12/33,720kg' && unitOf(all) === '総挙上量・合計', hv(all));
+  ok('E5 全身の点は日ごとの和（9/1＝ベンチ1500＋レッグカール360＝1,860kg・10/1＝1680＋240＝1,920kg・11/25＝1440＋360＋480＝2,280kg）', (() => { const m = {}; [...all.querySelectorAll('circle.k-ehpt')].forEach((c) => { m[c.getAttribute('data-d')] = 1; }); return Object.keys(m).sort().join(',') === [D1, D2, D3, D4, D5].join(','); })() && all.textContent.includes('最大 3,720kg（12/3）'), all.textContent);
   ok('E8 左の自己ベスト（最大重量の規則・全期間）', bp.querySelector('.k-trbest').textContent === '自己ベスト 60×10（12/3）');
   const pu = row(w, '懸垂');
   ok('E9 ★自重：単位「回・自重」・点の上「×7」・自己ベスト「×7」', unitOf(pu) === '回・自重' && labs(pu)[D5] === '×7' && pu.querySelector('.k-trbest').textContent === '自己ベスト ×7（12/3）', JSON.stringify([unitOf(pu), labs(pu)]));
@@ -129,7 +129,7 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E6 ★推定1RM：単位「kg・推定」・点線・点の上は推定値だけ（80）', unitOf(bp2) === 'kg・推定' && bp2.querySelector('polyline.k-ehline').getAttribute('stroke-dasharray') === '4 3' && labs(bp2)[D5] === '80' && !bp2.querySelector('text.k-ehstarpt'), JSON.stringify([unitOf(bp2), labs(bp2)]));
   ok('E6 値は端末に覚える', w.localStorage.getItem(MODE_KEY) === 'b');
   ok('E8 ★推定1RM でも左の自己ベストは最大重量の規則', bp2.querySelector('.k-trbest').textContent === '自己ベスト 60×10（12/3）');
-  ok('E6 全身の合計はどの値でも出る', isOpen(row(w, '全身')) && hv(row(w, '全身')).endsWith('3.7t'));
+  ok('E6 全身の合計はどの値でも出る', isOpen(row(w, '全身')) && hv(row(w, '全身')).endsWith('3,720kg'));
   await part(w, '胸');
   const df = row(w, 'ダンベルフライ');
   ok('E6 ★13回以上（e1rm:null）の日は点にしない（ダンベルフライ 11/25 が抜ける）', JSON.stringify(ptDays(df)) === JSON.stringify([D2]), JSON.stringify(ptDays(df)));
@@ -140,7 +140,10 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E7 ★総挙上量・部位（胸）：先頭に「胸」の合計の行・区切り「その日の合計」「種目ごと」', JSON.stringify(names(w)) === JSON.stringify(['胸', 'ベンチプレス', 'ダンベルフライ']) && [...EH(w).querySelectorAll('.k-ehsec')].map((x) => x.textContent).join('|') === 'その日の合計|種目ごと', JSON.stringify(names(w)));
   const df3 = row(w, 'ダンベルフライ');
   ok('E7 ★1,000kg 未満は kg の整数（240kg・360kg）・単位「総挙上量」', labs(df3)[D2] === '240kg' && hv(df3) === '最新 11/25360kg' && unitOf(df3) === '総挙上量', JSON.stringify(labs(df3)));
-  ok('E7 胸の合計（12/3）＝1.8t（ベンチだけ）', hv(row(w, '胸')) === '最新 12/31.8t', hv(row(w, '胸')));
+  ok('E7 胸の合計（12/3）＝1,800kg（ベンチだけ）', hv(row(w, '胸')) === '最新 12/31,800kg', hv(row(w, '胸')));
+  //   設計96：5桁＋kg の印字が描く幅の中（左右とも切れない）＝置き場所の関数が画面の配線に入っている
+  const inBox = (scope, sel) => [...scope.querySelectorAll(sel)].every((t) => { const vb = t.ownerSVGElement.getAttribute('viewBox').split(' ').map(Number), x = Number(t.getAttribute('x')), wd = [...t.textContent].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 10 : 6.2), 0); return x - wd / 2 >= 0 && x + wd / 2 <= vb[2]; });
+  ok('E7 ★設計96：点の上の数字（1,800kg 等）は描く幅の中・左右の端で切れない', EH(w).querySelectorAll('text.k-ehlab').length > 0 && inBox(EH(w), 'text.k-ehlab'), [...EH(w).querySelectorAll('text.k-ehlab')].map((t) => t.getAttribute('x') + ':' + t.textContent).join(' '));
   ok('E8 ★総挙上量でも左の自己ベストは最大重量の規則', row(w, 'ベンチプレス').querySelector('.k-trbest').textContent === '自己ベスト 60×10（12/3）');
   await part(w, '背中');
   ok('E9 ★自重だけの部位（背中）：合計の行は出ない・懸垂は総挙上量でも回数', JSON.stringify(names(w)) === JSON.stringify(['懸垂']) && labs(row(w, '懸垂'))[D5] === '×7' && unitOf(row(w, '懸垂')) === '回・自重', JSON.stringify(names(w)));
@@ -164,7 +167,7 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   //   なぞる：11/10 の点の x を読んで、そこを押す
   const x3 = Number(row(w, 'ベンチプレス').querySelector(`circle.k-ehpt[data-d="${D3}"]`).getAttribute('cx'));
   const ev = new w.Event('pointerdown'); ev.clientX = x3; ev.pointerType = 'touch'; wrap.dispatchEvent(ev); await settle();
-  ok('E13 ★なぞると全部の開いた行に同じ日・記録の無い行は「—」（補間しない）', hv(row(w, 'ベンチプレス')) === '11/1060×8' && hv(row(w, 'スクワット')) === '11/10—' && hv(row(w, '懸垂')) === '11/10×5' && hv(row(w, '全身')) === '11/101.4t',
+  ok('E13 ★なぞると全部の開いた行に同じ日・記録の無い行は「—」（補間しない）', hv(row(w, 'ベンチプレス')) === '11/1060×8' && hv(row(w, 'スクワット')) === '11/10—' && hv(row(w, '懸垂')) === '11/10×5' && hv(row(w, '全身')) === '11/101,440kg',
      JSON.stringify(['ベンチプレス', 'スクワット', '懸垂', '全身'].map((n) => hv(row(w, n)))));
   ok('E13 縦線が出る', svg.querySelector('line.k-bhhl').getAttribute('opacity') === '0.5');
   await period(w, '1ヶ月');
@@ -212,8 +215,8 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E16 ★無理やり（90×2）は点にしない：12/3 の最大は 60×10', labs(bp)[D5] === '60×10', JSON.stringify(labs(bp)));
   ok('E16 自己ベストは bestAll（全期間）に載っていればそれ', bp.querySelector('.k-trbest').textContent === '自己ベスト 60×10（12/3）');
   await mode(w, '総挙上量');
-  ok('E16 ★総挙上量：ドロップの段・補助の回数・無理やりを入れない（600＋600＋400＝1.6t）', labs(row(w, 'ベンチプレス'))[D5] === '1.6t', JSON.stringify(labs(row(w, 'ベンチプレス'))));
-  ok('E16 全身（12/3）＝1600＋560＝2.2t', hv(row(w, '全身')) === '最新 12/32.2t', hv(row(w, '全身')));
+  ok('E16 ★総挙上量：ドロップの段・補助の回数・無理やりを入れない（600＋600＋400＝1,600kg）', labs(row(w, 'ベンチプレス'))[D5] === '1,600kg', JSON.stringify(labs(row(w, 'ベンチプレス'))));
+  ok('E16 全身（12/3）＝1600＋560＝2,160kg', hv(row(w, '全身')) === '最新 12/32,160kg', hv(row(w, '全身')));
   const sq = row(w, 'スクワット');
   ok('E16 bestAll が ok で載っていない種目は自己ベストを出さない（数えるセットが無い・作らない）', !sq.querySelector('.k-trbest'));
   //   集計の窓口が無い（古い Worker）：自己ベストも読んだ回から「直近N回の中」
@@ -270,9 +273,9 @@ const period = (w, t) => clickText(w, '.k-ehseg:not(.k-ehmseg) button', t);
   ok('E19 ehT が本番の karte.js にある', !!m);
   if (m) {
     const ehT = new Function(m[0] + '; return ehT;')();
-    const C = [[310, '310kg'], [999, '999kg'], [999.4, '999kg'], [999.6, '1.0t'], [1000, '1.0t'], [5840, '5.8t'], [1440, '1.4t'], [0.4, '<1kg'], [0, '0kg'], [12345, '12.3t']];
+    const C = [[310, '310kg'], [999, '999kg'], [999.4, '999kg'], [999.6, '1,000kg'], [1000, '1,000kg'], [5400, '5,400kg'], [5840, '5,840kg'], [1440, '1,440kg'], [1200, '1,200kg'], [484, '484kg'], [0.4, '<1kg'], [0, '0kg'], [12345, '12,345kg'], [123456, '123,456kg']];
     C.forEach(([v, want]) => ok('E19 ★' + v + 'kg → ' + want, ehT(v) === want, ehT(v)));
-    ok('E19 3桁区切りを入れない', !/,/.test(ehT(999)) && !/,/.test(ehT(5840)));
+    ok('E19 ★t を使わない（どの値も kg で終わる）', [999.6, 1000, 5840, 12345, 99999].every((v) => /kg$/.test(ehT(v)) && !/t$/.test(ehT(v))));
   }
 }
 

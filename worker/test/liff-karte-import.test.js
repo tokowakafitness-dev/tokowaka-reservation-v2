@@ -5,6 +5,7 @@
 //     身代わりは fetch（Worker）・LINE の SDK・読み直しだけ。Worker の応答は worker/src の本物の形（sessions[].exercises・sets[].ord/assist_reps/forced/drops）
 //   ★名前・メモは架空の値だけ（実在の会員の名前・会話を書かない）
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { openEx, inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -73,7 +74,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

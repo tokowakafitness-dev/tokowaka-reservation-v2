@@ -5,6 +5,7 @@
 //     overflow-x:clip がフォームの幅で切り、帯の左右の余白が消えて右端の「1/3」が切れる）・box-sizing:border-box・右の余白が残る
 //   名前・ID はすべて架空
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +46,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   w.localStorage.setItem(DKEY, JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: TODAY, reqId: 'kreq1', pending: null, at: Date.now(), openEi: -1,
     items: [{ exercise: 'ベンチプレス', sets: [st(60, 10), st(60, 8)] }, { exercise: 'スクワット', sets: [st(80, 10)] }, { exercise: 'ラットプルダウン', sets: [st(45, 12)] }], memo: '', member: null }));
   return { w, sent };

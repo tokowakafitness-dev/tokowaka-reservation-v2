@@ -4,6 +4,7 @@
 //   ★jsdom は並び（レイアウト）を計算しない＝ここで見るのは「CSS の行」「DOM の形」「回転で同じ要素が残るか」。見た目は本物のブラウザで（設計74 §8）
 //   ★名前・ID・体の記録はすべて架空
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
@@ -43,7 +44,7 @@ const NEW_CLASS = /\.k-(side|col|2col|wide)\b/;
 const isNewRule = (r) => /^@media \(min-width:768px\)/.test(r) || (NEW_CLASS.test(r) && !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => NEW_CLASS.test(sel)));
 //   ★設計74 より後に、別の設計で足した新しいクラスだけを指す行（トレーニングログの更新 D6：長押しの行 .k-lprow）
 //   設計79（段3）の新しいクラス（.k-sw 包み・.k-swbtn/.k-swmark ⇄・.k-exrest 見出しの右・.k-undo 画面の下・.k-sheet 切り替えの検索・.k-sugin）も後から足した新しい行
-const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut|eh[a-z]*|kpdock|kprest|kp|kpkey|kpf|kpp|kpclose|kpform|sumbar|prevc|prevh|pgmini|pgminit|setpen|resttime|restmid|restprog|restbtn|undotop|kpcur|kpv|quiet)\b/.test(sel));   // 設計95：メモのカードを控えめに（.k-quiet）・一覧の合計の帯（.k-sumbar の新しい行）   // 2026-12-08e：［次へ］の打つ先の印（.k-kpcur・.k-kpv）   // 設計93：自前のキーパッド・合計の帯・前回の列・休憩の帯の中身   // 設計90：種目ごとの推移（.k-eh*）   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
+const isLaterRule = (r) => !/^@media/.test(r) && r.split('{')[0].split(',').every((sel) => /\.k-(lprow|sw|swdel|swfg|swbtn|swmark|exrest|undo|undotext|undogo|undoon|pgsum|sheet|sheetbox|sheetx|sugin|sheeton|addhead|addtitle|addtog|adddone|addx|addlimit|addpk|addsearch|addback|addtabs|addtab|addlist|addgrid|addbig|sugline|sugmore|expage|pgmode|excard|exwarn|excardtop|go|setcnt|pghead|pgback|pgtitle|pgname|pgno|pginfo|pgprev|pgbest|pgnav|pgprevbtn|pgnextbtn|pgend|extone|mtabs|mtab|mtabdot|impin|impside|impread|bh|bhchips|bhchip|bhrow|bhlab|bhnm|bhhv|bhval|bhcw|bhdates|bhnote|bhchev|bhshut|eh[a-z]*|kpdock|kprest|kp|kpkey|kpf|kpp|kpclose|kpform|sumbar|prevc|prevh|pgmini|pgminit|setpen|resttime|restmid|restprog|restbtn|undotop|kpcur|kpv|quiet|hv[a-z0-9]*|press)\b/.test(sel));   // 設計97：1枚の形（.k-hv*）・押した瞬間の色（.k-press）   // 設計95：メモのカードを控えめに（.k-quiet）・一覧の合計の帯（.k-sumbar の新しい行）   // 2026-12-08e：［次へ］の打つ先の印（.k-kpcur・.k-kpv）   // 設計93：自前のキーパッド・合計の帯・前回の列・休憩の帯の中身   // 設計90：種目ごとの推移（.k-eh*）   // 設計83：メモのタブ・取り込みの欄の右・読み取るの文字のリンク   // 設計80：種目を足すのシート・設計81：一覧のカードと種目のページ
 
 // ---------------------------------------------------------------- 架空の応答
 const set = (sid, ex, no, w, r, ord) => ({ session_id: sid, exercise: ex, set_no: no, weight_kg: w, reps: r, note: null, ord });
@@ -104,7 +105,7 @@ function boot(opt) {
   };
   if (o.draft) w.localStorage.setItem('karte_tr_draft_v1:T1:C1', JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: '2026-11-30', items: [{ exercise: 'ベンチプレス', sets: [{ w: '50', r: '10' }] }], openEi: 0, reqId: 'req-fixed', pending: null, at: FIX }));
   if (o.draft2) w.localStorage.setItem('karte_tr_draft_v1:T1:C2', JSON.stringify({ v: 1, tid: 'T1', cid: 'C2', sessionDate: '2026-11-30', items: [{ exercise: 'スクワット', sets: [{ w: '40', r: '10' }] }], openEi: 0, reqId: 'req-fixed2', pending: null, at: FIX }));
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent, mq, hold };
 }
 const R = (w) => w.document.getElementById('karteRoot');
@@ -138,8 +139,8 @@ function intendedOut(root) {
 const STEP2_CSS = (r) => r.replace(/(k-setrow\{(?:display:grid;)?grid-template-columns:2[02]px minmax\(0,1fr\) minmax\(0,1fr\) 44px) 44px;/g, '$1;')
   //   設計93：前回の列を足した（22px→22px 58px・380px 以下 20px→20px 50px）・休憩の帯は下の箱へ（見た目を替えた）・ページの間も合計の帯は出す
   .replace(/k-setrow\{display:grid;grid-template-columns:22px minmax/, 'k-setrow{display:grid;grid-template-columns:22px 58px minmax').replace(/k-setrow\{grid-template-columns:20px minmax/, 'k-setrow{grid-template-columns:20px 50px minmax')
-  .replace(/^#karteRoot \.k-restbar\{background:var\(--k-acc-l\).*$/, '#karteRoot .k-restbar{background:#f3ecdc;border-top:1px solid var(--k-line);padding:6px 8px;display:flex;align-items:center;gap:6px;margin:0;}')
-  .replace('#karteRoot .k-trform.k-pgmode>:not(.k-expage){display:none !important;}', '#karteRoot .k-trform.k-pgmode>:not(.k-expage):not(.k-sumbar){display:none !important;}');
+  .replace(/^#karteRoot \.k-restbar\{background:var\(--k-acc-l\).*$/, '#karteRoot .k-restbar{background:#f3ecdc;border-top:1px solid var(--k-line);padding:6px 8px;display:flex;align-items:center;gap:6px;margin:0;}');
+//   設計96：ページの間も合計の帯を出す（設計93 の :not(.k-sumbar)）をやめ、元の行に戻した＝写しの側の差し替えも外した
 function step2Dom(html) {
   const d = new JSDOM('<div id="x"></div>').window.document;
   const x = d.getElementById('x'); x.innerHTML = html;

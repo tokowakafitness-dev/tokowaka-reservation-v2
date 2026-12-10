@@ -59,6 +59,8 @@ function boot(opts) {
     line_getMyReservations: { success: true, reservations: o.resv || [R_FREE, R_PEN, R_TRF], history: [] },
     line_cancelReservation: { success: true, penalty: false, ownerFree: false, customerId: 'C0001', recordSaved: true, messageAccepted: false, noteDropped: '' },
     line_setLang: { success: true },
+    //   設計82：顧客の詳細を開くと担当を替えるボタンのために一覧を読む。実物と同じく、画面の役（オーナーか）をそのまま返す
+    line_getAllTrainers: () => ({ success: true, isOwner: !!(w.__g && w.__g.state._isOwner), myTrainerId: 'T1', trainers: [], reassign: 'off' }),
   }, o.handlers || {});
   w.__api = (p) => {
     w.sent.push(JSON.parse(JSON.stringify(p)));

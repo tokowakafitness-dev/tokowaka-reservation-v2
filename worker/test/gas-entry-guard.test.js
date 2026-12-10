@@ -63,6 +63,8 @@ const EXEMPT = {
     '代行で入れた予約を、顧客の担当でない人が取り消せる必要があるため。⑤で別途検査。',
   line_changeReservation:
     '予約の変更も「予約行の担当トレーナーまたはオーナー」で判定する。⑤で別途検査。',
+  line_reassignTrainer:
+    '担当の付け替え（設計82）も「予約行の担当トレーナーまたはオーナー」で判定する（顧客の担当ではない・決定0254）。下の②-r と gas-reassign.test.js 4-* で別途検査。',
 };
 
 // ★外から来る入口は1か所ではない（2026-10-03・Codexの5回目の判定）。
@@ -178,7 +180,10 @@ for (const [name, why] of Object.entries(EXEMPT)) {
   ok(`②例外 ${name} が実在する入口である`, list.some((e) => e.name === name), '消えた入口が表に残っている');
 }
 // 例外を増やしすぎていないこと（増えるときは必ず人の目に触れる）
-ok('②例外は3つまで', Object.keys(EXEMPT).length <= 3,
+//   ②-r 設計82：担当の付け替えは名簿を読み直した後に予約行の担当（r[4]）かオーナーかで決める
+ok('②-r 担当の付け替えは予約行の担当かオーナーだけを通す', /if \(!isOwner && String\(r\[4\]\) !== String\(actor\.trainerId\)\) return _lbRaNg\('FORBIDDEN'/.test(LB));
+//   ★2026-12-10：設計82 で4つ目（予約行の担当で決める入口）を足した。増やすときは必ず理由と別の検査を書く
+ok('②例外は4つまで', Object.keys(EXEMPT).length <= 4,
    `いまの例外: ${Object.keys(EXEMPT).join(', ')}`);
 
 // ---------- ⑤ 例外にしたものが、別の規則でちゃんと守られていること ----------

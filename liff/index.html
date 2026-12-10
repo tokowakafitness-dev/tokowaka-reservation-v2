@@ -474,7 +474,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-09b main（PR #94/#95 まで・karte.js 2026-12-09a）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋（枝の合流 2026-12-08f）main（PR #90 カルテのキーパッド karte.js 2026-12-08e）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋（枝 claude/trial-stage3-prep の 2026-12-08d）体験の招待の画面の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名［この内容で予約枠を作る］に（trial.js 2026-12-08a・決定0258/0259）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-10c main（PR #100 まで・karte.js 2026-12-10b）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-10b カルテの読み込みを karte.js 2026-12-10b に（録音・AI の同意を店頭で口頭で記録・設計98）＋2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋（枝の合流 2026-12-09b）main（PR #94/#95 まで・karte.js 2026-12-09a）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋（枝の合流 2026-12-08f）main（PR #90 カルテのキーパッド karte.js 2026-12-08e）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋（枝 claude/trial-stage3-prep の 2026-12-08d）体験の招待の画面の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名［この内容で予約枠を作る］に（trial.js 2026-12-08a・決定0258/0259）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -577,7 +577,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_weight:'体重', mk_fat:'体脂肪率', mk_muscle:'骨格筋量', mk_vs_prev:'前回比', mk_trend:'推移', mk_since:'入会 {d} から', mk_goal_line:'目標 {v}', mk_trend_aria:'{name}の推移 {a}から{b}',
       mk_recent:'最近の記録', mk_latest_d:'最新 {d}', mk_no_period:'この期間の記録はありません', mk_goal_note:'体重の金色の点線は目標（{v}）', mk_hist_aria:'{name}の推移', mk_mdate:'測定日', mk_no_body:'体組成の記録はまだありません。', mk_src_store:'店舗で測定', mk_src_self:'ご自身で記録', mk_tag_store:'店舗', mk_tag_self:'ご自身',
       mk_last:'前回（{date}）', mk_counts:'{e}種目・{s}セット', mk_by_ex:'種目ごとの推移', mk_best:'自己ベスト', mk_bw:'自重', mk_assist:'+補助{n}回', mk_drop:'ドロップ', mk_done:'実施', mk_set_remark:'{n}セット目：{t}', mk_days:'日別の記録', mk_ex_n:'{n}種目', mk_no_training:'トレーニングの記録はまだありません。', mk_training_soon:'現在準備中です',
-      mk_eh_mode:'1日の値', mk_eh_a:'最大重量', mk_eh_b:'推定1RM', mk_eh_c:'総挙上量', mk_eh_all:'すべて', mk_eh_body:'全身', mk_eh_sec_body:'全身（その日の総挙上量）', mk_eh_sec_sum:'その日の合計', mk_eh_sec_last:'直近の回（{d}）の種目', mk_eh_sec_ex:'種目ごと', mk_eh_u_kg:'kg', mk_eh_u_est:'kg・推定', mk_eh_u_vol:'総挙上量', mk_eh_u_t:'総挙上量・合計', mk_eh_u_bw:'回・自重', mk_eh_est_v:'約{v}', mk_eh_bw_v:'自重×{r}', mk_eh_best:'自己ベスト {v}（{d}）', mk_eh_max:'最大 {v}（{d}）', mk_eh_max_s:'最大 {v}', mk_eh_done:'実施のみ・{n}回', mk_eh_last:'最後 {d}', mk_eh_none:'この期間の記録はありません', mk_eh_no_pts:'この期間の点はありません', mk_eh_lg_pt:'● その日の値', mk_eh_lg_est:'┅ 推定', mk_eh_lg_best:'★ 自己ベストの日', mk_eh_lg_none:'— 記録なし', mk_eh_from:'推移は {d} から', mk_eh_unavail:'種目ごとの推移はいまは表示できません', mk_eh_done_unavail:'実施のみの記録はいまは表示できません', mk_eh_help:'最大重量：その日いちばん重いセット（同じ重さなら回数の多い方）。推定1RM：その日の重さと回数から計算した「1回だけ挙げられそうな重さ」の目安です。実際に挙げた重さではありません（点線と「約」で表示）。13回以上だけの日は出ません。総挙上量：その日の重さ×回数の合計（1,000kg 未満は kg・以上は t）。補助の回数とドロップは足さず、自重と実施のみの種目は入りません。左の自己ベストは、どの値を選んでも実際に挙げた最大の重さです。', mk_eh_help_aria:'1日の値の説明', mk_eh_span:'{a}〜{b}・{n}種目', mk_eh_n:'{n}種目', mk_part_chest:'胸', mk_part_legs:'脚・尻', mk_part_back:'背中', mk_part_shoulder:'肩', mk_part_arm:'腕', mk_part_core:'体幹', mk_part_other:'その他',
+      mk_eh_mode:'1日の値', mk_eh_a:'最大重量', mk_eh_b:'推定1RM', mk_eh_c:'総挙上量', mk_eh_all:'すべて', mk_eh_body:'全身', mk_eh_sec_body:'全身（その日の総挙上量）', mk_eh_sec_sum:'その日の合計', mk_eh_sec_last:'直近の回（{d}）の種目', mk_eh_sec_ex:'種目ごと', mk_eh_u_kg:'kg', mk_eh_u_est:'kg・推定', mk_eh_u_vol:'総挙上量', mk_eh_u_t:'総挙上量・合計', mk_eh_u_bw:'回・自重', mk_eh_est_v:'約{v}', mk_eh_bw_v:'自重×{r}', mk_eh_best:'自己ベスト {v}（{d}）', mk_eh_max:'最大 {v}（{d}）', mk_eh_max_s:'最大 {v}', mk_eh_done:'実施のみ・{n}回', mk_eh_last:'最後 {d}', mk_eh_none:'この期間の記録はありません', mk_eh_no_pts:'この期間の点はありません', mk_eh_lg_pt:'● その日の値', mk_eh_lg_est:'┅ 推定', mk_eh_lg_best:'★ 自己ベストの日', mk_eh_lg_none:'— 記録なし', mk_eh_from:'推移は {d} から', mk_eh_unavail:'種目ごとの推移はいまは表示できません', mk_eh_done_unavail:'実施のみの記録はいまは表示できません', mk_eh_help:'最大重量：その日いちばん重いセット（同じ重さなら回数の多い方）。推定1RM：その日の重さと回数から計算した「1回だけ挙げられそうな重さ」の目安です。実際に挙げた重さではありません（点線と「約」で表示）。13回以上だけの日は出ません。総挙上量：その日の重さ×回数の合計（kg）。補助の回数とドロップは足さず、自重と実施のみの種目は入りません。左の自己ベストは、どの値を選んでも実際に挙げた最大の重さです。', mk_eh_help_aria:'1日の値の説明', mk_eh_span:'{a}〜{b}・{n}種目', mk_eh_n:'{n}種目', mk_part_chest:'胸', mk_part_legs:'脚・尻', mk_part_back:'背中', mk_part_shoulder:'肩', mk_part_arm:'腕', mk_part_core:'体幹', mk_part_other:'その他',
       mk_todo_title:'次回までに', mk_todo_none:'次回までのことは、まだありません。', mk_pain:'痛みが出たら無理をせず、次回トレーナーにお伝えください', mk_notes_title:'指導の履歴', mk_no_notes:'指導の記録はまだありません。', mk_by:'担当 {name}',
       mk_remain:'残り回数', mk_contract_h:'契約', mk_contract_ask:'契約の内容は担当トレーナーにお尋ねください。', mk_live:'いま有効', mk_freq:'月{n}回', mk_tickets:'チケット{n}枚',
       mk_rules_h:'キャンセルと振替', mk_rules:'前日17時まで無料でキャンセルできます。それ以降のキャンセルは1回分の消化になります。', mk_consult:'契約の内容についてのご相談は担当トレーナーへ。',
@@ -678,7 +678,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_weight:'Weight', mk_fat:'Body fat', mk_muscle:'Muscle', mk_vs_prev:'vs last', mk_trend:'Trend', mk_since:'Since {d}', mk_goal_line:'Goal {v}', mk_trend_aria:'{name} trend from {a} to {b}',
       mk_recent:'Recent records', mk_latest_d:'Latest {d}', mk_no_period:'No records in this period', mk_goal_note:'The gold dotted line on weight is your goal ({v})', mk_hist_aria:'{name} trend', mk_mdate:'Date', mk_no_body:'No body records yet.', mk_src_store:'Measured at the gym', mk_src_self:'Your own record', mk_tag_store:'Gym', mk_tag_self:'You',
       mk_last:'Last session ({date})', mk_counts:'{e} exercises · {s} sets', mk_by_ex:'By exercise', mk_best:'Personal best', mk_bw:'Bodyweight', mk_assist:'+{n} assisted', mk_drop:'Drop set', mk_done:'Done', mk_set_remark:'Set {n}: {t}', mk_days:'By day', mk_ex_n:'{n} exercises', mk_no_training:'No training records yet.', mk_training_soon:'Coming soon',
-      mk_eh_mode:'Daily value', mk_eh_a:'Top weight', mk_eh_b:'Est. 1RM', mk_eh_c:'Total volume', mk_eh_all:'All', mk_eh_body:'Whole body', mk_eh_sec_body:'Whole body (total volume per day)', mk_eh_sec_sum:'Daily total', mk_eh_sec_last:'Exercises in your last session ({d})', mk_eh_sec_ex:'By exercise', mk_eh_u_kg:'kg', mk_eh_u_est:'kg (estimate)', mk_eh_u_vol:'volume', mk_eh_u_t:'volume total', mk_eh_u_bw:'reps (bodyweight)', mk_eh_est_v:'≈{v}', mk_eh_bw_v:'BW×{r}', mk_eh_best:'Personal best {v} ({d})', mk_eh_max:'Max {v} ({d})', mk_eh_max_s:'Max {v}', mk_eh_done:'Done only · {n}×', mk_eh_last:'Last {d}', mk_eh_none:'No records in this period', mk_eh_no_pts:'No points in this period', mk_eh_lg_pt:'● Daily value', mk_eh_lg_est:'┅ Estimate', mk_eh_lg_best:'★ Personal best day', mk_eh_lg_none:'— No record', mk_eh_from:'Trend from {d}', mk_eh_unavail:'The exercise trend cannot be shown right now', mk_eh_done_unavail:'Done-only records cannot be shown right now', mk_eh_help:'Top weight: your heaviest set that day (more reps wins on a tie). Est. 1RM: a rough estimate of the weight you could lift once, calculated from that day\'s weight and reps. It is not a weight you actually lifted (shown dotted with ≈). Days with only 13+ reps are not shown. Total volume: weight × reps summed for the day (kg below 1,000 kg, t from 1,000 kg). Assisted reps and drop sets are not added; bodyweight and done-only exercises are excluded. The personal best on the left is always the heaviest weight you actually lifted.', mk_eh_help_aria:'About daily values', mk_eh_span:'{a}–{b} · {n} exercises', mk_eh_n:'{n} exercises', mk_part_chest:'Chest', mk_part_legs:'Legs & glutes', mk_part_back:'Back', mk_part_shoulder:'Shoulders', mk_part_arm:'Arms', mk_part_core:'Core', mk_part_other:'Other',
+      mk_eh_mode:'Daily value', mk_eh_a:'Top weight', mk_eh_b:'Est. 1RM', mk_eh_c:'Total volume', mk_eh_all:'All', mk_eh_body:'Whole body', mk_eh_sec_body:'Whole body (total volume per day)', mk_eh_sec_sum:'Daily total', mk_eh_sec_last:'Exercises in your last session ({d})', mk_eh_sec_ex:'By exercise', mk_eh_u_kg:'kg', mk_eh_u_est:'kg (estimate)', mk_eh_u_vol:'volume', mk_eh_u_t:'volume total', mk_eh_u_bw:'reps (bodyweight)', mk_eh_est_v:'≈{v}', mk_eh_bw_v:'BW×{r}', mk_eh_best:'Personal best {v} ({d})', mk_eh_max:'Max {v} ({d})', mk_eh_max_s:'Max {v}', mk_eh_done:'Done only · {n}×', mk_eh_last:'Last {d}', mk_eh_none:'No records in this period', mk_eh_no_pts:'No points in this period', mk_eh_lg_pt:'● Daily value', mk_eh_lg_est:'┅ Estimate', mk_eh_lg_best:'★ Personal best day', mk_eh_lg_none:'— No record', mk_eh_from:'Trend from {d}', mk_eh_unavail:'The exercise trend cannot be shown right now', mk_eh_done_unavail:'Done-only records cannot be shown right now', mk_eh_help:'Top weight: your heaviest set that day (more reps wins on a tie). Est. 1RM: a rough estimate of the weight you could lift once, calculated from that day\'s weight and reps. It is not a weight you actually lifted (shown dotted with ≈). Days with only 13+ reps are not shown. Total volume: weight × reps summed for the day (in kg). Assisted reps and drop sets are not added; bodyweight and done-only exercises are excluded. The personal best on the left is always the heaviest weight you actually lifted.', mk_eh_help_aria:'About daily values', mk_eh_span:'{a}–{b} · {n} exercises', mk_eh_n:'{n} exercises', mk_part_chest:'Chest', mk_part_legs:'Legs & glutes', mk_part_back:'Back', mk_part_shoulder:'Shoulders', mk_part_arm:'Arms', mk_part_core:'Core', mk_part_other:'Other',
       mk_todo_title:'Before next time', mk_todo_none:'Nothing yet.', mk_pain:"If you feel pain, don't push yourself. Please tell your trainer next time.", mk_notes_title:'Coaching history', mk_no_notes:'No coaching notes yet.', mk_by:'with {name}',
       mk_remain:'Sessions left', mk_contract_h:'Plan', mk_contract_ask:'Please ask your trainer about your plan.', mk_live:'Active', mk_freq:'{n}/month', mk_tickets:'{n} tickets',
       mk_rules_h:'Cancellations & transfers', mk_rules:'You can cancel free of charge until 5 pm the day before. Later cancellations use one session.', mk_consult:'For questions about your plan, please ask your trainer.',
@@ -779,7 +779,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_weight:'体重', mk_fat:'体脂肪率', mk_muscle:'骨骼肌量', mk_vs_prev:'比上次', mk_trend:'变化', mk_since:'自入会 {d}', mk_goal_line:'目标 {v}', mk_trend_aria:'{name}的变化 {a}到{b}',
       mk_recent:'最近记录', mk_latest_d:'最新 {d}', mk_no_period:'此期间暂无记录', mk_goal_note:'体重的金色虚线为目标（{v}）', mk_hist_aria:'{name}的变化', mk_mdate:'测量日', mk_no_body:'暂无体成分记录。', mk_src_store:'店内测量', mk_src_self:'自己记录', mk_tag_store:'店内', mk_tag_self:'自己',
       mk_last:'上次（{date}）', mk_counts:'{e}个动作・{s}组', mk_by_ex:'各动作的变化', mk_best:'个人最佳', mk_bw:'自重', mk_assist:'+辅助{n}次', mk_drop:'递减组', mk_done:'已完成', mk_set_remark:'第{n}组：{t}', mk_days:'每日记录', mk_ex_n:'{n}个动作', mk_no_training:'暂无训练记录。', mk_training_soon:'正在准备中',
-      mk_eh_mode:'每日数值', mk_eh_a:'最大重量', mk_eh_b:'推算1RM', mk_eh_c:'总训练量', mk_eh_all:'全部', mk_eh_body:'全身', mk_eh_sec_body:'全身（当日总训练量）', mk_eh_sec_sum:'当日合计', mk_eh_sec_last:'最近一次（{d}）的动作', mk_eh_sec_ex:'各动作', mk_eh_u_kg:'kg', mk_eh_u_est:'kg・推算', mk_eh_u_vol:'总训练量', mk_eh_u_t:'总训练量・合计', mk_eh_u_bw:'次・自重', mk_eh_est_v:'约{v}', mk_eh_bw_v:'自重×{r}', mk_eh_best:'个人最佳 {v}（{d}）', mk_eh_max:'最大 {v}（{d}）', mk_eh_max_s:'最大 {v}', mk_eh_done:'仅完成・{n}次', mk_eh_last:'最后 {d}', mk_eh_none:'此期间暂无记录', mk_eh_no_pts:'此期间暂无数据点', mk_eh_lg_pt:'● 当日数值', mk_eh_lg_est:'┅ 推算', mk_eh_lg_best:'★ 个人最佳日', mk_eh_lg_none:'— 无记录', mk_eh_from:'变化自 {d} 起', mk_eh_unavail:'目前无法显示各动作的变化', mk_eh_done_unavail:'目前无法显示仅完成的记录', mk_eh_help:'最大重量：当天最重的一组（重量相同时取次数多的）。推算1RM：根据当天的重量和次数计算出的“大约能举起一次的重量”，并非实际举起的重量（以虚线和“约”显示）。只有13次以上的日子不显示。总训练量：当天重量×次数的合计（不足1,000kg以kg显示，1,000kg以上以t显示）。辅助次数和递减组不计入，自重和仅完成的动作不计入。左侧的个人最佳无论选择哪个数值，都是实际举起的最大重量。', mk_eh_help_aria:'每日数值说明', mk_eh_span:'{a}〜{b}・{n}个动作', mk_eh_n:'{n}个动作', mk_part_chest:'胸', mk_part_legs:'腿・臀', mk_part_back:'背', mk_part_shoulder:'肩', mk_part_arm:'手臂', mk_part_core:'核心', mk_part_other:'其他',
+      mk_eh_mode:'每日数值', mk_eh_a:'最大重量', mk_eh_b:'推算1RM', mk_eh_c:'总训练量', mk_eh_all:'全部', mk_eh_body:'全身', mk_eh_sec_body:'全身（当日总训练量）', mk_eh_sec_sum:'当日合计', mk_eh_sec_last:'最近一次（{d}）的动作', mk_eh_sec_ex:'各动作', mk_eh_u_kg:'kg', mk_eh_u_est:'kg・推算', mk_eh_u_vol:'总训练量', mk_eh_u_t:'总训练量・合计', mk_eh_u_bw:'次・自重', mk_eh_est_v:'约{v}', mk_eh_bw_v:'自重×{r}', mk_eh_best:'个人最佳 {v}（{d}）', mk_eh_max:'最大 {v}（{d}）', mk_eh_max_s:'最大 {v}', mk_eh_done:'仅完成・{n}次', mk_eh_last:'最后 {d}', mk_eh_none:'此期间暂无记录', mk_eh_no_pts:'此期间暂无数据点', mk_eh_lg_pt:'● 当日数值', mk_eh_lg_est:'┅ 推算', mk_eh_lg_best:'★ 个人最佳日', mk_eh_lg_none:'— 无记录', mk_eh_from:'变化自 {d} 起', mk_eh_unavail:'目前无法显示各动作的变化', mk_eh_done_unavail:'目前无法显示仅完成的记录', mk_eh_help:'最大重量：当天最重的一组（重量相同时取次数多的）。推算1RM：根据当天的重量和次数计算出的“大约能举起一次的重量”，并非实际举起的重量（以虚线和“约”显示）。只有13次以上的日子不显示。总训练量：当天重量×次数的合计（kg）。辅助次数和递减组不计入，自重和仅完成的动作不计入。左侧的个人最佳无论选择哪个数值，都是实际举起的最大重量。', mk_eh_help_aria:'每日数值说明', mk_eh_span:'{a}〜{b}・{n}个动作', mk_eh_n:'{n}个动作', mk_part_chest:'胸', mk_part_legs:'腿・臀', mk_part_back:'背', mk_part_shoulder:'肩', mk_part_arm:'手臂', mk_part_core:'核心', mk_part_other:'其他',
       mk_todo_title:'下次之前', mk_todo_none:'暂时没有。', mk_pain:'如果感到疼痛请不要勉强，下次请告诉教练', mk_notes_title:'指导记录', mk_no_notes:'暂无指导记录。', mk_by:'教练 {name}',
       mk_remain:'剩余次数', mk_contract_h:'合同', mk_contract_ask:'合同内容请咨询您的教练。', mk_live:'有效中', mk_freq:'每月{n}次', mk_tickets:'课券{n}张',
       mk_rules_h:'取消与改期', mk_rules:'前一天17点前可免费取消。之后取消将消耗一次。', mk_consult:'关于合同内容的咨询，请联系您的教练。',
@@ -880,7 +880,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       mk_weight:'體重', mk_fat:'體脂肪率', mk_muscle:'骨骼肌量', mk_vs_prev:'比上次', mk_trend:'變化', mk_since:'自入會 {d}', mk_goal_line:'目標 {v}', mk_trend_aria:'{name}的變化 {a}到{b}',
       mk_recent:'最近記錄', mk_latest_d:'最新 {d}', mk_no_period:'此期間尚無記錄', mk_goal_note:'體重的金色虛線為目標（{v}）', mk_hist_aria:'{name}的變化', mk_mdate:'測量日', mk_no_body:'尚無體組成記錄。', mk_src_store:'店內測量', mk_src_self:'自行記錄', mk_tag_store:'店內', mk_tag_self:'自行',
       mk_last:'上次（{date}）', mk_counts:'{e}個動作・{s}組', mk_by_ex:'各動作的變化', mk_best:'個人最佳', mk_bw:'自重', mk_assist:'+輔助{n}次', mk_drop:'遞減組', mk_done:'已完成', mk_set_remark:'第{n}組：{t}', mk_days:'每日記錄', mk_ex_n:'{n}個動作', mk_no_training:'尚無訓練記錄。', mk_training_soon:'正在準備中',
-      mk_eh_mode:'每日數值', mk_eh_a:'最大重量', mk_eh_b:'推算1RM', mk_eh_c:'總訓練量', mk_eh_all:'全部', mk_eh_body:'全身', mk_eh_sec_body:'全身（當日總訓練量）', mk_eh_sec_sum:'當日合計', mk_eh_sec_last:'最近一次（{d}）的動作', mk_eh_sec_ex:'各動作', mk_eh_u_kg:'kg', mk_eh_u_est:'kg・推算', mk_eh_u_vol:'總訓練量', mk_eh_u_t:'總訓練量・合計', mk_eh_u_bw:'次・自重', mk_eh_est_v:'約{v}', mk_eh_bw_v:'自重×{r}', mk_eh_best:'個人最佳 {v}（{d}）', mk_eh_max:'最大 {v}（{d}）', mk_eh_max_s:'最大 {v}', mk_eh_done:'僅完成・{n}次', mk_eh_last:'最後 {d}', mk_eh_none:'此期間尚無記錄', mk_eh_no_pts:'此期間尚無資料點', mk_eh_lg_pt:'● 當日數值', mk_eh_lg_est:'┅ 推算', mk_eh_lg_best:'★ 個人最佳日', mk_eh_lg_none:'— 無記錄', mk_eh_from:'變化自 {d} 起', mk_eh_unavail:'目前無法顯示各動作的變化', mk_eh_done_unavail:'目前無法顯示僅完成的記錄', mk_eh_help:'最大重量：當天最重的一組（重量相同時取次數多的）。推算1RM：根據當天的重量和次數計算出的「大約能舉起一次的重量」，並非實際舉起的重量（以虛線和「約」顯示）。只有13次以上的日子不顯示。總訓練量：當天重量×次數的合計（不足1,000kg以kg顯示，1,000kg以上以t顯示）。輔助次數和遞減組不計入，自重和僅完成的動作不計入。左側的個人最佳無論選擇哪個數值，都是實際舉起的最大重量。', mk_eh_help_aria:'每日數值說明', mk_eh_span:'{a}〜{b}・{n}個動作', mk_eh_n:'{n}個動作', mk_part_chest:'胸', mk_part_legs:'腿・臀', mk_part_back:'背', mk_part_shoulder:'肩', mk_part_arm:'手臂', mk_part_core:'核心', mk_part_other:'其他',
+      mk_eh_mode:'每日數值', mk_eh_a:'最大重量', mk_eh_b:'推算1RM', mk_eh_c:'總訓練量', mk_eh_all:'全部', mk_eh_body:'全身', mk_eh_sec_body:'全身（當日總訓練量）', mk_eh_sec_sum:'當日合計', mk_eh_sec_last:'最近一次（{d}）的動作', mk_eh_sec_ex:'各動作', mk_eh_u_kg:'kg', mk_eh_u_est:'kg・推算', mk_eh_u_vol:'總訓練量', mk_eh_u_t:'總訓練量・合計', mk_eh_u_bw:'次・自重', mk_eh_est_v:'約{v}', mk_eh_bw_v:'自重×{r}', mk_eh_best:'個人最佳 {v}（{d}）', mk_eh_max:'最大 {v}（{d}）', mk_eh_max_s:'最大 {v}', mk_eh_done:'僅完成・{n}次', mk_eh_last:'最後 {d}', mk_eh_none:'此期間尚無記錄', mk_eh_no_pts:'此期間尚無資料點', mk_eh_lg_pt:'● 當日數值', mk_eh_lg_est:'┅ 推算', mk_eh_lg_best:'★ 個人最佳日', mk_eh_lg_none:'— 無記錄', mk_eh_from:'變化自 {d} 起', mk_eh_unavail:'目前無法顯示各動作的變化', mk_eh_done_unavail:'目前無法顯示僅完成的記錄', mk_eh_help:'最大重量：當天最重的一組（重量相同時取次數多的）。推算1RM：根據當天的重量和次數計算出的「大約能舉起一次的重量」，並非實際舉起的重量（以虛線和「約」顯示）。只有13次以上的日子不顯示。總訓練量：當天重量×次數的合計（kg）。輔助次數和遞減組不計入，自重和僅完成的動作不計入。左側的個人最佳無論選擇哪個數值，都是實際舉起的最大重量。', mk_eh_help_aria:'每日數值說明', mk_eh_span:'{a}〜{b}・{n}個動作', mk_eh_n:'{n}個動作', mk_part_chest:'胸', mk_part_legs:'腿・臀', mk_part_back:'背', mk_part_shoulder:'肩', mk_part_arm:'手臂', mk_part_core:'核心', mk_part_other:'其他',
       mk_todo_title:'下次之前', mk_todo_none:'暫時沒有。', mk_pain:'如果感到疼痛請不要勉強，下次請告訴教練', mk_notes_title:'指導記錄', mk_no_notes:'尚無指導記錄。', mk_by:'教練 {name}',
       mk_remain:'剩餘次數', mk_contract_h:'合約', mk_contract_ask:'合約內容請詢問您的教練。', mk_live:'有效中', mk_freq:'每月{n}次', mk_tickets:'課券{n}張',
       mk_rules_h:'取消與改期', mk_rules:'前一天17點前可免費取消。之後取消將消耗一次。', mk_consult:'關於合約內容的諮詢，請聯絡您的教練。',
@@ -1195,7 +1195,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   var _NO_RETRY = [
     'makeReservationLine', 'makeReservationLineProxy', 'makeTransferReservation',
     'makeRecurringReservation', 'makeBatchReservation', 'makeBatchReservationProxy',
-    'changeReservation', 'cancelReservation', 'undoSameDayCancel', 'ownerFreeCancel', 'ownerFreeChange', 'makeAdminBooking', 'makeBlock',
+    'changeReservation', 'cancelReservation', 'undoSameDayCancel', 'ownerFreeCancel', 'ownerFreeChange', 'makeAdminBooking', 'makeBlock', 'reassignTrainer',
     'linkUnlinked', 'addTicketRefill', 'addRecurringPatternByTrainer', 'deleteRecurringPattern',
     'verifyMembership'
   ];
@@ -1346,7 +1346,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   書き込みをしたら、残数まわりはしばらくGASに直接聞く（正しさを優先）。
   //   ★期限は端末に残す。画面を閉じたり再読み込みすると変数は消えるが、
   //     写しが新しくなるわけではないので、古い残数がまた出てしまう。
-  var EDGE_WRITE_ACTIONS = /^(makeReservation|makeRecurring|makeBatch|makeTransfer|changeReservation|cancelReservation|undoSameDayCancel|ownerFreeCancel|ownerFreeChange|makeAdminBooking|makeBlock|linkUnlinked|addTicketRefill|addRecurringPatternByTrainer|deleteRecurringPattern|deleteAdminSlot|selfRegister)/;
+  var EDGE_WRITE_ACTIONS = /^(makeReservation|makeRecurring|makeBatch|makeTransfer|changeReservation|cancelReservation|undoSameDayCancel|ownerFreeCancel|ownerFreeChange|reassignTrainer|makeAdminBooking|makeBlock|linkUnlinked|addTicketRefill|addRecurringPatternByTrainer|deleteRecurringPattern|deleteAdminSlot|selfRegister)/;
   //   枠も対象にする。自分が取った枠が「まだ空いている」と見えるのを防ぐ。
   var EDGE_HOME_ACTIONS = { getMemberStatus:1, getCustomerHome:1, getBookingOptions:1,
                             getTrainerSlots:1, getMyReservations:1, getTrainerReservations:1,
@@ -2163,10 +2163,14 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // 担当選択用の全トレーナー取得（オーナーのみ他トレーナーを選べる／一般は自分固定）。1度取得したらstateにキャッシュ。
   function _ensureAdminTrainers(cb){
     if (state._allTrainers) { cb(); return; }
+    //   設計82：顧客の詳細では予約の行ごとに呼ぶ＝読み込み中は待ちに足し、通信は1回だけ（関門②）
+    if (state._allTrainersWait) { state._allTrainersWait.push(cb); return; }
+    state._allTrainersWait = [cb];
+    function _flush(){ var q = state._allTrainersWait || []; state._allTrainersWait = null; for (var i = 0; i < q.length; i++) { try { q[i](); } catch (e) {} } }
     api({ action:'line_getAllTrainers' }).then(function(res){
-      if (res && res.success) { state._allTrainers = res.trainers || []; state._isOwner = !!res.isOwner; }
-      cb();
-    }).catch(function(){ cb(); });
+      if (res && res.success) { state._allTrainers = res.trainers || []; state._isOwner = !!res.isOwner; state._reassignMode = String(res.reassign || 'off'); }   // 設計82：古い GAS は reassign が無い＝off
+      _flush();
+    }).catch(function(){ _flush(); });
   }
   function _adminTrainerSelect(elId){
     var trs = (state._isOwner && state._allTrainers && state._allTrainers.length) ? state._allTrainers : [{ id: state.trainerId, name: state.trainerName }];
@@ -2515,6 +2519,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     //   受け皿が空のまま通信回数が減らない（むしろ1回増える）。
     //   下の3つは api() の中でこの約束を待ってから受け皿を見る。
     fetchCustomerCard(customerId);
+    state._detailGen = (state._detailGen || 0) + 1;   // 設計82：開き直したら古い読みの結果を捨てる
     var box = document.getElementById('tadminList'); box.innerHTML = '';
     document.getElementById('tadminName').textContent = name + ' 様のご予約';
     var back = document.createElement('button'); back.className = 'btn btn-outline'; back.style.marginTop = '0'; back.textContent = '← 顧客一覧に戻る'; back.setAttribute('data-back', '');
@@ -2588,6 +2593,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       }
       d.appendChild(btns);
       box.appendChild(d);
+      _addReassignButton(r, btns, d);   // 設計82：オーナーと今の担当だけ・スイッチが許すときだけ（読んでから足す・画面に入れた後）
     });
     if (_cId) {
       var add = document.createElement('button'); add.className = 'btn btn-outline'; add.textContent = '＋ 予約を代行'; add.setAttribute('aria-label', 'この方の予約を代行');
@@ -2654,6 +2660,74 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _proxyDefaultOf(customerId){
     var c = (state._trainerCustomers || []).filter(function(x){ return x && String(x.customerId) === String(customerId); })[0];
     return (c && typeof c.defaultTrainerId === 'string') ? c.defaultTrainerId : '';
+  }
+  // ── 設計82：予約の担当だけを替える（オーナーと今の担当・スイッチ LB_REASSIGN を getAllTrainers の reassign で知る）──
+  //   ★ボタンはトレーナー一覧を読んでから足す（読み終わる前・読めない・古い GAS＝reassign が無い ときは出さない）
+  //   ★押せる行はサーバーが最後に決める（振替・体験は可／レンタル・カレンダー起点は NOT_SUPPORTED）
+  function _reassignAllowed(r){
+    var m = state._reassignMode;
+    if (m !== 'owner' && m !== 'on') return false;
+    if (!r || !r.trainerId || !r.reservationId) return false;
+    if (r.startISO && !(new Date(r.startISO).getTime() > Date.now())) return false;   // 開始前だけ（Q9）
+    if (state._isOwner) return true;
+    return m === 'on' && !!state.myTrainerId && String(r.trainerId) === String(state.myTrainerId);
+  }
+  function _addReassignButton(r, btns, card){
+    var gen = state._detailGen;
+    _ensureAdminTrainers(function(){
+      if (gen !== state._detailGen || !card.isConnected || !_reassignAllowed(r)) return;   // 開き直した画面に古い読みの結果を足さない
+      var b = document.createElement('button'); b.className = 'btn btn-outline'; b.style.margin = '0'; b.textContent = '担当を替える';
+      b.setAttribute('data-reassign', '');
+      b.onclick = function(){ _openReassign(r, card); };
+      btns.appendChild(b);
+    });
+  }
+  function _openReassign(r, card){
+    var cur = card.querySelector('.sreassign');
+    if (cur) { cur.parentNode.removeChild(cur); return; }
+    var p = document.createElement('div'); p.className = 'sreassign'; p.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+    var hd = document.createElement('div'); hd.style.cssText = 'display:flex;align-items:center;gap:8px;';
+    var ht = document.createElement('b'); ht.textContent = '新しい担当'; hd.appendChild(ht);
+    var help = document.createElement('p'); help.className = 'muted'; help.style.cssText = 'margin:0;display:none;';
+    help.textContent = 'お客様には通知しません。前と新しい担当に LINE が届きます。残数は変わりません。';
+    var q = document.createElement('button'); q.className = 'btn btn-outline'; q.style.cssText = 'margin:0;min-width:44px;min-height:44px;padding:0;flex:0 0 44px;'; q.textContent = '?';
+    q.setAttribute('aria-label', '担当を替えるときのこと'); q.setAttribute('aria-expanded', 'false');
+    q.onclick = function(){ var on = help.style.display === 'none'; help.style.display = on ? '' : 'none'; q.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    hd.appendChild(q); p.appendChild(hd); p.appendChild(help);
+    (state._allTrainers || []).filter(function(x){ return String(x.id) !== String(r.trainerId); }).forEach(function(tr){
+      var b = document.createElement('button'); b.className = 'btn btn-outline'; b.style.cssText = 'margin:0;min-height:44px;width:100%;';
+      b.textContent = String(tr.name || '');   // ★名前は文字として
+      b.setAttribute('data-reassign-to', String(tr.id));
+      b.onclick = function(){ _doReassign(r, tr, p); };
+      p.appendChild(b);
+    });
+    var no = document.createElement('button'); no.className = 'btn btn-outline'; no.style.cssText = 'margin:0;min-height:44px;width:100%;'; no.textContent = 'やめる';
+    no.onclick = function(){ if (p.parentNode) p.parentNode.removeChild(p); };
+    p.appendChild(no);
+    card.appendChild(p);
+  }
+  function _doReassign(r, tr, panel){
+    if (state._reassignBusy) return;   // 二度押しで2回送らない
+    var curTr = (state._allTrainers || []).filter(function(x){ return String(x.id) === String(r.trainerId); })[0];
+    if (!window.confirm(String(r.customerName || '') + '様の予約（' + String(r.dateLabel || '') + '）の担当を ' + (curTr ? curTr.name : '今の担当') + ' から ' + String(tr.name || '') + ' に替えます。よろしいですか？')) return;
+    state._reassignBusy = true;
+    var bs = panel.querySelectorAll('button'); for (var i = 0; i < bs.length; i++) bs[i].disabled = true;
+    function done(){ state._reassignBusy = false; for (var j = 0; j < bs.length; j++) bs[j].disabled = false; }
+    api({ action:'line_reassignTrainer', reservationId: r.reservationId, newTrainerId: tr.id, expectTrainerId: r.trainerId }).then(function(res){
+      done();
+      if (res && res.success) {
+        var w0 = (res.warn || []);
+        window.alert('担当を替えました。' + (w0.indexOf('old_event_left') >= 0 ? '\n前の担当のカレンダーに予定が残りました。消してください。' : ''));
+        loadTrainerReservations(); return;
+      }
+      if (res && (res.code === 'CHANGED' || res.code === 'ALREADY')) { _edgeMarkStale(); window.alert('予約が変わっています。一覧を読み直しました。'); loadTrainerReservations(); return; }
+      if (res && res.code === 'BUSY') { showError(t('busy_retry')); return; }
+      showError((res && res.message) ? res.message : '担当を替えられませんでした（' + ((res && res.code) || '不明') + '）。');
+    }).catch(function(e){
+      done();
+      //   ★時間切れは成否が分からない＝成功と言わず、一覧を読み直して担当を見せる
+      _edgeMarkStale(); showError('通信に失敗しました。一覧を読み直します：' + e); loadTrainerReservations();
+    });
   }
   function startProxyReservation(customerId, name, defaultTrainerId){
     state.proxyMode = true;
@@ -3465,8 +3539,20 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   var MK_EH_LEFT = 104, MK_EH_OPEN_ALL = 8, MK_EH_OPEN_PART = 4, MK_EH_ALL = '*all';
   function _mkEhColor(name){ var h = 0, s = String(name || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return MK_EH_COLORS[h % MK_EH_COLORS.length]; }
   function _mkEhNum(v){ return String(Math.round(Number(v) * 10) / 10); }
-  //   総挙上量の書式（2026-12-08）：四捨五入して 1,000kg 未満は kg の整数（310kg）、以上は t の小数1桁（5.8t）。0.5kg 未満の正の値は「<1kg」。トレーナー側 ehT と同じ
-  function _mkEhT(kg){ var n = Number(kg), k = Math.round(n); if (n > 0 && k < 1) return '<1kg'; return k < 1000 ? k + 'kg' : (k / 1000).toFixed(1) + 't'; }
+  //   総挙上量の書式（設計96・2026-12-09）：四捨五入して kg の整数・千の位にカンマ（5,400kg）。t は使わない。0.5kg 未満の正の値は「<1kg」。トレーナー側 ehT と同じ
+  function _mkEhT(kg){ var n = Number(kg), k = Math.round(n); if (n > 0 && k < 1) return '<1kg'; return String(k).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'kg'; }
+  //   設計96：点の上の数字の置き場所（トレーナー側 ehLabPlace と同じ規則）。描く幅の端から文字の半分だけ離し、新しい日から順に隣と重ならないものだけ返す
+  function _mkEhLabPlace(pts, lab, X, PW){
+    var out = {}, left = Infinity;
+    pts.slice().reverse().forEach(function(p){
+      if (lab.indexOf(p.d) < 0) return;
+      var w = 0, s = String(p.lab); for (var i = 0; i < s.length; i++) w += s.charCodeAt(i) > 255 ? 10 : 6.2;
+      var x = Math.min(Math.max(X(p.t), w / 2 + 1), PW - w / 2 - 1);
+      if (x + w / 2 + 2 > left) return;
+      out[p.d] = x; left = x - w / 2;
+    });
+    return out;
+  }
   function _mkEhFin(v){ return typeof v === 'number' && isFinite(v); }
   /** history を一体で見る。どこか1つでも崩れていれば null（描かない） */
   function _mkEhValid(h){
@@ -3622,11 +3708,12 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
         function y(v){ return BOT - (BOT - TOP) * (v - lo) / (hi - lo); }
         var est = !r.agg && !r.bw && mode === 'b';
         if (r.pts.length > 1) { var pa = { 'class': 'mk-ehline' + (est ? ' est' : ''), fill: 'none', stroke: r.c, 'stroke-width': 1.6, 'stroke-linejoin': 'round', points: r.pts.map(function(p){ return X(p.t).toFixed(1) + ',' + y(p.v).toFixed(1); }).join(' ') }; if (est) pa['stroke-dasharray'] = '4 3'; s.appendChild(_mkSv('polyline', pa)); }
+        var labX = _mkEhLabPlace(r.pts, lab, X, PW);   // 設計96：5桁＋kg でも端で切れない・隣と重ならない
         r.pts.forEach(function(p){
           var x = X(p.t), yy = y(p.v), star = !r.agg && mode === 'a' && !!r.best && p.d === r.best.d;   // ★自己ベストの日（最大重量のときだけ）
           if (star) s.appendChild(_mkSv('text', { 'class': 'mk-ehstarpt', x: x.toFixed(1), y: (yy + 4).toFixed(1), 'font-size': 12, 'text-anchor': 'middle', fill: '#b8965a', 'data-d': p.d }, '★'));
           else s.appendChild(_mkSv('circle', { 'class': 'mk-ehpt', cx: x.toFixed(1), cy: yy.toFixed(1), r: 3, fill: est ? '#ffffff' : r.c, stroke: r.c, 'stroke-width': est ? 1.4 : 0, 'data-d': p.d }));
-          if (lab.indexOf(p.d) >= 0) s.appendChild(_mkSv('text', { 'class': 'mk-ehlab', x: Math.min(Math.max(x, 14), PW - 14).toFixed(1), y: Math.max(10, yy - 7).toFixed(1), 'font-size': 10, 'text-anchor': 'middle', fill: '#1c2321', 'font-weight': 700, 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 3, 'data-d': p.d }, p.lab));
+          if (labX[p.d] != null) s.appendChild(_mkSv('text', { 'class': 'mk-ehlab', x: labX[p.d].toFixed(1), y: Math.max(10, yy - 7).toFixed(1), 'font-size': 10, 'text-anchor': 'middle', fill: '#1c2321', 'font-weight': 700, 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': 3, 'data-d': p.d }, p.lab));
         });
         var hl = _mkSv('line', { 'class': 'mk-bhhl', x1: 0, x2: 0, y1: 0, y2: HH, stroke: '#1c2321', 'stroke-width': 1, opacity: 0 });
         s.appendChild(hl); wrap.appendChild(s);
@@ -4891,7 +4978,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   boot();
 </script>
 <!-- 顧客カルテ（設計28・トレーナー画面だけ）。全体の変数（idToken・EDGE_URL・state）を使う -->
-<script src="karte.js?v=2026-12-09a"></script>
+<script src="karte.js?v=2026-12-10b"></script>
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 <script src="numbers.js?v=2026-12-07d"></script>

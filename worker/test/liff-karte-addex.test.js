@@ -3,6 +3,7 @@
 //   ★jsdom は iPhone のキーパッドを再現しない。確かめるのは「押した click の中で同期して重さの欄に focus した」こと（実機の確認は別に要る）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・ID はすべて架空。jsdom は本物の指（ブラウザのスクロールの決め方）を再現しない＝実機の確認は別に要る
 
+// 設計97：この検査は一覧⇄種目のページ（TR_LAYOUT='pages'）の形を守る（1枚の形は liff-karte-hevy.test.js）
 import { inputOf } from './_expage.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -89,7 +90,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');
@@ -230,10 +231,8 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   ok('A2 ★続けて足す OFF＝足して閉じる（後ろの止めも外す）', !addSheet(w) && !R(w).classList.contains('k-sheeton'));
   ok('A2 ★足した種目のページを開く（設計81：4/4・見出しに名前）', d.openEi === 3 && !!R(w).querySelector('.k-trform.k-pgmode') && R(w).querySelector('.k-expage .k-pgname').textContent === name && R(w).querySelector('.k-expage .k-pgno').textContent === '4/4');
   ok('A2 ★同じ click の中で、足した種目の1セット目の重さの欄にフォーカス', !!act && act.getAttribute('aria-label') === '1セット目の重量' && rowOf(w, 3).contains(act), act && act.outerHTML.slice(0, 120));
-  const ub = undoEl(w);
-  ok('A2 ★下に「〇〇を足しました［元に戻す］」（元に戻すと同じ部品）', !!ub && ub.textContent.indexOf(name + 'を足しました') === 0 && !!btn(ub, '元に戻す'), ub && ub.textContent);
-  btn(ub, '元に戻す').click(); await settle();
-  ok('A2 ★元に戻す＝足した種目だけを消し、一覧へ（設計81：開いていたページの種目が消えた）', JSON.stringify(names(w)) === '["ベンチプレス","スクワット","レッグプレス"]' && draft(w).openEi === -1 && !R(w).querySelector('.k-trform.k-pgmode'), JSON.stringify([names(w), draft(w).openEi]));
+  //   設計96（2026-12-09 オーナー）：足したときは元に戻すを出さない（消したときだけ）
+  ok('A2 ★足しても「元に戻す」の帯は出ない（設計96）', !undoEl(w), undoEl(w) && undoEl(w).textContent);
 }
 
 // ================= A3 続けて足す（✓・閉じない・［完了］で最後に足した種目へ） =================
@@ -246,7 +245,7 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   const ns = bigs(w).map((b) => b.getAttribute('data-name')).filter((n) => n !== 'ベンチプレス').slice(0, 2);
   big(w, ns[0]).click(); await settle();
   ok('A3 ★続けて足す ON＝開いたまま・押した種目に ✓・［完了］が出る', !!addSheet(w) && big(w, ns[0]).classList.contains('on') && addSheet(w).querySelector('.k-adddone').style.display === '' && names(w).length === 4, JSON.stringify(names(w)));
-  ok('A3 続けて足すときも「〇〇を足しました」はシートの上（z-index 60）', !!undoEl(w) && undoEl(w).textContent.indexOf(ns[0] + 'を足しました') === 0 && /'#karteRoot\.k-sheeton \.k-undo\{z-index:60;\}'/.test(SRC0));
+  ok('A3 ★続けて足すときも「元に戻す」の帯は出ない（設計96）', !undoEl(w));
   big(w, ns[1]).click(); await settle();
   ok('A3 2つ目も足す', names(w).length === 5 && names(w)[4] === ns[1]);
   const act = clickSync(w, addSheet(w).querySelector('.k-adddone'));
@@ -313,7 +312,7 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   ok('A7 直す画面でも押すと足して重さの欄へ（直す下書きに入る）', !addSheet(w) && !!act && act.getAttribute('aria-label') === '1セット目の重量' && ed(w) && ed(w).items.length === 2, JSON.stringify(ed(w) && ed(w).items.map((x) => x.exercise)));
 }
 
-// ================= A8 続けて足すの途中で元に戻す＝✓ と［完了］の数からも外す（関門②） =================
+// ================= A8 続けて足すの途中も「元に戻す」は出さない（設計96：足したときは出さない・消したときだけ）。✓ と［完了］は今どおり =================
 {
   const { w } = boot();
   await openWith(w);
@@ -322,11 +321,7 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   tabBtn(w, '胸').click(); await settle();
   const nm = bigs(w).map((b) => b.getAttribute('data-name')).find((n) => n !== 'ベンチプレス');
   big(w, nm).click(); await settle();
-  ok('A8 前提：✓ と［完了］', big(w, nm).classList.contains('on') && addSheet(w).querySelector('.k-adddone').style.display === '');
-  btn(undoEl(w), '元に戻す').click(); await settle();
-  ok('A8 ★元に戻すと ✓ が外れ、［完了］も消える（足した種目は無い）', !big(w, nm).classList.contains('on') && addSheet(w).querySelector('.k-adddone').style.display === 'none' && names(w).length === 3, JSON.stringify(names(w)));
-  big(w, nm).click(); await settle();
-  ok('A8 もう一度押せばまた足す（✓）', names(w).length === 4 && big(w, nm).classList.contains('on'));
+  ok('A8 ★続けて足すの途中：✓ と［完了］・「元に戻す」の帯は出ない（設計96）', big(w, nm).classList.contains('on') && addSheet(w).querySelector('.k-adddone').style.display === '' && !undoEl(w) && names(w).length === 4);
 }
 
 // ================= A9 登録の応答を待っている間に画面を離れ、開き直して入力した＝古い応答で下書きを上書きしない（関門②） =================
@@ -363,22 +358,7 @@ function clickSync(w, b) { b.click(); return w.document.activeElement; }   // �
   ok('A10 ★失敗の応答を切り替えた行に当てない（登録の欄・知らせを出さない）', !R(w).querySelector('.k-exunreg') && w.alerts.length === n0 && !('regPart' in draft(w).items[3]), JSON.stringify(draft(w).items[3]));
 }
 
-// ================= A10b 送る途中に切り替え → 元に戻す＝送る途中の印も戻り、応答が当たる（関門② 再審） =================
-{
-  const { w } = boot({ saveHold: true });
-  await openWith(w);
-  await openAddSheet(w);
-  qIn(w).dispatchEvent(new w.Event('focus')); qIn(w).value = 'みほんのしん'; qIn(w).dispatchEvent(new w.Event('input')); await settle();
-  addSheet(w).querySelector('button.k-sugnew').click(); await settle();
-  addSheet(w).querySelector('.k-exnew button[data-part="core"]').click(); await settle();
-  const rq = draft(w).items[3].regReq;
-  rowOf(w, 3).querySelector('button.k-swbtn').click(); await settle();
-  (await pickInSheet(w, 'スクワット', 'スクワット')).click(); await settle();
-  btn(undoEl(w), '元に戻す').click(); await settle();
-  ok('A10b ★元に戻すと名前・送信番号・送る途中の印（regPend）が戻る', names(w)[3] === 'みほんのしん' && draft(w).items[3].regPend === 'core' && draft(w).items[3].regReq === rq, JSON.stringify(draft(w).items[3]));
-  w.releaseSaveEx({ success: false, code: 'BAD_RESPONSE' }); await settle();
-  ok('A10b ★その後の応答（結果が分からない）は戻した行に当たり、登録の欄（同じ送信番号）', !!R(w).querySelector('.k-exunreg[data-name="みほんのしん"]') && draft(w).items[3].regReq === rq && draft(w).items[3].regPart === 'core');
-}
+//   A10b（切り替えを元に戻すと送る途中の印も戻る）は設計96 で切り替えの「元に戻す」をやめたため外した（切り替えた後の応答を当てないのは A10 が守る）
 
 // ================= A11 新しい名前の登録に失敗・結果が分からない＝その行の登録の欄（同じ送信番号） =================
 for (const [label, resp, keep] of [['失敗', { success: false, code: 'FORBIDDEN' }, false], ['結果が分からない', { success: false, code: 'BAD_RESPONSE' }, true]]) {
