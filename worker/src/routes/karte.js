@@ -20,7 +20,7 @@ import { buildMemberKarte, bestAllQuery, e1rm, exerciseSeries, exerciseDoneDays 
 import { setNoteMemberNow } from '../lib/member-set-remark.js';   // 設計78
 import { EXERCISE_LIMITS, normalizeExerciseName, normalizePart } from '../lib/karte-exercises.js';
 import { readRecRow, recConsentValid, readHealthCurAnswer } from './member-consent.js';
-import { MEMBER_ACTOR } from '../lib/consent-docs.js';
+import { MEMBER_ACTOR, CONSENT_DOCS, CONSENT_VALID_REC } from '../lib/consent-docs.js';
 import { oneClosed, coversGate, countCovers } from '../lib/write-covers.js';   // 設計45・I79
 
 export const KARTE_LIMITS = {
@@ -87,6 +87,10 @@ export function trainingEditOn(env, who) {
  */
 export function healthImportOn(env) {
   return String((env && env.KARTE_HEALTH_IMPORT) || '') === 'on';
+}
+/** 設計98：録音・AI の同意をトレーナーが口頭で確かめて記録できるか（厳密に 'on' だけ・既定オフ） */
+export function consentVerbalOn(env) {
+  return String((env && env.KARTE_CONSENT_VERBAL) || '') === 'on';
 }
 /** 応答に載せる窓口の版。切替が偽なら32（画面は新しい項目を出さない・送らない）、真なら33 */
 export function karteSchemaFor(env, who) {
@@ -360,6 +364,12 @@ async function runWrite(c, spec) {
     return err('HEALTH_IMPORT_OFF', 409);
   }
 
+  //   ①-5 窓口ごとの受付（設計98：口頭の同意のスイッチ・文面の版）。★replay より後（on で保存できた要求を off・版の更新の後に送り直しても保存済みを返す）・回数より前（何も書かない）
+  if (spec.preGate) {
+    const g = spec.preGate();
+    if (g) return g;
+  }
+
   //   ② 回数（本体とは別の先行 batch。通ったら1回を消費し、本体が失敗しても戻さない）
   const win = Math.floor(Date.now() / KARTE_LIMITS.WINDOW_MS) * KARTE_LIMITS.WINDOW_MS;
   try {
@@ -507,9 +517,12 @@ async function saveConsent(c) {
   const method = c.body.method == null ? null : String(c.body.method);
   if (kind !== 'health' && kind !== 'rec_ai') return err('BAD_REQUEST', 400, 'kind');
   if (state !== 'agreed' && state !== 'revoked') return err('BAD_REQUEST', 400, 'state');
+  const tid = String(c.who.trainerId || '');
+  //   ★設計98：録音・AI の口頭の同意（kind rec_ai・state agreed・method staff_verbal・readAloud true・docVer）
+  //     スイッチ（KARTE_CONSENT_VERBAL）と版は replay の後に見る（preGate）。off なら今までと同じ 400 'rec_ai'
+  if (kind === 'rec_ai' && state === 'agreed' && method === 'staff_verbal') return saveRecVerbal(c, cid, tid);
   if (method !== null && method !== 'paper' && method !== 'line') return err('BAD_REQUEST', 400, 'method');
   if (kind === 'rec_ai' && (state !== 'revoked' || method !== null)) return err('BAD_REQUEST', 400, 'rec_ai');
-  const tid = String(c.who.trainerId || '');
   if (kind === 'rec_ai') {
     return runWrite(c, {
       action: 'k_saveConsent', section: 'consent', customerId: cid, payload: { cid, kind, state, method },
@@ -547,6 +560,59 @@ async function saveConsent(c) {
       return { stmts, result: { state } };
     },
   });
+}
+
+/**
+ * 設計98：録音・AI の同意を、トレーナーが会員向けと同じ版の文面を読み上げて口頭で得たときに記録する
+ *   ・記録できるのは canSeeKarteShared（trainer／owner・saveConsent の頭で確かめ済み）
+ *   ・いまの状態は karte_consent_rec（method は CHECK が paper/line だけ＝NULL・recorded_by＝trainer_id・doc_ver＝現行）
+ *   ・状態の変化は karte_consent_log（method 'staff_verbal'）・証拠は karte_consent_staff（追記だけ）。karte_consent_answers には書かない
+ *   ・有効な同意（agreed かつ CONSENT_VALID_REC の版）が既にあれば CONFLICT（会員本人の記録を上書きしない）
+ *   ・AI の関門（recConsentValid）は取り方を見ない＝変えない
+ */
+function saveRecVerbal(c, cid, tid) {
+  const b = c.body;
+  const docVer = b.docVer == null ? '' : String(b.docVer);
+  const shapeOk = b.readAloud === true && docVer !== '';
+  const ver = CONSENT_DOCS.rec_ai.ver;
+  return runWrite(c, {
+    action: 'k_saveConsent', section: 'consent', customerId: cid,
+    payload: { cid, kind: 'rec_ai', state: 'agreed', method: 'staff_verbal', docVer, readAloud: b.readAloud === true },
+    preGate: () => {
+      if (!consentVerbalOn(c.env)) return err('BAD_REQUEST', 400, 'rec_ai');   // 今までと同じ答え
+      if (!shapeOk) return err('BAD_REQUEST', 400, 'verbal');
+      if (docVer !== ver) return err('DOC_CHANGED', 409);
+      return null;
+    },
+    plan: (now) => ({
+      stmts: [
+        G.target(cid),
+        //   ★有効な同意が既にあれば CONFLICT（同じ batch＝同じトランザクションの中で判定と書き込み）
+        S(`INSERT INTO karte_consent_guard (cstate) SELECT 1 WHERE EXISTS (
+             SELECT 1 FROM karte_consent_rec WHERE customer_id = ? AND state = 'agreed' AND doc_ver IN (${CONSENT_VALID_REC.map(() => '?').join(',')}))`, cid, ...CONSENT_VALID_REC),
+        S(`INSERT INTO karte_consent_rec (customer_id, state, changed_at, method, recorded_by, doc_ver)
+           VALUES (?, 'agreed', ?, NULL, ?, ?)
+           ON CONFLICT(customer_id) DO UPDATE SET state = 'agreed', changed_at = excluded.changed_at, method = NULL,
+             recorded_by = excluded.recorded_by, doc_ver = excluded.doc_ver`, cid, now, tid, ver),
+        S(`INSERT INTO karte_consent_log (customer_id, kind, state, at, method, recorded_by) VALUES (?, 'rec_ai', 'agreed', ?, 'staff_verbal', ?)`, cid, now, tid),
+        S(`INSERT INTO karte_consent_staff (customer_id, kind, how, confirm, doc_ver, trainer_id, at) VALUES (?, 'rec_ai', 'staff_verbal', 'read_aloud', ?, ?, ?)`, cid, ver, tid, now),
+      ],
+      result: { state: 'agreed' },
+    }),
+  });
+}
+/**
+ * 設計98：いまの録音・AI の同意の取り方。'self'（会員画面）／'staff_verbal'（証拠の行が rec の行と時刻・版・記録者で一致）／null（分からない）
+ *   ★recorded_by だけから推測しない（関門① 高3）。読めなければ null（表示しないだけ）
+ */
+async function recHowOf(env, cid, rec) {
+  if (!rec || rec.state !== 'agreed') return null;
+  if (rec.recorded_by === MEMBER_ACTOR) return 'self';
+  try {
+    const s = await env.DB.prepare(`SELECT 1 AS x FROM karte_consent_staff WHERE customer_id = ? AND at = ? AND doc_ver IS ? AND trainer_id = ? LIMIT 1`)
+      .bind(String(cid), rec.changed_at, rec.doc_ver == null ? null : String(rec.doc_ver), String(rec.recorded_by || '')).first();
+    return s ? 'staff_verbal' : null;
+  } catch (_) { return null; }
 }
 
 async function saveSafety(c) {
@@ -1643,6 +1709,8 @@ async function summary(c) {
     if (consent && consent.state === 'agreed' && consent.recorded_by !== MEMBER_ACTOR) {
       try { hAns = await readHealthCurAnswer(env, cid); } catch (_) { hAns = undefined; }
     }
+    const recHow = rec ? await recHowOf(env, cid, rec) : null;
+    const verbalOn = consentVerbalOn(env);
     return {
       karteSchema: karteSchemaFor(c.env, c.who),
       customer: { customerId: cust.customer_id, name: cust.name, age: ageOf(cust.birthday, now),
@@ -1656,7 +1724,11 @@ async function summary(c) {
       consent: consent ? Object.assign({ state: consent.state, changedAt: consent.changed_at, method: consent.method, byMember: consent.recorded_by === MEMBER_ACTOR },
                                         hAns === undefined ? {} : { memberDeclined: !!(hAns && hAns.answer === 'declined') }) : { state: 'none' },
       recConsent: rec === undefined ? { state: 'unknown' }
-        : (rec ? { state: rec.state, changedAt: rec.changed_at, byMember: rec.recorded_by === MEMBER_ACTOR, current: recConsentValid(rec) } : { state: 'none' }),
+        : (rec ? Object.assign({ state: rec.state, changedAt: rec.changed_at, byMember: rec.recorded_by === MEMBER_ACTOR, current: recConsentValid(rec) },
+                               recHow ? { how: recHow } : {}) : { state: 'none' }),
+      //   設計98：スイッチ on のときだけ、会員画面と同じ文面・同じ版（固定の文・会員の情報なし）
+      ...(verbalOn ? { recVerbal: { ver: CONSENT_DOCS.rec_ai.ver, title: CONSENT_DOCS.rec_ai.title,
+                                    paragraphs: CONSENT_DOCS.rec_ai.paragraphs.slice(), check: CONSENT_DOCS.rec_ai.check } } : {}),
       safetyBrief: safety ? { restrictions: safety.restrictions, painSites: safety.pain_sites, pain: parseJsonCol(safety.pain_json) || [],
                               diagnosis: safety.diagnosis, medication: safety.medication } : null,
       lastNote: lastNote ? noteOut(lastNote) : null,
