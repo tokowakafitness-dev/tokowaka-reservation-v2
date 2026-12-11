@@ -5727,6 +5727,7 @@ function dailySync() {
     sh.insertRowsAfter(1, 1); sh.getRange(2, 1, 1, 3).setValues([["'" + when, okTxt, String(JSON.stringify(r)).slice(0, 500)]]);
   } catch (e2) { Logger.log('sync_status記録失敗: ' + e2.message); }
   Logger.log('dailySync: ' + JSON.stringify(r));
+  try { if (typeof _lbLightStatFlush === 'function') _lbLightStatFlush(); } catch (eLs) {}   // 設計92：W2 で空欄にした数（sync:len_other）を書く
   return r;
 }
 
