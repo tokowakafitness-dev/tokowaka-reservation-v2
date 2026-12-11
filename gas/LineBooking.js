@@ -5853,11 +5853,12 @@ function getTrainerSlots(body, lineUserId) {
   var _lenOf = null;
   if (r.success && _lc.cust) {
     _lenOf = _lbLightLenOfFn(_lc.cust);
-    var _pk = _lbLightPickSlots(r.slots || [], r.slots30, _lenOf);
+    var _rgDays = _lbLightRangeDays(Date.now());
+    var _pk = _lbLightPickSlots(r.slots || [], r.slots30, _lenOf, _rgDays);
     if (_pk.missing) {   // 30分の日があるのに30分の組が無い（作る前・切れた）＝その場で作り直す
       var _b3 = buildAndCacheSlots(), _tid3 = String(body.trainerId);
       _pk = _lbLightPickSlots(_lbDropClosedSlots(_b3.filter(function (s) { return String(s.trainerId) === _tid3; })),
-                              _b3.slots30 ? _lbDropClosedSlots(_b3.slots30.filter(function (s) { return String(s.trainerId) === _tid3; })) : null, _lenOf);
+                              _b3.slots30 ? _lbDropClosedSlots(_b3.slots30.filter(function (s) { return String(s.trainerId) === _tid3; })) : null, _lenOf, _rgDays);
       if (_pk.missing) return { success: false, code: 'SLOTS_UNAVAILABLE', message: '空き枠を確認できませんでした。時間をおいて開き直してください。' };
     }
     r = { success: true, slots: _pk.slots, fresh: r.fresh };
@@ -5871,7 +5872,7 @@ function getTrainerSlots(body, lineUserId) {
     var built = buildAndCacheSlots();
     slots = _lbDropClosedSlots(built.filter(function (s) { return String(s.trainerId) === String(body.trainerId); }));
     if (_lenOf) {   // 設計92：作り直した枠も同じ選び方で
-      var _pk2 = _lbLightPickSlots(slots, built.slots30 ? _lbDropClosedSlots(built.slots30.filter(function (s) { return String(s.trainerId) === String(body.trainerId); })) : null, _lenOf);
+      var _pk2 = _lbLightPickSlots(slots, built.slots30 ? _lbDropClosedSlots(built.slots30.filter(function (s) { return String(s.trainerId) === String(body.trainerId); })) : null, _lenOf, _lbLightRangeDays(Date.now()));
       if (_pk2.missing) return { success: false, code: 'SLOTS_UNAVAILABLE', message: '空き枠を確認できませんでした。時間をおいて開き直してください。' };
       slots = _pk2.slots;
     }
@@ -14303,8 +14304,10 @@ function _lbLightSlotCust(body, lineUserId) {
 
 //   日ごとに 60分の組か30分の組を採って1本にする（純粋）。lenOf(ymd) → 30|60
 //   返り値 { slots } ／ { missing: true }（30分の日があるのに slots30 が無い）
-function _lbLightPickSlots(slots60, slots30, lenOf) {
+//   rangeDays（任意）：問い合わせの期間の日（YYYY-MM-DD）。★枠の有無に依らず30分の日を見つけるため（60分の枠が0件の日・slots30 が無い日）
+function _lbLightPickSlots(slots60, slots30, lenOf, rangeDays) {
   var days = {}, all = (slots60 || []).concat(slots30 || []);
+  for (var r0 = 0; r0 < (rangeDays || []).length; r0++) days[rangeDays[r0]] = true;
   for (var i = 0; i < all.length; i++) days[_lbLightDayYmd(new Date(all[i].startISO).getTime())] = true;
   var len = {}, need30 = false;
   for (var d in days) if (Object.prototype.hasOwnProperty.call(days, d)) { len[d] = lenOf(d); if (len[d] === 30) need30 = true; }
@@ -14314,6 +14317,15 @@ function _lbLightPickSlots(slots60, slots30, lenOf) {
   for (var b = 0; b < (slots30 || []).length; b++) if (len[_lbLightDayYmd(new Date(slots30[b].startISO).getTime())] === 30) out.push(slots30[b]);
   out.sort(function (x, y) { return x.startISO < y.startISO ? -1 : (x.startISO > y.startISO ? 1 : 0); });
   return { slots: out };
+}
+
+//   問い合わせの期間の日（今日〜予約できる最終日・JST）。枠の有無に依らない
+function _lbLightRangeDays(nowMs) {
+  var out = [], end = _lbBookingHorizonEnd(new Date(nowMs)).getTime();
+  for (var t = nowMs, n = 0; t <= end && n < 100; t += 86400000, n++) out.push(_lbLightDayYmd(t));
+  var last = _lbLightDayYmd(end);
+  if (out[out.length - 1] !== last) out.push(last);
+  return out;
 }
 
 //   その会員の日ごとの長さ（GAS 版 §5）。契約は1回だけ読む。判定できない日は60（§5-2）・数える

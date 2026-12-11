@@ -5,7 +5,7 @@
 //     （呼び手 compat が _fallback ＝ GAS がその場で作る）。0件・60分の組で代わりに答えない（I-LIGHT1・I-LIGHT2）
 //   ★記録は数と固定の鍵だけ（氏名・顧客ID を入れない）
 
-import { _lbLightLenDecide, _lbLightDayYmd, _lbLightSwitchFor } from '../light-len.js';
+import { _lbLightLenDecide, _lbLightDayYmd, _lbLightSwitchFor, _lbLightSwitchAny } from '../light-len.js';
 import { readCalcInputStatus } from './remain-read-on.js';
 
 export const LIGHT_LIMITS = { STAT_CAP: 2000, KEEP_DAYS: 30 };
@@ -80,6 +80,21 @@ export function pickByDay(slots60, slots30, lenByDay) {
   for (const s of slots30 || []) if (lenByDay[dayOf(s)] === 30) out.push(s);
   out.sort((a, b) => Number(a.startMs) - Number(b.startMs));
   return { slots: out };
+}
+
+/** スイッチが誰かに効くか（'on' か名簿が空でない 'list:'）。未設定・'off'・知らない値は偽＝何も読まない（GAS の _lbLightAny と同じ） */
+export function lightAny(env) {
+  return _lbLightSwitchAny(env && env.LIGHT_COURSE);
+}
+
+/** 問い合わせの期間（fromMs〜toMs）の日の一覧（JST）。★枠の有無に依らない＝60分の枠が0件の日・slots30 が無い日も長さを判定する */
+export function rangeDays(fromMs, toMs) {
+  const out = [];
+  if (!(isFinite(fromMs) && isFinite(toMs)) || toMs < fromMs) return out;
+  for (let t = fromMs, n = 0; t <= toMs && n < 100; t += 86400000, n++) out.push(_lbLightDayYmd(t));
+  const last = _lbLightDayYmd(toMs);
+  if (out[out.length - 1] !== last) out.push(last);
+  return [...new Set(out)];
 }
 
 /** 枠の日の一覧（JST） */

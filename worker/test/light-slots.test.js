@@ -143,6 +143,10 @@ console.log('=== C. GAS の選び分け（_lbLightPickSlots）===');
   ok('C-3 全部60分の日なら slots30 が無くても答える', ctx._lbLightPickSlots(s60, null, () => 60).slots.length === 2);
   const gts = pluck(LB, 'getTrainerSlots');
   ok('C-4 配線：getTrainerSlots は会員の長さで選び、見られない会員は FORBIDDEN・作り直しても無ければ SLOTS_UNAVAILABLE', /_lbLightSlotCust\(body, lineUserId\)/.test(gts) && /code: 'FORBIDDEN'/.test(gts) && /_pk\.missing\) return \{ success: false, code: 'SLOTS_UNAVAILABLE'/.test(gts));
+  ok('C-6 ★60分の枠が0件の日でも、期間の日（rangeDays）で30分の日を見つけ、slots30 が無ければ missing', ctx._lbLightPickSlots([], null, () => 30, ['2026-12-10']).missing === true);
+  const p7 = ctx._lbLightPickSlots([], [{ startISO: iso('2026-12-10', '10:00'), m: 30 }], () => 30, ['2026-12-10', '2026-12-11']);
+  ok('C-7 60分0件・30分あり＝30分の枠を返す', p7.slots && p7.slots.length === 1 && p7.slots[0].m === 30, J(p7));
+  ok('C-8 配線：getTrainerSlots は問い合わせの期間の日（_lbLightRangeDays）を渡す', (gts.match(/_lenOf, _rgDays\)/g) || []).length === 2 && /_lenOf, _lbLightRangeDays\(Date\.now\(\)\)\)/.test(gts));
   ok('C-5 off（_lbLightAny が偽）なら _lbLightSlotCust は何も読まない', /if \(!_lbLightAny\(\)\) return \{\};/.test(pluck(LB, '_lbLightSlotCust')));
 }
 
@@ -174,7 +178,7 @@ function dEnv(o) {
   d.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ('t1', '見本一郎', 'U_t1', 'trainer', 1), ('t2', '見本二郎', 'U_t2', 'trainer', 1)`);
   d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, created_at, updated_at) VALUES ('CL', '見本ライト', NULL, 't1', 1, 1), ('C6', '見本六十', NULL, 't1', 1, 1)`);
   const now = Date.now();
-  const pl = { slots: [slot(D2 + 10 * H, 60), slot(D3 + 10 * H, 60)], rules: null };
+  const pl = { slots: o.slots60 || [slot(D2 + 10 * H, 60), slot(D3 + 10 * H, 60)], rules: null };
   if (o.slots30 !== null) pl.slots30 = o.slots30 || [slot(D2 + 10 * H, 30), slot(D2 + 10.5 * H, 30), slot(D3 + 10 * H, 30)];
   if (o.omitted) pl.slots30Omitted = 'too_big';
   d.prepare('INSERT INTO slots_cache (trainer_id, payload, computed_at) VALUES (?, ?, ?)').run('t1', o.rawPayload || J(pl), o.computedAt || now - 60000);
@@ -251,6 +255,33 @@ for (const [id, o, why] of [
   const envO = dEnv({ light: 'on', computedAt: Date.now() - 25 * M });
   const ro = await compatTrainerSlots({ env: envO, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });
   ok('D-18 写しの computed_at が20分より古い＝今どおり答えない', ro._fallback === true);
+}
+
+{
+  //   関門② 中1：'off' は未設定と同じく完全に今の経路（権限の確認も走らせない）
+  const firstOfThisMonth = ymdOf(Date.now()).slice(0, 8) + '01';
+  const cases = [[cust('CL'), {}], [cust('C6'), {}], [trainer('t1'), { forCustomerId: 'CL' }], [trainer('t2'), { forCustomerId: 'CL' }], [trainer('t2'), { forCustomerId: 'NOPE' }]];
+  let same = 0;
+  for (const [who, extra] of cases) {
+    const a = await compatTrainerSlots({ env: dEnv({}), body: Object.assign({ trainerId: 't1' }, extra), who, ctx: ctx0 });
+    const b = await compatTrainerSlots({ env: dEnv({ light: 'off' }), body: Object.assign({ trainerId: 't1' }, extra), who, ctx: ctx0 });
+    const strip = (x) => J(Object.assign({}, x, { computedAt: 0, ageMs: 0 }));
+    if (strip(a) === strip(b) && !b._fallback) same++;
+  }
+  ok('D-19 ★LIGHT_COURSE=off と未設定で答えが同一（見られない会員の forCustomerId でも今どおり60分の組・_fallback にしない）', same === cases.length, `${same}/${cases.length}`);
+  const envOffStat = dEnv({ light: 'off' });
+  await compatTrainerSlots({ env: envOffStat, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });
+  ok('D-20 off は何も数えない', Object.keys(statOf(envOffStat)).length === 0);
+  //   関門② 中2：日は問い合わせの期間から作る（枠の有無に依らない）
+  const e1 = dEnv({ light: 'on', lightFrom: firstOfThisMonth, slots60: [], slots30: null });
+  const r1 = await compatTrainerSlots({ env: e1, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });
+  ok('D-21 ★60分0件・slots30 欠落（ライトの月）＝答えない（「空きなし」にしない）', r1 && r1._fallback === true && statOf(e1)['w:slots30_missing'] === 1, J(r1) + J(statOf(e1)));
+  const e1b = dEnv({ light: 'on', lightFrom: firstOfThisMonth, slots60: [], slots30: null, omitted: true });
+  const r1b = await compatTrainerSlots({ env: e1b, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });
+  ok('D-22 60分0件・slots30 を大きすぎて落とした（slots30Omitted）＝答えない', r1b && r1b._fallback === true, J(r1b));
+  const e2 = dEnv({ light: 'on', lightFrom: firstOfThisMonth, slots60: [], slots30: [slot(D2 + 10 * H, 30)] });
+  const r2 = await compatTrainerSlots({ env: e2, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });
+  ok('D-23 ★60分0件・30分あり＝30分の枠を返す', !r2._fallback && J(lens(r2)) === J([30]), J(r2));
 }
 
 console.log(`${fail ? '❌' : '✅'} 設計92 60分の会員に30分の枠を出さない（I-LIGHT1）: ${pass} passed / ${fail} failed`);

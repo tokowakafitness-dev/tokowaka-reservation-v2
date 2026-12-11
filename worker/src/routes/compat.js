@@ -10,7 +10,7 @@
 
 import { startRecRead, memberConsentFlag } from './member-consent.js';
 import { canSeeCustomer, customerScopeSql } from '../perms.js';
-import { lightOnFor, lightLenByDay, pickByDay, slotDays, lightStat } from '../lib/light-slots.js';   // 設計92
+import { lightOnFor, lightAny, lightLenByDay, pickByDay, slotDays, rangeDays, lightStat } from '../lib/light-slots.js';   // 設計92
 //   ★比較（shadow）は本体のD1処理が全部終わってから起動する（関門③の指摘）。
 //     readHome の中で起動すると、handler の Promise.all がまだ終わっていないため
 //     比較のD1読み書きが本体と競合し、本体が落ちれば handler ごと 500 になる。
@@ -484,9 +484,10 @@ async function compatTrainerSlotsInner({ env, body, who, ctx }, gate) {
   if (!trainerId) return { _fallback: true };
 
   // ---- 設計92：ライトの会員（本人・代行の forCustomerId）だけ日ごとに60分／30分の組を選ぶ ----
-  //   スイッチ（LIGHT_COURSE）が未設定なら何も読まない＝今と同じ。見られない会員の forCustomerId は答えない（GAS が拒否する）
+  //   スイッチ（LIGHT_COURSE）が誰にも効かない（未設定・'off'・知らない値）なら何も読まない＝今と同じ（GAS の _lbLightAny と揃える）。
+  //   見られない会員の forCustomerId は答えない（GAS が拒否する）
   let lightCid = null;
-  if (String((env && env.LIGHT_COURSE) || '') !== '') {
+  if (lightAny(env)) {
     let cid = null;
     if (who && who.role === 'customer') cid = String(who.customerId || '') || null;
     else if (body && body.forCustomerId != null && String(body.forCustomerId) !== '') {
@@ -536,7 +537,11 @@ async function compatTrainerSlotsInner({ env, body, who, ctx }, gate) {
   if (lightCid) {
     const now = Date.now();
     lightStat(env, ctx, 'w:asked', now);
-    const lb = await lightLenByDay(env, lightCid, slotDays(r.slots, r.slots30), now);
+    //   ★日は問い合わせの期間から作る（枠の有無に依らない）。60分の枠が0件で30分なら枠がある日・slots30 が無い日も30分の日として見つける
+    const { slotsRange } = await import('./slots.js');
+    const rg = slotsRange(now);
+    const days = [...new Set(rangeDays(rg.fromMs, rg.toMs).concat(slotDays(r.slots, r.slots30)))].sort();
+    const lb = await lightLenByDay(env, lightCid, days, now);
     if (!lb.ok) { lightStat(env, ctx, 'w:' + lb.why, now); return { _fallback: true }; }
     if (lb.any30) lightStat(env, ctx, 'w:light', now);
     if (lb.noRow) lightStat(env, ctx, 'w:no_row', now);
