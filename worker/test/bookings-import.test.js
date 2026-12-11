@@ -19,7 +19,13 @@ function L(o) {
           o.st || 'confirmed', o.pf || '', o.note == null ? '' : o.note, o.ch || 'line', o.rec == null ? jst(2026, 11, 1, 9) : o.rec,
           o.sid == null ? '' : o.sid, o.b1 || '', o.bt || '通常', o.att == null ? '' : o.att];
 }
-const D10 = jst(2026, 12, 10, 10), D11 = jst(2026, 12, 11, 10), D12 = jst(2026, 12, 12, 10);
+// ★未来の行は「明日（JST）の10時」からの相対で置く（決め打ちの日付は日が経つと過去になり落ちる・2026-12-11）
+//   取り込みがカレンダーを読むのは今日〜予約の受付の末日（_lbBookingHorizonEnd＝今月末・25日以降は翌月末）まで。
+//   2月24日でも収まるよう、未来の行は明日から3日の中に時刻をずらして置く（同じトレーナーの枠は重ねない）
+const DAY = 86400000;
+const T0 = (() => { const j = new Date(Date.now() + 9 * 3600000); return Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate() + 1, 10 - 9); })();
+const fut = (d, h, mi = 0) => new Date(T0 + d * DAY + (h - 10) * 3600000 + mi * 60000);
+const D10 = fut(0, 10), D11 = fut(1, 10), D12 = fut(2, 10);
 const ledger = [
   L({ at: D10, note: 'LFUT1_B_aaaa0001', sid: 'SFUT1', b1: 'evb1fut1@google.com' }),                 // 2 未来の通常（B1・トレーナーの予定あり）
   L({ at: jst(2026, 10, 1, 10), st: 'consumed', note: 'LPAST1_B_aaaa0002', sid: 'SPAST1' }),          // 3 過去の消化
@@ -30,14 +36,14 @@ const ledger = [
   L({ at: jst(2026, 10, 5, 10), st: 'consumed', note: 'LTRF1_B_aaaa0008', sid: 'STRF1', ch: 'transfer' }),   // 8 振替
   L({ at: jst(2026, 10, 6, 10), st: 'consumed', note: '', sid: 'SONLYSID' }),                          // 9 col8 が空・col11 あり
   L({ at: jst(2026, 10, 7, 10), st: 'consumed', note: '', sid: '' }),                                  // 10 ID が無い（N…）
-  L({ at: jst(2026, 12, 13, 10), note: 'LNOTR_x_aaaa0011', sid: 'SNOTR', tid: '' }),                   // 11 未来で担当なし
-  L({ at: jst(2026, 12, 14, 10), note: 'LONL1_B_aaaa0012', sid: 'SONL1', bt: 'オンライン' }),            // 12 未来のオンライン
+  L({ at: fut(0, 14), note: 'LNOTR_x_aaaa0011', sid: 'SNOTR', tid: '' }),                   // 11 未来で担当なし
+  L({ at: fut(1, 14), note: 'LONL1_B_aaaa0012', sid: 'SONL1', bt: 'オンライン' }),            // 12 未来のオンライン
   L({ at: jst(2026, 10, 8, 10), st: 'consumed', note: 'LONL2_B_aaaa0013', sid: 'SONL2', bt: 'オンライン' }),   // 13 過去のオンライン
   L({ at: jst(2026, 10, 9, 10), st: 'weird', note: 'LBAD1_B_aaaa0014', sid: 'SBAD1' }),                 // 14 知らない状態
   L({ at: jst(2026, 10, 10, 10), st: 'consumed', note: 'LDUP1_B_aaaa0015', sid: 'SDUP1a' }),            // 15 同じ予約IDの2行
   L({ at: jst(2026, 10, 11, 10), st: 'consumed', note: 'LDUP1_B_aaaa0015', sid: 'SDUP1b' }),            // 16
   L({ at: D12, note: 'LOV1_B_aaaa0017', sid: 'SOV1' }),                                               // 17 未来の重なり（同じトレーナー）
-  L({ at: jst(2026, 12, 12, 10, 30), note: 'LOV2_B_aaaa0018', sid: 'SOV2', cid: 'C0002' }),            // 18
+  L({ at: fut(2, 10, 30), note: 'LOV2_B_aaaa0018', sid: 'SOV2', cid: 'C0002' }),            // 18
   L({ at: jst(2026, 10, 12, 10), st: 'consumed', note: 'LATT3_B_aaaa0019', sid: 'SATT3', att: 3 }),    // 19 人数3
   L({ at: jst(2026, 10, 13, 10), st: 'consumed', note: 'LGST1_B_aaaa0020', sid: 'SGST1', cid: '', name: GUEST }),   // 20 未登録客（表示名を残す）
 ];
@@ -51,10 +57,10 @@ const cn = [
 ];
 const cals = {
   [B1]: [ev({ id: 'evb1fut1@google.com', title: '[RESERVED] 通常_テスト_x', s: D10.getTime(), e: D10.getTime() + 3600000 }),
-         ev({ id: 'evb1hold@google.com', title: '[RESERVED] 通常_テスト_仮', desc: '担当：テスト 二郎\nchannel：admin_hold\n…', s: jst(2026, 12, 20, 10).getTime(), e: jst(2026, 12, 20, 11).getTime() })],
+         ev({ id: 'evb1hold@google.com', title: '[RESERVED] 通常_テスト_仮', desc: '担当：テスト 二郎\nchannel：admin_hold\n…', s: fut(2, 15).getTime(), e: fut(2, 16).getTime() })],
   tcalA: [],
   tcalB: [ev({ id: 'evtrfut1@google.com', title: '✅ ' + NAME + '様｜セッション_line', s: D10.getTime(), e: D10.getTime() + 3600000 }),
-          ev({ id: 'evtrhold@google.com', title: '✅ ' + GUEST + '様｜セッション_line', desc: '担当：テスト 二郎\nchannel：admin_hold\n…', s: jst(2026, 12, 20, 10).getTime(), e: jst(2026, 12, 20, 11).getTime() })],
+          ev({ id: 'evtrhold@google.com', title: '✅ ' + GUEST + '様｜セッション_line', desc: '担当：テスト 二郎\nchannel：admin_hold\n…', s: fut(2, 15).getTime(), e: fut(2, 16).getTime() })],
 };
 const world = { ledger, tc, cn, cals, seq: 7 };
 
