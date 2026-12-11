@@ -8,7 +8,7 @@
 //     ★鍵が通る前は D1 に触らない（記録も書かない＝外から D1 の書き込みを増やさせない）。理由は console にだけ出す
 //   失敗の形は {ok:false, reason}。reason は off／unavailable／denied／bad_range／not_ready／too_large／internal の7語だけ
 //   集計を返す条件：契約の同期（sync_state contracts）が行あり・ok=1・26時間以内 かつ 体験の心拍（KV trial:hb）が45分以内・表の形が合う
-//   D1 の文：W（1本）＋ S1〜S6（1回の batch）＝集計7本。ほかに表の形の確かめ2本（trialSchemaOk）・記録1本
+//   D1 の文：W（1本）＋ S1〜S6（1回の batch）＝集計7本。ほかに表の形の確かめ2本（trialSchemaOk）・記録2本（書く・180日より古い行を消す＝1回の batch）
 //   ★SQL は設計書 §3-2-5 の完成文と一字一句同じ（worker/test/fixtures/mgmt-export-sql・X25）。媒体の規則は下の表2つだけに書く
 //   ★規則・語を変えたら MX_VERSIONS.spec を上げる（mgmt 側が全月を取り直す）。コードだけの変更は code を上げる
 import { safeEqual } from '../lib/safe-equal.js';
@@ -17,7 +17,7 @@ import { TRIAL_LIMITS } from './trial.js';
 import { CAMPAIGN_RE } from './pagehits.js';
 
 export const MX_VERSIONS = { code: 'mx-code-1', spec: 'mx1' };
-export const MX_LIMITS = { MAX_ROWS: 2000, MAX_MONTHS: 3, CONTRACTS_STALE_MS: 26 * 3600000, HB_STALE_MS: TRIAL_LIMITS.STALE_MS };
+export const MX_LIMITS = { MAX_ROWS: 2000, MAX_BYTES: 256 * 1024, LOG_KEEP_MS: 180 * 86400000, MAX_MONTHS: 3, CONTRACTS_STALE_MS: 26 * 3600000, HB_STALE_MS: TRIAL_LIMITS.STALE_MS };
 export const MX_REASONS = ['off', 'unavailable', 'denied', 'bad_range', 'not_ready', 'too_large', 'internal'];
 
 /** 返す媒体の14語 */
@@ -278,10 +278,15 @@ export function parseRange(from, to, nowMs) {
 const fail = (reason) => ({ ok: false, reason });
 const num = (v) => (v == null ? 0 : Number(v));
 
+//   記録を1行書き、同じ batch で保持期間（180日）より古い行を消す（週1の呼び出しで半年約26行・原因調査に半年あれば足りる）
 async function writeLog(env, via, reason, rows, d1Ms, t0) {
   try {
-    await env.DB.prepare('INSERT INTO mgmt_export_log (at, via, reason, rows, d1_ms, elapsed_ms) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(Date.now(), via, reason, rows, d1Ms, Date.now() - t0).run();
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO mgmt_export_log (at, via, reason, rows, d1_ms, elapsed_ms) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(now, via, reason, rows, d1Ms, now - t0),
+      env.DB.prepare('DELETE FROM mgmt_export_log WHERE at < ?').bind(now - MX_LIMITS.LOG_KEEP_MS),
+    ]);
   } catch (_) { console.error('mgmt_export', 'LOG_FAILED'); }
 }
 
@@ -336,6 +341,8 @@ export async function mgmtExport(env, args, opts = {}) {
     body.limits = { rows, bytes: 0, d1_ms: d1Ms, elapsed_ms: Date.now() - t0 };
     body.limits.bytes = new TextEncoder().encode(JSON.stringify(body)).length;
     body.limits.bytes = new TextEncoder().encode(JSON.stringify(body)).length;
+    //   ★大きさの上限（256KB）。超えたら JSON を返さない
+    if (body.limits.bytes > MX_LIMITS.MAX_BYTES) { await writeLog(env, via, 'too_large', rows, d1Ms, t0); return fail('too_large'); }
     await writeLog(env, via, 'ok', rows, d1Ms, t0);
     return body;
   } catch (e) {

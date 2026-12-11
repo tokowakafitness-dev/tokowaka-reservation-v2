@@ -418,7 +418,7 @@ const aggCount = (env) => env._prep.filter((q) => MX_STMTS.some((s) => s.sql ===
   for (const [n, o] of cases) {
     const env = mkEnv(o); addC(env, 'C1', '2026-11-01', '2026-12-31');
     const r = await call(env);
-    ok(`X18 ${n} → not_ready（何も返さない）`, J(r) === nr && env._batch.length === 0, J(r).slice(0, 120));
+    ok(`X18 ${n} → not_ready（何も返さない）`, J(r) === nr && !env._batch.includes(6), J(r).slice(0, 120));
   }
   const ok26 = await call(mkEnv({ contractsAgeMs: 26 * H, hbAgeMs: 45 * MIN }));
   ok('X18 26時間ちょうど・45分ちょうどは答える', ok26.ok === true, J(ok26).slice(0, 120));
@@ -490,8 +490,36 @@ const aggCount = (env) => env._prep.filter((q) => MX_STMTS.some((s) => s.sql ===
   //   D1 の文の数：集計は W＋batch 6本＝7本（他に表の形の確かめ2本・記録1本）
   const e3 = mkEnv();
   const r3 = await call(e3);
-  ok('X19 集計の文は7本（W 1本＋batch 1回に6本）', r3.ok === true && aggCount(e3) === 7 && e3._batch.length === 1 && e3._batch[0] === 6, `agg=${aggCount(e3)} batch=${J(e3._batch)}`);
-  ok('X19 D1 の文は全部で10本（集計7・表の形の確かめ2・記録1）', e3._prep.length === 10, `prepare=${e3._prep.length} ${J(e3._prep.map((q) => q.slice(0, 30)))}`);
+  ok('X19 集計の文は7本（W 1本＋batch 1回に6本）', r3.ok === true && aggCount(e3) === 7 && e3._batch.length === 2 && e3._batch[0] === 6, `agg=${aggCount(e3)} batch=${J(e3._batch)}`);
+  ok('X19 記録は書く・古い行を消すの2本を1回の batch で', J(e3._batch) === '[6,2]', J(e3._batch));
+  ok('X19 D1 の文は全部で11本（集計7・表の形の確かめ2・記録2）', e3._prep.length === 11, `prepare=${e3._prep.length} ${J(e3._prep.map((q) => q.slice(0, 30)))}`);
+}
+// ================= X19 大きさの上限（256KB）を判定する =================
+{
+  ok('X19 大きさの上限は 256KB', MX_LIMITS.MAX_BYTES === 256 * 1024, String(MX_LIMITS.MAX_BYTES));
+  const save = MX_LIMITS.MAX_BYTES;
+  const env = mkEnv(); for (let i = 0; i < 40; i++) addP(env, '2026-11-02T10', 'mail', 'mail' + i, 'mail');
+  const big = await call(env);
+  ok('X19 基準：上限の内なら返す', big.ok === true && big.limits.bytes > 2000, J(big.limits));
+  MX_LIMITS.MAX_BYTES = big.limits.bytes - 1;                // 2,000行では 256KB に届かないので、上限の側を下げて超えた日を今作る
+  const r = await call(env);
+  MX_LIMITS.MAX_BYTES = save;
+  ok('X19 大きさが上限を超えたら JSON を返さず too_large', J(r) === '{"ok":false,"reason":"too_large"}', J(r).slice(0, 120));
+  const log = env._db.prepare('SELECT reason FROM mgmt_export_log ORDER BY id').all().map((x) => x.reason);
+  ok('X19 大きさの超過は記録にも too_large', J(log) === '["ok","too_large"]', J(log));
+}
+// ================= X26 記録は180日より古い行を消す =================
+{
+  const env = mkEnv();
+  const ins = env._db.prepare("INSERT INTO mgmt_export_log (at, via, reason) VALUES (?, 'rpc', 'ok')");
+  ins.run(NOW - 181 * 86400000); ins.run(NOW - 179 * 86400000);
+  const r = await call(env);
+  const ats = env._db.prepare('SELECT at FROM mgmt_export_log ORDER BY at').all().map((x) => x.at);
+  ok('X26 記録を書くとき181日前の行は消え・179日前の行と今回の行は残る', r.ok === true && J(ats) === J([NOW - 179 * 86400000, NOW]), J(ats));
+  ok('X26 保持は180日', MX_LIMITS.LOG_KEEP_MS === 180 * 86400000);
+  const e2 = mkEnv(); e2._db.prepare("INSERT INTO mgmt_export_log (at, via, reason) VALUES (?, 'rpc', 'ok')").run(NOW - 400 * 86400000);
+  await mgmtExport(e2, { key: KEY, from: '2026-13', to: '2026-12' });
+  ok('X26 失敗（bad_range）の記録でも古い行を消す', e2._db.prepare('SELECT COUNT(*) AS n FROM mgmt_export_log WHERE at < ?').get(NOW - 180 * 86400000).n === 0);
 }
 // ================= X25 本物の SQLite で完成文が流れる・設計書の文と一字一句同じ =================
 {
