@@ -988,7 +988,10 @@ function _edgePushHome(customers, batchId, t0, log, full) {
         _edgeHomePrewarm();
         var _pre = null;
         try { _pre = (typeof _lbContractPreloadRead === 'function') ? _lbContractPreloadRead() : null; } catch (eC) { _pre = null; }
+        hold.contract = _pre;
         _edgeStepTally(ctx, 'home_read', Date.now() - tRead);
+        //   ★契約が読めなければこの回は計算しない（ロックの外で契約を読み直す経路を作らない・関門② 高2）
+        if (!_pre) return null;
         return _edgeUnlockedRun(function () {
           var prevPre = (typeof _LB_CONTRACT_PRELOAD !== 'undefined') ? _LB_CONTRACT_PRELOAD : null;
           _LB_CONTRACT_PRELOAD = _pre;
@@ -996,12 +999,15 @@ function _edgePushHome(customers, batchId, t0, log, full) {
         });
       });
     }, hold);
+    if (rows === null) { log.push('（残数：契約が読めず送りません）'); return 0; }
     if (ctx.lost) { log.push('（残数：ロックを取り直せず送りません）'); return 0; }
     var tSend = Date.now();
     if (gen != null && _edgeHomeGenStale(gen)) { ctx.ex.homeStale = (ctx.ex.homeStale || 0) + 1; log.push('（残数：新しい回が先に送ったので送りません）'); return 0; }
     //   ★計算の間に材料が変わった会員の行は送らない（I79 の印が届いたかに頼らない・関門① 高2）
     skipIds = _edgeHomeChanged(hold.cache);
     if (skipIds === null) { log.push('（残数：読み直しができず送りません）'); return 0; }
+    //   ★契約（別のスプレッドシート）は会員ごとに分けられない＝計算の間に1行でも変わればこの回は送らない（関門② 高2）
+    if (!_edgeContractSame(hold.contract)) { ctx.ex.homeContract = (ctx.ex.homeContract || 0) + 1; log.push('（残数：計算の間に契約が変わったので送りません）'); return 0; }
     var keep = [], dropped = 0;
     for (var k = 0; k < rows.length; k++) { if (skipIds[String(rows[k].customer_id)]) dropped++; else keep.push(rows[k]); }
     if (dropped) { ctx.ex.homeRaced = (ctx.ex.homeRaced || 0) + dropped; log.push('（残数：計算の間に変わった ' + dropped + '名は送りません）'); }
@@ -1032,6 +1038,16 @@ function _edgeHomeSend(rows, computed, all, startAt, batchId, full, _cv, gen, lo
     { scope: _done ? 'all' : 'partial', deleteStale: !!full && _done, coversSeq: _cv });
   if (gen != null) { try { PropertiesService.getScriptProperties().setProperty('EDGE_HOME_SENT_GEN', String(gen)); } catch (eG) {} }
   return out;
+}
+
+//   ★設計100：契約を読み直して、計算の前と同じか（ロックの中で呼ぶ）。読めない＝違う扱い
+function _edgeContractSame(before) {
+  try {
+    var now = _lbContractPreloadRead();
+    if (!before || !now) return false;
+    var norm = function (o) { return JSON.stringify([o.cols, o.vals.map(function (r) { return r.map(function (x) { return (x instanceof Date) ? 'D' + x.getTime() : x; }); })]); };
+    return norm(before) === norm(now);
+  } catch (e) { return false; }
 }
 
 //   ★設計100：世代。読めない・壊れている＝null（比べない＝今と同じ経路）
@@ -1799,7 +1815,7 @@ function _edgeTallyYieldRun(kind, ctx, runMs, waitMs, threw) {
     }
   } catch (e) {}
 }
-var LB_PUSH_YIELD_EX = { homeMiss: 1, homeStale: 1, homeRaced: 1 };
+var LB_PUSH_YIELD_EX = { homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1 };
 
 function _edgeLocked(fn, waitMs, label) {
   var lock = LockService.getScriptLock();
@@ -1864,6 +1880,7 @@ function _pushToEdgeAllImpl(withHome, full) {
   var _first = true, _stop = false, _cusAt = -1;
   function step(name, fn, tag, needCustomers) {
     if (_stop) return;
+    if (_EDGE_LCTX && _EDGE_LCTX.lost) { _stop = true; log.push('⏸ ' + name + ' 以降は見送り（ロックを持っていない）'); return; }   // 関門②：持っていないまま走らせない
     if (!_first) {
       if (!_edgeYield()) { _stop = true; log.push('⏸ ' + name + ' 以降は見送り（ロックを取り直せなかった）'); return; }
     }

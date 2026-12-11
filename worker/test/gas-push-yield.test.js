@@ -11,6 +11,8 @@
 //   Y8 記録：holdMax は途切れない保持の最長・step_*・yields
 //   Y9 ★計算の間に材料が変わった会員の行は送らない（dirty の印に頼らない・関門① 高2）
 //   Y10 名簿は放した後、使う段の保持の中で読み直す
+//   Y11 契約：計算の間に変わったら送らない・読めなければ計算しない（関門②）
+//   Y12 ロックを失った後は次の段（支払いの写し）も走らせない（関門②）
 //   ★LockService の身代わりは再入を許さない（同じ実行で持っているのに tryLock を呼ぶと例外）
 //   ★値は架空（個人情報を書かない）
 import { readFileSync } from 'node:fs';
@@ -83,7 +85,7 @@ function world(opt = {}) {
     _edgeProp: (k) => (k in st.props ? st.props[k] : ''),
     _edgeCoversSeqNow: () => 7,
     _lbResvSessions: () => [], _lbResvValsToSessions: () => [], _lbParseResvDate: () => null,
-    _lbContractPreloadRead: () => { st.reads.push({ name: 'contract', locked: locked() }); return { cols: {}, vals: [] }; },
+    _lbContractPreloadRead: () => { st.reads.push({ name: 'contract', locked: locked() }); if (st.contractNull) return null; return { cols: { name: 1 }, vals: st.contractVals || [['C1', new FD(1795000000000)]] }; },
     _edgeCustomers: () => { st.customersCalls++; st.order.push('read:customers:' + (locked() ? 'L' : 'U')); return [{ customer_id: 'C1', name: 'テスト 太郎' }, { customer_id: 'C2', name: 'テスト 花子' }]; },
     _edgeCustomersForPush: (c) => c,
     _edgeTrainers: () => { st.order.push('read:trainers:' + (locked() ? 'L' : 'U')); return [{ id: 't' }]; },
@@ -91,7 +93,7 @@ function world(opt = {}) {
     _edgeCoveredCustomers: () => [],
     _edgeRecurring: () => { st.order.push('read:recurring:' + (locked() ? 'L' : 'U')); return []; },
     _edgeBodyRows: () => { st.order.push('read:body:' + (locked() ? 'L' : 'U')); return []; },
-    _edgeCalcContracts: () => { st.order.push('read:calc:' + (locked() ? 'L' : 'U')); return []; },
+    _edgeCalcContracts: () => { st.order.push('read:calc:' + (locked() ? 'L' : 'U')); if (opt.loseInCalc) { vm.runInContext('_EDGE_LCTX.lost = true; _EDGE_LCTX.held = false;', ctx); st.owner = null; st.order.push('release'); } return []; },
     _edgeCalcReservations: () => [], _edgeOpening: () => [],
     _edgePushPaySnapshot: () => { st.order.push('send:pay:' + (locked() ? 'L' : 'U')); return 'ok'; },
     _edgePayStat: () => {},
@@ -126,7 +128,7 @@ function world(opt = {}) {
     + ['_edgeKindOf', '_edgeNestedPrefix', '_edgeTallyKey', '_edgeTallyRun', '_edgeTallySkip', '_edgePushFlush', '_edgeRecordLockSkip',
        '_edgeYieldOn', '_edgeSegClose', '_edgeUnlockedRun', '_edgeYield', '_edgeLockedRead', '_edgeStepTally', '_edgeTallyYieldRun', '_edgeLocked',
        'pushToEdgeAll', 'pushToEdgeHome', '_pushToEdgeHomeImpl', '_pushToEdgeAllImpl', '_edgePushHome', '_edgeHomeSend', '_edgeHomeGenNext', '_edgeHomeGenStale',
-       '_edgeHomeSheetList', '_edgeHomePrewarm', '_edgeHomeFp', '_edgeHomeChanged', '_edgeWithSheetCache', '_edgeWithResvCache'].map((n) => pluckFn(PE, n)).join('\n');
+       '_edgeHomeSheetList', '_edgeHomePrewarm', '_edgeContractSame', '_edgeHomeFp', '_edgeHomeChanged', '_edgeWithSheetCache', '_edgeWithResvCache'].map((n) => pluckFn(PE, n)).join('\n');
   vm.runInContext(src, ctx);
   const rec = () => { try { const o = JSON.parse(st.props.LB_EDGE_PUSH_COUNT || '{}'); const k = Object.keys(o).sort(); return k.length ? o[k[k.length - 1]] : {}; } catch (e) { return null; } };
   return { ctx, st, rec, sheets };
@@ -248,6 +250,25 @@ console.log('=== Y10 名簿の読み直し ===');
   const off = world();
   off.ctx.pushToEdgeAll(false);
   ok('Y10-2 オフは今どおり1回', off.st.customersCalls === 1, String(off.st.customersCalls));
+}
+
+console.log('=== Y11 契約 ===');
+{
+  const w = world({ props: { LB_PUSH_YIELD: '1' }, duringCompute: (sh, st) => { st.contractVals = [['C1', new Date(1795000000000)], ['C2', 'x']]; } });
+  w.ctx.pushToEdgeHome();
+  ok('Y11-1 ★計算の間に契約が変わったら送らない', w.st.posts.length === 0 && (w.rec().home || {}).homeContract === 1, JSON.stringify(w.st.posts) + JSON.stringify(w.rec()));
+  ok('Y11-2 契約の読み直しもロックの中', w.st.reads.filter((x) => x.name === 'contract').length === 2 && w.st.reads.filter((x) => x.name === 'contract').every((x) => x.locked));
+  const n = world({ props: { LB_PUSH_YIELD: '1' } });
+  n.st.contractNull = true;
+  n.ctx.pushToEdgeHome();
+  ok('Y11-3 ★契約が読めなければ計算も送信もしない（ロックの外で読み直さない）', n.st.posts.length === 0 && !n.st.order.some((x) => /^compute:/.test(x)), n.st.order.join(','));
+}
+
+console.log('=== Y12 ロックを失った後 ===');
+{
+  const w = world({ props: { LB_PUSH_YIELD: '1' }, loseInCalc: true });
+  w.ctx.pushToEdgeAll(false);
+  ok('Y12-1 ★持っていないまま支払いの写しを送らない', !w.st.order.some((x) => /^send:pay/.test(x)), w.st.order.join(','));
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 設計100 押し出しを段ごとに放す 検証: ${pass} passed / ${fail} failed`);
