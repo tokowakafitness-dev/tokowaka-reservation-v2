@@ -57,7 +57,7 @@ export function jstHourKey(ms) {
    **台帳側の生の値と突き合わない**（2026-10-24 実データで判明）。
    決まった頭文字で始まる形だけを通す。これなら
    電話番号（数字始まり）も氏名（頭文字が一致しない）も入らない。 */
-const CAMPAIGN_RE =
+export const CAMPAIGN_RE =
   /^((meta|google|line|ig|tr|mail|monitor|bulkup)[a-z0-9_]{0,30}|none)$/;
 
 /** 獲得元。紹介は tr_<トレーナー>。運用で増えたらここに足す。

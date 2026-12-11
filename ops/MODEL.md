@@ -452,6 +452,14 @@ trg_alloc_return_pack       同
 | I-RA4 | **認可は名簿を読み直した直後に、台帳の行の担当（r[4]）とオーナー役だけで決める。スイッチ LB_REASSIGN（無し＝off／owner／on）が許さなければ NOT_LIVE** | `gas-reassign.test.js` 4-1〜4-8、`liff-reassign.test.js` 1-1〜1-6 |
 | I-RA5 | **消す・書き換える予定は、ロックの中で「開始が一致・形（✅／[RESERVED] 種別_元の担当の姓_）・顧客名・_line・説明欄の customer_id・タグがあれば予約ID」でちょうど1件に決まったものだけ。決まらなければ TRAINER_EVENT_UNCLEAR／B1_EVENT_UNCLEAR で何も書かない。システムが作っていない行（ID が L で始まらない・calendar_sync・manual_link）とレンタルは NOT_SUPPORTED** | `gas-reassign.test.js` 5-1〜5-11・7-6〜7-10 |
 | I-RA6 | **お客様へは何も送らない。新しい担当と元の担当へ1通ずつ（残数の文なし＝I47）・ロックを放した後（I19）。結果は booking_metrics に REASSIGN_<コード>（氏名・予約ID・LINE ID なし）で、予約の成否とは別勘定** | `gas-reassign.test.js` 1-6〜1-8・7-18・9-5 |
+| I-MX1 | **経営ダッシュボードの集計の口（会社の設計 mgmt-dashboard §3-2・2026-12-11）は、スイッチ MGMT_EXPORT が厳密に "on"・鍵 MGMT_EXPORT_KEY が登録済みで一致、の両方を通るまで D1 に触らない（記録も書かない）。HTTP は鍵の前の失敗を 403 の `denied` 一語にまとめ、RPC は off／unavailable／denied を返す。失敗の形は `{ok:false, reason}`（7語）で、想定外の例外も中で捕まえて internal（メッセージ・SQL を返さない）** | `mgmt-export.test.js`（X1・X3） |
+| I-MX2 | **HTTP の道は `/mgmt/export` の完全一致・GET だけ（他は本文なしの 405）で、index.js の POST 判定より前。CORS を返さない。RPC の道は src/main.js の MgmtExport.exportCounts（wrangler の main は src/main.js・default は index.js の fetch・scheduled そのもの）** | `mgmt-export.test.js`（X2・X3） |
+| I-MX3 | **返すのは件数だけ。キーは許可リストと完全一致。媒体は14語（入会の媒体だけ unk:no_link／unk:multi／unk:bad_value を足す）。customer_id・体験の campaign・tr_ の slug を返さない（LP の campaign で tr で始まるものは `tr` に、CAMPAIGN_RE を通らないものは `other` にまとめる）** | `mgmt-export.test.js`（X4〜X6・X13〜X15） |
+| I-MX4 | **契約は status が active・ended で customer_id のある行だけ。60日以内の次の契約は同じ続き（終了にも更新の外にもしない）・61日目からは復帰。終了は60日を過ぎるまで暫定。区分は続きの最初の行で normal（通常・フルサポート）／rental／monitor／unknown_class。mode は monthly・ticket 以外を unknown。入会月のチケット行は更新に数えない。customers.contract_status は使わない** | `mgmt-export.test.js`（X7〜X12・X16・X22・X23） |
+| I-MX5 | **集計を返すのは、契約の同期（sync_state contracts）が行あり・ok=1・26時間以内、かつ体験の心拍（KV trial:hb）が45分以内で trial_log の形が合う（trialSchemaOk）ときだけ。それ以外は not_ready で何も返さない。as_of＝min(契約の同期の JST の前日, 心拍の JST の前日, to の月の末日)。as_of より後に始まる契約は終了・更新の判定にだけ使い、as_of より後の体験は数えない** | `mgmt-export.test.js`（X18・X21・X24） |
+| I-MX6 | **範囲は暦の月だけ（YYYY-MM・from≦to・最大3か月・to は JST の今月まで）。外れたら bad_range** | `mgmt-export.test.js`（X17） |
+| I-MX7 | **D1 の集計の文は W 1本＋S1〜S6 の batch 1回＝7本（ほかに表の形の確かめ2本・記録1本）。1つの文が2,001行、または合計が2,000行を超えたら JSON を作らずに too_large。鍵が通った後の結果は mgmt_export_log（0051・時刻・道・理由・行数・時間だけ）に残す** | `mgmt-export.test.js`（X19・X3） |
+| I-MX8 | **SQL は会社の設計書 §3-2-5 の完成文と一字一句同じ（写しは worker/test/fixtures/mgmt-export-sql）。媒体の規則は routes/mgmt-export.js の CHANNEL_RULES_TRIAL・CHANNEL_RULES_PAGE の2つだけに書き、そこから CASE 式を組み立てる。規則・語を変えたら MX_VERSIONS.spec を上げる** | `mgmt-export.test.js`（X25・X20） |
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
 
@@ -689,6 +697,7 @@ transferCredits   振替権（ホームの「振替 N回」＋予約画面の①
 | `c_myKarte`（会員のカルテ・設計35） | 会員がホームを開いたときと、タブを開いたとき＝**起動ごとに最大1回**（画面側で持つ）。MEMBER_KARTE が 'on' のときだけ。GAS へ送り直さない（EDGE_MAP に載せない）。★設計91：MEMBER_KARTE_TRAINING が on のときは、その1回で会員1人の全セット（回の上限 1000）と karte_exercises（上限 501 行）も読む＝トレーナーの k_trainingAll と同じ重さ（点は上限 4000） | ❌ |
 
 | `k_training`／`k_trainingAll`（トレーナーの記録・設計62 段1） | トレーニングのタブで一覧を描くたび各1回（直す画面の復元から入ったときは k_training だけ。k_training＝直近3か月の読み＋older の1つ／k_trainingAll＝全期間の集計の読み3つ〔自己ベスト・推移・日付〕・会員1人の全セットを読む＝開店からの期間では数千行の見込み・本番は未計測）。［編集］を押すたびに `sessionId` の1回（集計なし）。過去の日付の記録の画面で `before` の1回（集計なし）。「3か月より前」「続き」は押したときだけ | ❌ |
+| `mgmtExport`（経営ダッシュボードの集計の口・RPC MgmtExport.exportCounts／GET /mgmt/export・2026-12-11） | **予定：mgmt Worker の週1の定時処理から1回（失敗したら同じ週に最大3回）・過去分の取り込みは3か月ずつ4回**。MGMT_EXPORT が "on" でない間は0回（既定オフ）。1回で D1 の文10本（集計7・表の形2・記録1）。本番の D1 での所要時間は未測（ローカルの SQLite では 2,000行で応答 約155KB） | — |
 
 ★`ctx`（`waitUntil`）は**すべての handler に一律で渡る**。
 　「`ctx` があるから比べる」にしてはいけない。入口の意思は別に渡す。
