@@ -106,7 +106,7 @@ function _lbExpiringPackAvailable(packs, packOrder, ses, monthKey, wantKind) {
 // 月額繰越の上限（頻度→上限回数テーブル・オーナー実態確定 2026-08-27）。
 //   優先順：個別override（契約マスタ「繰越上限」列）＞頻度テーブル＞率fallback（テーブル外の頻度のみ）。
 //   ※上限＝MAX。実際の繰越は min(未消化base, 上限)。旧「率(1/3)」は月2=0・月12=4となり実態(1・3)とズレるため置換。
-var LB_CARRY_CAP_TABLE = { 2: 1, 4: 1, 6: 2, 8: 2, 12: 3 };
+var LB_CARRY_CAP_TABLE = { 2: 1, 3: 1, 4: 1, 6: 2, 8: 2, 12: 3 };
 function _lbResolveCarryCap(frequency, carryCapOverride, carryRate) {
   if (carryCapOverride != null && carryCapOverride >= 0) return Math.floor(carryCapOverride);   // 顧客別override
   if (LB_CARRY_CAP_TABLE[frequency] != null) return LB_CARRY_CAP_TABLE[frequency];              // 頻度テーブル

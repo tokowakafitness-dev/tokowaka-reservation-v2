@@ -120,9 +120,13 @@ export async function routeSlots({ body, env, who, internal }) {
   let fallbackReason = SLOT_FALLBACK.OFF;
   let generation = null;
   if (useCalendarPath(body, env)) {
-    let built;
+    let built, built30 = null;
     try {
       built = await slotsFromCalendar(env, { trainerId, now, keepSlot });
+      //   設計92：会員の選び分け（compat）が求めたときだけ30分の組をもう1回作る。作れなければ slots30 を持たない（compat が答えない）
+      if (built.slots && internal && internal.withSlots30 === true) {
+        try { built30 = await slotsFromCalendar(env, { trainerId, now, keepSlot, sessionMinutes: 30 }); } catch (_) { built30 = null; }
+      }
     } catch (e) {
       // ①の不具合で②を止めない。ここで止めると顧客は空き枠を1つも見られない。
       console.warn('slots calendar', e && e.message);
@@ -133,6 +137,7 @@ export async function routeSlots({ body, env, who, internal }) {
       return {
         trainerId,
         slots: built.slots,
+        ...((internal && internal.withSlots30 === true && built30 && built30.slots) ? { slots30: built30.slots } : {}),
         source: SLOT_SOURCE.CALENDAR,
         computedAt: built.checkedAt,
         ageMs: now - built.checkedAt,
@@ -165,6 +170,10 @@ export async function routeSlots({ body, env, who, internal }) {
   return {
     trainerId,
     slots: cached.slots.filter((s) => keepSlot(s && s.startMs)),
+    //   設計92：内部の呼び手（compat の会員の選び分け）にだけ30分の組を渡す。公開の窓口（slots・mySlots）は internal なし＝今と同じ答え
+    ...((internal && internal.withSlots30 === true)
+      ? { slots30: Array.isArray(cached.slots30) ? cached.slots30.filter((s) => keepSlot(s && s.startMs)) : null, slots30Omitted: cached.slots30Omitted }
+      : {}),
     consec: cached.consec,
     source: SLOT_SOURCE.CACHE,
     computedAt: cached.computedAt,
@@ -208,7 +217,7 @@ export function useCalendarPath(body, env) {
 //     使えないときは slots を**入れない**（reason だけ）。空配列を入れると、
 //     呼び出し側が「0件＝空きなし」と書いた瞬間に障害が「空きがありません」に化ける。
 //     readCalendar が usable:false のとき events を返さないのと同じ理由。
-async function slotsFromCalendar(env, { trainerId, now, keepSlot }) {
+async function slotsFromCalendar(env, { trainerId, now, keepSlot, sessionMinutes }) {
   // ---- そのトレーナーの行（hidden と calendar_id が要る）----
   //   hidden … 固定枠の持ち主。曜日×時間帯で絞る対象（calslots の inOwnerWindow）
   //   calendar_id … その人のカレンダーが世代に入っているかを確かめる相手
@@ -256,6 +265,7 @@ async function slotsFromCalendar(env, { trainerId, now, keepSlot }) {
     nowMs: BYPASS_NOW_MS,            // 締め切りは keepSlot（compat.js）1つに寄せる
     trainers,
     ownerWindow: read.ownerWindow || null,
+    ...(sessionMinutes === 30 ? { sessionMinutes: 30 } : {}),   // 設計92：30分の組（既定は60＝今と同じ）
   });
 
   const slots = built
@@ -294,6 +304,9 @@ async function readCache(env, trainerId) {
   return {
     readStartAt: (typeof rs === 'number' && Number.isInteger(rs) && rs > 0) ? rs : null,
     slots: raw.slots,
+    //   設計92：30分の組（別の鍵）。配列でなければ null（壊れた・無い）＝30分の日があれば compat が答えない。slots の読み方は変えない
+    slots30: Array.isArray(raw.slots30) ? raw.slots30 : null,
+    slots30Omitted: typeof raw.slots30Omitted === 'string' ? raw.slots30Omitted : null,
     rules: (raw.rules && typeof raw.rules === 'object') ? raw.rules : null,
     computedAt: isFinite(computedAt) && computedAt > 0 ? computedAt : null,
     // 連続ルール（設計18）の写しのモード。無い＝反映前に作られた古い写し

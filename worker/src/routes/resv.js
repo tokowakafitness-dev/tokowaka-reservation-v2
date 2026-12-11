@@ -31,7 +31,7 @@ import { ruleVersionOf, flag1fOf } from './slots.js';
 
 export const RESV_BUILD = '2026-11-27a 設計69 S2';
 const MAX_ROWS = 500;            // 1 part の行数の上限（D1 の1回の batch の文の数に合わせて GAS が決める・§13）
-const MAX_BODY = 1500000;        // 本文の上限（500行×15列）
+const MAX_BODY = 1600000;        // 本文の上限（500行×16列×1セル平均200バイトの見積もり・設計92で16列目 session_min を足した。実寸の最大は未確認）
 const MAX_ROWNO_LIST = 50;       // 応答に出す行番号の上限（理由ごと）
 const RUN_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CALC_FRESH_MS = 45 * 60000;   // 比べる側の材料（calc の3入力）の鮮度（I53 と同じ45分）

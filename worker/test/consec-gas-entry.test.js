@@ -70,7 +70,7 @@ const T = (r) => (r.slots || []).map((s) => s.startTime).join(',');
   ok('1-10 知らない値は off', T(e.ctx.getTrainerSlots({ trainerId: 't1' }, 'Ucust')) === '1');
   ok('1-11 ★3つの入口すべてが検証済みの lineUserId を渡す',
      /_res = getTrainerSlots\(body, lineUserId\);/.test(S) && /res = getTrainerSlots\(body, lineUserId\);/.test(S)
-     && /getTrainerSlots\(\{ trainerId: params\.trainerId, excludeStartISO: params\.excludeStartISO \}, lineUserId\)/.test(S)
+     && /getTrainerSlots\(\{ trainerId: params\.trainerId, excludeStartISO: params\.excludeStartISO, forCustomerId: params\.forCustomerId \}, lineUserId\)/.test(S)   // 設計92：代行の forCustomerId（権限は getTrainerSlots の中で見る）
      && (S.match(/getTrainerSlots\(/g) || []).length === 4,   // 定義1＋入口3
      'body の lineUserId を使うと、顧客がトレーナーのふりをして全部の枠を見られる');
 }
@@ -137,7 +137,7 @@ console.log('=== 3. どの経路に効くか（C4）===');
      'dry をロックの中で判定すると、結果を変えないのに同時に予約した人を待たせる（関門③）');
   const wrap = bodyOf('_lbReserveCore');
   ok('3-11b ★dry は予約が成立した後（ロックの外）で記録だけ',
-     /if \(r && r\.success && custInfo && custInfo\.consecRule === true/.test(wrap) && /if \(_lbConsecMode\(\) === 'dry'\) _lbConsecDryRecord\(body, channel\);/.test(wrap)
+     /if \(r && r\.success && custInfo && custInfo\.consecRule === true/.test(wrap) && /if \(_lbConsecMode\(\) === 'dry'\) _lbConsecDryRecord\(body, channel, r\.sessionMin\);/.test(wrap)
      && wrap.indexOf('_lbConsecDryRecord') > wrap.indexOf('_lbReserveCoreImpl('));
   const dry = bodyOf('_lbConsecDryRecord');
   ok('3-11c dry の判定は、いま作った予約と旧予定の両方を連続から外す', /var ex = \[st\.getTime\(\)\];/.test(dry) && /ex\.push\(ox\)/.test(dry));

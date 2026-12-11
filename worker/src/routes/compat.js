@@ -10,6 +10,7 @@
 
 import { startRecRead, memberConsentFlag } from './member-consent.js';
 import { canSeeCustomer, customerScopeSql } from '../perms.js';
+import { lightOnFor, lightLenByDay, pickByDay, slotDays, lightStat } from '../lib/light-slots.js';   // 設計92
 //   ★比較（shadow）は本体のD1処理が全部終わってから起動する（関門③の指摘）。
 //     readHome の中で起動すると、handler の Promise.all がまだ終わっていないため
 //     比較のD1読み書きが本体と競合し、本体が落ちれば handler ごと 500 になる。
@@ -467,10 +468,10 @@ async function countSlotsAfterRow(env, why) {
 export async function compatTrainerSlots({ env, body, who, ctx }) {
   //   ★slotsAfter が無いときは今と1文字も同じ（下の内側をそのまま返す）
   const sa = parseSlotsAfter(body && body.slotsAfter);
-  if (sa === null) return compatTrainerSlotsInner({ env, body, who });
+  if (sa === null) return compatTrainerSlotsInner({ env, body, who, ctx });
   if (sa === 'bad') { await countSlotsAfter(env, ctx, 'bad_param'); return { _fallback: true }; }
   let judged = null;
-  const out = await compatTrainerSlotsInner({ env, body, who }, (r, cacheSource) => { judged = judgeSlotsAfter(r, sa, cacheSource); return judged === 'ok'; });
+  const out = await compatTrainerSlotsInner({ env, body, who, ctx }, (r, cacheSource) => { judged = judgeSlotsAfter(r, sa, cacheSource); return judged === 'ok'; });
   if (!out || out._fallback) { await countSlotsAfter(env, ctx, judged && judged !== 'ok' ? judged : 'no_answer'); return { _fallback: true }; }
   if (judged !== 'ok') { await countSlotsAfter(env, ctx, 'no_answer'); return { _fallback: true }; }   // 比べずに答えた経路は無いはず（念のため答えない）
   await countSlotsAfter(env, ctx, 'ok');
@@ -478,9 +479,22 @@ export async function compatTrainerSlots({ env, body, who, ctx }) {
 }
 
 //   gate（任意）：routeSlots の答えを見て false なら答えない（設計43 B）。渡されなければ今と同じ
-async function compatTrainerSlotsInner({ env, body, who }, gate) {
+async function compatTrainerSlotsInner({ env, body, who, ctx }, gate) {
   const trainerId = String(body.trainerId || who.trainerId || '');
   if (!trainerId) return { _fallback: true };
+
+  // ---- 設計92：ライトの会員（本人・代行の forCustomerId）だけ日ごとに60分／30分の組を選ぶ ----
+  //   スイッチ（LIGHT_COURSE）が未設定なら何も読まない＝今と同じ。見られない会員の forCustomerId は答えない（GAS が拒否する）
+  let lightCid = null;
+  if (String((env && env.LIGHT_COURSE) || '') !== '') {
+    let cid = null;
+    if (who && who.role === 'customer') cid = String(who.customerId || '') || null;
+    else if (body && body.forCustomerId != null && String(body.forCustomerId) !== '') {
+      if (!(await canSeeCustomer(env, who, String(body.forCustomerId)))) return { _fallback: true };
+      cid = String(body.forCustomerId);
+    }
+    if (cid && lightOnFor(env, cid)) lightCid = cid;
+  }
 
   // ---- 引数の違いを吸収する ----
   //   画面は excludeStartISO（ISO文字列）を送り、routeSlots は excludeStartMs（ミリ秒）を見る。
@@ -494,7 +508,9 @@ async function compatTrainerSlotsInner({ env, body, who }, gate) {
   //   画面が直接 excludeStartMs を送っても効かせない（以前は見ていなかった項目なので、
   //   ここで通すと「この入口で除外できる枠」が増える＝挙動が変わる）。
   const { routeSlots, SLOT_SOURCE } = await import('./slots.js');
-  const r = await routeSlots({ env, who, body: { ...body, trainerId, excludeStartMs }, internal: gate ? { readStartAt: true } : undefined });
+  const internal = (gate || lightCid) ? { ...(gate ? { readStartAt: true } : {}), ...(lightCid ? { withSlots30: true } : {}) } : undefined;
+  const r0 = await routeSlots({ env, who, body: { ...body, trainerId, excludeStartMs }, internal });
+  let r = r0;
 
   // ---- 「答えない」の決め方（以前の条件をそのまま移す）----
   //   以前：写しが無い／payload が読めない／computed_at が無い／20分より古い → _fallback
@@ -515,6 +531,19 @@ async function compatTrainerSlotsInner({ env, body, who }, gate) {
   // 画面に渡す computedAt は必ず数値。無ければ答えない（以前と同じ）。
   const computedAt = Number(r.computedAt || 0);
   if (!computedAt) return { _fallback: true };
+
+  //   設計92：日ごとの長さ（予約日の契約行）で組を選ぶ。判定できない・30分の組が無い＝答えない（0件・60分の組で代わりに答えない）
+  if (lightCid) {
+    const now = Date.now();
+    lightStat(env, ctx, 'w:asked', now);
+    const lb = await lightLenByDay(env, lightCid, slotDays(r.slots, r.slots30), now);
+    if (!lb.ok) { lightStat(env, ctx, 'w:' + lb.why, now); return { _fallback: true }; }
+    if (lb.any30) lightStat(env, ctx, 'w:light', now);
+    if (lb.noRow) lightStat(env, ctx, 'w:no_row', now);
+    const pk = pickByDay(r.slots, r.slots30, lb.lenByDay);
+    if (pk.missing) { lightStat(env, ctx, 'w:slots30_missing', now); return { _fallback: true }; }
+    r = { ...r, slots: pk.slots };
+  }
 
   // ---- 連続ルール（設計18 §3-4）：顧客にだけ絞る ----
   //   ★モードは写し全体の consec で決める（枠の項目から推測しない＝印が全部落ちたら off に見えるため）。

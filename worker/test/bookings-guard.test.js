@@ -20,7 +20,7 @@ function ok(name, cond, extra) { cond ? pass++ : (fail++, console.log(`❌ ${nam
 const H = 3600000;
 const T0 = Date.UTC(2026, 11, 10, 1);   // 2026-12-10 10:00 JST
 function bk(o) {
-  return Object.assign({ reservation_id: 'R1', session_id: null, customer_id: 'C1', guest_name: null, trainer_id: 'B', start_at: T0, end_at: T0 + H,
+  return Object.assign({ reservation_id: 'R1', session_id: null, customer_id: 'C1', guest_name: null, trainer_id: 'B', start_at: T0, end_at: T0 + H, session_min: null,
     kind: 'normal', book_type: '', attendee_count: 1, status: 'booked', occupies_facility: 1, occupies_trainer: 1, consumes_quota: 1,
     payment_status: 'paid', legacy_derived: 0, channel: 'line', payment_flag: '', note_suffix: '', changed_to: null, recorded_at_raw: '',
     b1_event_id: null, trainer_event_id: null, source_calendar_id: null, external_event_id: null, origin: 'worker', import_run: null,

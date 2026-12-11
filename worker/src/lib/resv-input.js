@@ -23,7 +23,7 @@ export function idWasInCol8(b) {
 
 /** bookings の1行 → 台帳の形（長さ15）。col1・col3・col5 は ''（割当器は読まない・氏名を返さない） */
 export function ledgerRowFromBooking(b) {
-  const row = new Array(15).fill('');
+  const row = new Array(16).fill('');   // 設計92：16列目＝session_min
   row[0] = Number(b.start_at);
   row[2] = b.customer_id == null ? '' : String(b.customer_id);
   row[4] = String(b.trainer_id == null ? '' : b.trainer_id);
@@ -38,6 +38,7 @@ export function ledgerRowFromBooking(b) {
   row[12] = b.b1_event_id == null ? '' : String(b.b1_event_id);
   row[13] = String(b.book_type == null ? '' : b.book_type);
   row[14] = Number(b.attendee_count);
+  row[15] = (b.session_min == null || b.session_min === '') ? '' : Number(b.session_min);   // NULL＝台帳が空欄
   return row;
 }
 
