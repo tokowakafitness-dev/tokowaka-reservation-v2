@@ -221,7 +221,13 @@ console.log('=== ⑥ 写しの番号 ===');
   ok('⑥-2 写しにも予約一覧にも番号を渡す', rowsCalls[0].o.coversSeq === 12 && rowsCalls[1].o.coversSeq === 12 && rowsCalls[1].o.customerId === 'C1', JSON.stringify(rowsCalls));
   //   全体の押し出しの予約一覧・残数の押し出し：番号を読む位置を字面で固定（入口の関数が大きいため）
   ok('⑥-3 ★全体の予約一覧：番号 → 台帳 → coveredCustomers', /var _cv = _edgeCoversSeqNow\(\);\s*var _rv = _edgeReservations\(\);\s*var _cov = \(_cv != null\) \? _edgeCoveredCustomers\(customers, _rv\) : null;/.test(PE));
-  ok('⑥-4 ★残数の押し出し：番号を読んでから作る', /var _cv = _edgeCoversSeqNow\(\);[^\n]*\n\s*var rows = _edgeWithSheetCache\(function \(\) \{\s*return _edgeWithResvCache\(function \(\) \{ return _edgeHomeRows\(ids, deadline\); \}\);/.test(PE));
+  //   ★設計100：_edgePushHome は2つの経路（ロックの外で計算する・今と同じ）を持つ。どちらも番号を読んだ後に台帳を読む
+  ok('⑥-4 ★残数の押し出し：番号を読んでから作る', (() => {
+    const b = PE.slice(PE.indexOf('\nfunction _edgePushHome('), PE.indexOf('\nfunction _edgeHomeSend('));
+    const cv = b.indexOf('var _cv = _edgeCoversSeqNow();');
+    const uses = [...b.matchAll(/_edgeWithSheetCache\(function \(\) \{\s*return _edgeWithResvCache\(function \(\) \{/g)].map((m) => m.index);
+    return cv > 0 && uses.length === 2 && uses.every((i) => i > cv) && /return _edgeHomeRows\(ids, deadline\); \}\);/.test(b);
+  })());
 
   //   _edgePushRows の載せ方
   const posts = [];

@@ -229,7 +229,8 @@ export function makeCtx(w) {
     pluckFn(LB, '_lbProp'), pluckFn(ALLOC, '_lbIsFiniteNum'), pluckFn(LB, '_lbTruthy'),
     pluckVar(LB, 'LB_HEALTH_BUILD'), pluckVar(LB, 'LB_HEALTH_SHEET'), pluckVar(LB, 'LB_HEALTH_COLS'),
     LB.slice(LB.indexOf('\nvar LB_CN = {'), LB.indexOf('\n//   見出しの確認。', LB.indexOf('\nvar LB_CN = {'))),
-    pluckFn(LB, '_lbCnReady'), pluckFn(LB, '_lbCnHealth'), pluckFn(LB, 'setupCancelNotesSheet'),
+    pluckFn(LB, '_lbCnReady'), pluckFn(LB, '_lbCnHealth'), pluckFn(LB, '_lbCnMaintain'),   // 設計100：日次点検が掃除を呼ぶ
+     pluckFn(LB, 'setupCancelNotesSheet'),
     pluckFn(LB, 'dailyHealthCheck'), pluckFn(LB, 'runHealthCheckDryRun'),
     pluckFn(LB, '_lbBookingHorizonEnd'), pluckVar(LB, 'LB_NMO'), pluckFn(LB, '_lbNextMonthRange'), pluckFn(LB, '_lbNextMonthOpenRead'),
     pluckFn(LB, 'lbNextMonthOpenCheck'), pluckFn(CODE, 'isShiftEvent'),

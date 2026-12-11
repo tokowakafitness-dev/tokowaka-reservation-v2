@@ -16,7 +16,7 @@ export const SQ_HOUR = 3600000;
 export const SQ_KEYS = [
   'booking_error', 'both_fail', 'both_fail_broken', 'both_fail_overflow', 'cal_manual', 'cal_missing',
   'cal_missing_tr', 'cal_orphan', 'cal_orphan_tr', 'calslots_check_fail', 'cancel_notes_check_fail',
-  'cancel_notes_purge_late', 'cancel_notes_save_fail', 'cancel_notes_unready', 'cancel_notify_slow', 'consec_counts',
+  'cancel_notes_purge_backlog', 'cancel_notes_purge_late', 'cancel_notes_save_fail', 'cancel_notes_unready', 'cancel_notify_slow', 'consec_counts',
   'consec_display_miss', 'consec_read_fail', 'contract_input_check_fail', 'd1_allow_unreadable', 'd1_read_none',
   'd1_read_served', 'datahealth_fail', 'dualwrite_check_fail', 'dualwrite_too_large', 'dup_pack_prefix',
   'edge_push_off', 'gen_behind', 'gen_behind_capacity', 'gen_behind_no_time', 'gen_behind_stuck', 'gen_write_behind',

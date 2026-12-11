@@ -46,7 +46,7 @@ for (const ln of lines) {
   }
 }
 const mdKeys = Object.keys(fromMd).sort(), codeKeys = Object.keys(TRI).sort();
-ok('I-H10-1 表から読めた key は 122（76 ＋ P1 で足した 5 ＋ 設計54 の 9 ＋ 設計57 の 4 ＋ 設計37 改訂5 の 1 ＋ 保全部隊の 2 ＋ 設計75 §16 の 5 ＋ 設計84 の 9 ＋ 設計90 の 11）', mdKeys.length === 122, `${mdKeys.length}: ${mdKeys.join(',')}`);
+ok('I-H10-1 表から読めた key は 123（76 ＋ P1 で足した 5 ＋ 設計54 の 9 ＋ 設計57 の 4 ＋ 設計37 改訂5 の 1 ＋ 保全部隊の 2 ＋ 設計75 §16 の 5 ＋ 設計84 の 9 ＋ 設計90 の 11 ＋ 設計100 の 1）', mdKeys.length === 123, `${mdKeys.length}: ${mdKeys.join(',')}`);
 ok('I-H10-2 表の中で key が重複していない', dupMd.length === 0, dupMd.join(','));
 ok('I-H10-3 ★表と LB_TRIAGE の key の集合が一致', JSON.stringify(mdKeys) === JSON.stringify(codeKeys),
    `表だけ: ${mdKeys.filter((k) => !TRI[k]).join(',')} ／ コードだけ: ${codeKeys.filter((k) => !fromMd[k]).join(',')}`);

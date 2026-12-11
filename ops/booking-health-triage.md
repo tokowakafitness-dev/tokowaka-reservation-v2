@@ -38,7 +38,7 @@ datahealth_fail・orphan_fail・metrics_fail・notify_retry_read_fail・consec_r
 | nudge_lock_miss / nudge_open_miss | 声かけの取りこぼし |
 | consec_display_miss | 連続ルールの表示の食い違い |
 | register_fail | 会員登録の失敗の理由別（理由だけ・名前なし） |
-| cancel_notes_save_fail / cancel_notes_purge_late | 保存の失敗／古い記録の削除の遅れ（削除は戻せない＝A にしない） |
+| cancel_notes_save_fail / cancel_notes_purge_late / cancel_notes_purge_backlog | 保存の失敗／古い記録の削除の遅れ（削除は戻せない＝A にしない） |
 | vacancy_stale | 空き枠のお知らせ（設計37 改訂5）が走っていない・記録が読めない/書けない（送る側を止める判断はオーナー・CEO。戻すのは lbVacancySetOff） |
 | both_fail / both_fail_broken / both_fail_overflow | 写しも予約一覧も送れなかった（会員番号で見る） |
 | d1_read_none / dualwrite_too_large / dup_pack_prefix / edge_push_off | D1 の配線・容量（edge_push_off は意図して止めている場合がある） |
