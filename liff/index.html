@@ -4360,7 +4360,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state.slotsGen = (state.slotsGen || 0) + 1;   // 裏の取り直し（refreshSlotsQuietly）の古い結果で上書きさせない
     state._repaint = null;   // 読み込み中の言語切替で前の画面（予約の一覧等）を描き直さない（設計59 §3-4b）
     show('s-loading'); dbg(t('loading'));
-    api({ action:'line_getTrainerSlots', trainerId: state.trainerId, excludeStartISO: state.excludeStartISO || '' }).then(function(res){
+    api(slotsReq(state.trainerId, state.excludeStartISO || '')).then(function(res){
       if (!res.success) { showError(t('err_slots')); return; }
       state.slots = res.slots || [];
       state.batchMode = false; state.batchSel = {};   // 週画面に入るたびにバッチ選択をリセット（変更/振替モードでは出さない）
@@ -4370,6 +4370,12 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     }).catch(function(e){ showError(t('comm_fail',{msg:e})); });
   }
 
+  // 枠を取る要求（設計92：代行のときだけ会員の ID を添える＝サーバーがその会員の予約日ごとの長さで30分／60分の枠を選ぶ。長さは画面で決めない）
+  function slotsReq(tid, ex){
+    var q = { action:'line_getTrainerSlots', trainerId: tid, excludeStartISO: ex };
+    if (state.proxyMode && state.proxyCustomerId) q.forCustomerId = String(state.proxyCustomerId);
+    return q;
+  }
   // 枠を見分ける鍵（トレーナー＋開始時刻）
   function slotKeyOf(sl){ return sl ? String(sl.trainerId || state.trainerId || '') + '|' + String(sl.startISO || '') : ''; }
   // 画面を移さずに枠の一覧だけ取り直す（失敗しても何もしない＝今の一覧のまま）
@@ -4377,10 +4383,11 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //     待つ間に一覧を開き直す（loadSlots）・変更モードに入る等で条件が変わったら、古い結果で上書きしない
   function refreshSlotsQuietly(){
     var gen = state.slotsGen = (state.slotsGen || 0) + 1;
-    var tid = state.trainerId, ex = state.excludeStartISO || '';
-    api({ action:'line_getTrainerSlots', trainerId: tid, excludeStartISO: ex }).then(function(res){
+    var tid = state.trainerId, ex = state.excludeStartISO || '', req = slotsReq(tid, ex), fc = req.forCustomerId || '';
+    api(req).then(function(res){
       if (!res || !res.success) return;
       if (state.slotsGen !== gen || state.trainerId !== tid || (state.excludeStartISO || '') !== ex) return;
+      if ((state.proxyMode && state.proxyCustomerId ? String(state.proxyCustomerId) : '') !== fc) return;   // 設計92：代行の会員が替わったら古い結果を使わない
       state.slots = res.slots || [];
       try { renderWeek(); renderBatchBar(); } catch (e) {}
     }).catch(function(){});

@@ -113,8 +113,10 @@ cal_manual・cancel_notify_slow・consec_counts・d1_read_served・gen_behind・
 | trial_push_many | B | 体験の記録の写しが1日500行を超えた（毎回全部を送る誤りの疑い） |
 | trial_schema_bad | B | D1 の trial_log の形が決めた形と違う（受け口は 503 で止まっている） |
 | trial_check_fail | AB | 体験の記録：上の点検そのものが失敗した。facts は exception だけ |
+| light_input_bad | B | ライト（設計92）：ライトの行の入力の誤り（月の途中の開始・チケットのつなぎ・コースの食い違い）・台帳の長さが読めない・枠の30分の組を落とした等の数（GAS の LB_LIGHT_STAT・Worker の light_stat）。倒れた向きは60分＝顧客に誤った数字は出ない。数と鍵だけ |
+| light_check_fail | AB | ライト：上の点検そのものが失敗した。facts は exception だけ |
 
-## 数え（122）
+## 数え（124）
 A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ 記録 8 ＝ **76**（抜き出した74 key ＋ `_ppKey` の2種）。
 ＋ P1 で足した 5（2026-11-24 に heal_save_fail・selfheal_watch_fail を足した）＝ 81。
 ＋ 設計54 S1a で足した 9（表の8・A→B の ws_check_fail）＝ 90（2026-11-24・ws_erase_stuck は関門② 再審3回目）。
@@ -123,7 +125,8 @@ A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ �
 ＋ 保全部隊で足した 2（squad_quiet・squad_check_fail）＝ 97（2026-11-27）。
 ＋ 設計75 §16 で足した 5（pay_snap_quiet・pay_snap_fail・pay_snap_stat_broken・pay_snap_check_fail・pay_snap_ok）＝ 102（2026-12-04）。
 ＋ 設計84 で足した 9（numbers_ok・numbers_stale・numbers_reconcile_diff・numbers_count_diff・numbers_write_cap・numbers_stat_fail・numbers_stat_capped・numbers_fwd_fail・numbers_check_fail）＝ 111（2026-12-05）。
-＋ 設計90 で足した 11（trial_ok・trial_sweep_stale・trial_ticket_overdue・trial_repair・trial_notice_stuck・trial_notice_late・trial_late_noshow・trial_recon_added・trial_push_many・trial_schema_bad・trial_check_fail）＝ **122**（2026-12-07）。
+＋ 設計90 で足した 11（trial_ok・trial_sweep_stale・trial_ticket_overdue・trial_repair・trial_notice_stuck・trial_notice_late・trial_late_noshow・trial_recon_added・trial_push_many・trial_schema_bad・trial_check_fail）＝ 122（2026-12-07）。
+＋ 設計92 で足した 2（light_input_bad・light_check_fail）＝ **124**（2026-12-11）。
 部隊だけが出す key（GAS は出さない＝この表の数えに入れない）：`squad_gas_quiet`（心拍・要約が届かない）・`squad_read_fail`（部隊が読めない）・`squad_not_completed`（未完走が続く）。Mac の台本が作り、報告（④）でオーナーへ届く。
 子の点検（calslots・karte_ai・contract_input）が出す細かい項目は未分類＝P1 で足す。
 

@@ -20,7 +20,7 @@ export const SQ_KEYS = [
   'consec_display_miss', 'consec_read_fail', 'contract_input_check_fail', 'd1_allow_unreadable', 'd1_read_none',
   'd1_read_served', 'datahealth_fail', 'dualwrite_check_fail', 'dualwrite_too_large', 'dup_pack_prefix',
   'edge_push_off', 'gen_behind', 'gen_behind_capacity', 'gen_behind_no_time', 'gen_behind_stuck', 'gen_write_behind',
-  'gen_write_behind_no_time', 'heal_save_fail', 'health_skipped', 'job_lock_miss', 'karte_ai_check_fail',
+  'gen_write_behind_no_time', 'heal_save_fail', 'health_skipped', 'job_lock_miss', 'karte_ai_check_fail', 'light_check_fail', 'light_input_bad',
   'member_broken', 'member_nocontract', 'metrics_fail', 'metrics_protect_blocked', 'metrics_unprotected',
   'metrics_write_fail', 'next_month_check_fail', 'next_month_open', 'next_month_slots_none',
   'next_month_slots_unknown', 'notify_alert_unsent', 'notify_fail', 'notify_queue_write_fail',
@@ -41,7 +41,7 @@ export const SQ_KEYS = [
 export const SQ_STAGES = [
   'トリガーの揃い', 'キャンセル理由', '定期処理の鮮度', '世代の追いつき', '通知', '会員データ', '予約データ', 'カレンダー', '支払い待ち', '二重書き', '枠のすぐ押し出し', '契約の入力',
   'うながしの取りこぼし', '翌月の解放', '空き枠のお知らせ', '押し出しの元栓', 'shadowの心拍', '作業依頼のロック', 'LINE通数', 'カルテのAI', '自己修理の見張り', '書き込みの比較',
-  '保全部隊の見張り', '支払いの写し', '数値', '体験の記録'
+  '保全部隊の見張り', '支払いの写し', '数値', '体験の記録', 'ライト'
 ];
 export const SQ_ACTIONS = [
   'add_trigger:multi', 'practice_add_trigger:multi', 'skip_no_config', 'skip_near_limit', 'skip_no_target',

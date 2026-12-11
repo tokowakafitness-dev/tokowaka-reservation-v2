@@ -274,6 +274,7 @@ function warmupCache() {
     try { _lbNotifyDeferDrain('WARM', LB_NOTIFY_DEFER.BUDGET_MS, LB_NOTIFY_DEFER.WARM_MIN_AGE_MS); } catch (eNd) {}
     //   ★空き枠のお知らせ（設計37 改訂5）。新しいトリガーは作らずここに相乗り。LB_VACANCY_MODE が list/on のときだけ動く。例外を外へ出さない
     try { lbVacancyTick(_wcStart); } catch (eVac) { Logger.log('空き枠のお知らせで例外: ' + String((eVac && eVac.name) || 'Error')); }
+    try { if (typeof _lbLightStatFlush === 'function') _lbLightStatFlush(); } catch (eLs) {}   // 設計92：お知らせ・枠の数（resv:vacancy:*・slots:*）を書く
     //   ★トレーナーの数値（設計84）：billing の2枚のシートを読んで Worker へ。送り元が未登録なら何もしない。開始から3分を過ぎたら見送る。例外を外へ出さない
     try { _lbNumbersForward_(_wcStart); } catch (eNum) { Logger.log('数値の送信で例外: ' + String((eNum && eNum.name) || 'Error')); }
     //   ★設計90：招待の仮押さえの期限切れの掃除・直し中の直し。スイッチが off でも動く（I-TRI4）。開始から3分を過ぎたら見送る。例外を外へ出さない

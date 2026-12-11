@@ -1880,10 +1880,13 @@ function _lbVacResvRead() {
   if (!sh) return null;
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var v = sh.getRange(2, 1, last - 1, 11).getValues(), out = [];
+  var v = sh.getRange(2, 1, last - 1, 16).getValues(), out = [];   // 設計92：16列目 session_min まで（予約の長さ）
   for (var i = 0; i < v.length; i++) {
     var d = _lbParseResvDate(v[i][0]); if (!d) continue;
-    out.push({ ms: d.getTime(), cid: String(v[i][2] || ''), tid: String(v[i][4] || ''), st: String(v[i][6] || '') });
+    //   設計92：rid＝備考の予約ID（取消の行を引く）・len＝台帳の長さ（空欄＝今と同じ60・判定できない＝null）
+    var _len = (typeof _lbResvLenOf === 'function') ? _lbResvLenOf(v[i]) : 60;
+    out.push({ ms: d.getTime(), cid: String(v[i][2] || ''), tid: String(v[i][4] || ''), st: String(v[i][6] || ''),
+               rid: String(v[i][8] == null ? '' : v[i][8]).split('|')[0].replace(/^\s+|\s+$/g, ''), len: _len });
   }
   return out;
 }
@@ -2086,9 +2089,15 @@ function _lbVacProcess(mode, c, rec, nowMs, wcStartMs, t0, getShared) {
   var sh = getShared();
   if (sh.members === null || sh.resv === null || sh.optout === null || sh.log.readFailed) { wait('read_fail', false); return { stopAll: 'read_fail' }; }
   var S = c.startAt, E = S + SETTINGS.SESSION_MINUTES * 60000;
+  //   設計92：30分の取消は段1では知らせない（CEO 裁定）。長さは取消の行の台帳の16列目。判定できない（null）は今どおり60として扱う
+  var _cLen = 60;
+  for (var q0 = 0; q0 < sh.resv.length; q0++) if (sh.resv[q0].rid && sh.resv[q0].rid === c.resId) { _cLen = sh.resv[q0].len; break; }
+  if (typeof _lbLightStatAdd === 'function') { _lbLightStatAdd('resv:vacancy:n'); if (_cLen === null) _lbLightStatAdd('resv:vacancy:bad'); }
+  if (_cLen === 30) { fin('not_target', 'skip_light'); return {}; }
   for (var q = 0; q < sh.resv.length; q++) {
     var rr = sh.resv[q];
-    if (rr.st === 'confirmed' && rr.tid === c.trainerId && rr.ms < E && rr.ms + SETTINGS.SESSION_MINUTES * 60000 > S) { fin(Number(rec.sent_n || 0) > 0 ? 'sent' : 'filled', 'ledger'); return {}; }
+    var _rl = (rr.len === 30 || rr.len === 60 || rr.len === 90) ? rr.len : SETTINGS.SESSION_MINUTES;   // 設計92：埋まりは各予約の長さ（台帳）で見る
+    if (rr.st === 'confirmed' && rr.tid === c.trainerId && rr.ms < E && rr.ms + _rl * 60000 > S) { fin(Number(rec.sent_n || 0) > 0 ? 'sent' : 'filled', 'ledger'); return {}; }
   }
   var slots = null;
   try { slots = getTrainerSlots({ trainerId: c.trainerId }, ''); } catch (e) { slots = null; }   // lineUserId 空＝会員に見える枠
