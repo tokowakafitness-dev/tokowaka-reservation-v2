@@ -12789,8 +12789,8 @@ var LB_TRIAL = {
 
 // ------------------------------------------------------------ 文面（★スイッチを on にする前にオーナーが確かめる＝決定0253。料金は書かない）
 var LB_TRIAL_TEXT = {
-  confirmCustomer: '{name} 様\n\n体験のご予約を承りました。\n\n日時：{when}\n担当：{trainer}\n場所：{gym}\n{address}\n\nご都合が変わった場合は、このトークでご連絡ください。',
-  remindCustomer: '{name} 様\n\n明日は体験のご予約日です。\n\n日時：{when}\n担当：{trainer}\n場所：{gym}\n{address}\n\nお気をつけてお越しください。',
+  confirmCustomer: '{name} 様\n\n体験のご予約を承りました。\n\n日時：{when}\n担当：{trainer}\n場所：パーソナルジムTOKOWAKA 吉祥寺\nhttps://maps.google.com/?cid=242651090825663109\n\nご都合が変わった場合は、このトークでご連絡ください。',
+  remindCustomer: '{name} 様\n\n明日は体験のご予約日です。\n\n日時：{when}\n担当：{trainer}\n場所：パーソナルジムTOKOWAKA 吉祥寺\nhttps://maps.google.com/?cid=242651090825663109\n\nお気をつけてお越しください。',
   cancelCustomer: '{name} 様\n\n{when} の体験のご予約を取り消しました。\nご不明な点はこのトークでご連絡ください。',
   confirmStaff: '【招待の体験が確定しました】\n日時：{when}\n担当：{trainer}\nお名前：{name} 様\n違う方なら招待の一覧から取り消せます\n{link}',
   confirmNoLine: '【確定の知らせがお客様に届いていません】\n日時：{when}\nお名前：{name} 様\n友だち追加が無い可能性があります。お電話などでご連絡ください。',
@@ -13198,7 +13198,7 @@ function trialInviteConfirm(lineUserId, body) {
 function _lbTrialSendConfirm(tk, name, lineUserId) {
   var when = _lbTrialWhenRange(Number(tk.start_at)), trainer = _lbTrialTrainerName(tk.trainer_id);
   var cr = { ok: false };
-  try { cr = _lbPushOnce(lineUserId, _lbTrialFill(LB_TRIAL_TEXT.confirmCustomer, { name: name, when: when, trainer: trainer, gym: SETTINGS.GYM_NAME, address: SETTINGS.GYM_ADDRESS }), { purpose: 'trial_confirm' }); } catch (e) { cr = { ok: false, code: 'EXCEPTION' }; }
+  try { cr = _lbPushOnce(lineUserId, _lbTrialFill(LB_TRIAL_TEXT.confirmCustomer, { name: name, when: when, trainer: trainer }), { purpose: 'trial_confirm' }); } catch (e) { cr = { ok: false, code: 'EXCEPTION' }; }
   var ng = !cr.ok && typeof cr.code === 'number' && cr.code >= 400 && cr.code < 500;
   if (ng) {
     try { _lbTrialWithLock(function () { var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id); if (row) { row.line_ng = 'line_ng'; _lbTrialSave(lt, row); } return true; }); } catch (e1) {}
@@ -13766,7 +13766,7 @@ function lbTrialRemindTomorrow(nowMs) {
     if (String(r.route) !== 'invite' || !r.line_user_id || r.attended) continue;
     if (_lbTrialYmd(Number(r.start_at)) !== tom) continue;
     var ok = _lbPush(String(r.line_user_id), _lbTrialFill(LB_TRIAL_TEXT.remindCustomer, { name: String(r.name || ''), when: _lbTrialWhenRange(Number(r.start_at)),
-      trainer: _lbTrialTrainerName(r.trainer_id), gym: SETTINGS.GYM_NAME, address: SETTINGS.GYM_ADDRESS }), 'trial_remind');
+      trainer: _lbTrialTrainerName(r.trainer_id) }), 'trial_remind');
     if (ok) sent++; else failed++;
   }
   _lbTrialStat('remind', { at: now, sent: sent, failed: failed });

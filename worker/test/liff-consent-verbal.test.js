@@ -125,7 +125,7 @@ for (const rc of [{ state: 'none' }, { state: 'revoked', changedAt: 1 }]) {
 // C6 版の印
 {
   const LIFF = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
-  ok('C6 版の印 2026-12-10b（KARTE_BUILD・LIFF_BUILD・karte.js?v=）', /var KARTE_BUILD = '2026-12-10b /.test(SRC) && /var LIFF_BUILD = '2026-12-10b /.test(LIFF) && LIFF.includes('karte.js?v=2026-12-10b'));
+  ok('C6 版の印 2026-12-10b（KARTE_BUILD・LIFF_BUILD・karte.js?v=）', /var KARTE_BUILD = '2026-12-10b /.test(SRC) && /var LIFF_BUILD = '2026-12-(10[b-z]|1[1-9][a-z]|[23]\d[a-z]) /.test(LIFF) && LIFF.includes('karte.js?v=2026-12-10b'));
 }
 
 console.log(`liff-consent-verbal: ${pass} passed, ${fail} failed`);

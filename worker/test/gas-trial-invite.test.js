@@ -54,6 +54,12 @@ console.log('=== 作る→開く→確定（基本） ===');
   ok('F7 体験の記録に1行（route=invite・紹介者＝作った人・担当と別の列）', lg.length === 1 && lg[0].route === 'invite' && lg[0].referrer_id === 'A' && lg[0].trainer_id === 'A' && lg[0].basis === 'none' && lg[0].line_user_id === USER);
   ok('F8 LINE：本人・担当（作った人と同じ＝1通）・スタッフグループ', w.fetches.filter((f) => f.to === USER).length === 1 && w.fetches.filter((f) => f.to === LINE_OF.A).length === 1 && w.fetches.filter((f) => f.to === 'Cgroup0000').length === 1, JSON.stringify(w.fetches.map((f) => f.to)));
   ok('F9 本人への文面に料金を書かない', !/円|無料|料金/.test(w.fetches.find((f) => f.to === USER).text));
+  // 2026-12-08 オーナー確認済みの文面：場所は固定の店名・住所の文字列は出さず地図のリンク（SETTINGS.GYM_NAME/GYM_ADDRESS を使わない）
+  const PLACE = '場所：パーソナルジムTOKOWAKA 吉祥寺\nhttps://maps.google.com/?cid=242651090825663109\n';
+  const ct = w.fetches.find((f) => f.to === USER).text;
+  ok('F9b ★確定の文面：場所は店名と地図のリンク・設定のジム名と住所を出さない', ct.includes(PLACE) && !/テストジム|架空の住所/.test(ct), ct);
+  const rm = w.ctx.lbTrialRemindTomorrow(jst(2026, 12, 8, 12, 0)), rt = (w.fetches.filter((f) => f.to === USER)[1] || {}).text || '';
+  ok('F9c ★前日のリマインドも同じ場所の2行・設定のジム名と住所を出さない', rm.sent === 1 && /^甲野 太郎 様\n\n明日は体験のご予約日です。/.test(rt) && rt.includes(PLACE) && !/テストジム|架空の住所/.test(rt), JSON.stringify(rm) + ' ' + rt);
   ok('F10 ★応答・Logger に名前と電話が出ない', !PII.test(JSON.stringify(c)) && !w.logs.some((l) => PII.test(l)), w.logs.join('\n'));
   ok('F11 担当への知らせに［違う人なら取り消す］の入口', /tab=invite/.test(w.fetches.find((f) => f.to === LINE_OF.A).text));
   const again = w.ctx.trialInviteConfirm(USER, { inv, ...NAME });

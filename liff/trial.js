@@ -6,8 +6,9 @@
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-07a';
+  var TRIAL_UI_BUILD = '2026-12-08a';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
+  var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
@@ -35,6 +36,7 @@
     '.tri-warn{color:#8a1c1c}',
     '.tri-undo{position:fixed;left:12px;right:12px;bottom:16px;z-index:62;display:flex;align-items:center;gap:10px;background:#1c2321;color:#fff;border-radius:12px;padding:8px 8px 8px 14px}',
     '.tri-undo span{flex:1}.tri-undo button{min-height:44px;padding:0 14px;border-radius:10px;border:0;background:#fff;color:#1c2321;font-weight:700}',
+    '.tri-note{font-size:12px;color:#556;text-align:center;margin:4px 0 6px}.tri-note a{display:inline-block;min-height:44px;line-height:44px;color:#243b66}',
     '.tri-url{word-break:break-all;font-size:13px;background:#f2f4f7;border-radius:8px;padding:10px;margin:8px 0}',
   ].join('');
   function ensureCss() { if (document.getElementById('triCss')) return; var s = el('style'); s.id = 'triCss'; s.textContent = css; document.head.appendChild(s); }
@@ -109,10 +111,23 @@
         err.textContent = x.code === 'MEMBER' ? '会員の方は通常のご予約からお申し込みください' : (x.code === 'BUSY' ? '混み合っています。もう一度お試しください' : (x.code === 'BAD_PHONE' ? '電話番号をご確認ください' : (x.code === 'BAD_NAME' ? 'お名前をご確認ください' : 'この招待は使えません')));
       });
     };
+    w.appendChild(privacyNote());
     w.appendChild(go);
     w.appendChild(btn('tri-link', 'LINE を使わずに申し込む', function () {
       call({ action: 'line_trialInviteWeb', inv: inv }).then(function (x) { if (x.success && x.url) location.href = x.url; else err.textContent = 'この招待は使えません'; });
     }));
+  }
+  // 確定のボタンの直前に置く1行（決定0258 Q3：同意のチェックは付けない）。LINE の中では外のブラウザで開く
+  function privacyNote() {
+    var p = el('div', 'tri-note'); p.setAttribute('data-tri', 'privacy');
+    p.appendChild(document.createTextNode('ご入力いただいた情報は、'));
+    var a = el('a', '', 'プライバシーポリシー'); a.href = PRIVACY_URL; a.target = '_blank'; a.rel = 'noopener';
+    a.onclick = function (ev) {
+      try { if (window.liff && liff.isInClient && liff.isInClient() && liff.openWindow) { ev.preventDefault(); liff.openWindow({ url: PRIVACY_URL, external: true }); } } catch (e) {}
+    };
+    p.appendChild(a);
+    p.appendChild(document.createTextNode('に従って取り扱います。'));
+    return p;
   }
   //   ★入口から通す検査（liff-trial.test.js）が、送る値の鍵と入力の検証の鍵が同じことを確かめる（憲法 §8-3 の 10-14 の事故と同じ形を防ぐ）
   function collect() {
@@ -169,7 +184,7 @@
       b.disabled = true; b.textContent = '作成中…';
       call({ action: 'line_trialInviteCreate', trainerId: ((document.getElementById('ahTrainer') || {}).value || state.trainerId), startISO: iso }).then(function (r) {
         b.disabled = false; b.textContent = '招待URLを作る';
-        if (!r.success) { window.alert(r.code === 'TOO_LATE' ? '開始まで3時間を切っています。［お名前で押さえる］をお使いください。' : ('作成できませんでした（' + (r.code || '不明') + '）。' + (r.message ? '\n' + r.message : ''))); return; }
+        if (!r.success) { window.alert(r.code === 'TOO_LATE' ? '開始まで3時間を切っています。［この内容で予約枠を作る］をお使いください。' : ('作成できませんでした（' + (r.code || '不明') + '）。' + (r.message ? '\n' + r.message : ''))); return; }
         showUrl(r);
       });
     };
