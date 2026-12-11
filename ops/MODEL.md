@@ -479,6 +479,7 @@ trg_alloc_return_pack       同
 | （設計69）予約の正本の形 `bookings.status` | 上と同じ4語 | 同じ D1 の語彙（booked…） | 順変換 `worker/src/lib/booking-import.js` STATUS_TO_D1／逆変換 `worker/src/lib/resv-input.js` D1_TO_LEDGER（照合が両方の一致を見る＝I-BK6） |
 | （設計92）予約の長さ（押さえた分） | 台帳の16列目 `session_min`（30/60/90・空欄＝体験90・他60） | `bookings.session_min`（NULL＝台帳が空欄）・`end_at`＝開始＋長さ | 順変換 `booking-import.js` ledgerToBooking（`_lbResvLenOf`・30/60/90 以外は bad_duration）／逆変換 `resv-input.js` ledgerRowFromBooking（16要素）／GAS の写し `_edgeReservations`（読めない行は送らない） |
 | （設計92）ライトのコース | 契約表の既存の「コース」列に「ライト」 | 写し `calc_contract_rows.row_json` のコース列（`calc_meta.contract_cols.course`） | 答えの表 `_lbLightLenDecide`（gas/BookingRules.js の区切りと worker/src/light-len.js は1文字も違わない＝`light-len-drift.test.js`） |
+| （設計92）月3の繰越の上限＝1（`LB_CARRY_CAP_TABLE` の `3: 1`） | ★ライトのスイッチと独立（off の60分の月3の会員にも反映した時点で効く・会社の決定0289） | 同じ表（gas/Allocate.js・worker/src/allocate.js・billing の写し） | `carry-cap-3.test.js`・`allocate-drift.test.js` |
 | （設計92）30分の枠の組 | `buildAvailableSlots` の返り値の別の項目 `slots30`（JSON にすると落ちる） | `slots_cache.payload.slots30`（大きすぎれば落として `slots30Omitted`） | 送る `_edgeSlotRows`／読む `slots.js readCache`（内部の呼び手 compat にだけ渡す） |
 ★2026-10-09、台帳の語彙で数えたため**通常の予約を1件も数えていなかった**。
 
