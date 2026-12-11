@@ -226,7 +226,7 @@ console.log('=== 4. 関門②で直したもの ===');
       renderWeek: () => {}, renderBatchBar: () => {},
     };
     vm.createContext(c);
-    vm.runInContext(fnSrc('refreshSlotsQuietly'), c);
+    vm.runInContext(fnSrc('slotsReq') + '\n' + fnSrc('refreshSlotsQuietly'), c);   // 設計92：要求は slotsReq（代行のとき forCustomerId）
     c.refreshSlotsQuietly();                                   // 裏の取り直しを開始（まだ返らない）
     c.state.excludeStartISO = '2026-10-21T01:00:00Z';          // 同じトレーナーで変更モードへ
     c.state.slotsGen += 1; c.state.slots = ['change-mode'];    // loadSlots が番号を進めて新しい一覧を出した

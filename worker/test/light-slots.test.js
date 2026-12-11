@@ -146,6 +146,19 @@ console.log('=== C. GAS の選び分け（_lbLightPickSlots）===');
   ok('C-5 off（_lbLightAny が偽）なら _lbLightSlotCust は何も読まない', /if \(!_lbLightAny\(\)\) return \{\};/.test(pluck(LB, '_lbLightSlotCust')));
 }
 
+// ================= C2. LIFF：代行のときだけ会員の ID を添える =================
+{
+  const LIFF = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
+  const m = LIFF.match(/function slotsReq\(tid, ex\)\{[\s\S]*?\n  \}/);
+  ok('C2-0 slotsReq がある', !!m);
+  const c = { state: { proxyMode: false, proxyCustomerId: '' }, String };
+  vm.createContext(c); vm.runInContext(m[0], c);
+  ok('C2-1 会員本人の画面は forCustomerId を送らない（長さは画面で決めない）', J(c.slotsReq('t1', '')) === J({ action: 'line_getTrainerSlots', trainerId: 't1', excludeStartISO: '' }));
+  c.state.proxyMode = true; c.state.proxyCustomerId = 'CL';
+  ok('C2-2 ★代行のときだけ forCustomerId（会員の ID）', c.slotsReq('t1', 'x').forCustomerId === 'CL');
+  ok('C2-3 loadSlots・refreshSlotsQuietly の2か所が slotsReq を使う（直接 line_getTrainerSlots を組まない）', (LIFF.match(/api\(slotsReq\(/g) || []).length === 1 && /req = slotsReq\(tid, ex\)/.test(LIFF) && (LIFF.match(/action:'line_getTrainerSlots'/g) || []).length === 1);
+}
+
 // ================= D. Worker の会員の入口 =================
 console.log('=== D. Worker の会員の入口（compatTrainerSlots）===');
 const JST = 9 * H;
