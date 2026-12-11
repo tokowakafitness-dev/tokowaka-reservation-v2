@@ -443,7 +443,7 @@ var LB_LC = {
   WAIT_MS: 10000,                      // 書き込みがロックを待つ時間（今の waitLock(10000) と同じ）
   WRITE_OPS: { reserve: 1, cancel: 1, change: 1, undoSdc: 1, recurAdd: 1, recurDel: 1, verify: 1, selfReg: 1, merge: 1, offline: 1, trial: 1, reassign: 1 },   // trial＝設計90（_lbTrialWithLock）
   SUM: { n: 1, busy: 1, err: 1, skip: 1, thrown: 1, holdSum: 1, over10Sum: 1,   // err＝tryLock 自体の例外（BUSY にせず投げ直した回）
-         yields: 1, yieldLost: 1, homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1 },     // 設計100：段ごとに放した回・取り直せなかった回・封の後の読み・古い世代・計算の間に変わった会員
+         yields: 1, yieldLost: 1, homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1 },     // 設計100：段ごとに放した回・取り直せなかった回・封の後の読み・古い世代・計算の間に変わった会員
   MAX: { waitMax: 1, holdMax: 1, runMax: 1 },                                     // 設計100：holdMax＝途切れない1回の保持の最長・runMax＝本体の壁時計
   BUSY_MESSAGE: 'ただいま混み合っています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。'
 };

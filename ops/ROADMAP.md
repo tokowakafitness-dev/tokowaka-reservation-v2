@@ -76,6 +76,13 @@
         ／顧客自身の決済／退会3年後の削除                                       ⬜
 ```
 
+## ■ お客様のキャンセルを速くする（設計100・2026-12-11）
+- ✅ 2026-12-11 設計・関門①（差し戻し→改訂1）・実装・関門②（差し戻し→直した・再審 条件付き通過）・関門③（条件付き）。枝 claude/cancel-speed（未 push）
+- ⬜ GAS 反映1回（版の印 2026-12-11a）→ オーナーが `lbCancelSpeedSetOn()`（LB_PUSH_YIELD・LB_CXL_FAST）
+- ⬜ 1〜2日後に writePerf：取消の total 最大12秒以下・lock 最大・`step_*`・`runMax`・`yieldLost`・`runStop`・`homeContract`・`homeStale`・`homeRaced`・busy → 満たせば CXL_DEFAULT_ON
+- ⬜ 段C（その枠のトレーナー宛も後ろへ・LB_CXL_SLOT_DEFER）はオーナーの判断待ち
+- 片づいた心配：押し出しのロックを書き込みと別にする案は使わない（I82）。段の間で放しても「読み→送り」は1回の保持（I-CS1）
+
 ## ■ 紹介の体験（招待 URL）と体験の記録（設計90 段1〜3・2026-12-07）
 ```
 設計・関門①（段1〜3 は7周）                 ✅ 12/7 決定0255

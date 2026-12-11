@@ -1746,7 +1746,8 @@ function _edgePushFlush() {
 //   ★文脈 _EDGE_LCTX は _edgeLocked が自分で取ったとき（入れ子でない）かつスイッチがオンのときだけ立つ。
 //     立っていなければ _edgeUnlockedRun は fn() をそのまま呼ぶ＝今と同じ（全部を1回の保持で）
 // ============================================================
-var LB_PUSH_YIELD = { ON_PROP: 'LB_PUSH_YIELD', GAP_MS: 1500, REACQ_WAIT_MS: 60000, READ_WAIT_MS: 10000 };
+//   RUN_STOP_MS：本体の開始からこれを過ぎたら段の間で放さずに止める・取り直しの待ちもここまで（GAS の6分の上限に余裕を残す・関門③）
+var LB_PUSH_YIELD = { ON_PROP: 'LB_PUSH_YIELD', GAP_MS: 1500, REACQ_WAIT_MS: 60000, READ_WAIT_MS: 10000, RUN_STOP_MS: 270000 };
 var _EDGE_LCTX = null;
 function _edgeYieldOn() { try { return _edgeProp(LB_PUSH_YIELD.ON_PROP) === '1'; } catch (e) { return false; } }
 //   今の保持を閉じて長さを記録する（保持していないときは何もしない）
@@ -1764,7 +1765,8 @@ function _edgeUnlockedRun(fn) {
   try { return fn(); }
   finally {
     var got = false;
-    try { got = ctx.lock.tryLock(LB_PUSH_YIELD.REACQ_WAIT_MS); } catch (eT) { got = false; }
+    var wait = Math.min(LB_PUSH_YIELD.REACQ_WAIT_MS, LB_PUSH_YIELD.RUN_STOP_MS - (Date.now() - ctx.runT0));
+    try { got = wait > 0 && ctx.lock.tryLock(wait); } catch (eT) { got = false; }
     if (got) { ctx.held = true; ctx.segT0 = Date.now(); ctx.yields++; }
     else ctx.lost = true;
   }
@@ -1774,6 +1776,7 @@ function _edgeYield() {
   var ctx = _EDGE_LCTX;
   if (!ctx) return true;
   if (ctx.lost) return false;
+  if (Date.now() - ctx.runT0 > LB_PUSH_YIELD.RUN_STOP_MS) { ctx.ex.runStop = (ctx.ex.runStop || 0) + 1; return false; }   // ★放さずに止める（持ったまま＝_edgeLocked が放す）
   _edgeUnlockedRun(function () { Utilities.sleep(LB_PUSH_YIELD.GAP_MS); });
   return !ctx.lost;
 }
@@ -1815,7 +1818,7 @@ function _edgeTallyYieldRun(kind, ctx, runMs, waitMs, threw) {
     }
   } catch (e) {}
 }
-var LB_PUSH_YIELD_EX = { homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1 };
+var LB_PUSH_YIELD_EX = { homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1 };
 
 function _edgeLocked(fn, waitMs, label) {
   var lock = LockService.getScriptLock();
@@ -1838,7 +1841,7 @@ function _edgeLocked(fn, waitMs, label) {
   }
   var t0 = Date.now(), r, err = null, threw = false;
   //   設計100：自分で取ったときだけ、スイッチがオンなら段ごとに放せる文脈を立てる（入れ子・オフは今と同じ）
-  var ctx = (owned && _edgeYieldOn()) ? { lock: lock, held: true, segT0: t0, segs: [], steps: {}, ex: {}, yields: 0, lost: false } : null;
+  var ctx = (owned && _edgeYieldOn()) ? { lock: lock, held: true, runT0: t0, segT0: t0, segs: [], steps: {}, ex: {}, yields: 0, lost: false } : null;
   var prevCtx = _EDGE_LCTX;
   if (ctx) _EDGE_LCTX = ctx;
   try {

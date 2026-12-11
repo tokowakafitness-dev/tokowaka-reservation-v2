@@ -13,6 +13,7 @@
 //   Y10 名簿は放した後、使う段の保持の中で読み直す
 //   Y11 契約：計算の間に変わったら送らない・読めなければ計算しない（関門②）
 //   Y12 ロックを失った後は次の段（支払いの写し）も走らせない（関門②）
+//   Y13 本体の開始から4分半を過ぎたら放さずに止める（6分の上限・関門③）
 //   ★LockService の身代わりは再入を許さない（同じ実行で持っているのに tryLock を呼ぶと例外）
 //   ★値は架空（個人情報を書かない）
 import { readFileSync } from 'node:fs';
@@ -269,6 +270,15 @@ console.log('=== Y12 ロックを失った後 ===');
   const w = world({ props: { LB_PUSH_YIELD: '1' }, loseInCalc: true });
   w.ctx.pushToEdgeAll(false);
   ok('Y12-1 ★持っていないまま支払いの写しを送らない', !w.st.order.some((x) => /^send:pay/.test(x)), w.st.order.join(','));
+}
+
+console.log('=== Y13 実行時間の上限 ===');
+{
+  const w = world({ props: { LB_PUSH_YIELD: '1' }, sendMs: 100000 });
+  w.ctx.pushToEdgeAll(false);
+  const o = w.st.order;
+  ok('Y13-1 ★4分半を過ぎたら次の段へ進まない（trainers・customers・reservations まで）', o.includes('send:reservations:L') && !o.some((x) => /^send:(recurring|body|calcContracts)/.test(x)), o.join(','));
+  ok('Y13-2 止めるときは持ったまま（最後に1回だけ放す・取れない取り直しをしない）', o[o.length - 1] === 'release' && (w.rec().all || {}).runStop === 1 && (w.rec().all || {}).yieldLost === undefined, JSON.stringify(w.rec().all));
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 設計100 押し出しを段ごとに放す 検証: ${pass} passed / ${fail} failed`);
