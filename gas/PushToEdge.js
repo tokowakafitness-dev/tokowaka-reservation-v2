@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -739,18 +739,25 @@ function _edgeConsecModeFor(cMark, switchMode) {
 //   ここでは書き込みを一切しないので、1回読んだ内容を配り続けてよい。
 //   ★ふるまいを変えないため、取り出し方（getRange→getValues）はそのまま真似る。
 //     知らない操作は本物のシートへ素通しする。差し替えは finally で必ず戻す。
-function _edgeWithSheetCache(fn) {
+//   ★設計100：hold を渡すと hold.cache に読んだ中身を置く（送る直前の読み直しと比べるため）。
+//     キャッシュに無いシートの読み・本物への素通しは _edgeLockedRead を通す＝残数の計算をロックの外で
+//     しているとき（_EDGE_LCTX が保持していない）だけ、その読みの間ロックを取る。それ以外は今と同じ
+function _edgeWithSheetCache(fn, hold) {
   var orig = (typeof _lbSheet === 'function') ? _lbSheet : null;
   if (!orig) return fn();
   var cache = {};
+  if (hold) hold.cache = cache;
+  var _lr = (typeof _edgeLockedRead === 'function') ? _edgeLockedRead : function (f) { return f(); };
 
   function fake(name) {
     var real = orig(name);
     if (!real) return real;
     if (!cache[name]) {
-      var lastRow = real.getLastRow(), lastCol = real.getLastColumn();
-      var vals = (lastRow >= 1 && lastCol >= 1) ? real.getRange(1, 1, lastRow, lastCol).getValues() : [];
-      cache[name] = { lastRow: lastRow, lastCol: lastCol, vals: vals, real: real };
+      cache[name] = _lr(function () {
+        var lastRow = real.getLastRow(), lastCol = real.getLastColumn();
+        var vals = (lastRow >= 1 && lastCol >= 1) ? real.getRange(1, 1, lastRow, lastCol).getValues() : [];
+        return { lastRow: lastRow, lastCol: lastCol, vals: vals, real: real };
+      });
     }
     var c = cache[name];
 
@@ -798,7 +805,7 @@ function _edgeWithSheetCache(fn) {
         get: function (t, k) {
           if (k in t) return t[k];
           var v = real()[k];
-          return (typeof v === 'function') ? v.bind(real()) : v;
+          return (typeof v === 'function') ? function () { var a = arguments, rr = real(); return _lr(function () { return v.apply(rr, a); }); } : v;
         }
       });
     };
@@ -814,7 +821,7 @@ function _edgeWithSheetCache(fn) {
       get: function (t, k) {
         if (k in t) return t[k];
         var v = c.real[k];
-        return (typeof v === 'function') ? v.bind(c.real) : v;
+        return (typeof v === 'function') ? function () { var a = arguments; return _lr(function () { return v.apply(c.real, a); }); } : v;
       }
     });
   }
@@ -968,20 +975,142 @@ function _edgePushHome(customers, batchId, t0, log, full) {
   var ids = all.slice(startAt).concat(all.slice(0, startAt));   // 続きから一周する
   var deadline = t0 + EDGE.BUDGET_MS;
   var _cv = _edgeCoversSeqNow();   // ★設計45：台帳を読む前に読む
-  var rows = _edgeWithSheetCache(function () {
+  //   ★設計100：世代（ロックの中で進める）。古い世代の送信は捨てる（押し出し同士の後着の巻き戻しを作らない）。
+  //     スイッチがオフ・入れ子でも進める（オンの回と混ざっても巻き戻さない）。読めなければ比べない
+  var gen = _edgeHomeGenNext();
+  var ctx = _EDGE_LCTX;
+  var split = !!(ctx && ctx.held && !ctx.lost);
+  var hold = {}, rows, skipIds = null, tRead = Date.now();
+  if (split) {
+    //   ★設計100 段A：読み（4枚＋契約）はロックの中 → 計算はロックの外 → 取り直して読み直し・比べて・送る
+    rows = _edgeWithSheetCache(function () {
+      return _edgeWithResvCache(function () {
+        _edgeHomePrewarm();
+        var _pre = null;
+        try { _pre = (typeof _lbContractPreloadRead === 'function') ? _lbContractPreloadRead() : null; } catch (eC) { _pre = null; }
+        hold.contract = _pre;
+        _edgeStepTally(ctx, 'home_read', Date.now() - tRead);
+        //   ★契約が読めなければこの回は計算しない（ロックの外で契約を読み直す経路を作らない・関門② 高2）
+        if (!_pre) return null;
+        return _edgeUnlockedRun(function () {
+          var prevPre = (typeof _LB_CONTRACT_PRELOAD !== 'undefined') ? _LB_CONTRACT_PRELOAD : null;
+          _LB_CONTRACT_PRELOAD = _pre;
+          try { return _edgeHomeRows(ids, deadline); } finally { _LB_CONTRACT_PRELOAD = prevPre; }
+        });
+      });
+    }, hold);
+    if (rows === null) { log.push('（残数：契約が読めず送りません）'); return 0; }
+    if (ctx.lost) { log.push('（残数：ロックを取り直せず送りません）'); return 0; }
+    var tSend = Date.now();
+    if (gen != null && _edgeHomeGenStale(gen)) { ctx.ex.homeStale = (ctx.ex.homeStale || 0) + 1; log.push('（残数：新しい回が先に送ったので送りません）'); return 0; }
+    //   ★計算の間に材料が変わった会員の行は送らない（I79 の印が届いたかに頼らない・関門① 高2）
+    skipIds = _edgeHomeChanged(hold.cache);
+    if (skipIds === null) { log.push('（残数：読み直しができず送りません）'); return 0; }
+    //   ★契約（別のスプレッドシート）は会員ごとに分けられない＝計算の間に1行でも変わればこの回は送らない（関門② 高2）
+    if (!_edgeContractSame(hold.contract)) { ctx.ex.homeContract = (ctx.ex.homeContract || 0) + 1; log.push('（残数：計算の間に契約が変わったので送りません）'); return 0; }
+    var keep = [], dropped = 0;
+    for (var k = 0; k < rows.length; k++) { if (skipIds[String(rows[k].customer_id)]) dropped++; else keep.push(rows[k]); }
+    if (dropped) { ctx.ex.homeRaced = (ctx.ex.homeRaced || 0) + dropped; log.push('（残数：計算の間に変わった ' + dropped + '名は送りません）'); }
+    var computed = rows.length;
+    rows = keep;
+    var r1 = _edgeHomeSend(rows, computed, all, startAt, batchId, full, _cv, gen, log);
+    _edgeStepTally(ctx, 'home_send', Date.now() - tSend);
+    return r1;
+  }
+  rows = _edgeWithSheetCache(function () {
     return _edgeWithResvCache(function () { return _edgeHomeRows(ids, deadline); });
   });
+  return _edgeHomeSend(rows, rows.length, all, startAt, batchId, full, _cv, gen, log);
+}
 
-  var next = (startAt + rows.length) % all.length;
-  try { PropertiesService.getScriptProperties().setProperty('EDGE_HOME_CURSOR', String(rows.length >= all.length ? 0 : next)); } catch (e) {}
-  if (rows.length < all.length) {
-    log.push('（残数は時間切れで ' + rows.length + '/' + all.length + ' 件。次回は ' + next + ' 番目から）');
+//   送る（カーソル・世代の記録を含む）。computed＝計算した人数（カーソルはこれで進める＝落とした会員は次の回か書き込み側が送る）
+function _edgeHomeSend(rows, computed, all, startAt, batchId, full, _cv, gen, log) {
+  var next = (startAt + computed) % all.length;
+  try { PropertiesService.getScriptProperties().setProperty('EDGE_HOME_CURSOR', String(computed >= all.length ? 0 : next)); } catch (e) {}
+  if (computed < all.length) {
+    log.push('（残数は時間切れで ' + computed + '/' + all.length + ' 件。次回は ' + next + ' 番目から）');
   }
   // ★全員ぶん送れたときだけ 'all'。時間切れで途中までなら 'partial'（Codex指摘・2026-10-03）。
   //   「_pushToEdgeAllImpl から呼ばれた」ことは全件を見終えたことを意味しない。
+  //   ★設計100：計算の間に変わった会員を落とした回も 'partial'（全員ぶんではない）
   var _done = (rows.length >= all.length);
-  return _edgePushRows('home', rows, batchId,
+  var out = _edgePushRows('home', rows, batchId,
     { scope: _done ? 'all' : 'partial', deleteStale: !!full && _done, coversSeq: _cv });
+  if (gen != null) { try { PropertiesService.getScriptProperties().setProperty('EDGE_HOME_SENT_GEN', String(gen)); } catch (eG) {} }
+  return out;
+}
+
+//   ★設計100：契約を読み直して、計算の前と同じか（ロックの中で呼ぶ）。読めない＝違う扱い
+function _edgeContractSame(before) {
+  try {
+    var now = _lbContractPreloadRead();
+    if (!before || !now) return false;
+    var norm = function (o) { return JSON.stringify([o.cols, o.vals.map(function (r) { return r.map(function (x) { return (x instanceof Date) ? 'D' + x.getTime() : x; }); })]); };
+    return norm(before) === norm(now);
+  } catch (e) { return false; }
+}
+
+//   ★設計100：世代。読めない・壊れている＝null（比べない＝今と同じ経路）
+function _edgeHomeGenNext() {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var raw = p.getProperty('EDGE_HOME_GEN');
+    var cur = raw == null || raw === '' ? 0 : Number(raw);
+    if (!(isFinite(cur) && cur >= 0 && Math.floor(cur) === cur)) return null;
+    p.setProperty('EDGE_HOME_GEN', String(cur + 1));
+    return cur + 1;
+  } catch (e) { return null; }
+}
+function _edgeHomeGenStale(gen) {
+  try {
+    var sent = Number(PropertiesService.getScriptProperties().getProperty('EDGE_HOME_SENT_GEN') || 0);
+    return isFinite(sent) && sent > gen;
+  } catch (e) { return false; }
+}
+
+//   残数の計算が読むシート（_lbBuildHome・_edgeTransferCreditsAll）。ロックの中でキャッシュへ読み込む
+function _edgeHomeSheetList() {
+  //   [シート名, 会員IDの列（0始まり）, 見出し行を飛ばすか]
+  return [[LINE_BOOKING.RESV_SHEET, 2], [LINE_BOOKING.MAP_SHEET, MAP_COL.CUSTOMER_ID - 1], [LB_TCREDIT_SHEET, 0], [LB_MIGBAL_SHEET, 0]];
+}
+function _edgeHomePrewarm() {
+  var list = _edgeHomeSheetList();
+  for (var i = 0; i < list.length; i++) {
+    var sh = _lbSheet(list[i][0]);   // ★_edgeWithSheetCache の中＝ここで全行がキャッシュに入る
+    if (sh) sh.getLastRow();
+  }
+}
+//   会員ごとの行の指紋（見出し行を除く）。{ 会員ID: 'JSON…' }
+function _edgeHomeFp(vals, col) {
+  var out = {};
+  for (var i = 1; i < (vals || []).length; i++) {
+    var cid = String(vals[i][col] == null ? '' : vals[i][col]).replace(/^\s+|\s+$/g, '');
+    if (!cid) continue;
+    var v = vals[i].map(function (x) { return (x instanceof Date) ? 'D' + x.getTime() : x; });
+    out[cid] = (out[cid] ? out[cid] + '\n' : '') + JSON.stringify(v);
+  }
+  return out;
+}
+//   ★送る直前（ロックの中）：4枚を読み直し、手順1の中身と会員ごとに比べる。変わった会員の集合 { id: 1 } を返す。
+//     読めない＝null（この回は送らない）。キャッシュに無かった（シートが無い）ものは「今も無い」ことを確かめる
+function _edgeHomeChanged(cache) {
+  try {
+    var list = _edgeHomeSheetList(), changed = {};
+    for (var i = 0; i < list.length; i++) {
+      var name = list[i][0], col = list[i][1];
+      var before = cache && cache[name];
+      var sh = _lbSheet(name);
+      if (!sh && !before) continue;
+      if (!sh || !before) return null;   // 有る・無いが変わった＝比べられない
+      var lr = sh.getLastRow(), lc = sh.getLastColumn();
+      var now = (lr >= 1 && lc >= 1) ? sh.getRange(1, 1, lr, lc).getValues() : [];
+      if (lc !== before.lastCol) return null;   // 列が変わった＝比べられない
+      var a = _edgeHomeFp(before.vals, col), b = _edgeHomeFp(now, col), k;
+      for (k in a) if (a.hasOwnProperty(k) && a[k] !== b[k]) changed[k] = 1;
+      for (k in b) if (b.hasOwnProperty(k) && a[k] !== b[k]) changed[k] = 1;
+    }
+    return changed;
+  } catch (e) { return null; }
 }
 
 // 契約や予約が変わった会員1人分だけを、その場で押し出す。
@@ -1610,6 +1739,87 @@ function _edgePushFlush() {
   if (!t) return false;
   try { return _lbLcMerge(LB_LC.PUSH_PROP, t); } catch (e) { return false; }
 }
+// ============================================================
+// 設計100 段A（2026-12-11）：押し出しのロックを段ごとに放す（スイッチ LB_PUSH_YIELD・既定オフ）
+//   ★I-CS1：押し出しの「読み→送り」は必ず1回の途切れない保持の中で閉じる。放してよいのは段と段の間と、
+//     残数の計算（読み終えた材料だけを使う・封をしたキャッシュ）の間だけ。
+//   ★文脈 _EDGE_LCTX は _edgeLocked が自分で取ったとき（入れ子でない）かつスイッチがオンのときだけ立つ。
+//     立っていなければ _edgeUnlockedRun は fn() をそのまま呼ぶ＝今と同じ（全部を1回の保持で）
+// ============================================================
+//   RUN_STOP_MS：本体の開始からこれを過ぎたら段の間で放さずに止める・取り直しの待ちもここまで（GAS の6分の上限に余裕を残す・関門③）
+var LB_PUSH_YIELD = { ON_PROP: 'LB_PUSH_YIELD', GAP_MS: 1500, REACQ_WAIT_MS: 60000, READ_WAIT_MS: 10000, RUN_STOP_MS: 270000 };
+var _EDGE_LCTX = null;
+function _edgeYieldOn() { try { return _edgeProp(LB_PUSH_YIELD.ON_PROP) === '1'; } catch (e) { return false; } }
+//   今の保持を閉じて長さを記録する（保持していないときは何もしない）
+function _edgeSegClose(ctx) {
+  if (!ctx || !ctx.held) return;
+  ctx.segs.push(Math.max(0, Date.now() - ctx.segT0));
+  ctx.held = false;
+}
+//   ロックを放して fn を走らせ、取り直す。文脈が無い・取り直せなかった後は fn() をそのまま（ロックの状態は変えない）
+function _edgeUnlockedRun(fn) {
+  var ctx = _EDGE_LCTX;
+  if (!ctx || ctx.lost || !ctx.held) return fn();
+  _edgeSegClose(ctx);
+  try { ctx.lock.releaseLock(); } catch (eR) {}
+  try { return fn(); }
+  finally {
+    var got = false;
+    var wait = Math.min(LB_PUSH_YIELD.REACQ_WAIT_MS, LB_PUSH_YIELD.RUN_STOP_MS - (Date.now() - ctx.runT0));
+    try { got = wait > 0 && ctx.lock.tryLock(wait); } catch (eT) { got = false; }
+    if (got) { ctx.held = true; ctx.segT0 = Date.now(); ctx.yields++; }
+    else ctx.lost = true;
+  }
+}
+//   段の間で放す。戻り値＝この後もロックを持っているか（文脈が無ければ真＝今と同じ）
+function _edgeYield() {
+  var ctx = _EDGE_LCTX;
+  if (!ctx) return true;
+  if (ctx.lost) return false;
+  if (Date.now() - ctx.runT0 > LB_PUSH_YIELD.RUN_STOP_MS) { ctx.ex.runStop = (ctx.ex.runStop || 0) + 1; return false; }   // ★放さずに止める（持ったまま＝_edgeLocked が放す）
+  _edgeUnlockedRun(function () { Utilities.sleep(LB_PUSH_YIELD.GAP_MS); });
+  return !ctx.lost;
+}
+//   封をした後の読み（キャッシュに無いシート・本物への素通し）は、その読みの間だけロックを取る
+function _edgeLockedRead(fn) {
+  var ctx = _EDGE_LCTX;
+  if (!ctx || ctx.held) return fn();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LB_PUSH_YIELD.READ_WAIT_MS)) throw new Error('EDGE_SEALED_READ_LOCK');
+  ctx.ex.homeMiss = (ctx.ex.homeMiss || 0) + 1;
+  try { return fn(); } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function _edgeStepTally(ctx, name, ms) {
+  if (!ctx) return;
+  var k = 'step_' + name;
+  ctx.steps[k] = Math.max(ctx.steps[k] || 0, Math.max(0, ms));
+}
+function _edgeTallyYieldRun(kind, ctx, runMs, waitMs, threw) {
+  try {
+    if (!_EDGE_PUSH_TALLY) _EDGE_PUSH_TALLY = {};
+    var r = _EDGE_PUSH_TALLY[kind] || (_EDGE_PUSH_TALLY[kind] = { n: 0, thrown: 0, holdMax: 0, holdSum: 0, over10Sum: 0, waitMax: 0 });
+    r.n = Number(r.n || 0) + 1;
+    if (threw === true) r.thrown = Number(r.thrown || 0) + 1;
+    for (var i = 0; i < ctx.segs.length; i++) {
+      var h = ctx.segs[i];
+      if (h > Number(r.holdMax || 0)) r.holdMax = h;
+      r.holdSum = Number(r.holdSum || 0) + h;
+      r.over10Sum = Number(r.over10Sum || 0) + Math.max(0, h - 10000);
+    }
+    if (waitMs > Number(r.waitMax || 0)) r.waitMax = waitMs;
+    r.runMax = Math.max(Number(r.runMax || 0), runMs);
+    r.yields = Number(r.yields || 0) + ctx.yields;
+    if (ctx.lost) r.yieldLost = Number(r.yieldLost || 0) + 1;
+    for (var ek in ctx.ex) if (Object.prototype.hasOwnProperty.call(ctx.ex, ek) && LB_PUSH_YIELD_EX[ek]) r[ek] = Number(r[ek] || 0) + Number(ctx.ex[ek] || 0);
+    for (var sk in ctx.steps) if (Object.prototype.hasOwnProperty.call(ctx.steps, sk)) {
+      var s = _EDGE_PUSH_TALLY[sk] || (_EDGE_PUSH_TALLY[sk] = { n: 0, holdMax: 0 });
+      s.n = Number(s.n || 0) + 1;
+      if (ctx.steps[sk] > Number(s.holdMax || 0)) s.holdMax = ctx.steps[sk];
+    }
+  } catch (e) {}
+}
+var LB_PUSH_YIELD_EX = { homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1 };
+
 function _edgeLocked(fn, waitMs, label) {
   var lock = LockService.getScriptLock();
   var wait = (waitMs == null) ? 5000 : Number(waitMs);
@@ -1630,15 +1840,21 @@ function _edgeLocked(fn, waitMs, label) {
     }
   }
   var t0 = Date.now(), r, err = null, threw = false;
+  //   設計100：自分で取ったときだけ、スイッチがオンなら段ごとに放せる文脈を立てる（入れ子・オフは今と同じ）
+  var ctx = (owned && _edgeYieldOn()) ? { lock: lock, held: true, runT0: t0, segT0: t0, segs: [], steps: {}, ex: {}, yields: 0, lost: false } : null;
+  var prevCtx = _EDGE_LCTX;
+  if (ctx) _EDGE_LCTX = ctx;
   try {
     try { r = fn(); }
     catch (eF) { err = eF; threw = true; }
     finally {
       var holdMs = Date.now() - t0;
-      _edgeTallyRun(kind, nested, holdMs, lockWaitMs, threw);   // メモリに確定（数・固定の名前・真偽値だけ）
+      if (ctx) { _edgeSegClose(ctx); _EDGE_LCTX = prevCtx; _edgeTallyYieldRun(kind, ctx, holdMs, lockWaitMs, threw); }
+      else _edgeTallyRun(kind, nested, holdMs, lockWaitMs, threw);   // メモリに確定（数・固定の名前・真偽値だけ）
     }
   } finally {
-    if (owned) { try { lock.releaseLock(); } catch (e) {} }   // ★自分で取ったときだけ放す
+    //   ★自分で取ったときだけ放す。段の間で取り直せなかった（lost）なら持っていない＝放さない
+    if (owned && !(ctx && ctx.lost)) { try { lock.releaseLock(); } catch (e) {} }
   }
   if (owned) _edgePushFlush();   // ★放した後に書く。入れ子は外側（作業依頼）が放した後に書く
   if (threw) throw err;           // 元の例外をそのまま
@@ -1662,7 +1878,18 @@ function _pushToEdgeAllImpl(withHome, full) {
   var batchId = Date.now();
   var t0 = batchId, log = [];
 
-  function step(name, fn) {
+  //   ★設計100：段の前でロックを放せる（スイッチ LB_PUSH_YIELD・文脈があるときだけ）。段の中（読み→送り）は1回の保持。
+  //     取り直せなければ残りの段は走らせない（次の回が送る）。名簿は放した後に、使う段の保持の中で読み直す
+  var _first = true, _stop = false, _cusAt = -1;
+  function step(name, fn, tag, needCustomers) {
+    if (_stop) return;
+    if (_EDGE_LCTX && _EDGE_LCTX.lost) { _stop = true; log.push('⏸ ' + name + ' 以降は見送り（ロックを持っていない）'); return; }   // 関門②：持っていないまま走らせない
+    if (!_first) {
+      if (!_edgeYield()) { _stop = true; log.push('⏸ ' + name + ' 以降は見送り（ロックを取り直せなかった）'); return; }
+    }
+    _first = false;
+    var _ctx = _EDGE_LCTX;
+    if (needCustomers && _ctx && _cusAt !== _ctx.yields) { customers = _edgeCustomers(); _cusAt = _ctx.yields; }
     var s = Date.now();
     try {
       var n = fn();
@@ -1670,20 +1897,22 @@ function _pushToEdgeAllImpl(withHome, full) {
     } catch (e) {
       log.push('❌ ' + name + ' 失敗: ' + (e && e.message));
     }
+    if (tag && tag !== 'home') _edgeStepTally(_ctx, tag, Date.now() - s);   // home は読みと送りを別に記録（_edgePushHome）
   }
 
   var customers = _edgeCustomers();
+  if (_EDGE_LCTX) _cusAt = _EDGE_LCTX.yields;
   var _payCr = null;   // 設計75：計算入力の段が送った契約行（支払いの写しの段がこの回の分だけ使う）
 
-  step('trainers',     function () { return _edgePushRowsF('trainers', _edgeTrainers(), batchId, { scope: 'all', deleteStale: full }); });
-  step('customers',    function () { return _edgePushRowsF('customers', _edgeCustomersForPush(customers), batchId, { scope: 'all', deleteStale: full }); });
+  step('trainers',     function () { return _edgePushRowsF('trainers', _edgeTrainers(), batchId, { scope: 'all', deleteStale: full }); }, 'trainers');
+  step('customers',    function () { return _edgePushRowsF('customers', _edgeCustomersForPush(customers), batchId, { scope: 'all', deleteStale: full }); }, 'customers', true);
   step('reservations', function () {
     //   ★設計45：番号は台帳を読む前に読む。走査した会員（予約0件の会員を含む）を coveredCustomers で示す
     var _cv = _edgeCoversSeqNow();
     var _rv = _edgeReservations();
     var _cov = (_cv != null) ? _edgeCoveredCustomers(customers, _rv) : null;
     return _edgePushRowsF('reservations', _rv, batchId, { scope: 'all', deleteStale: full, coversSeq: _cov ? _cv : null, coveredCustomers: _cov });
-  });
+  }, 'reservations', true);
   // ★固定枠だけは、ふだんの同期でも消す（2026-10-03・Codexの最終判定）。
   //   固定枠の削除はシートから行ごと消えるため、押し出す側に「消えた」という情報が残らない。
   //   日次4時の完全同期まで待つと、**削除したのに丸一日「まだ固定枠がある」と見える。**
@@ -1694,7 +1923,7 @@ function _pushToEdgeAllImpl(withHome, full) {
   //     受け取る側は事故を疑って0件では消さないので、ここで「本当に0件だ」と名乗らないと
   //     **最後の固定枠だけが永久に残る**（2026-10-03・Codexの再判定）。
   //     名乗ってよいのは、読めなかったときに null を返して送信ごと中止するから。
-  step('recurring',    function () { return _edgePushRowsF('recurring', _edgeRecurring(), batchId, { scope: 'all', deleteStale: true, allowEmpty: true }); });
+  step('recurring',    function () { return _edgePushRowsF('recurring', _edgeRecurring(), batchId, { scope: 'all', deleteStale: true, allowEmpty: true }); }, 'recurring');
   //   ★枠はここから送らない（2026-10-11・関門②の指摘）。
   //
   //     枠は専用の同期（pushToEdgeSlots・10分ごと）が、作り直してから世代のガードを
@@ -1715,7 +1944,7 @@ function _pushToEdgeAllImpl(withHome, full) {
   //     10分ごとの専用同期は、全トレーナーぶんを**1回で作った自己完結の集合**を送る。
   //     そこで deleteStale を立てれば、消えたトレーナーの行もそこで落ちる。
   //     ＝枠を送る経路は専用同期の1本だけになり、例外経路が無くなる。
-  step('body',         function () { return _edgePushRowsF('body', _edgeBodyRows(), batchId, { scope: 'all', deleteStale: full }); });
+  step('body',         function () { return _edgePushRowsF('body', _edgeBodyRows(), batchId, { scope: 'all', deleteStale: full }); }, 'body');
   // 残数計算の入力（シート読み込みは1回にまとめる）
   step('計算入力',      function () {
     return _edgeWithSheetCache(function () {
@@ -1728,14 +1957,16 @@ function _pushToEdgeAllImpl(withHome, full) {
       _payCr = cr;   // ★4つとも送れた回だけ（途中で失敗したら支払いの写しは送らない＝Worker は回の不一致で確認が要るに倒す）
       return '契約' + a + ' / 予約' + b + ' / 棚卸し' + o;
     });
-  });
+  }, 'calc', true);
   //   ★設計75：支払いの写し。独立した段（失敗しても上の4つの入力は止まらない）・同じ batchId
+  //   ★設計100：計算入力と同じ保持に置く（その回の計算入力の行を使う）＝この段の前では放さない
+  _first = true;
   step('支払いの写し', function () {
     if (!_payCr) { _edgePayStat('noInput'); return '見送り（計算入力が送れなかった）'; }   // ★設計75 §16：数える（点検が「止まった」と取り違えない）
     return _edgePushPaySnapshot(batchId, customers, _payCr);
-  });
+  }, 'pay');
   if (withHome) {
-    step('home',       function () { return _edgePushHome(customers, batchId, t0, log, full); });
+    step('home',       function () { return _edgePushHome(customers, batchId, t0, log, full); }, 'home', true);
   }
 
   var _line = '[edge] ' + log.join(' / ') + ' 合計 ' + (Date.now() - t0) + 'ms';

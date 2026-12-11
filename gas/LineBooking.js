@@ -62,8 +62,18 @@ function _lbJson(obj) {
 function _lbIsStaging() { return !!_lbProp('STAGING_SPREADSHEET_ID'); }   // staging判定（本番はこのプロパティを設定しない）
 function _lbSs() {
   var id = _lbProp('STAGING_SPREADSHEET_ID') || SETTINGS.SPREADSHEET_ID;
+  //   ★設計100 段B：取消の要求の間だけ（LB_CXL_FAST）開いたものを使い回す。ID が違えば開き直す。入口（handleLineGet）で空にする
+  var m = (typeof _LB_SS_MEMO !== 'undefined') ? _LB_SS_MEMO : null;
+  if (m && m.on === true) {
+    if (m.id === id && m.ss) return m.ss;
+    var ss = SpreadsheetApp.openById(id);
+    m.id = id; m.ss = ss;
+    return ss;
+  }
   return SpreadsheetApp.openById(id);
 }
+var _LB_SS_MEMO = null;
+var LB_SS_MEMO_OPS = { line_cancelReservation: 1, line_ownerFreeCancel: 1 };
 
 // 会員名簿を読む幅。
 //   ★照合状態（8列目）までは必ず読む。
@@ -257,6 +267,8 @@ function handleLineGet(params) {
   _LB_LOCK_TALLY = null;   // 設計47：前の要求の数を持ち越さない
   _lbWpStart(action);   // 書き込みの段ごとの時間（設計43 A）。対象外の操作では何もしない
   _lbNotifyHoldStart(action);   // 設計45b：対象の操作でスイッチがオンなら LINE 通知を保留する（オフ・対象外は何もしない）
+  _LB_SS_MEMO = null;           // 設計100：前の要求の Spreadsheet を持ち越さない
+  if (typeof LB_SS_MEMO_OPS !== 'undefined' && LB_SS_MEMO_OPS[action] && typeof _lbCxlFastOn === 'function' && _lbCxlFastOn()) _LB_SS_MEMO = { on: true, id: '', ss: null };
   var res, auth;
   try {
     var _tv = new Date().getTime();
@@ -430,8 +442,9 @@ var LB_LC = {
   MAX_BYTES: 8000, KEEP_DAYS: 3,
   WAIT_MS: 10000,                      // 書き込みがロックを待つ時間（今の waitLock(10000) と同じ）
   WRITE_OPS: { reserve: 1, cancel: 1, change: 1, undoSdc: 1, recurAdd: 1, recurDel: 1, verify: 1, selfReg: 1, merge: 1, offline: 1, trial: 1, reassign: 1 },   // trial＝設計90（_lbTrialWithLock）
-  SUM: { n: 1, busy: 1, err: 1, skip: 1, thrown: 1, holdSum: 1, over10Sum: 1 },   // err＝tryLock 自体の例外（BUSY にせず投げ直した回）
-  MAX: { waitMax: 1, holdMax: 1 },
+  SUM: { n: 1, busy: 1, err: 1, skip: 1, thrown: 1, holdSum: 1, over10Sum: 1,   // err＝tryLock 自体の例外（BUSY にせず投げ直した回）
+         yields: 1, yieldLost: 1, homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1 },     // 設計100：段ごとに放した回・取り直せなかった回・封の後の読み・古い世代・計算の間に変わった会員
+  MAX: { waitMax: 1, holdMax: 1, runMax: 1 },                                     // 設計100：holdMax＝途切れない1回の保持の最長・runMax＝本体の壁時計
   BUSY_MESSAGE: 'ただいま混み合っています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。'
 };
 //   要求の中で溜める（書き込みの記録）。handleLineGet・doPost・liffApi の出口と保守関数の終わりで1回だけ書く
@@ -2522,7 +2535,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -2795,6 +2808,21 @@ function dailyHealthCheck(dryRunArg) {
   _step('キャンセル理由');
   // ---- キャンセル理由の記録（設計36）。★ひとことの列は読まない（空にした印 note_purged_at で見る・I-C6）。日数と件数だけ ----
   try {
+    //   ★設計100 段B：掃除を毎日（スイッチに関係なく・試し実行では書かない）。1回20行×最大5回。5回目も20行触れば残りあり
+    var cnBacklog = 0;
+    if (!dryRun && _hcAlive()) {   // ★書く直前に印を確かめる（lbNotifyDeferDailyMaint と同じ）
+      try {
+        var cnr = _lbCnReady();
+        if (cnr.ok) {
+          for (var cni = 0; cni < 5; cni++) {
+            var cm = _lbCnMaintain(cnr.sheet, Date.now());
+            if (Number(cm.note || 0) + Number(cm.ids || 0) < LB_CN.PURGE_MAX) break;
+            if (cni === 4) cnBacklog = 1;
+          }
+        }
+      } catch (eCm) { cnBacklog = 1; }
+    }
+    add('cancel_notes_purge_backlog', '予約', 'warn', cnBacklog, 'キャンセルのひとこと・識別子の掃除が今日のうちに終わりませんでした（1日100行まで）。明日の点検で続きをします');
     var cnh = _lbCnHealth(Date.now());
     add('cancel_notes_unready', '予約', 'warn', cnh.ready ? 0 : 1,
         'cancel_notes が使えません（' + cnh.why + '）。キャンセルは成立していますが、理由・ひとこと・キャンセルの時刻が保存されていません。setupCancelNotesSheet を実行し、見出しを確かめてください',
@@ -3615,7 +3643,7 @@ var LB_TRIAGE = {
   booking_error: ['B', '通知'], notify_fail: ['B', '通知'], notify_retry_pending: ['B', '通知'],
   notify_queue_write_fail: ['B', '通知'], nudge_lock_miss: ['B', 'うながしの取りこぼし'], nudge_open_miss: ['B', '翌月の解放'],
   consec_display_miss: ['B', '通知'], register_fail: ['B', '通知'],
-  cancel_notes_save_fail: ['B', 'キャンセル理由'], cancel_notes_purge_late: ['B', 'キャンセル理由'],
+  cancel_notes_save_fail: ['B', 'キャンセル理由'], cancel_notes_purge_late: ['B', 'キャンセル理由'], cancel_notes_purge_backlog: ['B', 'キャンセル理由'],
   vacancy_stale: ['B', '空き枠のお知らせ'],
   both_fail: ['B', '世代の追いつき'], both_fail_broken: ['B', '世代の追いつき'], both_fail_overflow: ['B', '世代の追いつき'],
   d1_read_none: ['B', '世代の追いつき'], dualwrite_too_large: ['B', '世代の追いつき'], dup_pack_prefix: ['B', '世代の追いつき'],
@@ -5948,6 +5976,32 @@ function _lbDeferSwitch(key, on) {
   Logger.log(msg);
   return msg;
 }
+// ★設計100（2026-12-11）：キャンセルを速くするスイッチ。既定オフ。
+//   lbCancelSpeedSetOn  … LB_PUSH_YIELD（押し出しが段ごとにロックを放す）と LB_CXL_FAST（取消の付け足しを削る）を立てる
+//   lbCxlSlotDeferSetOn … LB_CXL_SLOT_DEFER（その枠のトレーナー宛のキャンセルの LINE も応答の後ろへ）＝オーナーの判断の後だけ
+function lbCancelSpeedSetOn()  { return _lbSpeedSwitch(['LB_PUSH_YIELD', 'LB_CXL_FAST'], true); }
+function lbCancelSpeedSetOff() { return _lbSpeedSwitch(['LB_PUSH_YIELD', 'LB_CXL_FAST'], false); }
+function lbCxlSlotDeferSetOn()  { return _lbSpeedSwitch(['LB_CXL_SLOT_DEFER'], true); }
+function lbCxlSlotDeferSetOff() { return _lbSpeedSwitch(['LB_CXL_SLOT_DEFER'], false); }
+var LB_SPEED_SWITCHES = { LB_PUSH_YIELD: 1, LB_CXL_FAST: 1, LB_CXL_SLOT_DEFER: 1 };
+function _lbSpeedSwitch(keys, on) {
+  var p = PropertiesService.getScriptProperties(), parts = [], ok = true;
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    if (!LB_SPEED_SWITCHES[key]) throw new Error('切り替えられるのは LB_PUSH_YIELD / LB_CXL_FAST / LB_CXL_SLOT_DEFER だけ');
+    var before = p.getProperty(key);
+    if (on) p.setProperty(key, '1'); else p.deleteProperty(key);
+    var after = p.getProperty(key);
+    if (on ? after !== '1' : (after !== null && after !== undefined)) ok = false;
+    parts.push(key + ': ' + (before == null ? '（未設定＝オフ）' : "'" + before + "'") + ' → ' + (after == null ? '（未設定＝オフ）' : "'" + after + "'"));
+  }
+  var msg = parts.join('／') + '／版 ' + String(LB_HEALTH_BUILD).slice(0, 11) + (ok ? '　✅ 切り替え完了' : '　❌ 切り替わっていません（CEO に連絡してください）');
+  Logger.log(msg);
+  return msg;
+}
+function _lbCxlFastOn() { try { return String(PropertiesService.getScriptProperties().getProperty('LB_CXL_FAST') || '') === '1'; } catch (e) { return false; } }
+function _lbCxlSlotDeferOn() { try { return String(PropertiesService.getScriptProperties().getProperty('LB_CXL_SLOT_DEFER') || '') === '1'; } catch (e) { return false; } }
+
 function _lbConsecSwitch(mode) {
   if (mode !== 'off' && mode !== 'dry' && mode !== 'on') throw new Error('mode は off / dry / on');
   var p = PropertiesService.getScriptProperties();
@@ -6256,11 +6310,23 @@ function _lbFilterContractRowsFrom(vals, cols, customerName, phone, customerId) 
 // 顧客名（又は顧客ID）で「全履歴の契約行」を返す（期間で切らない＝割当器の履歴再導出要件・H1）。
 //   fresh=true でキャッシュ回避（M2）。customerId 指定＋「顧客ID」列に値がある行はID厳密一致（H3安定join）。
 //   ID列が無い/行のIDが空なら従来の 氏名＋電話 にフォールバック。
+//   ★設計100：残数の押し出しがロックの中で1回読んだ契約（{cols, vals}）。計算をロックの外でする間だけ立つ（PushToEdge.js _edgePushHome）
+var _LB_CONTRACT_PRELOAD = null;
+function _lbContractPreloadRead() {
+  var sh = _lbContractSheet(); if (!sh) return null;
+  var last = sh.getLastRow(); if (last < 2) return null;
+  var lastCol = sh.getLastColumn();
+  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var cols = _lbContractCols(headers); if (cols.name < 0) return null;
+  return { cols: cols, vals: sh.getRange(2, 1, last - 1, lastCol).getValues() };
+}
 function _lbContractRowsAll(customerName, phone, fresh, customerId) {
   var cols, vals;
-  var cache = CacheService.getScriptCache();
-  var cached = fresh ? null : cache.get('lb_contract_all');
-  if (cached) { var d = JSON.parse(cached); cols = d.cols; vals = d.vals; }
+  var _pl = (typeof _LB_CONTRACT_PRELOAD !== 'undefined') ? _LB_CONTRACT_PRELOAD : null;
+  var cache = _pl ? null : CacheService.getScriptCache();
+  var cached = (fresh || _pl) ? null : cache.get('lb_contract_all');
+  if (_pl) { cols = _pl.cols; vals = _pl.vals; }
+  else if (cached) { var d = JSON.parse(cached); cols = d.cols; vals = d.vals; }
   else {
     var sh = _lbContractSheet(); if (!sh) return [];
     var last = sh.getLastRow(); if (last < 2) return [];
@@ -10663,7 +10729,9 @@ function _lbCxlAfter(d, t0) {
   try { _lbNotifyDeferFlushRes(d.resId, t0); } catch (eF) { _lbCxlLogErr('flush', eF); }
   // 1. その枠のトレーナー
   try {
-    if (d.trainer) { slotLine = String(getTrainerLineId(d.trainer.id) || ''); send('slot', slotLine, trText(), 'cancel_trainer', true); }
+    //   ★設計100 段C：スイッチ LB_CXL_SLOT_DEFER がオンで保留できるときだけ保留（held）。保留できないときは今どおり直接
+    //     （時間予算で notify_retry に回さない＝その枠のトレーナーは必ず送る・設計36）
+    if (d.trainer) { slotLine = String(getTrainerLineId(d.trainer.id) || ''); send('slot', slotLine, trText(), 'cancel_trainer', !(_lbNotifyHolding() && typeof _lbCxlSlotDeferOn === 'function' && _lbCxlSlotDeferOn())); }
   } catch (e1) { failed.push('slot'); _lbCxlLogErr('slot', e1); }
   // 2. 契約上の担当（★読めないときは送らない側＝担当を推測しない）
   try {
@@ -10699,7 +10767,8 @@ function _lbCxlAfter(d, t0) {
   } catch (e4a) { failed.push('mark'); _lbCxlLogErr('mark', e4a); }
   // 4b. cancel_notes の掃除（時間予算の内側だけ。遅れても次のキャンセルで追いつく）
   try {
-    if (d.cnOk && Date.now() - t0 <= LB_CXL_BUDGET.ACCEPT_MS) _lbCnMaintain(_lbCnReady().sheet, Date.now());
+    //   ★設計100 段B：LB_CXL_FAST がオンなら要求の中では掃除しない（日次点検が毎日する）
+    if (d.cnOk && !(typeof _lbCxlFastOn === 'function' && _lbCxlFastOn()) && Date.now() - t0 <= LB_CXL_BUDGET.ACCEPT_MS) _lbCnMaintain(_lbCnReady().sheet, Date.now());
   } catch (e4) { failed.push('purge'); _lbCxlLogErr('purge', e4); }
   // 5. booking_metrics（本文・氏名・ID は書かない）
   try {
