@@ -269,16 +269,15 @@ async function openPage2(w, i) { const bk = R(w).querySelector('.k-expage .k-pgb
   ok('K7-6 1,000kg 未満は kg の整数（310kg）', R(w).querySelector('.k-sumvol').textContent === '310kg' && R(w).querySelector('.k-sumn').textContent === '1');
 }
 
-// ================= K8 キーパッドの間は行を左へ滑らせても消えない（I-TRL2 ①・kbUp） =================
+// ================= K8 キーパッドの間は入力欄の上から始めた指では消えない・入力欄の外からは消せる（I-TRL2 ①・設計101 で改める。詳しくは liff-karte-set-typing.test.js） =================
 {
   const { w } = boot();
   await openRec(w); await openPage(w, 0);
   inp(w, '1セット目の重量').focus(); await settle();
-  await swipeLeft(w, setRow(R(w), 0, 1), settle);
-  ok('K8-1 ★キーパッドが出ている間は消さない', draft(w).items[0].sets.length === 4 && padOpen(w));
-  await press(w, 'close'); await settle();
-  await swipeLeft(w, setRow(R(w), 0, 1), settle);
-  ok('K8-2 閉じれば今どおり消せる（検査が飾りでない）', draft(w).items[0].sets.length === 3);
+  await swipeLeft(w, inp(w, '2セット目の重量'), settle);
+  ok('K8-1 ★キーパッドが出ている間は入力欄の上から始めた指では消さない', draft(w).items[0].sets.length === 4 && padOpen(w));
+  await swipeLeft(w, setRow(R(w), 0, 1).querySelector('.k-setno'), settle);
+  ok('K8-2 ★設計101：入力欄の外（番号）から始めればキーパッドの間でも消せる・開いたまま', draft(w).items[0].sets.length === 3 && padOpen(w));
 }
 
 // ================= K9 セットのメモは ✎ の中・点・お客様に見えますも中・入力中は前回のカードが1行・元に戻すは上 =================
