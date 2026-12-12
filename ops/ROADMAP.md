@@ -29,6 +29,7 @@
 
 設計中
   🔄 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（設計101・2026-12-12 オーナー要望・版 2026-12-12a）：実装・検査・関門②（2周・重0）済み（claude/set-delete-typing・未 push）→ 実機（iPhone・Android・iPad）⬜ ★オーナー → マージ ⬜ ★オーナー
+  🔄 トレーナーのメモの読み方を全トレーナー共通に（設計102・2026-12-12 オーナー決定・版 karte 2026-12-12b／AI 2026-12-12a）：規則の表 M1〜M15 の正本 worker/src/lib/memo-rules.js・AI の指示文と parseMemo が同じ表・架空のメモ 13/63→63/63・関門①②（重2→直した）③（重0）済み（claude/memo-rules・未 push）→ push・PR ⬜ → 元のメモ3回分で AI を実機で試す ⬜ ★オーナー → マージ ⬜ ★オーナー
   🔄 録音・AI の同意を店頭で口頭で記録（設計98・2026-12-10 オーナー決定）：12/10 実装・検査・関門②③済み（claude/consent-verbal・未 push）→ マージ ⬜ ★オーナー → KARTE_CONSENT_VERBAL="on" の push ⬜
   🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
       → オーナー操作（billing の clasp push・トリガー画面で numbersTick を1本・numbersExportClosed2026_11・予約 GAS の反映と lbNumbersSetSource・Worker のマージ）⬜

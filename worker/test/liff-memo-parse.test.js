@@ -384,7 +384,8 @@ const pro = (r) => r.pending.map((p) => p.propose || '-').join(',');
   ok('P85 下に数値が続く名前（種目かもしれない）は提案を外す', kinds(r19) === 'name' && !r19.pending[0].propose && r19.pending[0].parsed.sets.length === 1, show(r19));
   // 名前と数値が空白なしで続く形
   const r20 = run('スクワット\n50×10\nインクラインスミス20×10トップで抜ける');
-  ok('P86 名前＋数値（空白なし）：名前の決定待ち（下見1セット）＋残りは別の決定待ち（prevPend・note）', kinds(r20) === 'name,name' && r20.pending[0].parsed.exercise === 'インクラインスミス' && r20.pending[0].parsed.sets.length === 1 && r20.pending[1].prevPend === 0 && r20.pending[1].note === 'トップで抜ける' && r20.pending[1].propose === 'exnote', show(r20));
+  //   設計102 M12（2026-12-12 オーナー決定）：セットの後ろの言葉はそのセットのメモ＝下見のセット（通し番号）のメモの提案に変えた（旧：名前の種目のメモ）
+  ok('P86 名前＋数値（空白なし）：名前の決定待ち（下見1セット）＋残りはそのセットのメモの提案（setSq）', kinds(r20) === 'name,tail' && r20.pending[0].parsed.exercise === 'インクラインスミス' && r20.pending[0].parsed.sets.length === 1 && r20.pending[1].setSq === r20.pending[0].parsed.sets[0].sq && r20.pending[1].text === 'トップで抜ける' && r20.pending[1].propose === 'setnote', show(r20));
   const r21 = run('スクワット\n50×10\n赤チューブ×10');
   //   設計41 R2（オーナー決定）：種目の下の「色＋チューブ×回数」はその種目のセット。★items には入れず確認の一覧へ（addset）
   ok('P87 道具＋×10：名前に切らない・設計41 R2 で確認の一覧へ（重さなし×10・メモ「赤チューブ」）', kinds(r21) === 'rule' && r21.pending[0].propose === 'addset' && r21.pending[0].parsed.sets[0].note === '赤チューブ' && itemsS(r21) === 'スクワット:50×10', show(r21));

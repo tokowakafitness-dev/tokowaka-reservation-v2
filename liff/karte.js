@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-12a 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（セットの行だけ・入力欄の外から始めた指だけ・種目ごとと端末のキーボードの間は今どおり止める・キーパッドは開いたまま打っていた欄へ戻る・打っている欄のセットを消したら閉じる・［元に戻す］を押しても閉じない・設計101）＋2026-12-10b 録音・AI の同意を店頭で口頭で記録（Worker が recVerbal を返したときだけ・会員画面と同じ文面を出し読み上げのチェック1つで記録・設計98）＋2026-12-10a 記録の画面を Hevy の寸法と並びに（全部の種目を1枚に縦に並べる・上の帯は白地に細線で［保存する］だけ紺・合計はボリューム｜セットの2列・種目名19太字の紺の文字と ⋮（並べ替え・種目を替える・消す）・休憩とメモのチップ・セットの行54／欄41・前回「50kg × 5」・＋セット追加は灰の面・＋種目を足すは紺の塗り・［⚙ 設定｜入力を破棄］・キーパッドは［次へ］を紺の ✓・押したら震えと色（⚙ で震えなし）・TR_LAYOUT を pages にすると一覧⇄種目のページに戻る・設計97）＋2026-12-09b 総挙上量は kg だけ・千の位にカンマ（5,400kg・t は使わない・点の上の数字は端で切らず隣と重ねない）・元に戻すは消したときだけ（足す・切り替えでは出さない）・帯は一番下（キーパッドの上）に細く・種目のページの合計は見出しの下の白いカード（紺の帯をやめた・設計96）＋2026-12-09a 記録の画面の一覧を静かに（日付の帯を一番上に細く・途中を戻した1行と⚙を小さく・合計の帯を種目のカードのすぐ上に1行の淡い帯・種目のページの合計の帯は今のまま・メモを下げて取り込み／タブ／タグを12pxの控えめなチップに・押せる高さ44pxは保つ・設計95）＋2026-12-08f 記録の画面の整理（取り込みはメモの見出しの右の小さなボタン・0件は上の始め方・休憩タイマー／終了音／端末のキーボードは［⚙ 設定］に畳む・途中を戻した案内は1行・種目のページの前回の行をやめ日付は表の列の見出し・補助は列の値・部位と自己ベストは1行・設計94）＋2026-12-08e キーパッドの［次へ］で次の欄へ移らない端末を直す（focus が効かない・focusin が届かない WebView でも打つ先を次の欄に＝印の欄・描き直しで外れた移り先は同じセットの同じ欄へ・閉じるは blur が効かなくても確定して閉じる・設計93）＋2026-12-08d 記録の画面に今日の合計の帯（総挙上量・セット）・種目のページのセットの表に前回の列・自前の数字キーパッド（inputmode=none・4段・±は重さ2.5kg／回数1回・空の欄は前回→直前のセットから・「.」は重さだけ1回・小数第2位まで・次へ・閉じる・端末のキーボードに戻す切り替え・iPad の実キーは今どおり）・休憩タイマーを戻す（キーパッドの上の帯・−15秒／＋15秒／スキップ）・入力中は前回のカードを1行・セットのメモは ✎ の中（書いてあれば点）・元に戻すは上へ（設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg の整数（310kg）・以上は t の小数1桁（5.8t）に・単位の行は「総挙上量」「総挙上量・合計」（設計90）＋2026-12-08b main（PR #82・#86）の上に設計90・91 を載せ直した版（中身は 2026-12-08a と同じ）＋2026-12-08a 種目ごとの推移で期間を替えて開いていた行が消えても開いた行が0にならない（開き方を今の行へ絞り、0なら既定に戻す・設計90/91）＋2026-12-07d 会員カルテの種目ごとの推移が部位を同じ規則で決められるよう KarteUI.exPartKey（共有の一覧→固定の表→名前の推定・設計91）＋2026-12-07b 種目ごとの推移を体成分の履歴と同じ部品に（1行1種目・自分の目盛り・点の上に数値・印字は34px以上最大8・行の名前で畳む開く・なぞると全部の行・期間 1ヶ月／3ヶ月／全部）・1日の値［最大重量｜推定1RM｜総挙上量］を端末に覚える・すべて＝全身の合計＋直近の回の種目・部位のチップ・総挙上量のときは部位の合計・自重は回数・実施のみは帯だけ・左の自己ベストは最大重量の規則・種目のチップをやめた（設計90）／2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-12b トレーナーのメモの読み方（重さが下がる→はドロップ・+20×10 は加重・15×20 3セット・文で書いた補助・種目名の後ろの器具とやり方は種目のメモ・（やり方）+N はハーフレンジのドロップ・ ・から後ろはメモ・▽から下は社内メモ・語彙表は worker/src/lib/memo-rules.js・設計102）＋2026-12-12a 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（セットの行だけ・入力欄の外から始めた指だけ・種目ごとと端末のキーボードの間は今どおり止める・キーパッドは開いたまま打っていた欄へ戻る・打っている欄のセットを消したら閉じる・［元に戻す］を押しても閉じない・設計101）＋2026-12-10b 録音・AI の同意を店頭で口頭で記録（Worker が recVerbal を返したときだけ・会員画面と同じ文面を出し読み上げのチェック1つで記録・設計98）＋2026-12-10a 記録の画面を Hevy の寸法と並びに（全部の種目を1枚に縦に並べる・上の帯は白地に細線で［保存する］だけ紺・合計はボリューム｜セットの2列・種目名19太字の紺の文字と ⋮（並べ替え・種目を替える・消す）・休憩とメモのチップ・セットの行54／欄41・前回「50kg × 5」・＋セット追加は灰の面・＋種目を足すは紺の塗り・［⚙ 設定｜入力を破棄］・キーパッドは［次へ］を紺の ✓・押したら震えと色（⚙ で震えなし）・TR_LAYOUT を pages にすると一覧⇄種目のページに戻る・設計97）＋2026-12-09b 総挙上量は kg だけ・千の位にカンマ（5,400kg・t は使わない・点の上の数字は端で切らず隣と重ねない）・元に戻すは消したときだけ（足す・切り替えでは出さない）・帯は一番下（キーパッドの上）に細く・種目のページの合計は見出しの下の白いカード（紺の帯をやめた・設計96）＋2026-12-09a 記録の画面の一覧を静かに（日付の帯を一番上に細く・途中を戻した1行と⚙を小さく・合計の帯を種目のカードのすぐ上に1行の淡い帯・種目のページの合計の帯は今のまま・メモを下げて取り込み／タブ／タグを12pxの控えめなチップに・押せる高さ44pxは保つ・設計95）＋2026-12-08f 記録の画面の整理（取り込みはメモの見出しの右の小さなボタン・0件は上の始め方・休憩タイマー／終了音／端末のキーボードは［⚙ 設定］に畳む・途中を戻した案内は1行・種目のページの前回の行をやめ日付は表の列の見出し・補助は列の値・部位と自己ベストは1行・設計94）＋2026-12-08e キーパッドの［次へ］で次の欄へ移らない端末を直す（focus が効かない・focusin が届かない WebView でも打つ先を次の欄に＝印の欄・描き直しで外れた移り先は同じセットの同じ欄へ・閉じるは blur が効かなくても確定して閉じる・設計93）＋2026-12-08d 記録の画面に今日の合計の帯（総挙上量・セット）・種目のページのセットの表に前回の列・自前の数字キーパッド（inputmode=none・4段・±は重さ2.5kg／回数1回・空の欄は前回→直前のセットから・「.」は重さだけ1回・小数第2位まで・次へ・閉じる・端末のキーボードに戻す切り替え・iPad の実キーは今どおり）・休憩タイマーを戻す（キーパッドの上の帯・−15秒／＋15秒／スキップ）・入力中は前回のカードを1行・セットのメモは ✎ の中（書いてあれば点）・元に戻すは上へ（設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg の整数（310kg）・以上は t の小数1桁（5.8t）に・単位の行は「総挙上量」「総挙上量・合計」（設計90）＋2026-12-08b main（PR #82・#86）の上に設計90・91 を載せ直した版（中身は 2026-12-08a と同じ）＋2026-12-08a 種目ごとの推移で期間を替えて開いていた行が消えても開いた行が0にならない（開き方を今の行へ絞り、0なら既定に戻す・設計90/91）＋2026-12-07d 会員カルテの種目ごとの推移が部位を同じ規則で決められるよう KarteUI.exPartKey（共有の一覧→固定の表→名前の推定・設計91）＋2026-12-07b 種目ごとの推移を体成分の履歴と同じ部品に（1行1種目・自分の目盛り・点の上に数値・印字は34px以上最大8・行の名前で畳む開く・なぞると全部の行・期間 1ヶ月／3ヶ月／全部）・1日の値［最大重量｜推定1RM｜総挙上量］を端末に覚える・すべて＝全身の合計＋直近の回の種目・部位のチップ・総挙上量のときは部位の合計・自重は回数・実施のみは帯だけ・左の自己ベストは最大重量の規則・種目のチップをやめた（設計90）／2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -2886,6 +2886,48 @@
     if (r == null) return null;
     return { v: { w: '', r: String(r), assist: null, forced: false }, end: p + m[0].length };
   }
+  //   設計102：トレーナーのメモの読み方の語彙表（全トレーナー共通）。★正本は worker/src/lib/memo-rules.js の MEMO_VOCAB。ここはその写し（memo-rules.test.js が値で突き合わせる）
+  var MEMO_VOCAB = {
+    added: '加重',                                   // M4：+20×10 のメモ
+    half: 'ハーフレンジ',                             // M10：（やり方）+N の後半
+    method: { '手で荷重': '徒手負荷' },               // M10：括弧のやり方の言い換え
+    gear: '(?:[赤青黄緑黒白紫橙桃]{1,3}チューブ|チューブ|マグ(?:中|広|狭|ナロー|ワイド)?|[Vv]グリップ|スミス\\s*\\d+(?:\\.\\d+)?\\s*(?:°C?|度))',   // M9：種目名の後ろに付いた器具・やり方
+    rest: '^(\\d+)\\s*(?:s|秒|sec)$',               // M7：セットの後ろの休憩（30s）
+    section: '▽'                                     // M13：ここから下はトレーニング以外＝社内メモ
+  };
+  var MEMO_REPEAT = /(\d+)\s*(?:セット|set)(?![目め])/iy;   // ★「3セット目」は数えない（関門② 重大）
+  var MEMO_WASSIST = /^[^\d。．.!?！？、,：:()（）\s]{0,8}?補助\s*(\d+)\s*回/;   // ★文の区切り・空白をまたいだ「補助N回」は取らない（関門② 重大）
+  var MEMO_GEAR_END = new RegExp('^(.{2,}?)\\s*(' + MEMO_VOCAB.gear + ')$');
+  var MEMO_REST = new RegExp(MEMO_VOCAB.rest, 'i');
+  function memoMethod(t) { return Object.prototype.hasOwnProperty.call(MEMO_VOCAB.method, t) ? MEMO_VOCAB.method[t] : t; }
+  /** 設計102 M10：括弧の直後の「+N」（N は 1〜100・後ろに×が続かない）。{ r, end } か null */
+  function memoHalf(s, at) {
+    var q = memoWs(s, at);
+    if (s.charAt(q) !== '+') return null;
+    q = memoWs(s, q + 1);
+    if (memoSeg(s, q)) return null;
+    MEMO_ASSIST.lastIndex = q;
+    var m = MEMO_ASSIST.exec(s);
+    if (!m) return null;
+    var r = memoInt(m[1]);
+    var e = q + m[0].length;
+    if (r == null || /^\s*[×x*✕✖]/i.test(s.slice(e))) return null;
+    return { r: r, end: e };
+  }
+  function memoCopySet(st) {
+    var o = { w: st.w, r: st.r, assist: st.assist, forced: st.forced, drops: (st.drops || []).map(function (d) { return { w: d.w, r: d.r, assist: d.assist, forced: d.forced }; }) };
+    if (st.note) o.note = st.note;
+    if (st.ph) o.ph = st.ph;
+    return o;
+  }
+  /** 設計102 M9：種目名の後ろに付いた器具・やり方（ラットプルマグ中・クラムシェル赤チューブ）を名前から分ける。{ name, gear } か null */
+  function memoGearSplit(name) {
+    var m = MEMO_GEAR_END.exec(String(name || '').normalize('NFKC'));
+    if (!m || /\d$/.test(m[1])) return null;
+    return { name: m[1].trim(), gear: memoGearText(m[2]) };
+  }
+  /** 器具・やり方の文の言い換え（スミス30℃→スミス30°） */
+  function memoGearText(t) { return String(t || '').normalize('NFKC').replace(/(\d)\s*°C/g, '$1°').replace(/(\d)\s*度/g, '$1°').trim(); }
   //   設計73（過去分の取り込みだけ・ctx.past）：左右同じの重さ（16+16×10）・セットの前の決まった語（両足・片足・フォースド 等）
   var MEMO_PH = /(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)\s*(?:×|x|\*|✕|✖)\s*(\d+)(?:\s*回)?/iy;
   var MEMO_PRE = /(両足|片足|両手|片手|左右|左|右|フォースド)\s*/y;
@@ -2897,8 +2939,14 @@
    */
   function memoSet(s, p, ctx) {
     var px = !!(ctx && ctx.past === true);
-    var segs = [], assist = null, q, m = null, noW = false, preN = [], postN = [], ph = null, forcedPre = false, parts = null;
-    if (px) {
+    var segs = [], assist = null, q, m = null, noW = false, preN = [], postN = [], ph = null, forcedPre = false, parts = null, added = null, half = null;
+    //   設計102 M4：セットの頭の「+重さ×回数」＝加重（ディップス +20×10＝加重20kg×10回）。重さ×回数が続くときだけ（+5 だけは読まない）
+    if (s.charAt(p) === '+') {
+      var am = memoSeg(s, memoWs(s, p + 1));
+      if (!am || am.v.w === '') return null;
+      added = am.v.w;
+    }
+    if (added == null && px) {
       MEMO_PRE.lastIndex = p;
       var pm = MEMO_PRE.exec(s);
       if (pm) { if (pm[1] === 'フォースド') forcedPre = true; else preN.push(pm[1]); p += pm[0].length; }
@@ -2910,6 +2958,7 @@
         m = { v: { w: wa, r: String(rh), assist: null, forced: false }, end: p + hm[0].length }; ph = wa;
       }
     }
+    if (added != null) m = memoSeg(s, memoWs(s, p + 1));
     if (!m) m = memoSeg(s, p);
     if (!m) {
       m = memoSeg0(s, p); noW = true;   // G6
@@ -2941,9 +2990,12 @@
       var inner = s.slice(q + 1, c).trim();
       //   括弧書きで構造にするのは無理やりの確定語だけ。それ以外はそのかたまりごと決定待ち（I71）
       if (FORCED_WORDS.indexOf(inner) >= 0) forced = true;
+      else if (segs.length === 1 && assist == null && segs[0].w === '' && inner && inner.length <= 20 && !memoQuiet(inner) && !/[()]/.test(inner) && (half = memoHalf(s, c + 1)))
+        postN.push(segs[0].r + '回' + memoMethod(inner) + '、' + half.r + '回' + MEMO_VOCAB.half);   // 設計102 M10：重さの無いセットの（やり方）+N＝同じ重さで N 回のドロップ（補助ではない）
       else if (px && inner && inner.length <= 20 && !memoQuiet(inner) && !/[()]/.test(inner)) postN.push(inner);   // 設計73 D4
       else paren = inner;
       p = c + 1;                                     // 括弧の直後は区切りなしで次のセットへ続いてよい
+      if (half) { segs.push({ w: '', r: String(half.r), assist: null, forced: false }); p = half.end; }
     } else if (p < s.length && !/[\s、,→]/.test(s.charAt(p)) && !(s.charAt(p) === '-' && s.charAt(p + 1) === '>')) {
       //   区切りでも行の終わりでもない（50×10×3・50×10kg 等）＝読まない。
       //   設計40 G5：重さのあるセットの直後がかな・漢字なら区切り（20×10トップで…）。単位・構造の語なら読まない。重さ無しには使わない（×8クリア）
@@ -2955,6 +3007,9 @@
     if (forced && drops.length) { forced = false; paren = inner; }
     main.forced = forced || forcedPre;
     main.drops = drops;
+    //   設計102：加重・（やり方）+N のメモはどちらの読み方でも付ける（数字の意味が変わるため・送る値は重さと回数のまま）
+    if (!px && (added != null || postN.length)) main.note = (added != null ? [MEMO_VOCAB.added + added + 'kg'] : []).concat(postN).join('・');
+    if (px && added != null) preN.unshift(MEMO_VOCAB.added + added + 'kg');
     if (px) {
       if (parts) postN.push('補助' + parts.join('+') + '回');
       var notes = preN.concat(ph ? ['片手' + ph + 'kgずつ'] : [], postN);
@@ -2966,12 +3021,39 @@
   /** sets_line を頭から読む。chunks＝読めたかたまり、tailAt＝読めなかった残りの位置（-1＝最後まで読めた）。ctx は memoSet と同じ（opts なしは今どおり） */
   function memoSets(s, ctx) {
     var out = [], p = memoWs(s, 0), r;
+    //   設計102 M6：行の頭の矢印（スミススクワット →40×10）は種目名との区切り。ドロップにしない
+    if (s.charAt(p) === '→') p = memoWs(s, p + 1); else if (s.charAt(p) === '-' && s.charAt(p + 1) === '>') p = memoWs(s, p + 2);
     while (p < s.length) {
       r = memoSet(s, p, ctx);
       if (!r) return { chunks: out, tailAt: p };
       if (ctx && ctx.past === true && r.paren == null) ctx.prev = r.set;   // 同じ行の次の ×R は、直前に採ったかたまりの重さ
-      out.push({ from: p, to: r.end, set: memoTag(r.set), paren: r.paren, nDrops: r.nDrops });
+      var ch = { from: p, to: r.end, set: memoTag(r.set), paren: r.paren, nDrops: r.nDrops };
+      out.push(ch);
       p = memoWs(s, r.end);
+      //   設計102 M5：A×B→C×D は、重さが下がればドロップ（85×10+5→45×10）・下がらなければ別のセット（20×10→50×3＝アップ）。重さの無い段は比べない＝別のセット
+      for (;;) {
+        var ar = s.charAt(p) === '→' ? 1 : (s.charAt(p) === '-' && s.charAt(p + 1) === '>') ? 2 : 0;
+        if (!ar || ch.paren != null) break;
+        var q2 = memoWs(s, p + ar), r2 = memoSet(s, q2, null);
+        var last = ch.set.drops.length ? ch.set.drops[ch.set.drops.length - 1] : ch.set;
+        if (!r2 || r2.paren != null || r2.nDrops || r2.set.forced || r2.set.note || ch.set.forced || last.w === '' || r2.set.w === '' || !(Number(r2.set.w) < Number(last.w))) break;
+        ch.set.drops.push({ w: r2.set.w, r: r2.set.r, assist: r2.set.assist, forced: false });
+        ch.nDrops++; ch.to = r2.end; p = memoWs(s, r2.end);
+      }
+      //   設計102 M7：「15×20 3セット」＝同じ重さ・回数を N セット（2〜10）。後ろの休憩（30s）は読み残し（社内メモの提案）
+      MEMO_REPEAT.lastIndex = p;
+      var rp = ch.paren == null ? MEMO_REPEAT.exec(s) : null;
+      if (rp) {
+        var nr = Number(rp[1]);
+        if (nr >= 2 && nr <= 10) {
+          ch.to = p + rp[0].length;
+          for (var k = 1; k < nr; k++) out.push({ from: ch.from, to: ch.to, set: memoTag(memoCopySet(ch.set)), paren: null, nDrops: ch.nDrops, rep: true });
+          p = memoWs(s, ch.to);
+        }
+      }
+      //   設計102 M8：セットの直後に文で書いた補助（軽めの補助5回くらい）＝補助の回数。文は読み残し（セットのメモの提案）に残す
+      var wa = ch.paren == null && ch.set.assist == null && !ch.set.drops.length ? MEMO_WASSIST.exec(s.slice(p)) : null;
+      if (wa && !memoQuiet(wa[0])) { var an = memoInt(wa[1]); if (an != null) ch.set.assist = an; }
       if (s.charAt(p) === '、' || s.charAt(p) === ',' || s.charAt(p) === '→') p = memoWs(s, p + 1);   // G7：矢印も区切り
       else if (s.charAt(p) === '-' && s.charAt(p + 1) === '>') p = memoWs(s, p + 2);
     }
@@ -3132,6 +3214,8 @@
       var t = memoSlice(nm, r.tailAt);
       if (!t) return;
       meta[idx].pend = true;
+      //   設計102 M7：セットの後ろの休憩（30s）＝社内メモの提案（種目名を付ける）
+      if (MEMO_REST.test(memoNorm(t).s.trim())) { pend({ kind: 'tail', lines: [ln], text: res.items[idx].exercise + '：休憩' + t, item: idx, propose: 'memo' }); return; }
       var tp = pend({ kind: 'tail', lines: [ln], text: t, item: idx });
       //   設計40 G3：その行で入ったセットがあれば「そのセットのメモ」を提案（健康の言葉・名前らしい印があれば提案しない）
       //   設計41 F：宛先はそのセットの通し番号（setSq）で持つ。行の最後が R4 の括弧のセットなら、そのセット（決まれば入る）
@@ -3170,11 +3254,68 @@
       else if (cur.pend && cur.pend.kind === 'name') p.prevPend = res.pending.indexOf(cur.pend);
     }
 
-    for (var i = 0; i < lines.length; i++) {
-      var ln = i + 1, otext = lines[i].trim();
+    //   設計102 M11：行の途中の「 ・」（前に空白）から後ろは、その行の種目・セットへの指導のメモ。かたまりに分けて読む（行番号は同じ）
+    var ents = [];
+    lines.forEach(function (t, k) {
+      var tt = String(t), parts = /^\s*[・•▽▼]/.test(tt) ? [tt] : tt.split(/\s+[・•](?=\s*\S)/);
+      parts.forEach(function (x, q) { ents.push({ ln: k + 1, text: q ? x.replace(/^\s*[・•]?\s*/, '') : x, note: q > 0, first: q === 0, split: parts.length > 1 }); });
+    });
+    var belowV = false, lineSq0 = 0;
+    function newestSq() {
+      var mx = 0;
+      res.items.forEach(function (it) { it.sets.forEach(function (st) { if (st.sq > mx) mx = st.sq; }); });
+      res.pending.forEach(function (pp) { ((pp.parsed && pp.parsed.sets) || []).forEach(function (st) { if (st.sq > mx) mx = st.sq; }); });
+      return mx;
+    }
+    function noteTarget(t, ln) {
+      //   ★健康の言葉・名前らしい印は提案しない（I55・I71）
+      var quiet = memoQuiet(t), sq = newestSq();
+      if (sq > lineSq0) { var sp0 = pend({ kind: 'tail', lines: [ln], text: t }); if (cur && cur.item != null && cur.item >= 0) { sp0.item = cur.item; meta[cur.item].pend = true; } if (!quiet) { sp0.setSq = sq; sp0.propose = 'setnote'; } return true; }
+      if (cur && !cur.sealed && cur.item != null && cur.item >= 0) { meta[cur.item].pend = true; var ep = pend({ kind: 'tail', lines: [ln], text: t, item: cur.item }); if (!quiet) ep.propose = 'exnote'; return true; }
+      if (cur && !cur.sealed && cur.pend && cur.pend.kind === 'name') { var np = pend({ kind: 'name', lines: [ln], text: t, parsed: { exercise: t, sets: [] }, candidates: [], prevPend: res.pending.indexOf(cur.pend), note: t }); if (!quiet) np.propose = 'exnote'; return true; }
+      return false;
+    }
+
+    for (var ei = 0; ei < ents.length; ei++) {
+      var E = ents[ei], ln = E.ln, otext = E.text.trim();
       if (stop) { if (otext) append(stop, ln, otext); continue; }   // 2つ目の日付から後ろは全部 second_date
       if (!otext) continue;
-      var raw = lines[i];
+      var raw = E.text;
+      if (E.first) lineSq0 = newestSq();
+      //   設計102 M13：「▽」から下はトレーニング以外（食事・生活・会話）＝社内メモの提案（・で区切った1つずつ）。日付の行で終わる
+      if (!belowV && memoNorm(otext).s.indexOf(MEMO_VOCAB.section) === 0 && !MEMO_DATE.test(memoNorm(otext).s)) belowV = true;
+      if (belowV && !MEMO_DATE.test(memoNorm(otext).s)) {
+        otext.replace(/^\s*[▽▼]\s*/, '').split(/\s*[・•]\s*/).forEach(function (x) {
+          x = x.trim(); if (!x) return;
+          var vp = pend({ kind: 'line', lines: [ln], text: x, sect: 'other' });
+          if (!memoQuiet(x)) vp.propose = 'memo';
+        });
+        cur = null;
+        continue;
+      }
+      if (E.note && !belowV) {
+        //   設計102 M11：・の後ろ。セットが読めれば「言葉（＝種目のメモ）＋セット」、読めなければその行のセット（無ければ種目）のメモ
+        var nn = memoNorm(raw), at = nn.s.search(/[+]?\d+(?:\.\d+)?\s*(?:kg)?\s*[×x*✕✖]|[×✕✖*]\s*\d/i);
+        var nwords = at > 0 ? memoSlice(nn, 0, at) : '', nr = at >= 0 ? memoSets(nn.s.slice(at), pastCtx()) : null;
+        if (nr && nr.chunks.length && !memoSetish(nwords) && !memoQuiet(nwords) && cur && !cur.sealed) {
+          var nsub = memoNorm(raw.slice(nn.map[at]));
+          if (cur.item != null && cur.item >= 0) {
+            if (nwords) { meta[cur.item].pend = true; pend({ kind: 'tail', lines: [ln], text: memoGearText(nwords), item: cur.item, propose: 'exnote' }); }
+            var n1 = res.items[cur.item].sets.length;
+            addChunks(cur.item, nr.chunks, ln, nsub);
+            addTail(cur.item, nr, ln, nsub, n1);
+            continue;
+          }
+          if (cur.pend && cur.pend.kind === 'name') {
+            var host = cur.pend;
+            if (nwords) pend({ kind: 'name', lines: [ln], text: memoGearText(nwords), parsed: { exercise: memoGearText(nwords), sets: [] }, candidates: [], prevPend: res.pending.indexOf(host), note: memoGearText(nwords), propose: 'exnote' });
+            append(host, ln, otext, nr.chunks);
+            if (nr.tailAt >= 0) { var nt = memoSlice(nsub, nr.tailAt); if (nt) pend({ kind: 'line', lines: [ln], text: nt, follow: res.pending.indexOf(host) }); }
+            continue;
+          }
+        }
+        if (!memoSetish(nn.s) && noteTarget(otext, ln)) continue;
+      }
       //   設計40 G10：閉じない括弧で始まる行（「(ダンベルフライ9×15」）は、先頭の括弧だけ外して読む
       if (/^\s*[(（]/.test(raw) && !/[)）]/.test(raw)) raw = raw.replace(/^(\s*)[(（]/, '$1');
       var nm = memoNorm(raw), s = nm.s;
@@ -3256,7 +3397,15 @@
           //   follow＝この行が続いている決定待ち（pending の添字）。過去分の取り込みは、その決定待ちの決め方に従わせる（設計62 改訂9）
           var fw = res.pending.indexOf(cur.pend);
           r.chunks.forEach(function (c) { if (c.paren != null) pend({ kind: 'line', lines: [ln], text: memoSlice(nm, c.from, c.to), follow: fw }); });
-          if (r.tailAt >= 0) { var tt = memoSlice(nm, r.tailAt); if (tt) pend({ kind: 'line', lines: [ln], text: tt, follow: fw }); }
+          if (r.tailAt >= 0) {
+            var tt = memoSlice(nm, r.tailAt);
+            if (tt) {
+              var tl = pend({ kind: 'line', lines: [ln], text: tt, follow: fw });
+              //   設計102 M12：セットの直後の言葉（ベルトあり）＝そのセットのメモの提案（名前が決まって入ったときだけ選べる）
+              var lc = r.chunks[r.chunks.length - 1];
+              if (lc && lc.paren == null && !memoQuiet(tt) && !memoSetish(memoNorm(tt).s)) { tl.setSq = lc.set.sq; tl.propose = 'setnote'; }
+            }
+          }
         } else {
           var n0 = res.items[cur.item].sets.length;
           addChunks(cur.item, r.chunks, ln, nm);
@@ -3282,6 +3431,27 @@
         continue;
       }
       if (cands.length > 1) { pend({ kind: 'line', lines: [ln], text: otext }); cur = null; continue; }   // どちらの名前か決めない
+
+      //   設計102 M9：一覧の名前＋空白＋言葉（器具・やり方）＋セット（ヒップスラスト 赤チューブ 30×20・ラットプルダウン マグ中 下制意識25×20）。
+      //     言葉はその種目のメモの提案・セットはその種目・後ろの文はセットのメモの提案（G2・G3 と同じ）。名前がちょうど1つに決まるときだけ
+      var g9 = [];
+      autoLong.forEach(function (a) {
+        if (body.indexOf(a.n) !== 0 || !/\s/.test(body.charAt(a.n.length))) return;
+        var rest = body.slice(a.n.length), rn = memoNorm(rest), at9 = rn.s.search(/[+]?\d+(?:\.\d+)?\s*(?:kg)?\s*[×x*✕✖]|[×✕✖*]\s*\d/i);
+        if (at9 <= 0) return;
+        var words = memoSlice(rn, 0, at9);
+        if (!words || memoSetish(memoNorm(words).s) || /\d$/.test(words) && !/[°度]$/.test(memoGearText(words))) return;
+        var sub = memoNorm(rest.slice(rn.map[at9])), r9 = memoSets(sub.s, newCtx());
+        if (r9.chunks.length) g9.push({ a: a, words: words, nm: sub, r: r9 });
+      });
+      if (g9.length === 1 && !memoQuiet(g9[0].words)) {
+        var i9 = newItem(g9[0].a.orig, ln, otext);
+        if (i9 >= 0) {
+          meta[i9].pend = true; pend({ kind: 'tail', lines: [ln], text: memoGearText(g9[0].words), item: i9, propose: 'exnote' });
+          addChunks(i9, g9[0].r.chunks, ln, g9[0].nm); addTail(i9, g9[0].r, ln, g9[0].nm, 0);
+        }
+        continue;
+      }
 
       //   設計40 G8：箇条書きの行（完全一致の種目でない）は数値・種目として読まない＝直前の種目のメモの候補。★sealed
       if (isBullet) {
@@ -3314,10 +3484,12 @@
       }
       //   設計40：名前と数値が空白なしで続く形（インクラインスミスベンチ20×10トップで…）。数字の直前で切る。読めない残りは別の決定待ち（I64）
       var dg = split ? -1 : body.search(/\d/), splitTail = null;
+      //   設計102 M6：名前の後ろの矢印（スミススクワット →40×10）は区切り・M2：名前に続く ×20（重さの無いセット）は × の前で切る
+      if (dg >= 2 && /[×✕✖*]\s*$/.test(body.slice(0, dg)) && !memoSetish(body.slice(0, dg).replace(/[×✕✖*]\s*$/, ''))) dg = body.slice(0, dg).search(/[×✕✖*]\s*$/);
       if (dg >= 2 && !memoSetish(body.slice(0, dg)) && !/[×✕✖*xX+]\s*$/.test(body.slice(0, dg))) {
         var snm = memoNorm(body.slice(dg)), rr3 = memoSets(snm.s, newCtx());
         if (rr3.chunks.length && rr3.chunks.every(function (c) { return c.paren == null; })) {
-          split = { name: body.slice(0, dg).trim(), r: rr3 };
+          split = { name: body.slice(0, dg).replace(/\s*(?:→|->)\s*$/, '').trim(), r: rr3 };
           if (rr3.tailAt >= 0) splitTail = memoSlice(snm, rr3.tailAt) || null;
         }
       }
@@ -3353,9 +3525,22 @@
         if (r3.length === 1 && !auto.some(function (a) { return body.indexOf(a.n) === 0; })) { p.r3 = r3[0].orig; delete p.propose; }
       }
       if (split) split.r.chunks.forEach(function (c) { if (c.paren == null) p.parsed.sets.push(c.set); });
+      //   設計102 M9：名前に続けて書いた器具・やり方（ラットプルマグ中・クラムシェル赤チューブ）は名前から外し、その種目のメモの提案に
+      //     名前に空白があれば最初のかたまりだけを見る（ラットプルマグ中 下制意識＝名前「ラットプル」・メモ「マグ中 下制意識」）
+      var gs = null;
+      if (split && !memoQuiet(split.name)) {
+        var gw = String(p.parsed.exercise).split(/\s+/), g0 = gw.length > 1 ? memoGearSplit(gw[0]) : null;
+        gs = g0 ? { name: g0.name, gear: [g0.gear].concat(gw.slice(1)).join(' ') } : memoGearSplit(p.parsed.exercise);
+      }
+      if (gs) p.parsed.exercise = gs.name;
       p.candidates = candidatesOf(p.parsed.exercise);
       cur = { pend: p };
-      if (splitTail) {   // 名前＋数値の後ろの文：その名前を種目にしたら、その種目のメモにできる（prevPend）
+      if (gs) pend({ kind: 'name', lines: [ln], text: gs.gear, parsed: { exercise: gs.gear, sets: [] }, candidates: [], prevPend: res.pending.indexOf(p), note: gs.gear, propose: 'exnote' });
+      var spl = split ? split.r.chunks[split.r.chunks.length - 1] : null;
+      if (splitTail && spl && spl.paren == null && !memoSetish(memoNorm(splitTail).s) && !memoQuiet(splitTail)) {
+        //   設計102 M12：名前＋数値の後ろの言葉（20×10 ポーズ1秒）＝そのセットのメモの提案（名前を種目にして入ったときだけ選べる）
+        pend({ kind: 'tail', lines: [ln], text: splitTail, setSq: spl.set.sq, propose: 'setnote' });
+      } else if (splitTail) {   // 名前＋数値の後ろの文：その名前を種目にしたら、その種目のメモにできる（prevPend）
         var stp = pend({ kind: 'name', lines: [ln], text: splitTail, parsed: { exercise: splitTail, sets: [] }, candidates: [], prevPend: res.pending.indexOf(p), note: splitTail });
         if (!memoQuiet(splitTail)) stp.propose = 'exnote';
       }
@@ -8572,6 +8757,6 @@
   window.KarteUI = { open: open, openBoard: openBoard, build: KARTE_BUILD, exPartKey: exPartKey,
     _sheetPlace: function () { return cur.sheetPlace || null; },   // 検査用（設計80：シートの位置合わせが残っていないか）
     //   検査用（純粋な部分だけ）
-    _t: { NEED_SCHEMA: NEED_SCHEMA, NEED_SCHEMA_EXT: NEED_SCHEMA_EXT, usesExt: usesExt, exOrder: exOrder, setLineOf: setLineOf, copyInto: copyInto, totalSets: totalSets, memberOf: memberOf, PART_KEYS: PART_KEYS, uncheckedCount: uncheckedCount, wLabel: wLabel, partKeyOf: partKeyOf, DAY_TAGS: DAY_TAGS, buildPayload: buildPayload, reviewFromDraft: reviewFromDraft, reviewBuild: reviewBuild, reviewTally: reviewTally, rvParseLine: rvParseLine, rvTokens: rvTokens, rvForSave: rvForSave, rvRestore: rvRestore, exSuggest: exSuggest, moveIndex: moveIndex, movedIndex: movedIndex, EXERCISE_TABLE: EXERCISE_TABLE, EX_ALIAS: EX_ALIAS, EX_HINTS: EX_HINTS, guessPart: guessPart, partsOf: partsOf, AIR_HASH_MIN: AIR_HASH_MIN, scopeAllows: scopeAllows, aiScope: aiScope, parseMemo: parseMemo, prevSession: prevSession, prevOfExercise: prevOfExercise, partsSince: partsSince, dayDiff: dayDiff, assess: assess, partOf: partOf, exerciseStats: exerciseStats, PURPOSES: PURPOSES, SLIM_AREAS: SLIM_AREAS, REGIONS: REGIONS, TAGS: TAGS, REASONS: REASONS } };
+    _t: { NEED_SCHEMA: NEED_SCHEMA, NEED_SCHEMA_EXT: NEED_SCHEMA_EXT, usesExt: usesExt, exOrder: exOrder, setLineOf: setLineOf, copyInto: copyInto, totalSets: totalSets, memberOf: memberOf, PART_KEYS: PART_KEYS, uncheckedCount: uncheckedCount, wLabel: wLabel, partKeyOf: partKeyOf, DAY_TAGS: DAY_TAGS, buildPayload: buildPayload, reviewFromDraft: reviewFromDraft, reviewBuild: reviewBuild, reviewTally: reviewTally, rvParseLine: rvParseLine, rvTokens: rvTokens, rvForSave: rvForSave, rvRestore: rvRestore, exSuggest: exSuggest, moveIndex: moveIndex, movedIndex: movedIndex, EXERCISE_TABLE: EXERCISE_TABLE, EX_ALIAS: EX_ALIAS, EX_HINTS: EX_HINTS, guessPart: guessPart, partsOf: partsOf, AIR_HASH_MIN: AIR_HASH_MIN, scopeAllows: scopeAllows, aiScope: aiScope, parseMemo: parseMemo, MEMO_VOCAB: MEMO_VOCAB, prevSession: prevSession, prevOfExercise: prevOfExercise, partsSince: partsSince, dayDiff: dayDiff, assess: assess, partOf: partOf, exerciseStats: exerciseStats, PURPOSES: PURPOSES, SLIM_AREAS: SLIM_AREAS, REGIONS: REGIONS, TAGS: TAGS, REASONS: REASONS } };
   resume();
 })();
