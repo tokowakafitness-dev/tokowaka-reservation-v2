@@ -187,7 +187,7 @@ export function e1rm(weight, reps) {
   const w = Number(weight), r = Number(reps);
   if (!(w >= 0) || !(r >= 1)) return null;
   if (r > 12) return null;
-  if (r === 1) return Math.round(w * 10) / 10;
+  if (r === 1) return Math.round(w * 100) / 100;   // 設計103 (a)：重さは小数第2位まで（1.25 を 1.3 にしない）
   return Math.round(w * (1 + r / 30) * 10) / 10;
 }
 

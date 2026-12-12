@@ -249,13 +249,15 @@ let p1sid;
   const t15 = await add('U_t1', 'C2', today, i21);
   const t15ok = await add('U_t1', 'C2', today, i21.slice(0, 20));
   ok('T15 種目21は 400 ITEMS（数字の無い種目も数える）・20は通る', t15.status === 400 && t15.detail === 'ITEMS' && t15ok.status === 200, JSON.stringify([t15, t15ok.status]));
-  const t15b = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.25, reps: 10, assist: 2 }] }]);
-  const t15c = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 10, reps: 10, drops: [{ weight: 7.25, reps: 10 }] }] }]);
+  //   設計103 (a)：キーパッドは小数第2位まで打てる＝0.01 刻みまで受ける（第3位は丸めずに 400）・古い形の丸めも第2位
+  const t15b = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.255, reps: 10, assist: 2 }] }]);
+  const t15c = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 10, reps: 10, drops: [{ weight: 7.255, reps: 10 }] }] }]);
   const t15d = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.25, reps: 10 }] }]);
+  const t15g = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.25, reps: 10, assist: 2, drops: [{ weight: 7.25, reps: 10 }] }] }]);
   const w15 = t15d.sessionId ? q1(env, `SELECT weight_kg w FROM karte_tr_sets WHERE session_id = ?`, t15d.sessionId).w : null;
   const t15e = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.5, reps: 10, forced: true }] }]);
-  ok('T15b ★新しい鍵を使う要求の 12.25（ドロップの 7.25 も）は丸めずに 400 SET_VALUE／古い形の 12.25 は今までどおり 12.3 で保存／12.5 は通る',
-     t15b.status === 400 && t15b.detail === 'SET_VALUE' && t15c.status === 400 && t15c.detail === 'SET_VALUE' && t15d.status === 200 && w15 === 12.3 && t15e.status === 200, JSON.stringify([t15b, t15c, w15, t15e.status]));
+  ok('T15b ★新しい鍵を使う要求の 12.255（ドロップの 7.255 も）は丸めずに 400 SET_VALUE／12.25・7.25 は通る（設計103）／古い形の 12.25 は 12.25 のまま保存／12.5 は通る',
+     t15b.status === 400 && t15b.detail === 'SET_VALUE' && t15c.status === 400 && t15c.detail === 'SET_VALUE' && t15g.status === 200 && t15d.status === 200 && w15 === 12.25 && t15e.status === 200, JSON.stringify([t15b, t15c, t15g.status, w15, t15e.status]));
   const t15f = await add('U_t1', 'C2', today, [{ exercise: ' スクワット', sets: [{ weight: 10, reps: 10 }] }]);
   ok('T15c 前後に空白のある種目名は 400 EXERCISE（種目の並びの表の CHECK と同じ・黙って直さない）', t15f.status === 400 && t15f.detail === 'EXERCISE');
 }
