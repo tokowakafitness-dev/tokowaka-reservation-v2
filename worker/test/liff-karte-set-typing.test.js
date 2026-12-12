@@ -129,6 +129,16 @@ for (const layout of ['single', 'pages']) {
     await swipeLeft(w, part(w, layout, 0, 1, '.k-setno'), settle);
     ok('T3b-1 ★消したセットの欄で change を出さない＝1セット目の休憩はそのまま続く' + tag, draft(w).items[0].sets.length === 3 && restShown(w) && rb().getAttribute('data-rest-si') === '0', rb() && rb().getAttribute('data-rest-si'));
   }
+  // ================= T3c 打っている欄より前のセットを消す：休憩は打っていたセット（詰めた後の位置）に付く（関門② 中） =================
+  {
+    const { w } = boot({ layout });
+    await openRec(w); await show(w, layout, 0);
+    inp(w, layout, 0, '3セット目の回数').focus(); await settle(); await press(w, '7');
+    await swipeLeft(w, part(w, layout, 0, 0, '.k-setno'), settle);
+    const rb = R(w).querySelector('.k-kpdock .k-restbar');
+    ok('T3c-1 ★前のセットを消すと、打っていた 60×7 は2セット目に詰まり、休憩の位置も2セット目（si=1）' + tag, draft(w).items[0].sets.length === 3 && draft(w).items[0].sets[1].r === '7' && restShown(w) && rb.getAttribute('data-rest-si') === '1', rb && rb.getAttribute('data-rest-si') + ' ' + JSON.stringify(draft(w).items[0].sets));
+    ok('T3c-2 キーパッドは開いたまま・打っていた欄（詰めた後の2セット目の回数）' + tag, padOpen(w) && w.document.activeElement === inp(w, layout, 0, '2セット目の回数'));
+  }
   // ================= T4 入力欄の上から始めた指・種目の行では消えない（キーパッドの間） =================
   {
     const { w } = boot({ layout });

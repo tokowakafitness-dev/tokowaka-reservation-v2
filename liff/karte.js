@@ -6556,11 +6556,14 @@
     }
     cur.undoPlace = placeUndo;
     //   設計101：消すセット（種目なら全部のセット）の欄を打っている＝キーパッドを閉じる。値は下書きに入っている（元に戻すで戻る）・change は出さない（消えたセットで休憩を数えない）
+    //     別のセットの欄を打っている＝消す前に確定（change 1回・関門② 中：欄の change は描いた時の位置を覚えている＝消した後に出すと休憩の位置が1つずれる）。キーパッドと打つ先はそのまま
     function kpDropIf(sets) {
-      var t = kp.target, o = t && t._kpObj; if (!o) return;
-      var hit = sets.some(function (s) { return s === o || (Array.isArray(s.drops) && s.drops.indexOf(o) >= 0); });
-      if (!hit) return;
-      kp.changed = false; kpEnd(t);
+      var t = kp.target, o = t && t._kpObj; if (!t || !t.isConnected) return;
+      var hit = !!o && sets.some(function (s) { return s === o || (Array.isArray(s.drops) && s.drops.indexOf(o) >= 0); });
+      if (hit) { kp.changed = false; kpEnd(t); return; }
+      if (!kp.changed || String(t.value || '') === kp.start) return;
+      kp.changed = false; kp.start = String(t.value || '');
+      t.dispatchEvent(new Event('change', { bubbles: true }));
     }
     function rmEx(ei, text) {
       if (sending || D.pending || edFrozen || !D.items[ei]) return;
