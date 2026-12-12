@@ -6,7 +6,7 @@
 //     T1 liff/karte.js の MEMO_VOCAB の写しが正本と同じ値
 //     T2 規則（M1〜M15）の1つ1つに、決まった規則で読む検査がある（無い規則は落とす）
 //     T3 AI の指示文（AI_SYSTEM_V2）に規則の表の全部の行が在る（表から作る）
-//     T4 架空のメモ（実物と同じ書き方の型・数字と言葉は変えた・体の記録は入れない）を記録の画面の読み取る／過去分の取り込みの両方で読み、読めた数を出す
+//     T4 架空のメモ（実物と同じ書き方の型・数字と言葉は変えた・体の記録は入れない）を記録の画面の読み取る／過去分の取り込みの両方で読み、読めた数を出す（T4b＝第2弾 N1〜N11）
 //     T5 入口から：記録の画面 → 音声・メモから取り込む → 貼る → 読み取る → 提案どおりに決める → 記録の画面に入れる → 保存、の本文を値で見る
 //   ★名前・メモは架空の値だけ（実在の会員の名前・会話を書かない）
 
@@ -47,7 +47,9 @@ function flat(r) {
   r.items.forEach((it) => put(it.exercise, it.sets));
   r.pending.forEach((p) => { if (p.kind === 'name' && p.note == null && p.parsed) put(p.parsed.exercise, p.parsed.sets || []); });
   const props = r.pending.filter((p) => p.propose).map((p) => ({ k: p.propose, t: p.propose === 'exnote' && p.note != null ? p.note : p.text, at: p.propose === 'setnote' ? bySq[p.setSq] : null }));
-  return { ex, props };
+  r.pending.filter((p) => p.caution).forEach((p) => props.push({ k: 'caution', t: p.text, at: null }));   // 第2弾 N4：注意することへ（提案しない）
+  const names = r.items.map((it) => it.exercise).concat(r.pending.filter((p) => p.kind === 'name' && p.note == null && p.parsed).map((p) => p.parsed.exercise));
+  return { ex, props, names };
 }
 
 // ================= 架空のメモ（実物の型：数字と言葉を変えた。食事の数値など体の記録は入れない） =================
@@ -114,19 +116,67 @@ const EXPECT = [
       ['setnote', '胸を張る', '55×4+3'], ['setnote', '軽い', '0×15'], ['setnote', 'もう少し下ろせる', '15×10[加重15kg]'], ['setnote', 'ストレッチ', '15×6+4[加重15kg]'],
       ['exnote', 'スミス30°'], ['setnote', '軽めの補助', '25×20'], ['setnote', '肘を外に', '10×6+3→5×5+5']] },
 ];
-function score(past) {
+// ================= 第2弾（N1〜N11）の架空のメモ（日付・言葉・数字を変えた同じ型。氏名は「見本様」「テスト様」の架空・体の数値は入れない） =================
+const DAY4 = `12/7(月)2回目
+温泉入る 買い物 美容院行く
+見本様
+ヒップスラスト30
+スミスベンチ7.5
+ブルガリ4
+ルーマニアンデッドリフト20グリップあり
+ダンベルベントロウ1個10×15
+2個10×10
+前鋸筋
+ブックオープニング 胸が伸びる
+要望:上半身を自分でできる種目
+情報:腰痛あり`;
+const DAY5 = `11/30(月)8:00〜
+テスト様
+クランチ 肋骨締める意識
+ランジ 股関節を折り曲げる
+ブルガリアンスクワット5 壁付き
+スクワット壁付き 40×10
+ベント 10×10
+ローイング 12×10
+要望：脚の種目を増やしたい
+情報:仕事が忙しい`;
+const DAY6 = `12/5(土)19:30〜 ジムを移る話 夜は軽めの食事がいい
+ヒップスラスト 壁付け 40×10
+スミスベンチ7.5
+プランク30秒`;
+//   X＝数字の無い種目（種目か名前の決定待ちとして出ること）
+const EXPECT2 = [
+  { day: DAY4, E: { 'ヒップスラスト': ['30×10'], 'スミスマシンベンチプレス': ['7.5×10'], 'ブルガリアンスクワット': ['4×10'], 'ルーマニアンデッドリフト': ['20×10'], 'ダンベルベントロウ': ['10×15', '10×10'] },
+    X: ['コンディショニング', 'ブックオープニング'],
+    N: [['memo', '2回目'], ['memo', '温泉入る 買い物 美容院行く'], ['setnote', 'グリップあり', '20×10'], ['exnote', '片手'], ['exnote', '両手'], ['exnote', '前鋸筋'], ['exnote', '胸が伸びる'],
+      ['memo', '要望:上半身を自分でできる種目'], ['caution', '情報:腰痛あり']] },
+  { day: DAY5, E: { 'ブルガリアンスクワット': ['5×10'], 'スクワット': ['40×10'], 'ベント': ['10×10'], 'ローイング': ['12×10'] },
+    X: ['クランチ', 'ランジ'],
+    N: [['memo', '8:00〜'], ['exnote', '肋骨締める意識'], ['exnote', '股関節を折り曲げる'], ['setnote', '壁付き', '5×10'], ['exnote', '壁付き'], ['memo', '要望：脚の種目を増やしたい'], ['memo', '情報:仕事が忙しい']] },
+  { day: DAY6, E: { 'ヒップスラスト': ['40×10'], 'スミスマシンベンチプレス': ['7.5×10'] }, X: [],
+    N: [['memo', '19:30〜'], ['memo', 'ジムを移る話 夜は軽めの食事がいい'], ['exnote', '壁付け']] },
+];
+function score(past, list) {
   let got = 0, all = 0; const miss = [];
-  EXPECT.forEach((x, d) => {
+  list.forEach((x, d) => {
     const f = flat(run(x.day, past));
     Object.entries(x.E).forEach(([name, sets]) => sets.forEach((st, i) => { all++; if ((f.ex[name] || [])[i] === st) got++; else miss.push(`日${d + 1} ${name}[${i}] 期待 ${st} 実際 ${(f.ex[name] || [])[i]}`); }));
+    (x.X || []).forEach((name) => { all++; if (f.names.includes(name)) got++; else miss.push(`日${d + 1} 種目 ${name}`); });
     x.N.forEach(([k, t, at]) => { all++; if (f.props.some((p) => p.k === k && p.t === t && (at == null || p.at === at))) got++; else miss.push(`日${d + 1} 提案 ${k}「${t}」${at ? '→' + at : ''}`); });
   });
   return { got, all, miss };
 }
-const S1 = score(false), S2 = score(true);
+const S1 = score(false, EXPECT), S2 = score(true, EXPECT);
 console.log(`   T4 架空のメモ（3日分）：記録の画面の読み取る ${S1.got}/${S1.all}・過去分の取り込み ${S2.got}/${S2.all}`);
 if (!COMPARE) ok('T4-1 ★記録の画面の読み取る：期待どおりに全部読める', S1.got === S1.all, S1.miss.join('\n   '));
 if (!COMPARE) ok('T4-2 ★過去分の取り込み（opts.past）：期待どおりに全部読める', S2.got === S2.all, S2.miss.join('\n   '));
+const S3 = score(false, EXPECT2), S4 = score(true, EXPECT2);
+console.log(`   T4b 第2弾の架空のメモ（3日分）：記録の画面の読み取る ${S3.got}/${S3.all}・過去分の取り込み ${S4.got}/${S4.all}`);
+if (!COMPARE) ok('T4-3 ★第2弾 記録の画面の読み取る：期待どおりに全部読める', S3.got === S3.all, S3.miss.join('\n   '));
+if (!COMPARE) ok('T4-4 ★第2弾 過去分の取り込み：期待どおりに全部読める', S4.got === S4.all, S4.miss.join('\n   '));
+//   N5：架空の氏名がどこにも出ない（読み取りの結果の全部の値・両方の読み方）
+const NAME_RE = /見本|テスト様/;
+if (!COMPARE) [DAY4, DAY5].forEach((d, i) => [false, true].forEach((past) => ok(`T4-N5 ★日${i + 1} 氏名の行が結果のどこにも無い（past=${past}）`, !NAME_RE.test(JSON.stringify(run(d, past))))));
 
 // ================= T1 語彙表の写し =================
 const RULES = await import('../src/lib/memo-rules.js');
@@ -150,6 +200,25 @@ const CHECKS = {
   M13: () => { const r = run('スクワット\n50×10\n▽ ・外食は弁当で\n80×10', false); return r.items[0].sets.length === 1 && r.pending.filter((p) => p.propose === 'memo').map((p) => p.text).join('|') === '外食は弁当で|80×10'; },
   M14: () => one('シーテッドロウ\n30×20 35×20').ex['シーテッドロウ'].join(' ') === '30×20 35×20',
   M15: () => { const r = run('股関節モビリティ', false); return r.items.length === 0 && r.pending.length === 1 && r.pending[0].kind === 'name' && r.pending[0].parsed.sets.length === 0; },
+  N1: () => { const a = run('12/7(月)2回目\nスクワット\n50×10', false), b = flat(run('11/30(月)8:00〜\nスクワット\n50×10', false));
+    return a.date === '2026-12-07' && flat(a).props.some((p) => p.k === 'memo' && p.t === '2回目') && flat(a).ex['スクワット'][0] === '50×10' && b.props.some((p) => p.k === 'memo' && p.t === '8:00〜'); },
+  N2: () => { const a = flat(run('12/5(土)19:30〜 ジムを移る話\nスクワット\n50×10', false)), b = flat(run('12/5(土)\n温泉入る 買い物\nスクワット\n50×10', false)), c = flat(run('スクワット\n50×10\n温泉入る 買い物', false));
+    return a.props.some((p) => p.k === 'memo' && p.t === 'ジムを移る話') && b.props.some((p) => p.k === 'memo' && p.t === '温泉入る 買い物') && b.ex['スクワット'][0] === '50×10' && !c.props.some((p) => p.k === 'memo'); },
+  N3: () => one('スクワット\n50×10\n要望:脚の種目を増やしたい').props.some((p) => p.k === 'memo' && p.t === '要望:脚の種目を増やしたい'),
+  N4: () => { const a = run('情報:腰痛あり', false), b = one('情報:仕事が忙しい'); return a.pending.length === 1 && a.pending[0].caution === true && !a.pending[0].propose && b.props.some((p) => p.k === 'memo' && p.t === '情報:仕事が忙しい'); },
+  N5: () => { const a = run('12/7(月)\n見本様\nスクワット\n50×10', false); return !NAME_RE.test(JSON.stringify(a)) && flat(a).ex['スクワット'][0] === '50×10'; },
+  N6: () => { const a = one('ヒップスラスト30'), b = one('ルーマニアンデッドリフト20グリップあり'), c = one('スミスベンチ7.5');
+    return a.ex['ヒップスラスト'][0] === '30×10' && b.ex['ルーマニアンデッドリフト'][0] === '20×10' && b.props.some((p) => p.k === 'setnote' && p.t === 'グリップあり' && p.at === '20×10') && c.ex['スミスマシンベンチプレス'][0] === '7.5×10'; },
+  N7: () => { const a = one('ダンベルベントロウ1個10×15\n2個10×10'), b = one('スクワット\n2個20×10');
+    return a.ex['ダンベルベントロウ'].join(' ') === '10×15 10×10' && a.props.some((p) => p.k === 'exnote' && p.t === '片手') && a.props.some((p) => p.k === 'exnote' && p.t === '両手')
+      && b.ex['スクワット'][0] === '20×10' && b.props.some((p) => p.k === 'exnote' && p.t === '両手') && !b.props.some((p) => p.k === 'setnote'); },
+  N8: () => { const a = one('スクワット壁付き 40×10'), b = one('ヒップスラスト 壁付け 40×10');
+    return a.ex['スクワット'][0] === '40×10' && a.props.some((p) => p.k === 'exnote' && p.t === '壁付き') && b.ex['ヒップスラスト'][0] === '40×10' && b.props.some((p) => p.k === 'exnote' && p.t === '壁付け'); },
+  N9: () => { const a = one('ブルガリ4'), b = one('ブルガリ 20×10'), c = run('ベント 10×10', false), d = run('ローイング 12×10', false);
+    return a.ex['ブルガリアンスクワット'][0] === '4×10' && b.ex['ブルガリアンスクワット'][0] === '20×10' && c.items.length === 0 && c.pending[0].parsed.exercise === 'ベント' && d.items.length === 0 && d.pending[0].parsed.exercise === 'ローイング'; },
+  N10: () => { const a = flat(run('前鋸筋', false)), b = run('腹筋', false); return a.names.includes('コンディショニング') && a.props.some((p) => p.k === 'exnote' && p.t === '前鋸筋') && !flat(b).names.includes('コンディショニング'); },
+  N11: () => { const a = flat(run('ブックオープニング 胸が伸びる', false)), b = one('ランジ 股関節を折り曲げる');
+    return a.names.includes('ブックオープニング') && a.props.some((p) => p.k === 'exnote' && p.t === '胸が伸びる') && b.props.some((p) => p.k === 'exnote' && p.t === '股関節を折り曲げる'); },
 };
 const t2ok = [];
 RULES.MEMO_RULES.forEach((x) => {
@@ -171,6 +240,26 @@ ok('T2-M7b ★「3セット目」は3セットにしない（関門② 重大）
 ok('T2-M8b ★別の文の「補助5回」は補助の回数にしない（関門② 重大）', one('スクワット\n80×10 フォーム確認。補助5回').ex['スクワット'][0] === '80×10');
 ok('T2-M8c セットの直後に空白を挟んだ「補助5回」は補助', one('スクワット\n80×10 補助5回').ex['スクワット'][0] === '80×10+5');
 ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しない（I55）', !run('スクワット\n50×10\n▽ ・膝が痛い', false).pending.some((p) => p.propose));
+//   第2弾：N5 の取りこぼし・N6 の取り違え（関門② の見る所）
+{
+  const all = (t) => [false, true].map((past) => JSON.stringify(run(t, past))).join('');
+  ok('T2-N5b ★2つ目の日付の後ろの氏名の行も残さない', !NAME_RE.test(all('12/7(月)\nスクワット\n50×10\n12/8(火)\n見本様\nスクワット\n60×10')));
+  ok('T2-N5c ★▽ の下の「・見本様」も残さない', !NAME_RE.test(all('スクワット\n50×10\n▽ ・見本様 ・外食は弁当で')) && one('スクワット\n50×10\n▽ ・見本様 ・外食は弁当で').props.some((p) => p.t === '外食は弁当で'));
+  ok('T2-N5g ★「さま」・句点つきも残さない（関門②）', !NAME_RE.test(all('見本さま\nスクワット\n50×10').replace(/テスト/g, '')) && !/見本/.test(all('見本様。\nスクワット\n50×10')) && !/見本/.test(all('見本さま\nスクワット\n50×10')));
+  const SAMA = '様';   // ★あいさつの語を「漢字＋様」と続けて書かない（no-real-names の検出に当てない）
+  ok('T2-N5h ★あいさつ・ひらがなの語は捨てない（お疲れ・おつかれさま・ご馳走・ありがとさま）', ['お疲れ' + SAMA, 'おつかれさま', 'ご馳走' + SAMA, 'ありがとさま'].every((t) => run('スクワット\n50×10\n' + t, false).pending.some((p) => p.text === t)));
+  ok('T2-N5d ★姓と名の間に空白・全角の様も残さない', !NAME_RE.test(all('見本　花子様\nスクワット\n50×10')) && !NAME_RE.test(all('見本 様\nスクワット\n50×10')));
+  ok('T2-N5e 氏名の行の直後の数値は前の種目に足さない（sealed）', one('スクワット\n50×10\n見本様\n60×10').ex['スクワット'].join(' ') === '50×10');
+  ok('T2-N5f 「〇〇様」で始まる文（様＋続き）は今どおり（捨てる提案・名前の部分は〇〇）', (() => { const r = run('見本様1回目', false); return r.pending[0].propose === 'drop' && r.pending[0].masked === '〇〇様1回目'; })());
+  const noSet = (t) => { const f = one(t); return !Object.values(f.ex).some((v) => v.length); };
+  ok('T2-N6b ★× の無い数字を重さにしない：30秒・3セット・30回・30キロ・30°・30個', ['プランク30秒', 'レッグプレス3セット', 'ヒップスラスト30回', 'ヒップスラスト30キロ', 'スクワットスミス30°', 'ヒップスラスト3個'].every(noSet));
+  ok('T2-N6c ★一覧に無い名前＋数字は重さにしない（レベル3・トレ前2時間）', ['レベル3', 'ステップ2', 'トレ前2時間前に食事'].every(noSet));
+  ok('T2-N6d ★空白を挟んだ数字・後ろにさらに数字・健康の言葉は今どおり', ['ヒップスラスト 30', 'ヒップスラスト30 3セット', 'ヒップスラスト30 膝が痛い'].every(noSet));
+  ok('T2-N6e ★日付の見出しの後ろの数字は重さにしない（12/7(月) 50×10 は見出しにしない）', run('12/7(月) 50×10', false).date === null);
+  ok('T2-N7b 2個の後ろに数字が無ければ読まない（ダンベル2個）', !one('ダンベル2個').props.some((p) => p.t === '両手'));
+  const tbl = Object.fromEntries(T.EXERCISE_TABLE.flatMap((r) => r[2].map((a) => [a, r[0]])));
+  ok('T1b ★略し方（MEMO_VOCAB.abbr）は共有の種目一覧の別名と同じ行き先', Object.entries(RULES.MEMO_VOCAB.abbr).every(([a, to]) => tbl[a] === to));
+}
 
 // ================= T3 AI の指示文 =================
 {
@@ -179,7 +268,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
   ok('T3-1 ★指示文の 8. に規則の表の全部の行（書き方と読み方）が在る', RULES.MEMO_RULES.every((x) => l8.includes(`「${x.write}」＝${x.ai}`)), l8.slice(0, 200));
   ok('T3-2 ★▽ から下はお客様の欄（member_message・member_todo）に書かない', /▽.*member_message・member_todo には書かない/.test(l8));
   const { AI_BUILD } = await import('../src/routes/karte-ai.js');
-  ok('T3-3 版の印 AI_BUILD が 2026-12-12a 設計102', AI_BUILD.startsWith('2026-12-12a 設計102'));
+  ok('T3-3 版の印 AI_BUILD が 2026-12-12b 設計102 第2弾', AI_BUILD.startsWith('2026-12-12b 設計102'));
 }
 
 // ================= T5 入口から通す（記録の画面 → 音声・メモから取り込む → 保存） =================
@@ -238,6 +327,97 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
   const norm = (items) => (items || []).map((it) => ({ exercise: it.exercise, sets: it.sets.map((s) => { const o = {}; Object.keys(s).sort().forEach((k) => { o[k] = s[k]; }); return o; }) }));
   ok('T5-4 ★保存の本文：加重のメモ・→のドロップとアップ・文の補助・器具のメモ・3セット', add.length === 1 && JSON.stringify(norm(add[0].items)) === JSON.stringify(norm(want)), add.length ? JSON.stringify(add[0].items) : 'no save');
   ok('T5-5 ★原文（メモの行）は送信に残らない（I63）', !JSON.stringify(sent).includes('3セット30s') && !JSON.stringify(sent).includes('▽'));
+}
+
+// ================= T6 第2弾を入口から（貼る → 読み取る → 提案どおりに決める → 注意することは捨てる → 記録の画面に入れる → 保存） =================
+{
+  const b64u = (x) => Buffer.from(x).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const jwt = b64u(JSON.stringify({ alg: 'ES256' })) + '.' + b64u(JSON.stringify({ iss: 'https://access.line.me', sub: 'U_TEST', iat: Math.floor(Date.now() / 1000) - 30, exp: Math.floor(Date.now() / 1000) + 3600 })) + '.sig';
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  const w = dom.window, sent = [], logs = [];
+  w.idToken = jwt; w.EDGE_URL = 'https://edge.example';
+  w.state = { trainerId: 'T1', _isOwner: false, _allTrainers: [{ id: 'T1', name: '一郎' }] };
+  w.alert = () => {}; w.confirm = () => true; w.__karteReload = () => {};
+  ['log', 'info', 'warn', 'error', 'debug'].forEach((k) => { w.console[k] = (...a) => { logs.push(a.map(String).join(' ')); }; });
+  w.liff = { getIDToken: () => w.idToken, logout: () => {} };
+  w.fetch = async (url, opt) => {
+    const body = JSON.parse(opt.body); sent.push(body);
+    let r = { success: true };
+    if (body.action === 'k_training') r = { success: true, karteSchema: 33, sessions: [], best: [] };
+    else if (body.action === 'k_exercises') r = { success: true, karteSchema: 33, exercises: [], truncated: false };
+    else if (body.action === 'k_addTraining') r = { success: true, sessionId: 'N1', rev: 1 };
+    return { json: async () => JSON.parse(JSON.stringify(r)) };
+  };
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
+  const R = () => w.document.getElementById('karteRoot');
+  const btn = (root, t) => [...root.querySelectorAll('button')].find((x) => x.textContent.indexOf(t) === 0);
+  w.KarteUI.open('C1', '会員', 'training'); await settle();
+  const b0 = btn(R(), '＋ 今日の記録'); if (b0) { b0.click(); await settle(); }
+  R().querySelector('button.k-impgo').click(); await settle();
+  const MEMO = `12/7(月)2回目
+見本様
+ヒップスラスト30
+ブルガリ4
+ルーマニアンデッドリフト20グリップあり
+要望:上半身を自分でできる種目
+情報:腰痛あり`;
+  const ta = R().querySelector('textarea[aria-label="メモを貼る"]'); ta.value = MEMO; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  btn(R(), '読み取る').click(); await settle();
+  const cards = [...R().querySelectorAll('.k-impcard')];
+  ok('T6-1 ★N5：読み取った後の画面（カード）に氏名が出ない', cards.length > 0 && !cards.some((c) => /見本/.test(c.textContent)), cards.map((c) => c.textContent).join(' | '));
+  const cc = cards.find((c) => c.textContent.includes('情報:腰痛あり'));
+  ok('T6-2 ★N4：健康の言葉の「情報:」は「注意すること」へ・ボタンは捨てるだけ', !!cc && cc.textContent.includes('体のことは「注意すること」へ') && [...cc.querySelectorAll('button')].map((b) => b.textContent).join('|') === '捨てる', cc && cc.textContent);
+  const pb = btn(R(), '提案どおりに決める');
+  ok('T6-3 提案どおりに決める（3件：何回目・セットのメモ・要望）', !!pb && pb.textContent === '提案どおりに決める（3件）', pb && pb.textContent);
+  if (pb) { pb.click(); await settle(); const box = R().querySelector('.k-impplanbox'); ok('T6-4 ★計画に健康の言葉・氏名が出ない', !!box && !/腰痛|見本/.test(box.textContent)); const go = box && btn(box, 'この内容で決める'); if (go) { go.click(); await settle(); } }
+  const cc2 = [...R().querySelectorAll('.k-impcard')].find((c) => c.textContent.includes('情報:腰痛あり'));
+  if (cc2) { btn(cc2, '捨てる').click(); await settle(); }
+  const into = btn(R(), '記録の画面に入れる');
+  ok('T6-5 全部決まり、記録の画面に入れる が押せる', !!into && !into.disabled);
+  if (into) { into.click(); await new Promise((r) => setTimeout(r, 40)); await settle(); }
+  const d = JSON.parse(w.localStorage.getItem('karte_tr_draft_v1:T1:C1') || 'null');
+  ok('T6-6 ★社内メモに何回目と要望が入り、健康の言葉・氏名は入らない', !!d && /2回目/.test(d.memo || '') && /要望:上半身を自分でできる種目/.test(d.memo || '') && !/腰痛|見本/.test(JSON.stringify(d)), d && d.memo);
+  const sv = btn(R(), '保存する'); if (sv) { sv.click(); await settle(); }
+  const add = sent.filter((x) => x.action === 'k_addTraining');
+  const got = add.length === 1 ? add[0].items.map((it) => it.exercise + ':' + it.sets.map((st) => st.weight + '×' + st.reps + (st.note ? '[' + st.note + ']' : '')).join(' ')).join(' / ') : 'no save';
+  ok('T6-7 ★保存の本文：数字1つ＝重さ×10回・ブルガリ＝ブルガリアンスクワット・グリップありはセットのメモ', got === 'ヒップスラスト:30×10 / ブルガリアンスクワット:4×10 / ルーマニアンデッドリフト:20×10[グリップあり]', got);
+  ok('T6-8 ★N5：送った全部・端末の保存・console に氏名が無い', !/見本/.test(JSON.stringify(sent)) && !/見本/.test(JSON.stringify(Object.fromEntries(Object.keys(w.localStorage).map((k) => [k, w.localStorage.getItem(k)])))) && !logs.some((l) => /見本/.test(l)));
+}
+
+// ================= T7 関門②：AI へ送る文にも「〇〇様」だけの行を入れない（AIで振り分ける・同意あり） =================
+{
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  const w = dom.window, sent = [];
+  const b64u = (x) => Buffer.from(x).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  w.idToken = b64u(JSON.stringify({ alg: 'ES256' })) + '.' + b64u(JSON.stringify({ iss: 'https://access.line.me', sub: 'U_TEST', iat: Math.floor(Date.now() / 1000) - 30, exp: Math.floor(Date.now() / 1000) + 3600 })) + '.sig';
+  w.EDGE_URL = 'https://edge.example';
+  w.state = { trainerId: 'T1', _isOwner: false, _allTrainers: [{ id: 'T1', name: '一郎' }] };
+  w.alert = () => {}; w.confirm = () => true; w.__karteReload = () => {};
+  ['log', 'info', 'warn', 'error', 'debug'].forEach((k) => { w.console[k] = () => {}; });
+  w.liff = { getIDToken: () => w.idToken, logout: () => {} };
+  w.fetch = async (url, opt) => {
+    const body = JSON.parse(opt.body); sent.push(body);
+    let r = { success: true };
+    if (body.action === 'k_training') r = { success: true, karteSchema: 33, aiDraft: true, aiConsent: 'agreed', sessions: [], best: [] };
+    else if (body.action === 'k_exercises') r = { success: true, karteSchema: 33, exercises: [], truncated: false };
+    else if (body.action === 'k_aiDraft') r = { success: false, code: 'AI_OFF' };
+    return { json: async () => JSON.parse(JSON.stringify(r)) };
+  };
+  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
+  const R = () => w.document.getElementById('karteRoot');
+  const btn = (root, t) => [...root.querySelectorAll('button')].find((x) => x.textContent.indexOf(t) === 0);
+  w.KarteUI.open('C1', '会員', 'training'); await settle();
+  const b0 = btn(R(), '＋ 今日の記録'); if (b0) { b0.click(); await settle(); }
+  R().querySelector('button.k-impgo').click(); await settle();
+  const ta = R().querySelector('textarea[aria-label="メモを貼る"]');
+  ta.value = '12/7(月)\n見本さま\nヒップスラスト30\n見本 花子様。'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const ab = R().querySelector('button.k-impai'); if (ab) { ab.click(); await new Promise((r) => setTimeout(r, 30)); await settle(); }
+  const ai = sent.filter((x) => x.action === 'k_aiDraft');
+  ok('T7-1 ★N5：AI へ送る文に氏名だけの行が無い（ほかの行は送る）', ai.length === 1 && !/見本/.test(ai[0].text) && ai[0].text === '12/7(月)\nヒップスラスト30', JSON.stringify(ai.map((x) => x.text)));
 }
 
 console.log(`memo-rules: ${pass} 通過 / ${fail} 失敗`);
