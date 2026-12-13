@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -381,7 +381,7 @@ function _edgeReservations() {
   var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
   if (!sh) return null;                     // 読めなかった（0件ではない）
   if (sh.getLastRow() < 2) return null;
-  var lastCol = Math.max(15, sh.getLastColumn());
+  var lastCol = Math.max(16, sh.getLastColumn());   // 設計92：16列目 session_min まで読む
   var v = sh.getRange(2, 1, sh.getLastRow() - 1, lastCol).getValues();
   // 会員の「これまでの記録」は全件表示されるため、過去も広く写す。
   //   60日で切ると、会員の画面から過去の記録が消えてしまう。
@@ -415,7 +415,11 @@ function _edgeReservations() {
     if (!id) continue;
     var bt = String(r[13] == null ? '' : r[13]);
     var kind = (bt.indexOf('体験') >= 0) ? 'trial' : (String(r[9]) === 'transfer' ? 'transfer' : 'normal');
-    var dur = (kind === 'trial') ? ((SETTINGS && SETTINGS.TRIAL_SESSION_MINUTES) || mins) : mins;
+    //   設計92：長さは台帳の16列目（空欄＝今と同じ：体験90・他60）。30/60/90 以外は end_at を作れない＝送らずに数える（I-LIGHT3）
+    var _len = (typeof _lbResvLenCounted === 'function') ? _lbResvLenCounted(r, 'push') : 60;
+    if (_len === null) continue;
+    var _blank = (r[15] === '' || r[15] == null || String(r[15]).replace(/\s/g, '') === '');
+    var dur = _blank ? ((kind === 'trial') ? ((SETTINGS && SETTINGS.TRIAL_SESSION_MINUTES) || mins) : mins) : _len;
     out.push({
       reservation_id: id,
       customer_id: _edgeIdOrNull(r[2]),
@@ -644,21 +648,37 @@ function _edgeSlotRows(builtAtOverride, builtSlots, readStartAtOpt) {
   //   ★連続ルール（設計18 §3-4）の印を数える。変換の前（src）と後（slots）で別々に数え、
   //     全トレーナー分を通して見てからモードを決める（トレーナーごとに決めない）
   var cMark = { srcBool: 0, srcNone: 0, outBool: 0, outNone: 0 };
+  //   ★設計92：ライトのスイッチが誰かに効くときだけ30分の組を別の鍵 slots30 で送る（.slots には混ぜない＝古い読み手には見えない）
+  var _light = (typeof _lbLightAny === 'function') && _lbLightAny();
   for (var i = 0; i < list.length; i++) {
     var tid = String(list[i].id || '');
     if (!tid) continue;
     var slots = [];
+    var slots30 = null;
     try {
-      var src;
+      var src, src30 = null;
       if (fresh) {
         //   getCachedSlots のキャッシュ外れ時と同じ絞り方にする（ふるまいを変えない）。
         //     トレーナーで絞る → 締め切り済みを落とす
         src = _lbDropClosedSlots(fresh.filter(function (s0) {
           return String(s0.trainerId) === String(tid);
         }));
+        if (_light && fresh.slots30) src30 = _lbDropClosedSlots(fresh.slots30.filter(function (s0) { return String(s0.trainerId) === String(tid); }));
       } else {
         var r = _lbTrainerSlotsAll(tid);   // ★絞らない全部の枠（顧客用に絞った枠を写しに入れない・設計18）
         src = (r && r.slots) || [];
+        if (_light && r && Array.isArray(r.slots30)) src30 = r.slots30;
+      }
+      if (src30) {
+        slots30 = [];
+        for (var j3 = 0; j3 < src30.length; j3++) {
+          var s3 = src30[j3], ms3 = s3.startISO ? new Date(s3.startISO).getTime() : NaN;
+          if (!ms3 || isNaN(ms3)) continue;
+          var row3 = { startMs: ms3, startISO: s3.startISO, endISO: s3.endISO, date: s3.date, dayOfWeek: s3.dayOfWeek, startTime: s3.startTime, endTime: s3.endTime,
+                       trainerId: s3.trainerId, trainerName: s3.trainerName, trialOk: !!s3.trialOk };
+          if (typeof s3.consecOk === 'boolean') row3.consecOk = s3.consecOk;
+          slots30.push(row3);
+        }
       }
       for (var j = 0; j < src.length; j++) {
         var s = src[j];
@@ -690,6 +710,7 @@ function _edgeSlotRows(builtAtOverride, builtSlots, readStartAtOpt) {
     //     0 は「作り直した時刻が分からない」＝前のキャッシュを使った印（隠さない）。
     var pl = { trainerId: tid, slots: slots, rules: rules, builtAt: builtAt };
     if (readStartAt > 0) pl.readStartAt = readStartAt;   // 全トレーナーの行に同じ値
+    if (slots30) pl.slots30 = slots30;
     entries.push({
       trainer_id: tid,
       _payload: pl,
@@ -705,10 +726,25 @@ function _edgeSlotRows(builtAtOverride, builtSlots, readStartAtOpt) {
   _LB_SLOTS_CONSEC_BUILT = consec.mode;
   for (var k = 0; k < entries.length; k++) {
     entries[k]._payload.consec = consec;
-    entries[k].payload = JSON.stringify(entries[k]._payload);
+    entries[k].payload = (typeof _edgeSlotsPayloadText === 'function') ? _edgeSlotsPayloadText(entries[k]._payload) : JSON.stringify(entries[k]._payload);
     delete entries[k]._payload;
   }
   return entries;
+}
+
+// 設計92 §6-1-1：1トレーナーぶんの payload を文字にする。大きすぎれば slots30 だけを落とし（slots30Omitted）、
+//   slots は切り詰めない（切ると空きが黙って消える）。数は LB_LIGHT_STAT（slots:omitted・slots:too_big_base）
+function _edgeSlotsPayloadText(pl, maxBytes) {
+  var max = (typeof maxBytes === 'number' && maxBytes > 0) ? maxBytes : ((typeof LB_LIGHT !== 'undefined') ? LB_LIGHT.SLOTS30_MAX_BYTES : 512 * 1024);
+  var s = JSON.stringify(pl);
+  if (pl.slots30 && _lbUtf8Bytes(s) > max) {
+    delete pl.slots30;
+    pl.slots30Omitted = 'too_big';
+    if (typeof _lbLightStatAdd === 'function') _lbLightStatAdd('slots:omitted');
+    s = JSON.stringify(pl);
+  }
+  if (_lbUtf8Bytes(s) > max && typeof _lbLightStatAdd === 'function') _lbLightStatAdd('slots:too_big_base');
+  return s;
 }
 
 var _LB_SLOTS_CONSEC_BUILT = '';   // この実行で組み立てた写しのモード（送れたら記録する）
@@ -1857,6 +1893,7 @@ function _edgeLocked(fn, waitMs, label) {
     if (owned && !(ctx && ctx.lost)) { try { lock.releaseLock(); } catch (e) {} }
   }
   if (owned) _edgePushFlush();   // ★放した後に書く。入れ子は外側（作業依頼）が放した後に書く
+  if (owned && typeof _lbLightStatFlush === 'function') { try { _lbLightStatFlush(); } catch (eL) {} }   // 設計92：写し・枠の大きさの数（resv:push:*・slots:*）も放した後に
   if (threw) throw err;           // 元の例外をそのまま
   return r;
 }
@@ -6474,7 +6511,8 @@ function _lbResvLedgerCells(r) {
   var out = [_lbResvStartMs(r[0]), cid ? '' : _lbResvTrim(r[1]), _lbResvCellText(r[2]), '', _lbResvCellText(r[4]), '',
              _lbResvCellText(r[6]), _lbResvCellText(r[7]), _lbResvCellText(r[8]), _lbResvCellText(r[9]), _lbResvCellText(r[10]),
              _lbResvCellText(r[11]), _lbResvCellText(r[12]), _lbResvCellText(r[13]),
-             (r[14] === '' || r[14] == null) ? '' : (typeof r[14] === 'number' ? r[14] : _lbResvCellText(r[14]))];
+             (r[14] === '' || r[14] == null) ? '' : (typeof r[14] === 'number' ? r[14] : _lbResvCellText(r[14])),
+             (r[15] === '' || r[15] == null) ? '' : (typeof r[15] === 'number' ? r[15] : _lbResvCellText(r[15]))];   // 設計92：session_min
   return out;
 }
 function _lbResvSheetMs(v) {
@@ -6484,7 +6522,7 @@ function _lbResvSheetMs(v) {
   var d = new Date(v); return isNaN(d.getTime()) ? String(v) : d.getTime();
 }
 
-// 台帳（15列）・transfer_credits（6列）・cancel_notes（14列）を1回ずつ読む。読めないシートは null（0件ではない）
+// 台帳（16列・設計92）・transfer_credits（6列）・cancel_notes（14列）を1回ずつ読む。読めないシートは null（0件ではない）
 function _lbResvReadSources() {
   function read(name, cols) {
     var sh = _lbSheet(name);
@@ -6493,7 +6531,7 @@ function _lbResvReadSources() {
     if (last < 2) return [];
     return sh.getRange(2, 1, last - 1, cols).getValues();
   }
-  return { ledger: read(LINE_BOOKING.RESV_SHEET, 15), tc: read(LB_TCREDIT_SHEET, 6), cn: read(LB_CN.SHEET, 14) };
+  return { ledger: read(LINE_BOOKING.RESV_SHEET, 16), tc: read(LB_TCREDIT_SHEET, 6), cn: read(LB_CN.SHEET, 14) };   // 設計92：台帳は16列（session_min）
 }
 
 // 台帳とシート2枚の指紋（設計69 §5「台帳の指紋」・中身は送らない）
@@ -6803,6 +6841,12 @@ function _lbResvDiffCols(raw, d) {
   if (_lbResvCellText(raw[13]) !== String(row[13])) out.push(13);
   var att = (raw[14] === '' || raw[14] == null) ? 1 : Number(raw[14]);
   if (att !== Number(row[14])) out.push(14);
+  //   設計92：16列目（空欄⇔NULL）。逆変換が15要素（古い Worker）なら比べない
+  if (row.length > 15) {
+    var lr = (raw[15] === '' || raw[15] == null) ? '' : String(raw[15]).replace(/^\s+|\s+$/g, '');
+    var ld = (row[15] === '' || row[15] == null) ? '' : String(row[15]);
+    if (lr !== ld) out.push(15);
+  }
   return out;
 }
 //   ★時間の予算（関門② 中）：読み取りの途中で予算を超えたら保存せずに止める（ok を残さない＝安全側・ScriptLock を長く持たない）

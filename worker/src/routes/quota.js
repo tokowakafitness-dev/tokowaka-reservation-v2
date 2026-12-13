@@ -292,6 +292,12 @@ export async function quotaStatus(request, env) {
     try { return json(await trialStatus(env, Date.now())); }
     catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
   }
+  //   ★設計92 ライトコース：会員の枠の選び分けで倒れた回数と母数（light_stat）。日次点検（GAS dailyHealthCheck「ライト」）が読む。数と鍵だけ・名前なし
+  if (u.searchParams.get('light') === '1') {
+    const { readLightStat } = await import('../lib/light-slots.js');
+    try { return json({ ok: true, days: await readLightStat(env, Date.now()) }); }
+    catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
+  }
   //   ★カルテの AI 振り分け（設計39）の前日の記録。日次点検（GAS dailyHealthCheck）が1日1回読む。数だけ・名前なし
   if (u.searchParams.get('karteai') === '1') {
     const { buildKarteAiHealth } = await import('../lib/karte-ai-health.js');

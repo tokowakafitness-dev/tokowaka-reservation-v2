@@ -95,14 +95,15 @@ function notifyWorld() {
   d.ctx._lbNotifyReservation('U' + 'c'.repeat(32), tr, st, en60, 'テスト 太郎', 'line', 'C1', 'R1');
   ok('②-5 体験の印が無い呼び方は −5分', d.sent.every((x) => /13:55/.test(x.text)));
   const core = pluckFn(LB, '_lbReserveCoreImpl');
-  ok('②-6 ★配線：確定は体験の印を「押さえる時間を決めた判定」（_sessMins）から渡す',
-     /_lbNotifyReservation\(custInfo\.lineUserId, trainer, start, end, custInfo\.customerName, channel, custInfo\.customerId, resId, _sessMins !== SETTINGS\.SESSION_MINUTES\)/.test(core));
+  ok('②-6 ★配線（設計92 I-LIGHT4）：確定は体験の印を押さえる長さを決めた同じ答えの kind（_isTrial）から渡す・長さから推し量らない',
+     /_lbNotifyReservation\(custInfo\.lineUserId, trainer, start, end, custInfo\.customerName, channel, custInfo\.customerId, resId, _isTrial\)/.test(core)
+     && /var _isTrial = \(_len\.kind === 'trial'\);/.test(core) && !/_sessMins !== SETTINGS\.SESSION_MINUTES/.test(LB) && !/_chMins !== SETTINGS\.SESSION_MINUTES/.test(LB));
   ok('②-7 _lbNotifyReservation の呼び出しは確定の1か所だけ', (LB.match(/_lbNotifyReservation\(/g) || []).length === 2);
 }
 
 // ================= ③ =================
 console.log('=== ③ 予約変更 ===');
-function changeWorld(ctype) {
+function changeWorld(ctype, made) {
   let lockHeld = false;
   const start = new Date(2026, 11, 8, 18);
   const row = [start, '会員', 'C1', 'U' + 'c'.repeat(32), 'T1', '', 'confirmed', '', 'R1', 'line', ''];
@@ -135,7 +136,10 @@ function changeWorld(ctype) {
     _lbTrainerMaySeeCustomer: () => true, _lbCustOwnerOf: () => 'T1',
     _lbContractTypeOf: () => ctype,
     _lbBuildHome: () => ({ type: 'ticket', remaining: 3, expire: '' }),
-    _lbReserveCore: (ci, body) => { log.core.push({ ci: JSON.parse(JSON.stringify(ci)), body }); return { success: true, reservationId: 'R2', calendarEventId: '', trainerEventId: '' }; },
+    //   設計92：本物の芯と同じく押さえた長さと体験か（kind）を返す。made を渡せば上書き（_chType と食い違う返り値を作る）
+    _lbReserveCore: (ci, body) => { log.core.push({ ci: JSON.parse(JSON.stringify(ci)), body });
+      const tr = String(ci.contractType || '').indexOf('体験') >= 0;
+      return Object.assign({ success: true, reservationId: 'R2', calendarEventId: '', trainerEventId: '', sessionMin: tr ? 90 : 60, isTrial: tr }, made || {}); },
     _lbWpMark: () => {}, _lbWpStart: () => {},
   };
   vm.createContext(ctx);
@@ -155,6 +159,16 @@ function changeWorld(ctype) {
   t.ctx.changeReservationLine('U' + 't'.repeat(32), 'R1', newISO);
   ok('③-4 ★体験の契約は開始＋75分（〜14:15・お客様もトレーナーも・設計92）', t.log.push.filter((x) => /change_/.test(x.kind)).length === 2 && t.log.push.filter((x) => /change_/.test(x.kind)).every((x) => /13:00〜14:15/.test(x.text)), JSON.stringify(t.log.push));
   ok('③-5 体験の契約は新しい予約にも体験のまま渡る', t.log.core[0].ci.contractType === '体験');
+  //   設計92（I-LIGHT4）：通知の終了と体験は芯の返り値（made.sessionMin・made.isTrial）から作る。_chType（今日の契約）から出さない
+  const l = changeWorld('通常', { sessionMin: 30, isTrial: false });
+  l.ctx.changeReservationLine('U' + 't'.repeat(32), 'R1', newISO);
+  ok('③-6 ★設計92：芯が30分で押さえたら通知も 13:00〜13:25（お客様もトレーナーも）', l.log.push.filter((x) => /change_/.test(x.kind)).length === 2 && l.log.push.filter((x) => /change_/.test(x.kind)).every((x) => /13:00〜13:25/.test(x.text)), JSON.stringify(l.log.push));
+  const x = changeWorld('体験', { sessionMin: 30, isTrial: false });
+  x.ctx.changeReservationLine('U' + 't'.repeat(32), 'R1', newISO);
+  ok('③-7 ★設計92：今日の契約が体験でも、芯が体験でない30分を返したら 13:25（_chType から長さ・体験を出さない）', x.log.push.filter((y) => /change_/.test(y.kind)).every((y) => /13:00〜13:25/.test(y.text)) && x.log.push.filter((y) => /change_/.test(y.kind)).length === 2, JSON.stringify(x.log.push));
+  const y2 = changeWorld('通常', { sessionMin: 90, isTrial: true });
+  y2.ctx.changeReservationLine('U' + 't'.repeat(32), 'R1', newISO);
+  ok('③-8 ★設計92：今日の契約が通常でも、芯が体験を返したら体験の 14:15', y2.log.push.filter((y) => /change_/.test(y.kind)).every((y) => /13:00〜14:15/.test(y.text)), JSON.stringify(y2.log.push));
 }
 
 // ================= ④ =================
@@ -216,7 +230,7 @@ console.log('=== ⑤ スタッフグループの体験予約の通知 ===');
 console.log('=== ⑥ 押さえる時間は変えない ===');
 {
   const core = pluckFn(LB, '_lbReserveCoreImpl');
-  ok('⑥-1 押さえる終了は SESSION_MINUTES／TRIAL_SESSION_MINUTES のまま', /var end = new Date\(start\.getTime\(\) \+ _sessMins \* 60000\);/.test(core) && /var _sessMins = [^;]*TRIAL_SESSION_MINUTES \|\| SETTINGS\.SESSION_MINUTES\) : SETTINGS\.SESSION_MINUTES;/.test(core));
+  ok('⑥-1 押さえる終了は長さを決める関数の答え（設計92・off は SESSION_MINUTES／TRIAL_SESSION_MINUTES のまま）', /var end = new Date\(start\.getTime\(\) \+ _sessMins \* 60000\);/.test(core) && /var _sessMins = _len\.min;/.test(core) && /TRIAL_SESSION_MINUTES \|\| SETTINGS\.SESSION_MINUTES, kind: 'trial' \} : \{ min: SETTINGS\.SESSION_MINUTES, kind: 'standard' \}/.test(core));
   ok('⑥-2 カレンダーの予定は start, end（表示の終了ではない）', /calB1\.createEvent\(capTitle, start, end,/.test(core) && /createEvent\(_testPfx \+ '✅ ' [^\n]*start, end,/.test(core));
   ok('⑥-3 _lbShownEndMs は定義＋表示の3か所だけ（確定・変更・リマインド）・体験のスタッフ通知（コード.js）では使わない', (LB.match(/_lbShownEndMs\(/g) || []).length === 4 && (CODE.match(/_lbShownEndMs\(/g) || []).length === 0);
   ok('⑥-4 SESSION_MINUTES は60・TRIAL は90のまま', /SESSION_MINUTES:\s+60,/.test(CODE) && /TRIAL_SESSION_MINUTES: 90,/.test(CODE));

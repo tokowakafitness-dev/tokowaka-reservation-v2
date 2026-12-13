@@ -8,6 +8,7 @@
 //   ★手で書いた備考は写さない（機械の文の形に合わなければ '?other'）。
 
 import { overlaps } from './calclass.js';
+import { _lbResvLenOf } from '../light-len.js';   // 設計92：台帳の16列目の読み方（GAS と同じ写し）
 
 // 12/1 00:00 JST。これより前の行は過去の記録として重なりを数えない（設計69 §3-1）。定数は二度と動かさない
 export const OVERLAP_FROM_MS = 1796050800000;
@@ -52,7 +53,8 @@ export async function ledgerRowId(cells) {
 
 /**
  * 台帳の1行 → bookings の行。
- *   cells：15列（col0 は GAS が _lbParseResvDate で直したミリ秒・col10 は文字）
+ *   cells：15列か16列（col0 は GAS が _lbParseResvDate で直したミリ秒・col10 は文字・col15＝session_min・設計92）
+ *     ★15要素の行（古い GAS から来た）は16列目が空欄と同じ＝今と同じ長さ
  *   ctx：{ nowMs, sessionMin, trialMin, runId, at }
  *   返り値：{ ok: true, b } ／ { ok: false, code, rid }
  */
@@ -67,7 +69,17 @@ export async function ledgerToBooking(cells, ctx) {
   const ch = String(c[9] == null ? '' : c[9]);
   const trial = bt.indexOf('体験') >= 0;
   const kind = trial ? 'trial' : (ch === 'transfer' ? 'transfer' : 'normal');
-  const end = start + (trial ? ctx.trialMin : ctx.sessionMin) * 60000;
+  //   設計92：長さは台帳の16列目（_lbResvLenOf）。空欄は今と同じ（体験＝ctx.trialMin・他＝ctx.sessionMin）、30/60/90 以外は書かない
+  const raw15 = c.length > 15 ? c[15] : '';
+  const blank15 = raw15 === '' || raw15 == null || String(raw15).trim() === '';
+  let sessionMinCol = null, lenMin;
+  if (blank15) lenMin = trial ? ctx.trialMin : ctx.sessionMin;
+  else {
+    const L = _lbResvLenOf(c);
+    if (L === null) return { ok: false, code: 'bad_duration', rid };
+    lenMin = L; sessionMinCol = L;
+  }
+  const end = start + lenMin * 60000;
   const attRaw = c[14];
   const att = (attRaw === '' || attRaw == null) ? 1 : Number(attRaw);
   if (att !== 1 && att !== 2) return { ok: false, code: 'bad_attendee', rid };
@@ -102,6 +114,7 @@ export async function ledgerToBooking(cells, ctx) {
     trainer_id: occT ? tid : '',
     start_at: start,
     end_at: end,
+    session_min: sessionMinCol,
     kind,
     book_type: bt,
     attendee_count: att,
@@ -146,7 +159,7 @@ export async function calendarToBooking(item, ctx) {
   if (!tid) return { ok: false, code: 'no_trainer_future', rid };
   return { ok: true, b: {
     reservation_id: rid, session_id: null, alloc_key: rid, customer_id: null, guest_name: null,
-    trainer_id: tid, start_at: o.startAt, end_at: o.endAt, kind, book_type: '', attendee_count: 1,
+    trainer_id: tid, start_at: o.startAt, end_at: o.endAt, session_min: null, kind, book_type: '', attendee_count: 1,
     status: 'booked', occupies_facility: 1, occupies_trainer: 1, consumes_quota: 0,
     payment_status: 'unknown', legacy_derived: 1, channel: kind, payment_flag: '', note_suffix: '', changed_to: null,
     recorded_at_raw: '', b1_event_id: trim(o.b1EventId) || null, trainer_event_id: trim(o.trainerEventId) || null,
@@ -226,7 +239,7 @@ export function findFutureOverlaps(cand, existing) {
 
 // bookings の列（INSERT の並び）。順変換が作る物の鍵と同じ
 export const BOOKING_COLS = ['reservation_id', 'session_id', 'alloc_key', 'customer_id', 'guest_name', 'trainer_id',
-  'start_at', 'end_at', 'kind', 'book_type', 'attendee_count', 'status', 'occupies_facility', 'occupies_trainer',
+  'start_at', 'end_at', 'session_min', 'kind', 'book_type', 'attendee_count', 'status', 'occupies_facility', 'occupies_trainer',
   'consumes_quota', 'payment_status', 'legacy_derived', 'channel', 'payment_flag', 'note_suffix', 'changed_to',
   'recorded_at_raw', 'b1_event_id', 'trainer_event_id', 'source_calendar_id', 'external_event_id', 'origin',
   'import_run', 'created_at', 'updated_at', 'write_token'];

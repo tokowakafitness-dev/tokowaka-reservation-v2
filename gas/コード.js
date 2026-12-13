@@ -231,6 +231,17 @@ function buildAndCacheSlots() {
   var byT = {};
   for (var i = 0; i < slots.length; i++) { var t = String(slots[i].trainerId || ''); if (!t) continue; if (!byT[t]) byT[t] = []; byT[t].push(slots[i]); }
   var allTids = CALENDAR_IDS.TRAINERS.map(function (tt) { return String(tt.id); });
+  //   設計92：30分の組もトレーナー別に置く（slots30 が無い＝off なら鍵を消す＝古い30分の組を残さない）
+  var byT30 = null;
+  if (slots.slots30) { byT30 = {}; for (var i3 = 0; i3 < slots.slots30.length; i3++) { var t3 = String(slots.slots30[i3].trainerId || ''); if (!t3) continue; (byT30[t3] = byT30[t3] || []).push(slots.slots30[i3]); } }
+  for (var a3 = 0; a3 < allTids.length; a3++) {
+    var key3 = SETTINGS.CACHE_KEY + '_t30_' + allTids[a3];
+    try {
+      if (!byT30) { cache.remove(key3); continue; }
+      var tj3 = JSON.stringify(byT30[allTids[a3]] || []);
+      if (tj3.length < 95000) cache.put(key3, tj3, SETTINGS.CACHE_SECONDS); else cache.remove(key3);
+    } catch (e3) { try { cache.remove(key3); } catch (e4) {} }
+  }
   for (var a = 0; a < allTids.length; a++) {
     var tid = allTids[a], key = SETTINGS.CACHE_KEY + '_t_' + tid, arr = byT[tid] || [];
     try {
@@ -263,6 +274,7 @@ function warmupCache() {
     try { _lbNotifyDeferDrain('WARM', LB_NOTIFY_DEFER.BUDGET_MS, LB_NOTIFY_DEFER.WARM_MIN_AGE_MS); } catch (eNd) {}
     //   ★空き枠のお知らせ（設計37 改訂5）。新しいトリガーは作らずここに相乗り。LB_VACANCY_MODE が list/on のときだけ動く。例外を外へ出さない
     try { lbVacancyTick(_wcStart); } catch (eVac) { Logger.log('空き枠のお知らせで例外: ' + String((eVac && eVac.name) || 'Error')); }
+    try { if (typeof _lbLightStatFlush === 'function') _lbLightStatFlush(); } catch (eLs) {}   // 設計92：お知らせ・枠の数（resv:vacancy:*・slots:*）を書く
     //   ★トレーナーの数値（設計84）：billing の2枚のシートを読んで Worker へ。送り元が未登録なら何もしない。開始から3分を過ぎたら見送る。例外を外へ出さない
     try { _lbNumbersForward_(_wcStart); } catch (eNum) { Logger.log('数値の送信で例外: ' + String((eNum && eNum.name) || 'Error')); }
     //   ★設計90：招待の仮押さえの期限切れの掃除・直し中の直し。スイッチが off でも動く（I-TRI4）。開始から3分を過ぎたら見送る。例外を外へ出さない
@@ -445,6 +457,11 @@ function buildAvailableSlots(excludeStartMs, nowMsOpt) {
   //   各ブロックの端から60分刻みで枠を出す。既存予約(任意時刻)に自然に噛み合い、無駄は各ブロック端の最小値に限定。
   var ownerWin = _lbOwnerSlotWindow();   // 中野(hidden)の固定客向け枠を曜日×時間帯に絞る（未設定＝制限なし）
   var _surCount = _consecOn ? _lbConsecSurCount(CALENDAR_IDS.TRAINERS) : null;
+  //   ★設計92：ライトのスイッチが誰かに効くときだけ、同じ空きブロックから30分の組も作る（カレンダーの読み取りは増えない）。
+  //     30分の組は返す配列の別の項目 slots30 にだけ置き、60分の配列には混ぜない（I-LIGHT1）。off なら作らない＝今と同じ
+  var _light = (typeof _lbLightAny === 'function') && _lbLightAny();
+  var sessionMs30 = 30 * 60000;
+  var allSlots30 = _light ? [] : null;
   for (var ti = 0; ti < CALENDAR_IDS.TRAINERS.length; ti++) {
     var trainer = CALENDAR_IDS.TRAINERS[ti];
     var shifts  = trainerShifts[trainer.id] || [];
@@ -452,6 +469,7 @@ function buildAvailableSlots(excludeStartMs, nowMsOpt) {
     var f1mine  = ((f1busy.trainerBusy || {})[trainer.id] || []).map(function(iv){ return { start: iv.start, end: iv.end }; });
     var busy    = (trainerReserved[trainer.id] || []).concat(eventsB1).concat(f1mine).concat(f1BlockAll);   // 1FオンラインでそのトレーナーをブロックしB1二重予約を防ぐ（Codex#1）
     var tSlots  = [];          // このトレーナーの枠（off のときはそのまま allSlots へ。順番も今と同じ）
+    var tSlots30 = [];         // 設計92：30分の組（_light のときだけ）
     var tBlocks = [];          // 空きブロック（on の追加の枠が収まるかを見る）
     for (var si = 0; si < shifts.length; si++) {
       var shiftEndMs = shifts[si].end.getTime();   // 退勤時刻。体験90分がここを超えるのは許す（下の trialOk）
@@ -467,6 +485,14 @@ function buildAvailableSlots(excludeStartMs, nowMsOpt) {
           var _sl = _lbMakeSlot(trainer, cur, blockEnd, shiftEndMs, sessionMs, trialMs, nowMs, ownerWin, tz);
           if (_sl) tSlots.push(_sl);
         }
+        //   設計92：30分の組も60分と同じ吸着（端から30分刻み・残りが2枠（60分）を切ったら15分刻み・オーナー確定）
+        if (_light) {
+          for (var cur3 = blk.start.getTime(); cur3 + sessionMs30 <= blockEnd;
+               cur3 += ((blockEnd - cur3) >= 2 * sessionMs30 ? sessionMs30 : pickStep)) {
+            var _sl3 = _lbMakeSlot(trainer, cur3, blockEnd, shiftEndMs, sessionMs30, trialMs, nowMs, ownerWin, tz);
+            if (_sl3) tSlots30.push(_sl3);
+          }
+        }
       }
     }
     //   ★連続ルール（on のときだけ・設計18 §3-3）。
@@ -475,7 +501,13 @@ function buildAvailableSlots(excludeStartMs, nowMsOpt) {
     if (_consecOn) _lbApplyConsecToSlots(tSlots, tBlocks, trainer, trainerEvTitled[trainer.id] || [], b1Titled, _surCount,
                                          excludeStartMs, sessionMs, trialMs, nowMs, ownerWin, tz);
     for (var _k = 0; _k < tSlots.length; _k++) allSlots.push(tSlots[_k]);
+    if (_light) {
+      if (_consecOn) _lbApplyConsecToSlots(tSlots30, tBlocks, trainer, trainerEvTitled[trainer.id] || [], b1Titled, _surCount,
+                                           excludeStartMs, sessionMs30, trialMs, nowMs, ownerWin, tz);
+      for (var _k3 = 0; _k3 < tSlots30.length; _k3++) allSlots30.push(tSlots30[_k3]);
+    }
   }
+  if (_light) allSlots.slots30 = allSlots30;   // 配列の別の項目（JSON にすると落ちる＝60分の読み手には見えない）
   _wlap('吸着枠計算');
   // 体験に出せる枠（90分確保できる枠）の割合をログに残す＝シフト終端や既存予約で体験枠が細っていないか監視する
   var _trialNg = 0;
