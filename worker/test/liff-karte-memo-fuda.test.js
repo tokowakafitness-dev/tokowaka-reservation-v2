@@ -201,6 +201,13 @@ async function editChip(w, c, v) {
 }
 const memoAdds = (sent) => sent.filter((b) => b.action === 'k_addNote');
 
+const ADRAFT0 = () => ({ v: 2, effort: 'medium', summary: [], exercises: [{ name: 'スクワット', heard: 'スクワット', note: '', sets: [{ status: 'match', w: 40, r: 10, bw: false, evidence: 'スクワット40キロ10回', unsure: '', note: '' }] }],
+  condition: [], caution: [], coaching: ['呼吸を止めない'], hearing: [], next_actions: [], member_message: 'よく頑張りました', member_todo: [], unclear: [] });
+async function viaAi20(w) {
+  R(w).querySelector('button.k-impgo').click(); await settle();
+  const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = '架空の文字起こし'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  btn(R(w), 'AIで振り分ける').click(); await nav(); await nav();
+}
 // ---- F1 読み取る：カードを挟まず記録の画面に札（推奨の場所） ----
 {
   const { w } = boot({ sessions: [], hv: true });
@@ -246,6 +253,18 @@ const memoAdds = (sent) => sent.filter((b) => b.action === 'k_addNote');
   ok('F3-3 ★空で確定すると消える', !('note' in draftOf(w).items[0].sets[1]) && !chip(w, '軽く補助'));
   await editChip(w, chip(w, 'ゆっくり3秒で下ろす'), '膝が痛いと言う');
   ok('F3-4 ★書き換えて体のことの言葉になったら注意することへ移る（セットに残さない）', !draftOf(w).items[0].sets[0].note && binTexts(w, 'health').includes('膝が痛いと言う') && !w.localStorage.getItem(DKEY).includes('膝が痛い'));
+}
+// ---- F4 関門② 重大1：書き換え中に（blur が来ないまま）保存を押しても、健康の言葉は社内メモ・お客様の箱に残らない ----
+for (const k of ['memo', 'member']) {
+  const { w, sent } = boot({ sessions: [], hv: true, ai: true, draft: ADRAFT0() });
+  await openRecord(w);
+  await viaAi20(w);
+  const c = k === 'memo' ? chip(w, '呼吸を止めない') : chip(w, 'よく頑張りました');
+  c.click(); await settle(); await wait(5);
+  const i = R(w).querySelector('input.k-fuin'); i.value = '腰が痛いと話した';   // Enter も blur も来ない
+  btn(R(w), '保存する').click(); await nav();
+  const a = lastAdd(sent), mn = memoAdds(sent).pop();
+  ok('F4-' + k + ' ★書き換え中の健康の言葉は保存されない（社内メモ・お客様へ・端末）・注意することへ移り確認で数える（黙って捨てない）', !JSON.stringify(a || {}).includes('腰が痛い') && !(mn && /腰が痛い/.test(mn.body)) && !String(w.localStorage.getItem(DKEY) || '').includes('腰が痛い') && w.confirms.some((m) => /「注意すること」の札 1 枚/.test(m)), JSON.stringify([a && a.member, mn && mn.body, w.confirms]));
 }
 // ---- F5 健康の札は注意すること・捨てるにしか置けない ----
 {
@@ -387,6 +406,36 @@ for (const [label, o] of [['ページ', { hv: false }], ['iPad 1枚', { hv: true
   if (!o.hv) { w.history.back(); await nav(); }
   btn(R(w), '保存する').click(); await nav();
   ok('F13-3 ' + label + '：保存できる・例外なし', !!lastAdd(sent) && !errs.length, errs.join('|'));
+}
+// ---- F15 関門② 中2：設計103 の決まりを札の形（本番の既定）でも ----
+{
+  //   ✎ を開くと札が文の欄に戻り、確かめた（noteOk:true）・開かない札は noteOk:false
+  const { w, sent } = boot({ sessions: [], hv: true, ai: true, draft: ADRAFT() });
+  await openRecord(w);
+  await viaAi2(w);
+  const pen = R(w).querySelector('button.k-setpen');
+  ok('F15-1 セットの ✎ に未確認の点', !!pen && pen.classList.contains('k-nq'));
+  pen.click(); await settle();
+  ok('F15-2 ★✎ を開くと札が文の欄に戻り未確認が外れる', R(w).querySelector('input[data-memo="0:0"]').value === '最後きつそう' && !draftOf(w).items[0].sets[0].fr && !draftOf(w).items[0].sets[0].nq);
+  btn(R(w), '保存する').click(); await nav();
+  const a = lastAdd(sent);
+  ok('F15-3 ★開いたセットは noteOk:true・開いていない種目の札は noteOk:false・noteMember:true', !!a && setOf(a, 'スクワット').noteOk === true && itOf(a, 'スクワット').noteOk === false && a.noteMember === true, a && JSON.stringify(a));
+}
+{
+  //   古い Worker（noteOk の印なし）：未確認の札があれば noteMember を落とす
+  const { w, sent } = boot({ sessions: [], hv: true, ai: true, draft: ADRAFT(), nok: false });
+  await openRecord(w);
+  await viaAi2(w);
+  btn(R(w), '保存する').click(); await nav();
+  const a = lastAdd(sent);
+  ok('F15-4 ★古い Worker：未確認の札があれば noteMember なし・noteOk の鍵なし', !!a && !('noteMember' in a) && !('noteOk' in setOf(a, 'スクワット')), a && JSON.stringify(a));
+}
+{
+  //   お客様に見えますを出していない（setNoteMember 偽）：セット・種目の札に点を出さない
+  const { w } = boot({ sessions: [], hv: true, ai: true, draft: ADRAFT(), snm: false });
+  await openRecord(w);
+  await viaAi2(w);
+  ok('F15-5 setNoteMember 偽ならセット・種目の札に点なし（お客様の箱は点あり）', !chip(w, '最後きつそう').classList.contains('k-nq') && chip(w, '毎日ストレッチ2分').classList.contains('k-nq'));
 }
 // ---- F14 MEMO_FUDA=off は今のカード（戻し方の1行） ----
 {

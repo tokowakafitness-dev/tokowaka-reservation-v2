@@ -2642,7 +2642,7 @@
         var k = localStorage.key(i);
         if (k && (k.indexOf(TR_DRAFT_PREFIX) === 0 || k.indexOf(TR_EDIT_PREFIX) === 0)) { var v = lsGet(k); if (!v || Date.now() - Number(v.at || 0) > TR_DRAFT_TTL) dead.push(k); }
       }
-      dead.forEach(function (k) { if (k.indexOf(TR_EDIT_PREFIX) === 0) edStore(k, null, 'purge'); else lsDel(k); });   // 直す下書きは通知つき（開いている画面が気づく）
+      dead.forEach(function (k) { if (k.indexOf(TR_EDIT_PREFIX) === 0) edStore(k, null, 'purge'); else { lsDel(k); delete fudaMem[k]; } });   // 設計104：期限切れの下書きのメモリの札も   // 直す下書きは通知つき（開いている画面が気づく）
     } catch (e) {}
     purgeAiReviews();   // 設計51
   }
@@ -7190,6 +7190,7 @@
     //     ★札は今日の記録の画面だけ（直す画面には取り込みが無い）。注意すること・捨てるはメモリだけ（FM）
     //     ★指の順番（設計104 §8）：札は button＝画面全体の戻る進む・並べ替えは始めない／札と置き場は左へ滑らせて消すを始めない（swSkipEx）
     var FM = (EDIT || !MEMO_FUDA) ? { health: [], drop: [] } : fudaMemOf(draftKey);
+    if (!restored) { FM.health = []; FM.drop = []; }   // 関門② 軽3：下書きが無い（期限切れ・保存・破棄の後）なら前のメモリの札も捨てる
     var fd = null, fEdit = null, fudaLastDrag = 0;
     function binArr(k) {
       if (k === 'health' || k === 'drop') return FM[k];
@@ -7292,7 +7293,11 @@
       var v = String(e.inp.value).trim(); fEdit = null;
       var idx = e.arr.indexOf(e.c); if (idx < 0) return;
       if (!v) e.arr.splice(idx, 1);
-      else if (v !== e.c.t && fudaAllowed(e.c, e.z, v) && !MEMO_HEALTH.test(v)) { e.c.t = v; delete e.c.nq; }
+      else if (v !== e.c.t && MEMO_HEALTH.test(v)) {   // 関門② 重大1：健康の言葉になったら、どの箱にも残さず注意すること（メモリだけ）へ
+        if (e.z.k === 'b' && (e.z.bin === 'health' || e.z.bin === 'drop')) { e.c.t = v; e.c.h = 1; delete e.c.nq; }
+        else { e.arr.splice(idx, 1); e.c.t = v; e.c.h = 1; delete e.c.nq; FM.health.push(e.c); moveMsg = '体のことの言葉があるため「注意すること」へ移しました'; }
+      }
+      else if (v !== e.c.t && fudaAllowed(e.c, e.z, v)) { e.c.t = v; delete e.c.nq; delete e.c.h; }
       var ow = fudaOwner(e.z); if (ow) frSync(ow);
       save();
     }
