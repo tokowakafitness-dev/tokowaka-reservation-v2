@@ -1,7 +1,7 @@
 # TOKOWAKA 予約・契約 API
 #   デプロイは GitHub Actions が行う（ローカルの wrangler login はしない方針・memory.md 参照）。
 name = "tokowaka-api"
-main = "src/index.js"
+main = "src/main.js"   # ★2026-12-11 入口を main.js に（index.js の fetch・scheduled をそのまま渡し、RPC の MgmtExport を足す）
 compatibility_date = "2026-09-01"
 workers_dev = true
 
@@ -214,6 +214,13 @@ LINE_BODY_WORKER_ONLY = "d85d2d0c22b65ca9f321a48a179a604e083b1ec4fdf10ad497d6be8
 #     戻すときはこの行を消して push（段A に戻る）。急ぐときは LINE Developers の URL を GAS へ（§14）
 #   2026-12-01 オーナー決定：体重の記録を会員に公開（Cloudflare の経路で・決定0230）
 LINE_BODY_WORKER_SCOPE = "members"
+
+# ---- 経営ダッシュボードの集計の口（会社の設計 mgmt-dashboard §3-2・決定0291・2026-12-11）-------------
+#   MGMT_EXPORT = "on" … RPC（MgmtExport.exportCounts）と GET /mgmt/export が件数を返す
+#   書かない（既定）   … RPC は {ok:false, reason:'off'}・HTTP は 403 denied（D1 に触れない）
+#   ★厳密に "on" のときだけ。鍵は Worker の Secret MGMT_EXPORT_KEY（オーナーが登録・ここに書かない）。鍵が無ければ unavailable／403
+#   ★on にするのは単独の PR（関門②・staging で fetch・scheduled・RPC を確かめた後）
+# MGMT_EXPORT = "on"
 
 # 5分ごとの見回り（設計72 §7-4）：止まった受付の数え・掃除・オーナーへの警報
 [triggers]
