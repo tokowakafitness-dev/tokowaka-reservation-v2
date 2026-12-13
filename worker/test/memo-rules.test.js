@@ -200,7 +200,10 @@ const CHECKS = {
   M12: () => one('デッドリフト\n40×10 ベルトあり').props.some((p) => p.k === 'setnote' && p.t === 'ベルトあり' && p.at === '40×10'),
   M13: () => { const r = run('スクワット\n50×10\n▽ ・外食は弁当で\n80×10', false); return r.items[0].sets.length === 1 && r.pending.filter((p) => p.propose === 'memo').map((p) => p.text).join('|') === '外食は弁当で|80×10'; },
   M14: () => one('シーテッドロウ\n30×20 35×20').ex['シーテッドロウ'].join(' ') === '30×20 35×20',
-  M15: () => { const r = run('股関節モビリティ', false); return r.items.length === 0 && r.pending.length === 1 && r.pending[0].kind === 'name' && r.pending[0].parsed.sets.length === 0; },
+  //   設計104 改訂1：数字の無い行の cond の言葉＝コンディショニング・元の言葉は種目のメモの提案。一覧の種目名を含む行（シットアップ）・健康の言葉は当てない
+  M15: () => { const a = flat(run('股関節モビリティ', false)), b = flat(run('ポールでアップ', false)), c = run('シットアップ', false), d = flat(run('ストレッチ 膝が痛い', false));
+    return a.names.includes('コンディショニング') && a.props.some((p) => p.k === 'exnote' && p.t === '股関節モビリティ') && b.props.some((p) => p.k === 'exnote' && p.t === 'ポールでアップ')
+      && c.items[0].exercise === 'シットアップ' && !d.props.some((p) => p.k === 'exnote' && /膝/.test(p.t)); },
   N1: () => { const a = run('12/7(月)2回目\nスクワット\n50×10', false), b = flat(run('11/30(月)8:00〜\nスクワット\n50×10', false));
     return a.date === '2026-12-07' && flat(a).props.some((p) => p.k === 'memo' && p.t === '2回目') && flat(a).ex['スクワット'][0] === '50×10' && b.props.some((p) => p.k === 'memo' && p.t === '8:00〜'); },
   N2: () => { const a = flat(run('12/5(土)19:30〜 ジムを移る話\nスクワット\n50×10', false)), b = flat(run('12/5(土)\n温泉入る 買い物\nスクワット\n50×10', false)), c = flat(run('スクワット\n50×10\n温泉入る 買い物', false));

@@ -94,6 +94,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off';   // 設計104 改訂1：この検査は確認の画面（札を使わない形）を守る（札の形は liff-karte-memo-fuda.test.js）
   w.__KARTE_TR_LAYOUT = 'pages'; w.eval(o.src || SRC);
   return { w, sent };
 }

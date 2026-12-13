@@ -91,6 +91,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off';   // 設計104 改訂1：この検査は確認の画面（札を使わない形）を守る（札の形は liff-karte-memo-fuda.test.js）
   w.__KARTE_TR_LAYOUT = 'pages'; w.eval(o.src || SRC);
   return { w, sent };
 }
@@ -209,7 +210,7 @@ const one = (name, st = 'match') => ({ name, heard: name, note: '', sets: [{ sta
   const FORBID = ['ベンチ', 'フライ', '腹筋', 'ケトルベル', 'バイク', '背筋', '内転', '外転', 'リアデルト', 'プレス', 'カール', 'ロウ', 'ロー', 'レイズ', 'スクワット', 'ランジ', 'マシン', 'ダンベル', 'バーベル', 'ケーブル', 'エクステンション', 'プルダウン', 'プレスダウン', 'インクラインダンベル', 'ブルガリアン', 'ルーマニアン', 'ゴブレット', 'スティッフレッグ', 'ストレートアーム', 'ストレッチ', '筋トレ', '有酸素'];
   const PII = /様|さん|氏|くん|君|ちゃん|回目|初回|体験/;
   const HEALTH = /痛|痺|しびれ|怪我|ケガ|けが|診断|薬|手術|違和感|腫|骨折|捻|ヘルニア|病院|通院|体調|血圧|めまい|熱|妊娠|アレルギー|生理|持病|リハビリ|吐き気|頭痛|不調|医師|医者|治療|炎症|つった|つる/;
-  ok('N6 ★表は85種目・今の12種目の名前が1字も変わらず全部ある', TB.length === 85 && OLD12.every((n) => names.includes(n)));
+  ok('N6 ★表は87種目（設計104 改訂1：コンディショニング・ワイドスクワットを足した）・今の12種目の名前が1字も変わらず全部ある', TB.length === 87 && OLD12.every((n) => names.includes(n)));
   ok('N6 ★正式名・別名は重ならない（正式名どうし・別名どうし・正式名と別名）', new Set(names).size === names.length && new Set(aliases).size === aliases.length && !aliases.some((a) => names.includes(a)));
   ok('N10 ★表の別名に広い語（禁止リスト）が無い', !aliases.some((a) => FORBID.includes(a)), aliases.filter((a) => FORBID.includes(a)).join(','));
   ok('N10 広い語はもしかしての候補止まり（EX_HINTS の行き先は表の正式名・別名と重ならない）', Object.keys(T.EX_HINTS).every((h) => !aliases.includes(h) && !names.includes(h) && T.EX_HINTS[h].every((c) => names.includes(c))));
