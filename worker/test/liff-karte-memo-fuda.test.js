@@ -327,6 +327,7 @@ for (const [label, dr, chk] of [
   ['根拠なしの数字', ADRAFT({ exercises: [{ name: 'スクワット', heard: 'スクワット', note: '', sets: [{ status: 'nobasis', w: 40, r: 10, bw: false, evidence: '', unsure: '', note: '' }] }] }), (d) => d.items[0].nn === 1],
   ['一覧に無い名前', ADRAFT({ exercises: [{ name: 'カエルスクワット', heard: 'カエル', note: '', sets: [{ status: 'match', w: 0, r: 10, bw: true, evidence: 'カエル10回', unsure: '', note: '' }] }] }), (d) => d.items[0].exercise === 'カエルスクワット' && d.items[0].nn === 1 && !d.items[0].regPart],
   ['種目名に体のこと', ADRAFT({ exercises: [{ name: '腰痛体操', heard: '腰痛体操', note: '', sets: [] }] }), (d, w) => !d.items.length && binTexts(w, 'health').includes('腰痛体操')],
+  ['関門②：捨てるの札だけ（名前の無い種目）', ADRAFT({ summary: [], coaching: [], caution: [], member_message: '', member_todo: [], exercises: [{ name: '', heard: '', note: '聞き取れない部分', sets: [] }] }), (d, w) => !d.items.length && binTexts(w, 'drop').includes('聞き取れない部分')],
   ['モビリティ（数字なし）', ADRAFT({ exercises: [{ name: '胸椎モビリティ', heard: '胸椎モビリティ', note: '', sets: [] }] }), (d) => d.items[0].exercise === 'コンディショニング' && !d.items[0].nn && d.items[0].note === '胸椎モビリティ'],
 ]) {
   const { w } = boot({ sessions: [], hv: true, ai: true, draft: dr });
@@ -386,6 +387,8 @@ const OWNER_MEMO = '12/13(土)\n胸椎モビリティ\nベアクロール\n15×2
   blk('ワイドスタンススクワット').querySelector('button.k-nmtap').click(); await settle();
   const i3 = R(w).querySelector('input.k-nmin'); i3.value = '膝痛対策'; i3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
   ok('F16-5 ★体のことの言葉は種目名にしない（知らせて元のまま）', !itemOf(w, '膝痛対策') && w.alerts.some((m) => /体のこと/.test(m)));
+  i3.value = '見本様'; i3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+  ok('F16-5b ★関門②：名前らしい印は種目名にしない（知らせて元のまま）', !itemOf(w, '見本様') && w.alerts.some((m) => /名前らしい/.test(m)));
   i3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
   const n0 = draftOf(w).items.length;
   await swipeLeft(w, blk('スクワット').querySelector('.k-hvname'), settle);

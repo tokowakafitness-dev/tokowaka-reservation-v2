@@ -5709,7 +5709,7 @@
     function rvDirectPlace() {
       if (!MEMO_FUDA || !rv) return false;   // 設計104 改訂1（2026-12-13 オーナー決定）：確認の画面は出さない（確かめることは記録の画面の橙の点と保存の時の確認で）
       var b; try { b = rvToChips(rv, aiScope(), isAuto, false); } catch (e) { return false; }
-      if (!b.items.length && !b.memos.length && !b.members.length && !b.todos.length && !b.healths.length) return false;
+      if (!b.items.length && !b.memos.length && !b.members.length && !b.todos.length && !b.healths.length && !(b.drops || []).length) return false;   // 関門②：捨てるの札だけでも記録の画面へ（確認の画面に戻さない）
       pendingB = b; place(); return true;
     }
     function placeReview() {
@@ -5717,7 +5717,7 @@
       err = ''; errSticky = false;
       try { b = reviewBuild(rv, aiScope(), isAuto); } catch (e) { err = 'この内容では入れられません。下の理由を直してください。'; draw(); return; }   // ★下書きは変えない
       if (MEMO_FUDA) { try { b = rvToChips(rv, aiScope(), isAuto, rv.member.on === true); } catch (e) { err = 'この内容では入れられません。下の理由を直してください。'; draw(); return; } }   // 設計104：確認の画面から入れても札に（お客様の欄はオンにしたときだけ確かめた札）
-      if (!b.items.length && !b.memos.length && !b.members.length && !b.todos.length) { err = '入れる項目がありません。'; draw(); return; }
+      if (!b.items.length && !b.memos.length && !b.members.length && !b.todos.length && !(b.healths || []).length && !(b.drops || []).length) { err = '入れる項目がありません。'; draw(); return; }
       pendingB = b;
       place();
     }
@@ -7527,13 +7527,14 @@
       EXERCISES.concat(Object.keys(exMaster)).forEach(function (x) { if (x && !seen[x]) { seen[x] = 1; all.push(x); } });
       var kx = function (x) { return memoKey(x) || x; };
       return all.filter(function (x) { return kx(x).indexOf(k) === 0; }).concat(all.filter(function (x) { return kx(x).indexOf(k) > 0; }))
-        .filter(function (x) { return x !== cur0; }).slice(0, 6);
+        .filter(function (x) { return x !== cur0 && !MEMO_PII_WEAK.test(x); }).slice(0, 6);
     }
     function nmDone(it, v) {
       if (nmEdit !== it) return;
       var n = exName(v);
       if (n && n.length > EX_NAME_MAX) { window.alert('種目名は' + EX_NAME_MAX + '字までです。'); return; }
       if (n && MEMO_HEALTH.test(n)) { window.alert('体のことの言葉は種目名にできません（「注意すること」の画面で入れてください）。'); return; }
+      if (n && MEMO_PII_WEAK.test(n)) { window.alert('お客様の名前らしい言葉（様・さん・回目など）は種目名にできません。'); return; }   // 関門②：名前らしい印の名前を確かめた種目として送らない
       nmEdit = null; nmVal = null;
       if (n && D.items.indexOf(it) >= 0) {
         if (n !== it.exercise) { it.exercise = n; delete it.regPart; delete it.regReq; delete it.regPend; }
