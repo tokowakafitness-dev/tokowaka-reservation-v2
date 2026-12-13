@@ -1,4 +1,5 @@
 // 数字の無い種目（実施のみ）のメモ（設計67）：本番の liff/karte.js を jsdom で動かし、入口から通して値で確かめる・2026-11-26
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-doneonly-note.test.js
 //   ★守ること：AI の下書き・読み取る・手で入れる記録の画面・直す画面・日別の記録で、数字の無い種目のメモはその種目に付く（社内メモに「種目名：」で回さない）
 //     ・exNote が無い（古い Worker・切替が閉じている）なら今どおり社内メモ（捨てない）・メモの欄を出さない
@@ -92,7 +93,7 @@ function boot(o = {}) {
     if (body.action === 'k_training' && r && r.success && c.exNote !== undefined) r.exNote = c.exNote;   // 設計67
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

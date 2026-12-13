@@ -370,11 +370,13 @@ async function readTraining(env, db, cid) {
         }
         const ss = byOrd[x.ord] || [];
         if (ss.length) {
-          items.push({ exercise: String(x.exercise), sets: ss.map((s) => {
+          const it = { exercise: String(x.exercise), sets: ss.map((s) => {
             const o = setOut(s);
             refs.push({ sid: se.session_id, ord: x.ord, setNo: numOrNull(s.set_no), obj: o });
             return o;
-          }) });
+          }) };
+          refs.push({ sid: se.session_id, ord: x.ord, setNo: 0, obj: it });   // 設計104：数字のある種目の種目のメモ（set_no 0・I-M12 の決まりで remark）
+          items.push(it);
         }
       }
     } else {

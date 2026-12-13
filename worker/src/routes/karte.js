@@ -269,8 +269,9 @@ export const TR_SHAPE_CONDS = [
   ['n_ex', `(SELECT COUNT(*) FROM karte_tr_exercises x WHERE x.session_id IS p.sid) IS NOT p.n_ex`],
   //   設計67：数字の無い種目のメモの数・付き先（done_only = 1 の種目の並びの行にだけ）
   ['n_notes', `(SELECT COUNT(*) FROM karte_tr_ex_notes n WHERE n.session_id IS p.sid) IS NOT p.n_notes`],
-  ['note_without_done_only', `EXISTS (SELECT 1 FROM karte_tr_ex_notes n WHERE n.session_id IS p.sid
-             AND NOT EXISTS (SELECT 1 FROM karte_tr_exercises x WHERE x.session_id IS n.session_id AND x.ord IS n.ord AND x.done_only IS 1))`],
+  //   設計104：付き先は種目の並びの行（数字のある種目にも付く）。並びの行の無いメモ＝壊れた形
+  ['note_without_ex', `EXISTS (SELECT 1 FROM karte_tr_ex_notes n WHERE n.session_id IS p.sid
+             AND NOT EXISTS (SELECT 1 FROM karte_tr_exercises x WHERE x.session_id IS n.session_id AND x.ord IS n.ord))`],
   // 1 本セットの行数と付加の行数が違う
   ['ext_count', `(SELECT COUNT(*) FROM karte_tr_sets t WHERE t.session_id IS p.sid) IS NOT (SELECT COUNT(*) FROM karte_tr_set_ext e WHERE e.session_id IS p.sid)`],
   // 2 付加の指す先：付加の無い本セット
@@ -893,7 +894,7 @@ export function normalizeTraining(rawItems) {
       if (typeof it.note !== 'string') throw new RangeError('EX_NOTE');
       const t = it.note.trim();
       if (t) {
-        if (t.length > 200 || doneOnly !== 1) throw new RangeError('EX_NOTE');
+        if (t.length > 200) throw new RangeError('EX_NOTE');   // 設計104：全部の種目が種目のメモを持つ（数字のある種目も）
         exNote = t;
       }
     }
@@ -993,7 +994,7 @@ export function trainingRows(sid, tr, stamp) {
     if (it.note) {
       nNotes++;
       rows.push(S(`INSERT INTO karte_tr_ex_notes (session_id, ord, note)
-                   SELECT session_id, ord, ? FROM karte_tr_exercises WHERE session_id = ? AND ord = ? AND done_only = 1`, it.note, sid, ord));
+                   SELECT session_id, ord, ? FROM karte_tr_exercises WHERE session_id = ? AND ord = ?`, it.note, sid, ord));   // 設計104：数字のある種目にも
       rows.push(S(`INSERT INTO karte_guard (state) SELECT 1 WHERE NOT EXISTS (
                      SELECT 1 FROM karte_tr_ex_notes WHERE session_id = ? AND ord = ?)`, sid, ord));
       const na0 = stamp ? noteAtStmt(sid, ord, 0, it.note, stamp, it.note_ok) : null;
@@ -1268,6 +1269,14 @@ async function editTraining(c) {
   const sid = newId();
   const date = String(b.sessionDate);
   const nm = b.noteMember === true;   // 設計78
+  //   設計104 関門① 重大1：数字のある種目の種目のメモを戻せない古い画面（要求に exNoteAll:true が無い）からの直しは、
+  //     直す元の回にそのメモがあれば書かない（置き換えでメモが消えるため）。新しい画面は必ず送る
+  if (b.exNoteAll !== true) {
+    const lost = await c.env.DB.prepare(
+      `SELECT 1 AS x FROM karte_tr_ex_notes n JOIN karte_tr_exercises e ON e.session_id = n.session_id AND e.ord = n.ord
+        WHERE n.session_id = ? AND COALESCE(e.done_only, 0) <> 1 LIMIT 1`).bind(old).first();
+    if (lost) return err('EX_NOTE_CLIENT', 409);
+  }
   return runWrite(c, {
     action: 'k_editTraining', section: override ? 'training_owner_override' : 'training', customerId: cid,
     payload: nm ? { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items), nm: true } : { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items) },
@@ -1959,7 +1968,7 @@ async function loadSessions(env, sessions) {
   for (const x of (xs.results || [])) {
     const e = { ord: x.ord, exercise: x.exercise, doneOnly: x.done_only === 1 };
     const nt = noteBy[x.session_id + '\u0000' + x.ord];
-    if (nt != null && e.doneOnly) e.note = nt;   // 設計67：値があるときだけ鍵を付ける（数字の無い種目だけ）
+    if (nt != null) e.note = nt;   // 設計67・設計104：値があるときだけ鍵を付ける（全部の種目）
     (exBy[x.session_id] = exBy[x.session_id] || []).push(e);
   }
   const dropBy = {};
@@ -2123,7 +2132,7 @@ async function training(c) {
     if (f.bad) return err(f.status === 409 ? 'BOUNDARY_MOVED' : 'BAD_REQUEST', f.status || 400, f.bad);
     const aiConsent = await aiConsentFor(c.env, c.who, cid);   // 設計44：画面の補助（関門は k_aiDraft の中）
     const trainingEdit = trainingEditOn(c.env, c.who);   // 設計58：［編集］を出すか（真偽値だけ）
-    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()), noteOk: true };   // 設計103：noteOk＝文ごとの「確かめた」を受ける   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
+    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), exNoteAll: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()), noteOk: true };   // 設計103：noteOk＝文ごとの「確かめた」を受ける   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
     if (f.form === 'one') {
       //   ★1件の読み直しは extra と trace だけ（20回・集計は返さない＝［編集］のたびに重い集計を走らせない）
       const t = await traceSession(c.env, cid, f.sid);

@@ -160,10 +160,9 @@ const PL = (note) => [{ exercise: 'スクワット', sets: [{ weight: 40, reps: 
   const mk = await buildMemberKarte(env, 'C1');
   ok('N1-6 ★会員のカルテ（buildMemberKarte）に種目のメモが出ない', !JSON.stringify(mk).includes('架空の伸ばし方のメモ'), JSON.stringify(mk).slice(0, 200));
 }
-// ---- N2 400：数字のある種目に note・文字列でない・200字超え ----
+// ---- N2 400：文字列でない・200字超え（設計104：数字のある種目の note は受ける＝karte-exnote-all.test.js） ----
 {
   for (const [label, items] of [
-    ['数字のある種目に note', [{ exercise: 'スクワット', sets: [{ weight: 40, reps: 10 }], note: '架空' }]],
     ['note が数値', PL(5)],
     ['note が201字', PL('あ'.repeat(201))],
   ]) {
@@ -221,7 +220,7 @@ const PL = (note) => [{ exercise: 'スクワット', sets: [{ weight: 40, reps: 
   ok('N5-1 ★過去分の取り込みでも doneOnly のメモが入る', r.status === 200 && nrows().some((x) => x.note === '架空の取り込みのメモ'), JSON.stringify(r));
   clearRate();
   const bad = await call('U_t1', 'k_importDay', { customerId: 'C1', sessionDate: dayOffset(-41), items: [{ exercise: 'スクワット', sets: [{ weight: 40, reps: 10 }], note: '架空' }], clientReqId: crid() });
-  ok('N5-2 過去分の取り込みでも数字のある種目の note は 400', bad.status === 400, JSON.stringify(bad));
+  ok('N5-2 設計104：過去分の取り込みでも数字のある種目の note は入る（時刻は作らない＝会員に出ない）', bad.status === 200 && nrows().some((x) => x.note === '架空'), JSON.stringify(bad));
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 数字の無い種目のメモ（設計67・入口から） 検証: ${pass} passed / ${fail} failed`);

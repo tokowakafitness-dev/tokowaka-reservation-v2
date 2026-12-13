@@ -1,4 +1,5 @@
 // 設計102 トレーナーのメモの読み方（2026-12-12 オーナー決定・全トレーナー共通）
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/memo-rules.test.js
 //   KARTE_SRC=<古い karte.js> を渡すと、その版で架空のメモを読んだ数だけを出す（前後の比較用・合否は見ない）
 //
@@ -30,7 +31,7 @@ function bootPure() {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/' });
   const w = dom.window;
   w.state = { trainerId: 'T1' }; w.alert = () => {}; w.fetch = async () => ({ json: async () => ({ success: true }) });
-  w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.eval(SRC);
   return w.KarteUI._t;
 }
 const T = bootPure();
@@ -290,7 +291,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
     else if (body.action === 'k_addTraining') r = { success: true, sessionId: 'N1', rev: 1 };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
   const R = () => w.document.getElementById('karteRoot');
@@ -348,7 +349,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
     else if (body.action === 'k_addTraining') r = { success: true, sessionId: 'N1', rev: 1 };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
   const R = () => w.document.getElementById('karteRoot');
@@ -405,7 +406,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
     else if (body.action === 'k_aiDraft') r = { success: false, code: 'AI_OFF' };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
   const R = () => w.document.getElementById('karteRoot');

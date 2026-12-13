@@ -92,6 +92,7 @@ function boot(o = {}) {
     if (body.action === 'k_training' && r && r.success) { if (c.snm) r.setNoteMember = true; if (c.nok) r.noteOk = true; }   // 設計78・設計103
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
+  w.__KARTE_MEMO_FUDA = o.fuda || 'off';   // 設計104：この検査は札を使わない形の設計103 を守る（札の形は liff-karte-memo-fuda.test.js）
   if (!o.hv) w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);   // 設計97：hv＝本番の既定（1枚の形）
   return { w, sent };
 }

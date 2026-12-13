@@ -1,4 +1,5 @@
 // 設計50 AI の振り分けの確認（1種目＝1行の文字・欄の文章・お客様の欄は既定オフ）：本番の liff/karte.js を jsdom で動かし、入口から通す・2026-11-23（設計49 の R0・R2・R10・R16 を残す）
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-ai-review.test.js
 //
 //   ★カルテを開く → 今日の記録 → メモから取り込む → 貼る → 「AIで振り分ける」→ 1画面の確認 → 最後のボタン → 記録の画面 → ✓ → 保存、を click で通す
@@ -90,7 +91,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(o.src || SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(o.src || SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

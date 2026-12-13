@@ -328,9 +328,10 @@ let p1sid;
   }
   //   設計67：メモ付きの要求で、メモの見張りを壊す
   for (const [label, hook] of [
-    ['★種目のメモを数字のある種目（ord 1）にも1行余分に付ける（その行の見張りは自分の行しか見ない＝trShape の数・付き先でだけ捕まる）', (q, a) => { probe(q, a); if (/^INSERT INTO karte_tr_ex_notes/.test(q)) return [[q, a], [`INSERT INTO karte_tr_ex_notes (session_id, ord, note) VALUES (?, 1, '余分なメモ')`, [a[1]]]]; return null; }],
+    ['★種目のメモを並びの行の無い ord 9 にも1行余分に付ける（その行の見張りは自分の行しか見ない＝trShape の数・付き先でだけ捕まる・設計104 で付き先は note_without_ex）', (q, a) => { probe(q, a); if (/^INSERT INTO karte_tr_ex_notes/.test(q)) return [[q, a], [`INSERT INTO karte_tr_ex_notes (session_id, ord, note) VALUES (?, 9, '余分なメモ')`, [a[1]]]]; return null; }],
+    ['種目のメモを数字のある種目（ord 1）にも1行余分に付ける（設計104 では付き先として正しい＝数でだけ捕まる）', (q, a) => { probe(q, a); if (/^INSERT INTO karte_tr_ex_notes/.test(q)) return [[q, a], [`INSERT INTO karte_tr_ex_notes (session_id, ord, note) VALUES (?, 1, '余分なメモ')`, [a[1]]]]; return null; }],
     ['種目のメモの行を落とす（その行の見張りで戻る）', (q, a) => { probe(q, a); return /^INSERT INTO karte_tr_ex_notes/.test(q) ? [] : null; }],
-    ['種目のメモの付き先を別の ord（数字のある種目）にする（done_only = 1 でないので入らない→見張りで戻る）', (q, a) => { probe(q, a); return /^INSERT INTO karte_tr_ex_notes/.test(q) ? [[q, [a[0], a[1], 1]]] : null; }],
+    ['種目のメモの付き先を別の ord（数字のある種目）にする（設計104：入るが自分の ord の行が無い→見張りで戻る）', (q, a) => { probe(q, a); return /^INSERT INTO karte_tr_ex_notes/.test(q) ? [[q, [a[0], a[1], 1]]] : null; }],
   ]) {
     clearRate();
     const before = counts();
@@ -362,7 +363,7 @@ let p1sid;
   const ALL = TR_SHAPE_CONDS.map((x) => x[0]);
   const never = ALL.filter((k) => !fired.has(k) && k !== 'ord_max');
   ok('T16c ★見張りのどの条件も、壊した状態のどれかで実際に当たる（当たらない条件＝飾りが無い。ord_max は CHECK で作れない）', never.length === 0, '当たらなかった条件: ' + never.join(','));
-  ok('T16c 条件の一覧（設計38 §3-3 の7条件＋数の照合）が欠けていない', same(ALL, ['n_sets', 'n_drops', 'n_ex', 'n_notes', 'note_without_done_only', 'ext_count', 'set_without_ext', 'ext_without_parent', 'ext_other_session',
+  ok('T16c 条件の一覧（設計38 §3-3 の7条件＋数の照合）が欠けていない', same(ALL, ['n_sets', 'n_drops', 'n_ex', 'n_notes', 'note_without_ex', 'ext_count', 'set_without_ext', 'ext_without_parent', 'ext_other_session',
      'ext_exercise', 'ord_seq', 'set_no_seq', 'done_with_sets', 'sets_missing', 'drop_seq', 'total', 'ord_max']), ALL.join(','));
   ok('T16d 見張りは batch の最後（karte_requests の直前）・NULL 比較に = を使わない', /G\.trShape\(sid, \{[^}]*\}\),\n\s*\],\n\s*result:/.test(KSRC)
      && TR_SHAPE_CONDS.every(([, c]) => !/session_id\s*=\s*p\.sid|\.ord\s*=\s*e\.ord|\.set_id\s*=\s*/.test(c)));

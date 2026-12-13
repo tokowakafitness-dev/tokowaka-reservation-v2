@@ -1,4 +1,5 @@
 // 設計38 メモから取り込む・補助/無理やり/ドロップ/実施：本番の liff/karte.js を jsdom で動かして入口から通す（§12-3 M1〜M23）
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-import.test.js
 //
 //   ★部品ではなく入口から：カルテを開く → 今日の記録 → メモから取り込む → 貼る → 読み取る → ✓ → 保存、をボタンの click で通す。
@@ -74,7 +75,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

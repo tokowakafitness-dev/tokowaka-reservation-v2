@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var KARTE_BUILD = '2026-12-12d 読み取る・AI で入れたセットのメモ・種目のメモは「未確認」（✎ に橙の点・お客様に見えますの間だけ）・✎ を開くか打つと外れる・未確認の種目のメモは欄を自動で開かない・保存に文ごとの noteOk（未確認は偽＝お客様に出ない）・古い Worker に未確認の文を送るときは noteMember を落とす・直す画面は Worker の noteAt に無い文に印・推移の重さは小数第2位まで（設計103）＋2026-12-12c トレーナーのメモの読み方 第2弾（日付の見出しの何回目・開始時刻・後ろの文と次の行の生活の文は社内メモの提案・要望:は社内メモ・情報:の健康の言葉は注意することへ・〇〇様だけの行は捨てる・一覧の種目名の直後に数字1つ＝重さ×10回・1個／2個＝片手／両手・壁付き／グリップありはやり方・ブルガリ＝ブルガリアンスクワット・筋肉の名前だけの行＝コンディショニング・片仮名の名前＋言葉は種目のメモ・設計102 N1〜N11）＋2026-12-12b トレーナーのメモの読み方（重さが下がる→はドロップ・+20×10 は加重・15×20 3セット・文で書いた補助・種目名の後ろの器具とやり方は種目のメモ・（やり方）+N はハーフレンジのドロップ・ ・から後ろはメモ・▽から下は社内メモ・語彙表は worker/src/lib/memo-rules.js・設計102）＋2026-12-12a 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（セットの行だけ・入力欄の外から始めた指だけ・種目ごとと端末のキーボードの間は今どおり止める・キーパッドは開いたまま打っていた欄へ戻る・打っている欄のセットを消したら閉じる・［元に戻す］を押しても閉じない・設計101）＋2026-12-10b 録音・AI の同意を店頭で口頭で記録（Worker が recVerbal を返したときだけ・会員画面と同じ文面を出し読み上げのチェック1つで記録・設計98）＋2026-12-10a 記録の画面を Hevy の寸法と並びに（全部の種目を1枚に縦に並べる・上の帯は白地に細線で［保存する］だけ紺・合計はボリューム｜セットの2列・種目名19太字の紺の文字と ⋮（並べ替え・種目を替える・消す）・休憩とメモのチップ・セットの行54／欄41・前回「50kg × 5」・＋セット追加は灰の面・＋種目を足すは紺の塗り・［⚙ 設定｜入力を破棄］・キーパッドは［次へ］を紺の ✓・押したら震えと色（⚙ で震えなし）・TR_LAYOUT を pages にすると一覧⇄種目のページに戻る・設計97）＋2026-12-09b 総挙上量は kg だけ・千の位にカンマ（5,400kg・t は使わない・点の上の数字は端で切らず隣と重ねない）・元に戻すは消したときだけ（足す・切り替えでは出さない）・帯は一番下（キーパッドの上）に細く・種目のページの合計は見出しの下の白いカード（紺の帯をやめた・設計96）＋2026-12-09a 記録の画面の一覧を静かに（日付の帯を一番上に細く・途中を戻した1行と⚙を小さく・合計の帯を種目のカードのすぐ上に1行の淡い帯・種目のページの合計の帯は今のまま・メモを下げて取り込み／タブ／タグを12pxの控えめなチップに・押せる高さ44pxは保つ・設計95）＋2026-12-08f 記録の画面の整理（取り込みはメモの見出しの右の小さなボタン・0件は上の始め方・休憩タイマー／終了音／端末のキーボードは［⚙ 設定］に畳む・途中を戻した案内は1行・種目のページの前回の行をやめ日付は表の列の見出し・補助は列の値・部位と自己ベストは1行・設計94）＋2026-12-08e キーパッドの［次へ］で次の欄へ移らない端末を直す（focus が効かない・focusin が届かない WebView でも打つ先を次の欄に＝印の欄・描き直しで外れた移り先は同じセットの同じ欄へ・閉じるは blur が効かなくても確定して閉じる・設計93）＋2026-12-08d 記録の画面に今日の合計の帯（総挙上量・セット）・種目のページのセットの表に前回の列・自前の数字キーパッド（inputmode=none・4段・±は重さ2.5kg／回数1回・空の欄は前回→直前のセットから・「.」は重さだけ1回・小数第2位まで・次へ・閉じる・端末のキーボードに戻す切り替え・iPad の実キーは今どおり）・休憩タイマーを戻す（キーパッドの上の帯・−15秒／＋15秒／スキップ）・入力中は前回のカードを1行・セットのメモは ✎ の中（書いてあれば点）・元に戻すは上へ（設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg の整数（310kg）・以上は t の小数1桁（5.8t）に・単位の行は「総挙上量」「総挙上量・合計」（設計90）＋2026-12-08b main（PR #82・#86）の上に設計90・91 を載せ直した版（中身は 2026-12-08a と同じ）＋2026-12-08a 種目ごとの推移で期間を替えて開いていた行が消えても開いた行が0にならない（開き方を今の行へ絞り、0なら既定に戻す・設計90/91）＋2026-12-07d 会員カルテの種目ごとの推移が部位を同じ規則で決められるよう KarteUI.exPartKey（共有の一覧→固定の表→名前の推定・設計91）＋2026-12-07b 種目ごとの推移を体成分の履歴と同じ部品に（1行1種目・自分の目盛り・点の上に数値・印字は34px以上最大8・行の名前で畳む開く・なぞると全部の行・期間 1ヶ月／3ヶ月／全部）・1日の値［最大重量｜推定1RM｜総挙上量］を端末に覚える・すべて＝全身の合計＋直近の回の種目・部位のチップ・総挙上量のときは部位の合計・自重は回数・実施のみは帯だけ・左の自己ベストは最大重量の規則・種目のチップをやめた（設計90）／2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
+  var KARTE_BUILD = '2026-12-13a 読み取る・AI の結果を確かめの画面を挟まず記録の画面に「札」で入れる（文は全部札・推奨の場所＝種目のメモ・各セット・社内メモ／お客様へ／次回までに／注意すること／捨てる・長押し0.4秒で持ち上げて置き場へ・8px 動いたらスクロール・タップで書き換え・空で消える・橙の点は動かすか書き換えると消える・健康の言葉の札は注意すること・捨てるだけ・お客様の箱の未確認と注意することは保存しない・名前の決まらない行だけ今のカード・MEMO_FUDA＝false で今の形）・数字のある種目にも種目のメモ（Worker の exNoteAll のときだけ・✎ メモは種目のメモ・直す画面は exNoteAll:true を送る・設計104）＋2026-12-12d 読み取る・AI で入れたセットのメモ・種目のメモは「未確認」（✎ に橙の点・お客様に見えますの間だけ）・✎ を開くか打つと外れる・未確認の種目のメモは欄を自動で開かない・保存に文ごとの noteOk（未確認は偽＝お客様に出ない）・古い Worker に未確認の文を送るときは noteMember を落とす・直す画面は Worker の noteAt に無い文に印・推移の重さは小数第2位まで（設計103）＋2026-12-12c トレーナーのメモの読み方 第2弾（日付の見出しの何回目・開始時刻・後ろの文と次の行の生活の文は社内メモの提案・要望:は社内メモ・情報:の健康の言葉は注意することへ・〇〇様だけの行は捨てる・一覧の種目名の直後に数字1つ＝重さ×10回・1個／2個＝片手／両手・壁付き／グリップありはやり方・ブルガリ＝ブルガリアンスクワット・筋肉の名前だけの行＝コンディショニング・片仮名の名前＋言葉は種目のメモ・設計102 N1〜N11）＋2026-12-12b トレーナーのメモの読み方（重さが下がる→はドロップ・+20×10 は加重・15×20 3セット・文で書いた補助・種目名の後ろの器具とやり方は種目のメモ・（やり方）+N はハーフレンジのドロップ・ ・から後ろはメモ・▽から下は社内メモ・語彙表は worker/src/lib/memo-rules.js・設計102）＋2026-12-12a 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（セットの行だけ・入力欄の外から始めた指だけ・種目ごとと端末のキーボードの間は今どおり止める・キーパッドは開いたまま打っていた欄へ戻る・打っている欄のセットを消したら閉じる・［元に戻す］を押しても閉じない・設計101）＋2026-12-10b 録音・AI の同意を店頭で口頭で記録（Worker が recVerbal を返したときだけ・会員画面と同じ文面を出し読み上げのチェック1つで記録・設計98）＋2026-12-10a 記録の画面を Hevy の寸法と並びに（全部の種目を1枚に縦に並べる・上の帯は白地に細線で［保存する］だけ紺・合計はボリューム｜セットの2列・種目名19太字の紺の文字と ⋮（並べ替え・種目を替える・消す）・休憩とメモのチップ・セットの行54／欄41・前回「50kg × 5」・＋セット追加は灰の面・＋種目を足すは紺の塗り・［⚙ 設定｜入力を破棄］・キーパッドは［次へ］を紺の ✓・押したら震えと色（⚙ で震えなし）・TR_LAYOUT を pages にすると一覧⇄種目のページに戻る・設計97）＋2026-12-09b 総挙上量は kg だけ・千の位にカンマ（5,400kg・t は使わない・点の上の数字は端で切らず隣と重ねない）・元に戻すは消したときだけ（足す・切り替えでは出さない）・帯は一番下（キーパッドの上）に細く・種目のページの合計は見出しの下の白いカード（紺の帯をやめた・設計96）＋2026-12-09a 記録の画面の一覧を静かに（日付の帯を一番上に細く・途中を戻した1行と⚙を小さく・合計の帯を種目のカードのすぐ上に1行の淡い帯・種目のページの合計の帯は今のまま・メモを下げて取り込み／タブ／タグを12pxの控えめなチップに・押せる高さ44pxは保つ・設計95）＋2026-12-08f 記録の画面の整理（取り込みはメモの見出しの右の小さなボタン・0件は上の始め方・休憩タイマー／終了音／端末のキーボードは［⚙ 設定］に畳む・途中を戻した案内は1行・種目のページの前回の行をやめ日付は表の列の見出し・補助は列の値・部位と自己ベストは1行・設計94）＋2026-12-08e キーパッドの［次へ］で次の欄へ移らない端末を直す（focus が効かない・focusin が届かない WebView でも打つ先を次の欄に＝印の欄・描き直しで外れた移り先は同じセットの同じ欄へ・閉じるは blur が効かなくても確定して閉じる・設計93）＋2026-12-08d 記録の画面に今日の合計の帯（総挙上量・セット）・種目のページのセットの表に前回の列・自前の数字キーパッド（inputmode=none・4段・±は重さ2.5kg／回数1回・空の欄は前回→直前のセットから・「.」は重さだけ1回・小数第2位まで・次へ・閉じる・端末のキーボードに戻す切り替え・iPad の実キーは今どおり）・休憩タイマーを戻す（キーパッドの上の帯・−15秒／＋15秒／スキップ）・入力中は前回のカードを1行・セットのメモは ✎ の中（書いてあれば点）・元に戻すは上へ（設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg の整数（310kg）・以上は t の小数1桁（5.8t）に・単位の行は「総挙上量」「総挙上量・合計」（設計90）＋2026-12-08b main（PR #82・#86）の上に設計90・91 を載せ直した版（中身は 2026-12-08a と同じ）＋2026-12-08a 種目ごとの推移で期間を替えて開いていた行が消えても開いた行が0にならない（開き方を今の行へ絞り、0なら既定に戻す・設計90/91）＋2026-12-07d 会員カルテの種目ごとの推移が部位を同じ規則で決められるよう KarteUI.exPartKey（共有の一覧→固定の表→名前の推定・設計91）＋2026-12-07b 種目ごとの推移を体成分の履歴と同じ部品に（1行1種目・自分の目盛り・点の上に数値・印字は34px以上最大8・行の名前で畳む開く・なぞると全部の行・期間 1ヶ月／3ヶ月／全部）・1日の値［最大重量｜推定1RM｜総挙上量］を端末に覚える・すべて＝全身の合計＋直近の回の種目・部位のチップ・総挙上量のときは部位の合計・自重は回数・実施のみは帯だけ・左の自己ベストは最大重量の規則・種目のチップをやめた（設計90）／2026-12-07a 体組成の推移の行を選ぶチップをやめ、行の名前（左の欄・44px のボタン）で畳む・開く（案2・▾▸・畳んだ行は名前・最新の値・日付の帯・最後の1行は畳めない・既定は体重・骨格筋量・体脂肪量・体脂肪率を開きウエストは畳む・設計89）／2026-12-06a 体組成の推移を体成分の履歴の形に（案E・1行1指標・各行は自分の目盛りの背の低い折れ線・既定は体重・骨格筋量・体脂肪量・体脂肪率・ウエストはチップで足す・並びは固定・印字はInBodyの日優先・34px以上・最大8回・印字した日に縦の点線と数値・なぞると全部の行に縦線と値（記録の無い行は—）・体重の行だけ目標線・●本人／○InBody・体脂肪量は計算値の注記・体脂肪量は紫の実線で体脂肪率と見分ける・設計87）／2026-12-04e 記録の画面のメモを1枚に（案B・タブ［社内｜お客様へ（見えます）］・描くたび社内から・開いていないタブに「入力あり」・次回までには1欄＋［＋足す］・日のタグは［選ぶ ›］で畳む・字数は8割を超えたら）・取り込みの呼び名を「音声・メモから取り込む」1つに・主ボタンは［AIで振り分ける］1つ（読み取るは文字のリンク・添付は欄の右）・健康の帯と挙動の説明は欄の中と ? へ（I55・設計83）／2026-12-04d 種目のページの紺の見出しをカードの列の幅に収める（左右の負の margin が overflow-x:clip で切られ右端の「1/3」が切れていた）・セットの ✎ を案A（入力1行＋［補助 ＿回］［無理やり］［ドロップ＋］の1行・定型のボタンと欄の下の注意書き・数え方の行をやめ、注意は placeholder に）／2026-12-04c 記録の画面を「一覧 ⇄ 種目のページ」に（一覧は種目のカード・押すと右から種目のページ・← 一覧／左の端から右へ／端末の戻るで一覧・前後の種目・足したらその種目のページで重さに focus・開き直したら一覧から・アコーディオンはやめた）・ちょい見せ（一覧の1つ目のカード／押して開いたページの1セット目を幅の1/3だけ左へ・それぞれ端末ごとに3回・動きを減らす設定では出さない）・直す画面も同じ・iPad は右の列だけ切り替え（設計81）／2026-12-04b 見出しの「担当 ◯◯」と取り込んだ体の注意の書いた人もサーバーの表示名（customer.trainerName・healthNotes[].byName）を先に使い、無いときだけ名簿→トレーナー／2026-12-04a 記録者の名前はサーバーの表示名（author_name）を先に使い、無いときだけ名簿→トレーナー（カルテでは名簿を読んでいないため本番で全員「トレーナー」になっていた・日別の記録・指導の履歴・直近の指導）／2026-12-03j 種目を足すを全画面のシートに（案B・部位のタブと2列の大きなボタン・押したら足す・続けて足す＝✓と［完了］・開いた直後はキーボードを出さない・検索欄を押したときだけ候補・新しい名前は部位を選ぶと足して登録・部位を直すは候補の「…」・足したら下に元に戻す5秒・閉じたら足した種目だけ開き同じ click の中で重さの欄へ・下の帯［選んだ種目を足す］はやめた・設計80）／2026-12-03i 種目の［外す］と ✎ の中の「このセットを消す」を外す（消すのは左へ滑らせる操作だけ・下に5秒の元に戻す・最後の1セットは種目ごと・記録の画面と直す画面）／2026-12-03h 記録者の名前を畳んだ日別の記録・指導の履歴の各項目・直近の指導に「記録者 ◯◯」（回・枚の author_trainer_id・名簿に無ければトレーナー・空なら不明・直した人は出さない）／2026-12-03g 種目の切り替え（開いた種目の ⇄ で検索・名前だけ替わり重さ・回数・メモは残る・同じ回の種目には「この回にあり」）・種目とセットの行を左へ滑らせて消す（半分を越えて離すと消える・端20px／キーパッド／長押し中は使わない・画面全体の戻る進むのスワイプから行を外す）・元に戻すを画面の下に5秒（形が変わったら消える）・外すと✎の中の消すは残す・設計79／2026-12-03f 実施の ✓・全部✓・実施した・畳んだ行の ✓n をやめた（種目名があれば保存・回数のあるセットは全部・回数の無い種目は実施として・回数の空のセットは記録しないに数える・休憩タイマーは回数の欄の確定で数える）・セットのメモ・種目のメモの欄に「お客様に見えます」＋?（Worker の setNoteMember が真のとき・保存に noteMember）・設計78／2026-12-03e 日別の記録の「担当」を「記録者」に（回の author_trainer_id＝保存したトレーナー・直しても元の人）・直した人の行は外す（D2 差し替え）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（TR_GRIP_HANDLE＝false・D6）／2026-12-03d 種目の行を長押しすると浮いて指で動かせる（≡ のドラッグと同じ仕組み・端で自動の送り・入力欄とボタンの上では始めない・押している間に動いたらスクロール・iPhone の文字選択とメニューを止める・≡ は残す＝TR_GRIP_HANDLE・D6）／2026-12-03c 記録の画面の題名を選んだ日に合わせる（今日なら「今日の記録」・それ以外は「12/1 の記録」・直す画面は今のまま・D10）／2026-12-03b 記録の画面のいちばん下に「この回の入力を捨てる」（確認1回・端末の下書きと画面の入力だけ・保存済みは消さない・送った結果待ちは捨てない・直す画面には出さない・D1）／2026-12-03a （未反映のまま 2026-12-03e で記録者の表示に差し替え・D2）／2026-12-01c お客様の見え方の概要は注記の1行だけ（お客様のホームに会員カルテの欄を出さない・目標と進み具合は体組成のタブ）／2026-12-01b お客様の見え方のトレーニングのタブは出し、training が載らないときは「現在準備中です」（お客様の画面と同じ部品）／2026-11-30a カルテのタブレット対応（768px 以上で2列・記録の画面は左に注意すること・前回・直近の指導・概要／一覧／体組成はスマホの並びを1か所で切って左右・他は1列で中央・スマホは変えない・回転で作り直さない・設計74）／2026-11-29b 過去分の取り込みの読み取り（一覧に無い名前は既定で種目・新しい種目 N件に並べる・片手の重さ 16+16×10・×7 は直前の重さ・括弧と前置きはセットのメモ・フォースド・+3+5 は補助の合計・「？」の数字は社内メモ・該当なしのまとめは数えない・記録の画面の読み取るは変えない・設計73）／2026-11-29a 種目の候補をひらがなでも出す（べんち→ベンチプレス・インクラインベンチプレス・揃えた鍵で前方一致→部分一致・同じ名前のひらがなでは新しい種目の行を出さない）／2026-11-27c 種目の記録の書き方と折り返しを揃える（種目名は1行で独立・セットはその下・1セットの途中で折り返さない・同じ重さは「100kg × 15・15」・× の前後に空白・ドロップは（ドロップ …）で → を使わない・前回／日別／3か月より前／写す画面／取り込み／自己ベスト／月ごとの1行を1つの部品に・推移のチップは1行・設計70）／2026-11-27b 過去分の取り込みの決めることを名前ごとに（1回決めると取り込む全部の日に効く・一覧に無い名前もセットが無くても種目にできる・前の名前の続きの行はその決め方に従う・16+16×10 は前を種目にしたら［セットにする］・前置き付きの名前は一覧の名前を候補に・【確認が必要な点】は日にもまとめにも入れず一覧の上に出す・設計62 改訂9）／2026-11-27a 0件で「手動で入れる」を押したら他の始め方を消す（種目の欄を開いている間は［← 始め方に戻る］1つ・閉じると3つに戻る）／2026-11-26i 数字の無い種目（実施のみ）のメモをその種目に付ける（Worker の karte_tr_ex_notes・exNote が真のときだけ・記録の画面の ✎・AI の下書き・読み取る・直す画面・日別・取り込みの決め方の文言は「「X」のメモにする」・設計67）／2026-11-26h AI の下書きを社内で重ねない（種目のメモ→その種目の1セット目のメモ・「nセット目：」→そのセットのメモ・入らない分は今どおり社内メモ・今日の流れから種目名と数字だけの行を外す・設計66）／2026-11-26g 説明の文を削る（挙動の説明・案内の帯は出さない・毎回は要らない注意は項目の横の「?」に畳む・取り込みの直後は「n種目を入れました」の短い通知・AI のボタンの直下に「外部のAI（Anthropic）へ送ります」の1行・健康の1行はカードの一覧の上に1回・設計65）／2026-11-26f 社内メモの上限を2,000→4,000字（画面と Worker を1つの値に・取り込みの1日分が本文16KB を超えるなら押す前に理由・設計63）・同じ文を2回書かない（社内メモ・お客様の欄に同じ行を重ねない・取り込みで同じ日の同じ社内メモを重ねない・設計64）／2026-11-26e AI の確認画面で押しても進まない（社内メモの2,000字超えを押す前に帯へ・押せない理由はボタンの上・入れられなかった理由は押したボタンのすぐ上・後ろに足すのカードを見える所へ・直したら理由を消す・読み取る経路も理由を帯へ）／2026-11-26d 取り込みの行き先を言う（「いまの記録（1種目）は消さずに後ろに足す・いまある種目には書き足さない」・入れた後に社内メモへ入れた行数・確認画面の文章の欄は「その日の社内メモに入れる文章」）／2026-11-26c 過去分の取り込み（共有プロンプトの出力を丸ごと貼る→日ごとに確かめて1日ずつ入れる・続きから）・注意することに取り込んだ体の注意（設計62 段3・改訂8）／2026-11-26b 指導の履歴に過去のまとめ（期間のブロック・まとめ待ちの月）・3か月より前の記録の上に月ごとの1行（設計62 段2）／2026-11-26a 記録と指導の履歴は直近3か月を1日ずつ・それより前は畳んで20回ずつ・推移と自己ベストは全期間（同点は早い日）・［編集］は押すたびに読み直す・過去の日付の前回はその日より前を読み足す（設計62 段1）／2026-11-25i お客様へは見出しの改行を残す（設計61 改訂2）／2026-11-25h 種目名は1行目に全幅（1字ずつ縦に折れない）・実施したを小さく／直す画面は変更なしでも保存で閉じる（送らない）／休憩タイマーを一旦出さない・1件以上は種目を足すだけ＋上に音声でセッションログを残す／保存した記録を直す（日別の記録の［編集］・設計58）・種目の行はつまみ左・全部✓右・小さく／同じ日まとめで写すときは同名でも結合しない・取り込みの日付は記録の画面の上の1行で知らせる・取り込みで記録の日付を変えるのは下書きが完全に空のときだけ・種目の候補は検索欄の直下に縦1列・開いた種目の見出しで閉じる・日付の案内・同じ日を1枚に・始め方の3つ・追加の取り込み（設計56）';
   var DRAFT_KEY = 'karte_draft_v1';
   //   この画面が必要とする Worker の版。古い Worker には新しい項目を送らない（黙って捨てられるため）
   var NEED_SCHEMA = 32;   // 32＝お客様に見える欄（設計35 C2・Codex 関門②：新しい画面×古い Worker で欄が session から切り離された）
@@ -31,9 +31,41 @@
   function nqShow(o) { return cur.setNoteMember === true && !!o && !!o.nq && String(o.note || '').trim() !== ''; }
   //   数字の無い種目のメモの欄を開いて見せるか：書いてあれば開いたまま（設計67）。ただし未確認の印がある間は ✎ を押すまで閉じる
   function exNoteOpen(it) { return !!it.memoOpen || (String(it.note || '').trim() !== '' && !nqShow(it)); }
-  function exNoteToggle(it) { if (nqShow(it)) { delete it.nq; it.memoOpen = true; return; } if (it.memoOpen || it.note) { it.memoOpen = false; } else it.memoOpen = true; }
+  function exNoteToggle(it) { if (it.fr) { delete it.fr; delete it.nq; it.memoOpen = true; return; }   // 設計104：札を開くと文の欄に戻る（確かめた＝未確認も外れる）
+    if (nqShow(it)) { delete it.nq; it.memoOpen = true; return; } if (it.memoOpen || it.note) { it.memoOpen = false; } else it.memoOpen = true; }
   function anyNq(items) { return (items || []).some(function (it) { return (it.nq && String(it.note || '').trim()) || (it.sets || []).some(function (s) { return s.nq && String(s.note || '').trim(); }); }); }   // 設計67：数字の無い種目のメモを送ってよいか（偽なら今どおり社内メモへ）
   function extOk() { return typeof cur.trSchema === 'number' && cur.trSchema >= NEED_SCHEMA_EXT; }
+  //   設計104：数字のある種目も種目のメモを持てるか（Worker が exNoteAll を返したときだけ。古い Worker は今どおり1セット目のメモ）
+  function exNoteAllOk() { return exNoteOk() && cur.exNoteAll === true; }
+  //   ---- 設計104（2026-12-13 オーナー決定）：読み取り・AI の文は「札」で記録の画面に入る。偽にすると今のカード・確認の画面に戻る（戻すときはこの1行）
+  //     window.__KARTE_MEMO_FUDA は検査用の上書き（'on'｜'off'）。画面には切り替えを出さない
+  var MEMO_FUDA = true;
+  if (typeof window !== 'undefined' && (window.__KARTE_MEMO_FUDA === 'on' || window.__KARTE_MEMO_FUDA === 'off')) MEMO_FUDA = window.__KARTE_MEMO_FUDA === 'on';
+  //   札＝{ t: 文, nq?: 1（未確認）, h?: 1（健康の言葉）}。セット・種目は o.fr が正本、o.note・o.nq は frSync だけが書く（I106 ①）
+  function frMake(t, nq) { var c = { t: String(t == null ? '' : t).trim() }; if (nq) c.nq = 1; if (MEMO_HEALTH.test(c.t)) c.h = 1; return c; }
+  function frSync(o) {
+    if (!o || !Array.isArray(o.fr)) return;
+    o.fr = o.fr.filter(function (c) { return c && String(c.t || '').trim() !== ''; });
+    if (!o.fr.length) { delete o.fr; delete o.note; delete o.nq; return; }
+    o.note = o.fr.map(function (c) { return String(c.t).trim(); }).join('・');
+    if (o.fr.some(function (c) { return c.nq; })) o.nq = 1; else delete o.nq;
+  }
+  //   つないだ文 note を札に分ける。frx（組み立ての途中で足した断片）が note と同じなら断片ごと・違えば1枚
+  function frOf(note, frx) {
+    var n = String(note == null ? '' : note).trim(); if (!n) return [];
+    var parts = Array.isArray(frx) ? frx.map(function (t) { return String(t == null ? '' : t).trim(); }).filter(Boolean) : [];
+    return parts.length && parts.join('・') === n ? parts : [n];
+  }
+  //   組み立ての途中：断片を足す（note はつないだ文・frx は断片）
+  function frAddX(o, t) { var base = Array.isArray(o.frx) ? o.frx : (String(o.note || '').trim() ? [String(o.note).trim()] : []); base.push(String(t).trim()); o.frx = base; o.note = base.join('・'); }
+  function frFits(o, t) { return ((String(o.note || '').trim() ? String(o.note).trim() + '・' : '') + String(t).trim()).length <= 200; }
+  //   注意すること・捨てるの札はメモリだけ（端末に残さない＝設計51・I106 ③）。鍵は今日の記録の下書きの鍵
+  var fudaMem = {};
+  function fudaMemOf(k) { var m = fudaMem[k]; if (!m) m = fudaMem[k] = { health: [], drop: [] }; return m; }
+  var FUDA_BINS = [['memo', '社内メモ', 0], ['member', 'お客様へ', 1], ['todo', '次回までに', 1], ['health', '注意すること', 0], ['drop', '捨てる', 0]];
+  var FUDA_LP_MS = 400, FUDA_SLOP_PX = 8;
+  //   決定待ちの文を札にするときの文（名前らしい印＝伏せた文・I106 ④）。札の文を決めるのはここだけ
+  function pendText(p) { return p && p.pii ? String(p.masked || '〇〇') : String((p && p.text) || '').trim(); }
   /**
    * 送る中身が新しい鍵を1つでも使っているか（I68）。★Worker と同じく「値ではなく鍵があるか」で決める
    *   （drops: [] でも使った扱い）。判定は payload の中身だけで行う（画面の状態や「取り込みから来たか」では決めない）
@@ -270,6 +302,24 @@
     '#karteRoot .k-setnote{margin:-2px 0 8px 28px;}',
     '#karteRoot .k-nq{position:relative;}',
     '#karteRoot .k-nq::after{content:"";position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:#d97706;box-shadow:0 0 0 2px #fff;pointer-events:none;}',   // 設計103：未確認の文（橙の点・説明の文は足さない）
+    //   ---- 設計104：札（見た目 32px・押せる 44px＝背景を真ん中 32px だけ塗る）・置き場（持ち上げている間だけ点線・指の下は淡い紺）
+    '#karteRoot .k-fuda{display:inline-block;box-sizing:border-box;min-height:44px;margin:0 6px 0 0;padding:6px 12px;border:0;border-radius:12px;background:linear-gradient(#f2f3f5,#f2f3f5) center/100% calc(100% - 12px) no-repeat;color:var(--k-ink);font:inherit;font-size:14px;line-height:1.45;text-align:left;max-width:100%;overflow-wrap:anywhere;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;vertical-align:top;}',
+    '#karteRoot .k-fuda.k-nq::after{top:4px;right:-2px;}',
+    '#karteRoot .k-fuda.k-fghost{opacity:.3;}',
+    '#karteRoot .k-fuda.k-fedit{display:block;width:100%;padding:0;background:none;}',
+    '#karteRoot .k-fuin{box-sizing:border-box;width:100%;min-height:44px;border:2px solid #37527e;border-radius:12px;padding:0 10px;font:inherit;font-size:16px;background:#edf2fb;color:var(--k-ink);}',
+    '#karteRoot .k-fudafly{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-120%) scale(1.05);box-shadow:0 6px 18px rgba(0,0,0,.25);background:#fff;border:1px solid #37527e;margin:0;}',
+    '#karteRoot .k-fz.k-fzx,#karteRoot .k-fz.k-fzs{border-radius:10px;min-height:8px;margin:0 0 4px;}',
+    '#karteRoot .k-fz.k-fzs{margin-left:49px;}',
+    '#karteRoot .k-fztag{font-size:11px;color:#8a8f98;margin:2px 0 0;}',
+    '#karteRoot .k-fzx:not(.k-fzhas)>.k-fztag{display:none;}',
+    '#karteRoot .k-fudadrag .k-fzx:not(.k-fzhas)>.k-fztag{display:block;}',
+    '#karteRoot .k-fudadrag .k-fz.k-fzok{outline:1px dashed #37527e;outline-offset:2px;}',
+    '#karteRoot .k-fz.k-fzhot{background:#edf2fb;}',
+    '#karteRoot .k-fbins{display:flex;flex-direction:column;gap:8px;margin:12px 0;}',
+    '#karteRoot .k-fbin{border:1px solid #e3e5e8;border-radius:12px;padding:6px 10px;min-height:44px;box-sizing:border-box;}',
+    '#karteRoot .k-fzcust{color:var(--k-warn);}',
+    '#karteRoot .k-fbin-drop>.k-fztag{color:#c0392b;}',
     //   幅の狭い端末（380px 以下＝iPhone SE・mini を含む）：数字の欄を広く取る
     '@media (max-width:380px){#karteRoot .k-setrow{grid-template-columns:20px 50px minmax(0,1fr) minmax(0,1fr) 44px;gap:4px;} #karteRoot .k-setrow input{padding:0 6px;} #karteRoot .k-setnote{margin-left:24px;}}',
     '#karteRoot .k-setnote input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;}',
@@ -702,6 +752,7 @@
   function recorderText(id, name) { return '記録者 ' + (trainerName(id, name) || '不明'); }
   function r1(x) { return Math.round(Number(x) * 10) / 10; }
   var ERR = {
+    EX_NOTE_CLIENT: 'この記録には種目のメモがあるため、この画面では直せません。カルテを開き直してから直してください。',   // 設計104
     NO_CONSENT: '健康情報の同意が記録されていません。先に「同意を記録」してください。',
     CONFLICT: 'ほかの人が先に更新しました。画面を開き直して最新の内容を確認してください。',
     RATE_LIMITED: '短い時間に保存が続いたため、少し時間をおいてください。',
@@ -2576,7 +2627,8 @@
     }
     return exOrder(x).groups.map(function (g) {
       var it = { exercise: String(g.exercise), sets: g.sets.map(function (st) { return setOf(st, false); }) };
-      if (g.doneOnly === true && !g.sets.length) { it.doneOnly = true; if (g.note) { it.note = String(g.note); if (nqOf(g.ord, 0)) it.nq = 1; } }   // 設計67・設計103
+      if (g.doneOnly === true && !g.sets.length) it.doneOnly = true;
+      if (g.note) { it.note = String(g.note); if (nqOf(g.ord, 0)) it.nq = 1; }   // 設計67・設計103・設計104（全部の種目）
       return it;
     });
   }
@@ -2711,6 +2763,8 @@
           if (ds.length) o.drops = ds;
           return o;
         }) };
+      //   設計104：数字のある種目の種目のメモ（Worker が受けるときだけ・未確認なら noteOk 偽）
+      if (o.sets.length && exNoteAllOk()) { var xn = String(it.note || '').trim(); if (xn) { o.note = xn.slice(0, 200); if (noteOkOn()) o.noteOk = !it.nq; } }
       if (!o.sets.length) {
         if (!extOk()) return;   // 数字の無い種目は受付の版 33 だけ（送らずに「記録しない」に数える）
         o.doneOnly = true;
@@ -2730,7 +2784,7 @@
       if (!String(it.exercise || '').trim()) return;
       var sets = it.sets || [];
       if (anyR(it)) {
-        if (String(it.note || '').trim()) n++;   // 回数のある種目は種目のメモを持たない（セットを足したら1セット目へ移すので普段は無い）
+        if (String(it.note || '').trim() && !exNoteAllOk()) n++;   // 設計104：Worker が受けないときだけ（受けるなら送る）
         sets.forEach(function (s) {
           if (!hasR(s)) { if (setHasInput(s)) n++; return; }
           if (Array.isArray(s.drops)) s.drops.forEach(function (d) { if (!hasR(d)) n++; });
@@ -3809,6 +3863,7 @@
       var tg = n.tagName, cl = n.classList;
       if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || tg === 'A' || tg === 'LABEL' || n.isContentEditable) return true;
       if (tg === 'BUTTON' && !(cl && (cl.contains('k-excard') || cl.contains('k-excol') || cl.contains('k-exhead') || cl.contains('k-exrest')))) return true;   // 設計79：見出しの部位・⌄ の部分も長押しできる（⇄ は始めない）
+      if (cl && (cl.contains('k-fuda') || cl.contains('k-fzx') || cl.contains('k-fzs') || cl.contains('k-fbin'))) return true;   // 設計104：札と置き場では並べ替えを始めない
       if (cl && (cl.contains('k-setrow') || cl.contains('k-addrow') || cl.contains('k-setnote') || cl.contains('k-gripud') || cl.contains('k-undo') || cl.contains('k-restbar') || cl.contains('k-regcard'))) return true;
     }
     return false;
@@ -3965,6 +4020,7 @@
       cur.noteOkKey = r.noteOk === true;   // 設計103
       cur.setNoteMember = r.setNoteMember === true;   // 設計78：いま書くセットのメモ・種目のメモが（公開されたら）お客様に見えるか。古い Worker は鍵が無い＝偽
       cur.exNote = r.exNote === true;   // 設計67：数字の無い種目のメモを Worker が受けるか（トレーナーごとの受付と同じ判定）
+      cur.exNoteAll = r.exNoteAll === true;   // 設計104：数字のある種目の種目のメモも受けるか
       cur.aiDraft = r.aiDraft === true;   // 設計39：AI の振り分けのボタンを出すか（Worker の切替が開き鍵があるときだけ真）
       cur.aiConsent = typeof r.aiConsent === 'string' ? r.aiConsent : 'unknown';   // 設計44：その会員の録音・AI の同意（画面の補助。関門は Worker）
       cur.trEdit = r.trainingEdit === true;   // 設計58：［編集］を出すか（Worker の切替。古い Worker は鍵が無い＝出さない）
@@ -4109,7 +4165,7 @@
     (sess.sets || []).slice().sort(function (a, b) { return a.set_no - b.set_no; }).forEach(function (x) { if (!by[x.exercise]) { by[x.exercise] = []; order.push(x.exercise); } by[x.exercise].push(x); });
     if (!isNewSess(sess)) return { by: by, order: order, groups: order.map(function (ex) { return { exercise: ex, sets: by[ex], doneOnly: false }; }) };
     var gs = [], byOrd = {};
-    sess.exercises.slice().sort(function (a, b) { return a.ord - b.ord; }).forEach(function (x) { var g = { exercise: String(x.exercise), sets: [], doneOnly: x.doneOnly === true, ord: x.ord }; if (x.doneOnly === true && x.note) g.note = String(x.note); byOrd[x.ord] = g; gs.push(g); });   // 設計67：数字の無い種目のメモ
+    sess.exercises.slice().sort(function (a, b) { return a.ord - b.ord; }).forEach(function (x) { var g = { exercise: String(x.exercise), sets: [], doneOnly: x.doneOnly === true, ord: x.ord }; if (x.note) g.note = String(x.note); byOrd[x.ord] = g; gs.push(g); });   // 設計67・設計104：種目のメモ（全部の種目）
     var stray = {};
     (sess.sets || []).slice().sort(function (a, b) { return a.set_no - b.set_no; }).forEach(function (x) {
       var g = byOrd[x.ord];
@@ -4543,6 +4599,7 @@
       rvLines(ex.note).forEach(function (x) {
         //   「nセット目：」の n は AI が返した元のセットの番号（reviewFromDraft が付けた）＝確認画面で直しても元と対応するセットへ。対応が切れたら社内メモへ
         var m = /^(\d{1,2})セット目：\s*(.+)$/.exec(x), body = m ? m[2].trim() : x, st = m ? byOrig[Number(m[1]) - 1] : sets[0];
+        if (!m && sets.length && exNoteAllOk()) { var ea = (it.note ? it.note + '・' : '') + body; if (ea.length <= 200) { it.note = ea; return; } exMemos.push(n + '：' + x); return; }   // 設計104：種目のメモへ
         var nx = st ? (st.note ? st.note + '・' : '') + body : '';
         if (st && nx.length <= 200) { st.note = nx; return; }
         //   設計67：数字の無い種目（セットが無い）は種目のメモへ（Worker が受けるときだけ・200字まで）
@@ -4562,6 +4619,73 @@
       rvLines(rv.member.todo).forEach(function (x) { todos.push(x); });
     }
     return { items: items, memos: memos, nNote: 0, nSet: 0, blocked: {}, members: members, todos: todos, memoMax: NOTE_MAX };
+  }
+  /**
+   * 設計104 関門① 重大3：AI の振り分けを確認の画面なしで札にしてよいか。健康の言葉の行を外した写しで押せない理由が0、かつ
+   *   全部のセットが「文字起こしにある」（推測・根拠なし・体の話で伏せた数字が無い）・「?」で入れないが0・一覧に無い名前が0・名前の変更が0。
+   *   1つでも当たれば今の確認の画面（入れない側）
+   */
+  function rvDirectOk(rv, scope, isAuto) {
+    if (!rv || !Array.isArray(rv.exercises)) return false;
+    function nh(t) { return rvLines(t).filter(function (x) { return !MEMO_HEALTH.test(x); }).join('\n'); }
+    var cp = { v: rv.v, exercises: rv.exercises.map(function (ex) { var o = {}; for (var k in ex) o[k] = ex[k]; o.note = nh(ex.note); return o; }),
+      fields: {}, member: { on: false, message: '', todo: '' }, caution: [], unclear: [] };
+    Object.keys(rv.fields || {}).forEach(function (k) { cp.fields[k] = nh(rv.fields[k]); });
+    var t;
+    try { t = reviewTally(cp, scope, isAuto); } catch (e) { return false; }
+    if (t.reasons.length || t.inf || t.nob || t.skip || t.bad || t.unlisted || t.renamed) return false;
+    return rv.exercises.every(function (ex) { return ex.off || (ex.orig || []).every(function (o) { return o.status === 'match'; }); });
+  }
+  /**
+   * 設計104：AI の振り分け（v2）→ 札にする形。commit が受ける（items の note・frx／memos／members／todos／healths／drops）。
+   *   健康の言葉の行は全部 healths（注意すること＝端末に残さない）。お客様の欄は memberOk（確認の画面でオンにした）でなければ未確認の札
+   */
+  function rvToChips(rv, scope, isAuto, memberOk) {
+    var items = [], memos = [], members = [], todos = [], healths = [], drops = [];
+    function put(x, dst) { x = String(x == null ? '' : x).trim(); if (!x) return; (MEMO_HEALTH.test(x) ? healths : dst).push(x); }
+    if (scopeAllows('summary', scope)) {
+      var fl = [];
+      rvLines(rv.fields.flow).forEach(function (x) { if (MEMO_HEALTH.test(x)) healths.push(x); else fl.push(x); });
+      if (fl.length) memos.push('今日の流れ：' + fl.join(' '));
+    }
+    rv.exercises.forEach(function (ex) {
+      if (ex.off) return;
+      var ns = rvNameState(ex, isAuto), n = exName(ex.name);
+      if (ns === 'empty') { rvLines(ex.note).forEach(function (x) { put(x, drops); }); return; }
+      if (ns !== 'known' && ns !== 'named' && ns !== 'guessed') throw new Error('RV_OPEN');
+      var sets = [], byOrig = {};
+      rvTokens(ex, scope).forEach(function (k) {
+        if (k.kind !== 'set') return;
+        var o = impSet(k.set);
+        if (k.oi != null) byOrig[k.oi] = o;
+        if (k.src) o.src = k.src;
+        if (k.srcEdited) o.srcEdited = true;
+        if (k.srcRenamed) o.srcRenamed = true;
+        sets.push(o);
+      });
+      var it = { exercise: n, sets: sets, fromMemo: true };
+      if (!sets.length) it.doneOnly = false;
+      if ((ns === 'named' || ns === 'guessed') && !MEMO_PII_WEAK.test(n)) it.regPart = ns === 'named' ? ex.part : guessPart(n);
+      items.push(it);
+      rvLines(ex.note).forEach(function (x) {
+        var m = /^(\d{1,2})セット目：\s*(.+)$/.exec(x), body = m ? m[2].trim() : x;
+        if (MEMO_HEALTH.test(body)) { healths.push(body); return; }
+        if (m) { var st = byOrig[Number(m[1]) - 1]; if (st && frFits(st, body)) frAddX(st, body); else memos.push(n + '：' + x); return; }
+        var exOk = sets.length ? exNoteAllOk() : exNoteOk();
+        if (exOk) { if (frFits(it, body)) frAddX(it, body); else memos.push(n + '：' + x); return; }
+        if (sets.length && frFits(sets[0], body)) { frAddX(sets[0], body); return; }
+        memos.push(n + '：' + x);
+      });
+    });
+    RV_FIELDS.forEach(function (f) {
+      if (f[0] === 'flow' || !scopeAllows(f[1], scope)) return;
+      rvLines(rv.fields[f[0]]).forEach(function (x) { put(RV_FIELD_PREFIX[f[0]] + x, memos); });
+    });
+    put(rv.member && rv.member.message, members);
+    rvLines(rv.member && rv.member.todo).forEach(function (x) { put(x, todos); });
+    (rv.caution || []).forEach(function (x) { if (String(x || '').trim()) healths.push(String(x).trim()); });
+    (rv.unclear || []).forEach(function (u) { if (u && String(u.text || '').trim()) drops.push(String(u.text).trim()); });
+    return { items: items, memos: memos, members: members, todos: todos, healths: healths, drops: drops, memberOk: memberOk === true, nNote: 0, nSet: 0, blocked: {} };
   }
   //   ---- 設計51：確認の途中を端末に一時保存して続きから（当日中かつ24時間以内）・同じ文字起こしは送り直さない
   //     ★保存するのは記録の下書き（karte_tr_draft_v1・24時間）がすでに端末に置いている種類の情報だけ（種目名・1行・AI の判定の状態と数字・欄の文章・お客様の欄）
@@ -4754,7 +4878,7 @@
     wrap.appendChild(out);
     var bar = el('div', { class: 'k-savebar' });
     box.appendChild(wrap); box.appendChild(bar);
-    var res = null, dec = [], ui = [], ask = false, err = '', lines0 = [], planOpen = false, tlike = false;   // tlike：設計49 段階0（文字起こしらしい＝カードの前に案内）
+    var res = null, dec = [], ui = [], ask = false, err = '', lines0 = [], planOpen = false, tlike = false, autoJ = {};   // autoJ：設計104 で自動で決めた決定待ち（カードに出さない）   // tlike：設計49 段階0（文字起こしらしい＝カードの前に案内）
     var aiBusy = false, aiGen = 0;   // 設計39：送信中・応答の世代（文字を変えたら古い応答を捨てる）
     var errSticky = false;   // err が直しても解けない種類（端末に残せない）か（関門② 2周目）
     var rv = null, pendingB = null;   // 設計49：v2 の確認の状態・最後のボタンで組み立てた中身
@@ -4809,10 +4933,40 @@
       tlike = memoLooksTranscript(ta.value, res);
       dec = res.pending.map(function () { return null; });
       ui = res.pending.map(function (p) { return { name: (p.parsed && p.parsed.exercise) || '', open: false }; });
+      autoJ = {};
       if (!res.items.length && !res.pending.length) { res = null; err = '読み取れる行がありませんでした。'; draw(); return; }
       if (!res.pending.length) { place(); return; }   // 設計56（CEO 判断）：日付の文だけでは止めない（記録の画面の上の1行で知らせる）
+      if (MEMO_FUDA && !tlike && autoFill()) return;   // 設計104：決まるものは全部決めて札に。決まらない（名前・数値）ものだけカード
       draw();
       var first = out.querySelector(tlike ? '.k-imptguide' : '.k-impcard'); if (first) { try { first.scrollIntoView({ block: 'center' }); } catch (e) {} }
+    }
+    //   ---- 設計104：提案（makePlan）を全部当て、残った文だけの決定待ちを既定で決める（名前・数値はカードに残す）
+    //     ★今の card() が許す決定だけ（AI は aiActOk・お客様の欄は memoQuiet でなく字数の内）。pii の文は社内メモに入れない（捨てる札＝伏せた文）
+    function autoAct(p, j) {
+      var tx = String(p.text || '');
+      if (p.kind === 'name' && MEMO_HEALTH.test(tx)) return { act: 'discard' };   // 体のことの言葉の行は種目にしない（注意することの札）
+      //   ひらがなを含みセットの続かない「名前」は文（例：フォームよかった）＝直前の種目のメモ（無ければ社内メモ）。ひらがなの無い名前は種目かもしれない＝カード
+      if (p.kind === 'name' && !p.pii && !p.r3 && !((p.parsed && p.parsed.sets) || []).length && /[ぁ-ゖ]/.test(tx)) return exTarget(j) ? { act: 'exnote' } : { act: 'memo' };
+      if (p.kind === 'name' || p.kind === 'rule' || p.kind === 'paren') return null;
+      if (p.kind === 'limit' || p.kind === 'second_date' || p.caution || p.pii || MEMO_HEALTH.test(tx)) return { act: 'discard' };
+      if (p.kind === 'ai' && (p.cat === 'caution')) return { act: 'discard' };
+      if (p.kind === 'ai' && (p.cat === 'member' || p.cat === 'todo')) return !memoQuiet(tx) && tx.length <= (p.cat === 'member' ? MEMBER_MAX.message : MEMBER_MAX.todoLen) ? { act: p.cat } : { act: 'discard' };
+      if (MEMO_PII_WEAK.test(tx)) return { act: 'discard' };
+      return { act: 'memo' };
+    }
+    function autoFill() {
+      var plan = makePlan();
+      plan.forEach(function (x) { dec[x.j] = x.d; autoJ[x.j] = true; });
+      res.pending.forEach(function (p, j) {
+        if (dec[j]) return;
+        var d = autoAct(p, j);
+        if (!d || (p.ai && !aiActOk(p, d))) return;
+        dec[j] = d; autoJ[j] = true;
+      });
+      if (allDecided()) { place(); return true; }
+      draw();
+      var first = out.querySelector('.k-impcard'); if (first) { try { first.scrollIntoView({ block: 'center' }); } catch (e) {} }
+      return true;
     }
     //   決定待ちの名前を、メモの行の順の位置に入れる：その行より前だけを読み取り直して、前にある種目の数を数える（読み取りの関数は変えない）
     function posOf(p) { if (p.pos != null) return p.pos; return parseMemo(lines0.slice(0, p.lines[0] - 1).join('\n'), today(), autoKnown, sugg).items.length; }
@@ -4891,7 +5045,7 @@
         if (gen !== aiGen || !out.isConnected || cur.customerId !== cid || !sameTr()) return;   // ★トレーナーが替わった＝捨てる（関門② 1）
         if (h && !force) {
           var L = airLoad();
-          if (L && L.hash === h) { aiBusy = false; rv = L.rv; rvHash = h; airReused = true; airNote = ''; draw(); try { out.scrollIntoView({ block: 'start' }); } catch (e) {} return; }
+          if (L && L.hash === h) { aiBusy = false; rv = L.rv; rvHash = h; airReused = true; airNote = ''; if (rvDirectPlace()) return; draw(); try { out.scrollIntoView({ block: 'start' }); } catch (e) {} return; }
         }
         aiPost(text, known, gen, h);
       });
@@ -4915,6 +5069,7 @@
             try { rv = reviewFromDraft(r.draft, isAuto, aiScope()); } catch (e) { rv = null; err = aiErr({ code: 'AI_BAD_OUTPUT' }); draw(); return; }
             rvHash = hash || '';   // 設計51：新しい結果で一時保存を上書き（drawReview の rvFoot が保存する）
             lines0 = []; res = null;
+            if (rvDirectPlace()) return;   // 設計104：確かめることが無ければ確認の画面を挟まず札に
             draw();
             try { out.scrollIntoView({ block: 'start' }); } catch (e) {}
             return;
@@ -4927,6 +5082,8 @@
           ui = res.pending.map(function (p) { return { name: (p.parsed && p.parsed.exercise) || '', open: false }; });
           if (!res.items.length && !res.pending.length) { res = null; err = 'AIの下書きに入れられる内容がありませんでした。'; draw(); return; }
           if (!res.pending.length) { place(); return; }
+          autoJ = {};
+          if (MEMO_FUDA && autoFill()) return;   // 設計104
           draw();
           var first = out.querySelector('.k-impcard'); if (first) { try { first.scrollIntoView({ block: 'center' }); } catch (e) {} }
         });
@@ -4935,13 +5092,13 @@
     //     セットは通し番号 sq の順に並べ直す（自動・括弧・addset・名前の下見・メモが運ぶセットを、メモの行の順にそろえる）。
     //     addset は足すと 1種目10セット・合計60段（ドロップ込み）を超えるなら1つも足さない＝blocked。lite＝並べ替えとメモの付け先だけ（画面の判定用・posOf を呼ばない）
     function assemble(lite) {
-      function wrap(st) { var e = { sq: st.sq, s: impSet(st) }; if (st.note) e.s.note = String(st.note).slice(0, 200); return e; }
+      function wrap(st) { var e = { sq: st.sq, s: impSet(st) }; if (st.note) { e.s.note = String(st.note).slice(0, 200); e.s.frx = [e.s.note]; } return e; }   // 設計104：frx＝札にする断片
       var base = res.items.map(function (it) {
         var o = { exercise: it.exercise, sets: it.sets.map(wrap), fromMemo: true };
         if (it.doneOnly) o.doneOnly = false;   // 数字の無い種目の印は外して入れる（設計78：保存のときに回数の有無で決める）
         return o;
       });
-      var memos = [], named = [], exnotes = [], snotes = [], namedBy = {}, blocked = {}, nSet = 0, members = [], todos = [];
+      var memos = [], named = [], exnotes = [], snotes = [], namedBy = {}, blocked = {}, nSet = 0, members = [], todos = [], healths = [], drops = [];
       function every() { return base.concat(named.map(function (x) { return x.item; })); }
       function tot() { var n = 0; every().forEach(function (o) { o.sets.forEach(function (e) { n += 1 + ((e.s.drops || []).length); }); }); return n; }
       res.pending.forEach(function (p, j) {
@@ -4949,7 +5106,8 @@
         if (!d) return;
         //   設計39 改訂2 高4：AI の決定待ちは許す決定だけ（組み立て本番だけで確かめる＝画面の判定 lite では投げない）
         if (!lite && p.ai && !aiActOk(p, d)) throw new Error('AI_ACT');
-        if (d.act === 'memo') memos.push(p.text);
+        if (d.act === 'discard') { var dt = pendText(p); if (dt) ((p.caution || p.cat === 'caution' || MEMO_HEALTH.test(String(p.text || ''))) ? healths : drops).push(dt); }   // 設計104：捨てた文も札に（pii は伏せた文・健康は注意すること）
+        else if (d.act === 'memo') memos.push(p.text);
         else if (d.act === 'member') members.push(String(p.text));
         else if (d.act === 'todo') todos.push(String(p.text));
         else if (d.act === 'exnote') {
@@ -4964,7 +5122,7 @@
         //   設計40 G3・設計41 F：数値の後ろの文を、そのセット（通し番号）のメモへ。付け先は並べ替えた後に探す
         else if (d.act === 'setnote') snotes.push({ sq: p.setSq, text: String(p.text).trim() });
         else if (d.act === 'set' && p.item != null && base[p.item]) {
-          var e0 = wrap(p.parsed.sets[0]); if (d.note && p.parsed.paren) e0.s.note = String(p.parsed.paren).slice(0, 200);
+          var e0 = wrap(p.parsed.sets[0]); if (d.note && p.parsed.paren) { e0.s.note = String(p.parsed.paren).slice(0, 200); e0.s.frx = [e0.s.note]; }
           if (base[p.item].sets.length + 1 > MEMO_LIMITS.setsPerOrd || tot() + 1 + ((e0.s.drops || []).length) > MEMO_LIMITS.total) { blocked[j] = true; return; }
           base[p.item].sets.push(e0);
         }
@@ -4991,8 +5149,7 @@
       snotes.forEach(function (x) {
         var o = x.sq != null ? live[x.sq] : null, e = o ? o.sets.filter(function (q) { return q.sq === x.sq; })[0] : null;
         if (!e) { var hx = x.sq != null ? sqInfo(x.sq) : null; memos.push((hx ? hx.exercise + '：' : '') + x.text); return; }   // そのセットが入らなかった（捨てた・上限）＝種目名を付けて社内メモへ（切らない）
-        var bx = (e.s.note ? e.s.note + '・' : '') + x.text;
-        if (bx.length <= 200) { e.s.note = bx; nSet++; } else memos.push(o.exercise + '：' + x.text);
+        if (frFits(e.s, x.text)) { frAddX(e.s, x.text); nSet++; } else memos.push(o.exercise + '：' + x.text);
       });
       every().forEach(function (o) { o.sets = o.sets.map(function (e) { return e.s; }); });
       var items = [];
@@ -5004,14 +5161,15 @@
       //   ★黙って捨てない：セットが無い種目（実施のみ）・200字を超える分は、種目名を付けて社内メモへ
       var nNote = 0;
       exnotes.forEach(function (x) {
-        var it = x.it, s0 = it.sets[0], cur0 = s0 ? String(s0.note || '') : '', nx = (cur0 ? cur0 + '・' : '') + x.text;
-        if (s0 && nx.length <= 200) { s0.note = nx; nNote++; return; }
+        var it = x.it, s0 = it.sets[0];
+        //   設計104：Worker が数字のある種目の種目のメモを受けるなら、種目のメモへ（1セット目に入れない）
+        if (s0 && exNoteAllOk()) { if (frFits(it, x.text)) { frAddX(it, x.text); nNote++; } else memos.push(it.exercise + '：' + x.text); return; }
+        if (s0 && frFits(s0, x.text)) { frAddX(s0, x.text); nNote++; return; }
         //   設計67：数字の無い種目（セットが無い）は種目のメモへ（Worker が受けるときだけ・200字まで）。入らなければ今どおり社内メモ
-        var en = !s0 && exNoteOk() ? (it.note ? it.note + '・' : '') + x.text : '';
-        if (en && en.length <= 200) { it.note = en; nNote++; return; }
+        if (!s0 && exNoteOk() && frFits(it, x.text)) { frAddX(it, x.text); nNote++; return; }
         memos.push(it.exercise + '：' + x.text);
       });
-      return { items: items, memos: memos, nNote: nNote, nSet: nSet, blocked: blocked, members: members, todos: todos };
+      return { items: items, memos: memos, nNote: nNote, nSet: nSet, blocked: blocked, members: members, todos: todos, healths: healths, drops: drops };
     }
     function build() { return assemble(false); }
     //   設計41 G：その決定を足しても上限に収まるか（いまの決定を全部再生した上で判定）。dec 本体は変えない
@@ -5033,6 +5191,7 @@
     function draftEmpty(T) {
       if (!T) return true;
       var m = (T.member && typeof T.member === 'object') ? T.member : {};
+      if (T.bins && ['memo', 'member', 'todo'].some(function (k) { return Array.isArray(T.bins[k]) && T.bins[k].length; })) return false;   // 設計104：札が残っている
       return !(T.items || []).length && !String(T.memo || '').trim() && !String(m.message || '').trim() && !(Array.isArray(m.todo) && m.todo.some(function (x) { return String(x || '').trim(); }));
     }
     function dateNote() {   // 確認画面に出す1行（無ければ null）
@@ -5044,7 +5203,7 @@
     function place() {
       var T = draftNow();
       if (T && (T.pending || T.mpending || T.memoPending)) { err = '前回の保存の結果を確かめるまで取り込めません。'; draw(); return; }
-      if (T && (T.items || []).length) { ask = true; draw(); var ak = out.querySelector('.k-impask'); if (ak) { try { ak.scrollIntoView({ block: 'center' }); } catch (e) {} } return; }   // ★下の帯で押した人に見える所へ（2026-11-26）
+      if (T && (T.items || []).length && !MEMO_FUDA) { ask = true; draw(); var ak = out.querySelector('.k-impask'); if (ak) { try { ak.scrollIntoView({ block: 'center' }); } catch (e) {} } return; }   // ★下の帯で押した人に見える所へ（2026-11-26）
       commit();
     }
     function commit() {
@@ -5065,7 +5224,7 @@
       }
       //   設計39：お客様に見える欄（お客様へ・次回までに）。入らなければ取り込み全体を止める（途中まで入れない）。お客様に出るのは記録の画面で「保存する」を押したときだけ
       var mNew = null, mSkip = 0, mAdded = 0;
-      if (b.members.length || b.todos.length) {
+      if (!MEMO_FUDA && (b.members.length || b.todos.length)) {
         var m0 = (T.member && typeof T.member === 'object') ? T.member : {};
         mNew = { message: String(m0.message || ''), todo: Array.isArray(m0.todo) ? m0.todo.slice() : [], tags: Array.isArray(m0.tags) ? m0.tags.slice() : [] };
         while (mNew.todo.length < MEMBER_MAX.todo) mNew.todo.push('');
@@ -5081,21 +5240,54 @@
         mAdded += tdAdd.length;
       }
       var first = (T.items || []).length;
-      //   設計103：読み取る・AI で入れた文は「未確認」（✎ を開くまでお客様に出さない）。開いた状態では入れない
-      b.items.forEach(function (it) {
-        delete it.memoOpen; if (String(it.note || '').trim()) it.nq = 1;
-        (it.sets || []).forEach(function (st) { delete st.memoOpen; if (String(st.note || '').trim()) st.nq = 1; });
-      });
+      var FM = MEMO_FUDA ? fudaMemOf(key) : null, fh = [], fdp = [];
+      if (MEMO_FUDA) {
+        //   設計104：文は全部「札」に（未確認）。健康の言葉の断片はセット・種目に置かず注意すること（メモリだけ・I106 ③）
+        var toChips = function (o) {
+          delete o.memoOpen;
+          var parts = frOf(o.note, o.frx), keep = [];
+          delete o.frx; delete o.note; delete o.nq; delete o.fr;
+          parts.forEach(function (t) { if (MEMO_HEALTH.test(t)) fh.push(frMake(t)); else keep.push(frMake(t, 1)); });
+          if (keep.length) { o.fr = keep; frSync(o); }
+        };
+        b.items.forEach(function (it) { toChips(it); (it.sets || []).forEach(toChips); });
+      } else {
+        //   設計103：読み取る・AI で入れた文は「未確認」（✎ を開くまでお客様に出さない）。開いた状態では入れない
+        b.items.forEach(function (it) {
+          delete it.memoOpen; delete it.frx; if (String(it.note || '').trim()) it.nq = 1;
+          (it.sets || []).forEach(function (st) { delete st.memoOpen; delete st.frx; if (String(st.note || '').trim()) st.nq = 1; });
+        });
+      }
       T.items = all;
-      if (mNew) T.member = mNew;
-      //   選んだものだけ社内メモの末尾へ。設計64：いまの社内メモにある行・この下書きの中で前に出た行と同じ行は重ねない（既存の行は変えない）
-      var mm = memoMerge(T.memo, b.memos);
-      if (mm.added.length) T.memo = mm.text;
-      //   設計49・設計63：社内メモは NOTE_MAX 字まで（Worker も超えたら受けない）。超えるなら入れない（切らない・下書きは変えない）
-      if (b.memoMax && String(T.memo || '').length > b.memoMax) { ask = false; err = '社内メモが' + b.memoMax + '字を超えます（' + String(T.memo).length + '字）。どれかを外してください。'; draw(); return; }
+      if (MEMO_FUDA) {
+        //   下の箱：社内メモ・お客様へ・次回までには下書き（未確認）／注意すること・捨てるはメモリだけ。お客様の欄は今のカードと同じ決まり（memoQuiet でない・字数の内）
+        var bins = T.bins && typeof T.bins === 'object' ? T.bins : {};
+        ['memo', 'member', 'todo'].forEach(function (k) { if (!Array.isArray(bins[k])) bins[k] = []; });
+        var putB = function (t, k, lim) {
+          t = String(t == null ? '' : t).trim(); if (!t) return;
+          if (MEMO_HEALTH.test(t)) { fh.push(frMake(t)); return; }
+          if (lim && memoQuiet(t)) { fdp.push(frMake(t)); return; }
+          if (lim && t.length > lim) { bins.memo.push(frMake(t, 1)); return; }
+          bins[k].push(frMake(t, lim && b.memberOk === true ? 0 : 1));
+        };
+        b.memos.forEach(function (t) { putB(t, 'memo', 0); });
+        (b.members || []).forEach(function (t) { putB(t, 'member', MEMBER_MAX.message); });
+        (b.todos || []).forEach(function (t) { putB(t, 'todo', MEMBER_MAX.todoLen); });
+        (b.healths || []).forEach(function (t) { if (String(t || '').trim()) fh.push(frMake(t)); });
+        (b.drops || []).forEach(function (t) { if (String(t || '').trim()) fdp.push(frMake(t)); });
+        T.bins = bins;
+      } else {
+        if (mNew) T.member = mNew;
+        //   選んだものだけ社内メモの末尾へ。設計64：いまの社内メモにある行・この下書きの中で前に出た行と同じ行は重ねない（既存の行は変えない）
+        var mm = memoMerge(T.memo, b.memos);
+        if (mm.added.length) T.memo = mm.text;
+        //   設計49・設計63：社内メモは NOTE_MAX 字まで（Worker も超えたら受けない）。超えるなら入れない（切らない・下書きは変えない）
+        if (b.memoMax && String(T.memo || '').length > b.memoMax) { ask = false; err = '社内メモが' + b.memoMax + '字を超えます（' + String(T.memo).length + '字）。どれかを外してください。'; draw(); return; }
+      }
       T.openEi = first;
       T.at = Date.now();
       if (!lsSet(key, T)) { err = 'この端末に下書きを残せないため、入れられませんでした。'; errSticky = true; ask = false; draw(); return; }
+      if (FM) { FM.health = FM.health.concat(fh); FM.drop = FM.drop.concat(fdp); }   // 設計104：下書きに残せた後だけメモリの札を足す
       if (rv) { lsDel(airK); rvHash = ''; }   // 設計51：記録の画面に入れたら一時保存を消す（続きから出すと二重に入る）
       var ns = 0, nd = 0; b.items.forEach(function (it) { it.sets.forEach(function (st) { ns++; nd += (st.drops || []).length; }); });
       //   設計65（2026-11-26 オーナー「一枚目も説明不要」）：入れた直後は「n種目を入れました」だけの短い通知（行き先・重ねなかった数・✓の説明は出さない）
@@ -5184,7 +5376,7 @@
     }
     function btnCol(kids) { return el('div', { class: 'k-impbtns' }, kids); }
     function act(text, fn, cls) { return el('button', { type: 'button', class: 'k-btn ' + (cls || 'out'), text: text, onclick: fn }); }
-    function decide(j, d) { dec[j] = d; if (ui[j]) ui[j].err = ''; planOpen = false; draw(); }
+    function decide(j, d) { dec[j] = d; if (ui[j]) ui[j].err = ''; planOpen = false; if (MEMO_FUDA && res && !rv && autoFill()) return; draw(); }   // 設計104：決めたら残りを自動で決め直す（全部決まれば記録の画面へ）
     //   設計41 G：セットを足す決定は、いまの決定を全部再生して上限に収まるときだけ（超えるなら決めずにカードに理由を出す）
     function decideFit(j, d) {
       if (!fits(j, d)) { if (ui[j]) ui[j].err = '上限（1種目10セット・合計60セット。ドロップも1つと数えます）を超えるため入れられません。'; draw(); return; }
@@ -5482,10 +5674,18 @@
         .concat(rv.unclear.map(function (u) { return el('div', { class: 'k-sub', text: '・' + u.text + (u.evidence ? '（「' + u.evidence + '」）' : '') }); }))));
       rvFoot();
     }
+    //   設計104：確認の画面を省いてよいときだけ、札にして入れる（偽なら今の確認の画面）
+    function rvDirectPlace() {
+      if (!MEMO_FUDA || !rv || !rvDirectOk(rv, aiScope(), isAuto)) return false;
+      var b; try { b = rvToChips(rv, aiScope(), isAuto, false); } catch (e) { return false; }
+      if (!b.items.length && !b.memos.length && !b.members.length && !b.todos.length && !b.healths.length) return false;
+      pendingB = b; place(); return true;
+    }
     function placeReview() {
       var b;
       err = ''; errSticky = false;
       try { b = reviewBuild(rv, aiScope(), isAuto); } catch (e) { err = 'この内容では入れられません。下の理由を直してください。'; draw(); return; }   // ★下書きは変えない
+      if (MEMO_FUDA) { try { b = rvToChips(rv, aiScope(), isAuto, rv.member.on === true); } catch (e) { err = 'この内容では入れられません。下の理由を直してください。'; draw(); return; } }   // 設計104：確認の画面から入れても札に（お客様の欄はオンにしたときだけ確かめた札）
       if (!b.items.length && !b.memos.length && !b.members.length && !b.todos.length) { err = '入れる項目がありません。'; draw(); return; }
       pendingB = b;
       place();
@@ -5502,7 +5702,7 @@
         var ns = 0, nd = 0; res.items.forEach(function (it) { it.sets.forEach(function (st) { ns++; nd += (st.drops || []).length; }); });
         var dn = dateNote();
         if (dn) out.appendChild(el('div', { class: 'k-impdate', role: 'status', style: 'background:#fbefd9;border-radius:10px;padding:8px 10px;font-size:14px;font-weight:700;color:#5c3a05;', text: dn }));
-        out.appendChild(el('div', { class: 'k-impsum', style: 'font-weight:700;', text: (res.ai ? 'AIの下書き' : res.date ? md(res.date) : '日付の行なし') + '・' + res.items.length + '種目・本セット' + ns + (nd ? '（ドロップ' + nd + '）' : '') + (res.pending.length ? '　確かめが必要 ' + res.pending.length + '件' : '') }));
+        out.appendChild(el('div', { class: 'k-impsum', style: 'font-weight:700;', text: (res.ai ? 'AIの下書き' : res.date ? md(res.date) : '日付の行なし') + '・' + res.items.length + '種目・本セット' + ns + (nd ? '（ドロップ' + nd + '）' : '') + (res.pending.length ? '　確かめが必要 ' + (MEMO_FUDA ? res.pending.filter(function (p, j) { return !autoJ[j]; }).length : res.pending.length) + '件' : '') }));
       }
       if (ask) {
         out.appendChild(el('div', { class: 'k-card k-impcard k-impask' }, [
@@ -5516,7 +5716,8 @@
         out.appendChild(el('div', { class: 'k-card k-imptguide', role: 'status', style: 'display:flex;flex-direction:column;gap:8px;' }, [
           el('div', { style: 'font-weight:700;', text: '文字起こしのようです（確かめが必要な行が' + res.pending.length + '件）' }),
           why ? el('div', { class: 'k-sub k-impaioff', style: 'color:var(--k-warn);', text: why }) : el('div', { class: 'k-sub', text: '下の「AIで振り分ける」が向いています' }),
-          act('それでも1件ずつ確認する', function () { tlike = false; draw(); var f = out.querySelector('.k-impcard'); if (f) { try { f.scrollIntoView({ block: 'center' }); } catch (e) {} } }, 'k-imptone')]));
+          MEMO_FUDA ? act('このまま記録の画面に入れる', function () { tlike = false; autoFill(); }, 'k-imptone')
+            : act('それでも1件ずつ確認する', function () { tlike = false; draw(); var f = out.querySelector('.k-impcard'); if (f) { try { f.scrollIntoView({ block: 'center' }); } catch (e) {} } }, 'k-imptone')]));
       }
       if (res && !err && !tlike) {
         //   設計40 §4：提案どおりに決める。押すと「決める内容」を全部並べ、末尾の「この内容で決める」で計画をそのまま適用する（ダイアログなし）
@@ -5530,7 +5731,7 @@
         }
         //   設計65：健康の1行（I55・I71）はカードごとに繰り返さず一覧の上に1回だけ。社内メモが見えないことは ? の中
         if (res.pending.length) out.appendChild(helpRow(el('div', { class: 'k-note-hint', style: 'margin:0;', text: IMP_HEALTH_LINE }), '社内メモはお客様には見えません。体の状態はお客様の同意が要るため「注意すること」の画面で入れます。', 'k-imphealth'));
-        res.pending.forEach(function (p, j) { out.appendChild(card(p, j)); });
+        res.pending.forEach(function (p, j) { if (MEMO_FUDA && autoJ[j]) return; out.appendChild(card(p, j)); });   // 設計104：自動で決めたものはカードに出さない（記録の画面の札で直す）
       }
       if (res && res.pending.length && !err && !tlike) {
         var go = el('button', { type: 'button', class: 'k-btn k-impput', text: '記録の画面に入れる', onclick: function () { if (allDecided()) place(); } });
@@ -6517,6 +6718,7 @@
         if (n.nodeType !== 1) continue;
         var tg = n.tagName, cl = n.classList;
         if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || tg === 'LABEL' || n.isContentEditable) return true;
+        if (cl && (cl.contains('k-fuda') || cl.contains('k-fzx') || cl.contains('k-fzs') || cl.contains('k-fbin'))) return true;   // 設計104：札と置き場から始めた指は種目を消さない
         if (cl && (cl.contains('k-addrow') || cl.contains('k-addset') || cl.contains('k-hvchips') || cl.contains('k-hvchip') || cl.contains('k-hvmore') || cl.contains('k-exrest'))) return true;   // 設計97 関門①重3：＋セット追加・チップ・⋮ の上から始めた指は種目を消さない
         if (cl && (cl.contains('k-setnote') || cl.contains('k-regcard') || cl.contains('k-pills') || cl.contains('k-gripud') || cl.contains('k-restbar') || cl.contains('k-swbtn') || cl.contains('k-exnotebtn'))) return true;   // 関門②：⇄・種目のメモの ✎ の上から始めた指は種目を消さない（セットの行は見本どおりどこからでも）
       }
@@ -6595,6 +6797,7 @@
       document.addEventListener('pointermove', swMove); document.addEventListener('pointerup', swUp); document.addEventListener('pointercancel', swCancel);
     }
     [list, pageBox].forEach(function (b) { b.addEventListener('touchmove', swTm, { passive: false }); b.addEventListener('pointerdown', swDown); });
+    [list, pageBox].forEach(function (b) { b.addEventListener('touchmove', fudaTm, { passive: false }); });   // 設計104：札を持ち上げている間だけ止める
 
     //   ---- 設計81：一覧 ⇄ 種目のページ（履歴・前後・端のスワイプ・動き）
     //     ★同じフォームの中の移動は navPush を使わない（navPush は直す画面の購読を外す＝凍る）。開く＝pushState・前後＝replaceState・戻る＝history.back
@@ -6983,8 +7186,235 @@
         }
       }
     }
+    //   ---- 設計104（2026-12-13 オーナー決定・見本3）：札（読み取り・AI の文）。長押しで持ち上げて置き場へ・軽くタップで書き換え
+    //     ★札は今日の記録の画面だけ（直す画面には取り込みが無い）。注意すること・捨てるはメモリだけ（FM）
+    //     ★指の順番（設計104 §8）：札は button＝画面全体の戻る進む・並べ替えは始めない／札と置き場は左へ滑らせて消すを始めない（swSkipEx）
+    var FM = (EDIT || !MEMO_FUDA) ? { health: [], drop: [] } : fudaMemOf(draftKey);
+    var fd = null, fEdit = null, fudaLastDrag = 0;
+    function binArr(k) {
+      if (k === 'health' || k === 'drop') return FM[k];
+      if (!D.bins || typeof D.bins !== 'object') D.bins = {};
+      if (!Array.isArray(D.bins[k])) D.bins[k] = [];
+      return D.bins[k];
+    }
+    function fudaAny() {
+      if (EDIT || !MEMO_FUDA) return false;
+      if (FM.health.length || FM.drop.length) return true;
+      if (D.bins && ['memo', 'member', 'todo'].some(function (k) { return Array.isArray(D.bins[k]) && D.bins[k].length; })) return true;
+      return D.items.some(function (it) { return (it.fr && it.fr.length) || (it.sets || []).some(function (s) { return s.fr && s.fr.length; }); });
+    }
+    function fudaOn() { return fudaAny(); }
+    function fudaLim(z) { return z.k === 'b' ? (z.bin === 'member' ? MEMBER_MAX.message : z.bin === 'todo' ? MEMBER_MAX.todoLen : 0) : 200; }
+    //   その札をその置き場に置けるか（I106 ③・お客様の箱は今のカードと同じ決まり・セットと種目は「・」でつないで200字まで）
+    function fudaAllowed(c, z, text) {
+      if (!z) return false;
+      var t = String(text == null ? c.t : text).trim();
+      if (MEMO_HEALTH.test(t)) return z.k === 'b' && (z.bin === 'health' || z.bin === 'drop');
+      if (z.k === 'b') {
+        if (z.bin === 'member' || z.bin === 'todo') return !memoQuiet(t) && t.length <= fudaLim(z);
+        return true;
+      }
+      var o = z.k === 'x' ? z.it : z.s;
+      if (D.items.indexOf(z.it) < 0 || (z.k === 's' && z.it.sets.indexOf(z.s) < 0)) return false;
+      var rest = (o.fr ? o.fr.filter(function (x) { return x !== c; }).map(function (x) { return x.t; }) : (String(o.note || '').trim() ? [String(o.note).trim()] : []));
+      return rest.concat([t]).join('・').length <= 200;
+    }
+    function fudaArrOf(z) {
+      if (z.k === 'b') return binArr(z.bin);
+      var o = z.k === 'x' ? z.it : z.s;
+      if (!o.fr) { var n = String(o.note || '').trim(); o.fr = n ? [o.nq ? { t: n, nq: 1 } : { t: n }] : []; delete o.memoOpen; }
+      return o.fr;
+    }
+    function fudaZone(z, cls, tag, arr) {
+      var box = el('div', { class: 'k-fz ' + cls + (arr && arr.length ? ' k-fzhas' : '') });
+      box._fz = z;
+      if (tag) box.appendChild(el('div', { class: 'k-fztag', text: tag }));
+      (arr || []).forEach(function (c) { box.appendChild(fudaChip(c, z, arr)); });
+      return box;
+    }
+    function fudaBinsEl() {
+      var box = el('div', { class: 'k-fbins' });
+      FUDA_BINS.forEach(function (b) {
+        var arr = binArr(b[0]), z = { k: 'b', bin: b[0] };
+        var zb = fudaZone(z, 'k-fbin k-fbin-' + b[0] + (b[2] ? ' k-fcust' : ''), '', arr);
+        zb.setAttribute('data-bin', b[0]);
+        zb.insertBefore(el('div', { class: 'k-fztag' }, [document.createTextNode(b[1]), b[2] ? el('span', { class: 'k-fzcust', text: '　お客様に見えます' }) : null]), zb.firstChild);
+        box.appendChild(zb);
+      });
+      return box;
+    }
+    //   橙の点：お客様に出うる札だけ（セット・種目＝お客様に見えますの間・お客様へ・次回までに＝いつも）
+    function fudaDot(c, z) { return !!c.nq && (z.k === 'b' ? (z.bin === 'member' || z.bin === 'todo') : cur.setNoteMember === true); }
+    function fudaChip(c, z, arr) {
+      if (fEdit && fEdit.c === c) {
+        var inp = el('input', { type: 'text', class: 'k-fuin', 'data-nodirty': '1', enterkeyhint: 'done', autocomplete: 'off', 'aria-label': '札の文を書き換える' });
+        inp.value = c.t;
+        inp.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); fudaEditDone(); } else if (ev.key === 'Escape') { ev.preventDefault(); fEdit = null; draw(); } };
+        inp.onblur = function () { if (fEdit && fEdit.inp === inp) fudaEditDone(); };
+        fEdit.inp = inp;
+        setTimeout(function () { if (inp.isConnected) { try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} } }, 0);
+        return el('span', { class: 'k-fuda k-fedit' }, [inp]);
+      }
+      var dot = fudaDot(c, z);
+      var b = el('button', { type: 'button', class: 'k-fuda' + (dot ? ' k-nq' : '') + (c.h ? ' k-fh' : ''), 'data-nodirty': '1', 'aria-label': c.t + (dot ? '（未確認）' : '') + '（長押しで動かす・押して書き換え）', text: c.t });
+      b._fc = { c: c, arr: arr, z: z };
+      b.addEventListener('pointerdown', fudaDown);
+      b.addEventListener('contextmenu', function (e) { try { e.preventDefault(); } catch (x) {} });
+      b.addEventListener('click', function () {
+        if (Date.now() - fudaLastDrag < 500 || sending || D.pending) return;   // 持ち上げた直後の click は捨てる
+        if (arr.indexOf(c) < 0) return;
+        fEdit = { c: c, arr: arr, z: z }; draw();
+      });
+      return b;
+    }
+    function fudaOwner(z) { return z.k === 'x' ? z.it : z.k === 's' ? z.s : null; }
+    //   書き換えの確定（Enter・外を押す）。空で確定＝消す。字数・置けない所は確定しない（元の文のまま）。健康の言葉になったら注意することへ
+    function fudaEditDone() {
+      var e = fEdit; if (!e) return;
+      var v = String(e.inp ? e.inp.value : e.c.t).trim();
+      fEdit = null;
+      var idx = e.arr.indexOf(e.c);
+      if (idx >= 0) {
+        if (!v) e.arr.splice(idx, 1);
+        else if (v !== e.c.t || e.c.nq) {
+          if (MEMO_HEALTH.test(v) && !(e.z.k === 'b' && (e.z.bin === 'health' || e.z.bin === 'drop'))) {
+            e.arr.splice(idx, 1); e.c.t = v; e.c.h = 1; delete e.c.nq; FM.health.push(e.c); moveMsg = '体のことの言葉があるため「注意すること」へ移しました';
+          } else if (!fudaAllowed(e.c, e.z, v)) { window.alert(e.z.k === 'b' ? 'この欄に入る字数（または言葉）ではありません。' : 'メモは200字までです。'); }
+          else { e.c.t = v; delete e.c.nq; if (MEMO_HEALTH.test(v)) e.c.h = 1; else delete e.c.h; }
+        }
+        var ow = fudaOwner(e.z); if (ow) frSync(ow);
+        save();
+      }
+      draw();
+    }
+    function fudaEditFlush() {   // 描き直しの頭：書き換え中なら確定だけする（描き直しは呼ばない）
+      var e = fEdit; if (!e || !e.inp) return;
+      var v = String(e.inp.value).trim(); fEdit = null;
+      var idx = e.arr.indexOf(e.c); if (idx < 0) return;
+      if (!v) e.arr.splice(idx, 1);
+      else if (v !== e.c.t && fudaAllowed(e.c, e.z, v) && !MEMO_HEALTH.test(v)) { e.c.t = v; delete e.c.nq; }
+      var ow = fudaOwner(e.z); if (ow) frSync(ow);
+      save();
+    }
+    function fudaDown(e) {
+      if (fd || fEdit || (e.button != null && e.button > 0) || sending || D.pending || edFrozen || kp.open || kb.on || gripDrag) return;
+      var b = e.currentTarget, fc = b && b._fc; if (!fc) return;
+      fd = { fc: fc, btn: b, x0: e.clientX || 0, y0: e.clientY || 0, x: e.clientX || 0, y: e.clientY || 0, id: e.pointerId, live: false, s0: cur.root ? cur.root.scrollTop : 0, raf: 0, fly: null };
+      fd.t = setTimeout(fudaLift, FUDA_LP_MS);
+      document.addEventListener('pointermove', fudaMove, { passive: false });
+      document.addEventListener('pointerup', fudaUp); document.addEventListener('pointercancel', fudaCancel);
+      if (cur.root) cur.root.addEventListener('scroll', fudaScroll, { passive: true });
+    }
+    function fudaScroll() { if (fd && !fd.live && cur.root && Math.abs(cur.root.scrollTop - fd.s0) > 2) fudaEnd(); }   // 待っている間に画面が動いた＝スクロール
+    function fudaLift() {
+      if (!fd) return;
+      if (!fd.btn.isConnected || fd.fc.arr.indexOf(fd.fc.c) < 0) { fudaEnd(); return; }
+      fd.live = true;
+      if (hapticOn()) { try { if (navigator.vibrate) navigator.vibrate(10); } catch (x) {} }
+      var fly = fd.btn.cloneNode(true); fly.classList.add('k-fudafly'); fly.removeAttribute('aria-label'); fly.setAttribute('aria-hidden', 'true');
+      (cur.root || document.body).appendChild(fly); fd.fly = fly;
+      fd.btn.classList.add('k-fghost');
+      formC.classList.add('k-fudadrag');
+      Array.prototype.forEach.call(formC.querySelectorAll('.k-fz'), function (z) { if (z._fz && fudaAllowed(fd.fc.c, z._fz)) z.classList.add('k-fzok'); });
+      fudaPos();
+      var loop = function () {
+        if (!fd || !fd.live) return;
+        var r = cur.root, h = window.innerHeight || 0, m = 60;
+        if (r && h) { if (fd.y < m) r.scrollTop -= 12; else if (fd.y > h - m) r.scrollTop += 12; }
+        fudaPos();
+        fd.raf = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(loop);
+      };
+      fd.raf = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(loop);
+    }
+    function fudaZoneAt(x, y) {
+      var t = document.elementFromPoint ? document.elementFromPoint(x, y) : null;
+      var z = t && t.closest ? t.closest('.k-fz') : null;
+      return z && formC.contains(z) ? z : null;
+    }
+    function fudaPos() {
+      if (!fd) return;
+      if (fd.fly) { fd.fly.style.left = fd.x + 'px'; fd.fly.style.top = fd.y + 'px'; }
+      Array.prototype.forEach.call(formC.querySelectorAll('.k-fzhot'), function (z) { z.classList.remove('k-fzhot'); });
+      var z = fudaZoneAt(fd.x, fd.y); if (z && z.classList.contains('k-fzok')) z.classList.add('k-fzhot');
+    }
+    function fudaMove(e) {
+      if (!fd || (fd.id != null && e.pointerId != null && e.pointerId !== fd.id)) return;
+      fd.x = e.clientX || 0; fd.y = e.clientY || 0;
+      if (!fd.live) { if (Math.abs(fd.x - fd.x0) > FUDA_SLOP_PX || Math.abs(fd.y - fd.y0) > FUDA_SLOP_PX) fudaEnd(); return; }   // 8px 動いた＝スクロール
+      try { e.preventDefault(); } catch (x) {}
+      fudaPos();
+    }
+    function fudaTm(e) { if (fd && fd.live) { try { e.preventDefault(); } catch (x) {} } }   // 持ち上げている間だけ縦のスクロールを止める（受け口は触れる前から非 passive）
+    function fudaUp(e) {
+      if (!fd || (fd.id != null && e.pointerId != null && e.pointerId !== fd.id)) return;
+      var was = fd, x = e.clientX != null ? e.clientX : fd.x, y = e.clientY != null ? e.clientY : fd.y;
+      if (!was.live) { fudaEnd(); return; }   // 軽く押した＝click で書き換え
+      var z = fudaZoneAt(x, y);
+      fudaEnd(); fudaLastDrag = Date.now();
+      if (z && z._fz) fudaMoveTo(was.fc, z._fz);
+    }
+    function fudaCancel() { fudaEnd(); }
+    function fudaEnd() {
+      var p = fd; if (!p) return;
+      fd = null;
+      clearTimeout(p.t);
+      if (p.raf) { try { (window.cancelAnimationFrame || clearTimeout)(p.raf); } catch (x) {} }
+      document.removeEventListener('pointermove', fudaMove, { passive: false });
+      document.removeEventListener('pointerup', fudaUp); document.removeEventListener('pointercancel', fudaCancel);
+      if (cur.root) cur.root.removeEventListener('scroll', fudaScroll);
+      if (p.fly && p.fly.parentNode) p.fly.parentNode.removeChild(p.fly);
+      if (p.btn) p.btn.classList.remove('k-fghost');
+      formC.classList.remove('k-fudadrag');
+      Array.prototype.forEach.call(formC.querySelectorAll('.k-fzok,.k-fzhot'), function (z) { z.classList.remove('k-fzok'); z.classList.remove('k-fzhot'); });
+    }
+    //   落とす：始めた時の札が元の配列にまだあり、置き先の種目・セットが下書きに今もあるときだけ（描き直しで作り直されても同じオブジェクトか）
+    function fudaMoveTo(fc, z) {
+      var c = fc.c, idx = fc.arr.indexOf(c);
+      if (idx < 0 || !fudaAllowed(c, z)) return;
+      var to = fudaArrOf(z);
+      if (to === fc.arr) return;
+      fc.arr.splice(idx, 1);
+      delete c.nq;   // 動かした＝確かめた（設計103 の未確認を外す）
+      to.push(c);
+      var o1 = fudaOwner(fc.z), o2 = fudaOwner(z);
+      if (o1) frSync(o1); if (o2) { frSync(o2); delete o2.memoOpen; }
+      save(); draw();
+    }
+    //   ★保存の最初：下の箱を欄へ移す（I106 ②）。確かめた札だけ。お客様の箱の未確認・注意すること・捨てるは保存しない（確認で数える）。やめたら何も変えない
+    function fudaFlush() {
+      if (EDIT || !MEMO_FUDA || !fudaAny()) return true;
+      var bins = D.bins || {}, mc = bins.memo || [], mb = bins.member || [], td = bins.todo || [];
+      var okB = mb.filter(function (c) { return !c.nq; }), okT = td.filter(function (c) { return !c.nq; });
+      var nqN = (mb.length - okB.length) + (td.length - okT.length), hN = FM.health.length;
+      var mm = memoMerge(D.memo, mc.map(function (c) { return c.t; })), memoNext = mm.added.length ? mm.text : String(D.memo || '');
+      if (memoNext.length > NOTE_MAX) { window.alert('社内メモが' + NOTE_MAX + '字を超えます（' + memoNext.length + '字）。社内メモの札を減らしてください。'); return false; }
+      var m0 = (D.member && typeof D.member === 'object') ? D.member : { message: '', todo: [], tags: [] };
+      var msgN = String(m0.message || '');
+      if (okB.length) { var add = okB.map(function (c) { return c.t; }).join('\n'); if (memoMerge(msgN, [add]).added.length) msgN = msgN.trim() ? msgN.replace(/\s+$/, '') + '\n' + add : add; }
+      if (msgN.length > MEMBER_MAX.message) { window.alert('お客様へは' + MEMBER_MAX.message + '字までです（' + msgN.length + '字）。札を減らしてください。'); return false; }
+      var todo = (Array.isArray(m0.todo) ? m0.todo : []).slice(); while (todo.length < MEMBER_MAX.todo) todo.push('');
+      var seen = Object.create(null); todo.forEach(function (v) { var k = sameKey(v); if (k) seen[k] = 1; });
+      var tdAdd = []; okT.forEach(function (c) { var k = sameKey(c.t); if (!k || seen[k]) return; seen[k] = 1; tdAdd.push(c.t); });
+      var free = []; todo.forEach(function (v, i) { if (i < MEMBER_MAX.todo && !String(v || '').trim()) free.push(i); });
+      if (tdAdd.length > free.length) { window.alert('次回までには' + MEMBER_MAX.todo + 'つまでです。札を減らしてください。'); return false; }
+      if (nqN || hN) {
+        var parts = [];
+        if (nqN) parts.push('お客様に見える箱の確かめていない札 ' + nqN + ' 枚');
+        if (hN) parts.push('「注意すること」の札 ' + hN + ' 枚');
+        if (!window.confirm(parts.join('と、') + 'は保存しません（体のことは「注意すること」の画面で入れてください）。よいですか？')) return false;
+      }
+      tdAdd.forEach(function (t, i) { todo[free[i]] = t; });
+      D.memo = memoNext;
+      D.member = { message: msgN, todo: todo, tags: Array.isArray(m0.tags) ? m0.tags : [] };
+      delete D.bins; FM.health = []; FM.drop = [];
+      save();
+      try { memoTa.value = D.memo; mTa.value = D.member.message; todoIns.forEach(function (ti, i) { ti.value = D.member.todo[i] || ''; if (String(ti.value).trim()) todoShown = Math.max(todoShown, i + 1); }); drawTodo(); drawCount(); drawMemoTabs(); } catch (e) {}
+      draw();
+      return true;
+    }
     function drawBody() {
       gripCancel();   // 設計53 関門②：描き直しで行が消える前に捨てる
+      fudaEditFlush(); fudaEnd();   // 設計104：書き換え中の札は確定・持ち上げ中の札は捨てる（行が作り直される）
       if (swp) { swp = null; swOff(); }   // 設計79：滑らせている途中の行も捨てる（消す前に同じものか確かめる＝swUp）
       if (hintCur && hintCur.wrap) hintStop();   // 設計81：描き直しの頭で、動かしている途中のちょい見せを止めて戻す（行が作り直される）。待っている間は残す（動かす時に行を探し直す）
       //   設計81：D.openEi＝開いている種目のページ（-1＝一覧）。null・範囲外は一覧
@@ -7015,6 +7445,7 @@
         list.appendChild(rowC);
         if (udFor === ei) list.appendChild(gripUpDown(it.exercise, ei, D.items.length, reorderItems));
       });
+      if (fudaOn()) list.appendChild(fudaBinsEl());   // 設計104：下の箱（社内メモ・お客様へ・次回までに・注意すること・捨てる）
       formC.classList.toggle('k-pgmode', pg);
       pageBox.innerHTML = '';
       if (pg) drawPage(D.items[D.openEi], D.openEi);   // 設計93：休憩の帯は画面の下の箱（ここでは動かさない・関門① 重6）
@@ -7122,7 +7553,7 @@
     function exBody(it, ei, blk, blkBg) {
       var placed = false;
       //   設計67：数字の無い種目のメモ（✎ で開く・入っていれば開いたまま）。Worker が受けるときだけ（exNoteOk）。設計78：セットが0個の種目に出す（「実施した」の ✓ はやめた）
-      var exNShow = exNoteOk() && !it.sets.length;
+      var exNShow = exNoteOk() && (!it.sets.length || exNoteAllOk());   // 設計104：Worker が受けるなら数字のある種目も種目のメモ
       if (HV) {   // 設計97：休憩・メモのチップ（高さ41・角丸12・灰の面）。休憩はタイマー「あり」のときだけ・メモはセットのある種目＝1セット目のメモ（設計66 の置き場所）／無い種目＝種目のメモ（設計67）
         var chips = el('div', { class: 'k-hvchips' });
         if (!it.sets.length) chips.appendChild(el('span', { class: 'k-hvdone k-doneonly', text: '実施' }));
@@ -7132,10 +7563,10 @@
           rsc.onchange = function () { setRestSecondsFor(it.exercise, rsc.value); };
           chips.appendChild(rsc);
         }
-        if (it.sets.length) {
+        if (it.sets.length && !exNoteAllOk()) {
           var s0 = it.sets[0], n0 = hasNote(s0), o0 = s0.memoOpen === true;
           chips.appendChild(el('button', { type: 'button', class: 'k-hvchip k-hvmemo' + (n0 || o0 ? ' k-hvon' : ''), 'data-nodirty': '1', 'aria-label': it.exercise + 'のメモ（1セット目）' + (n0 ? '（メモあり）' : ''), 'aria-expanded': o0 ? 'true' : 'false',
-            text: '✎ メモ', onclick: function () { s0.memoOpen = !(s0.memoOpen === true); if (s0.memoOpen) delete s0.nq; save(); draw(); if (s0.memoOpen) focusMemo(D.items.indexOf(it), 0); } }));
+            text: '✎ メモ', onclick: function () { s0.memoOpen = !(s0.memoOpen === true); if (s0.memoOpen) { delete s0.nq; delete s0.fr; } save(); draw(); if (s0.memoOpen) focusMemo(D.items.indexOf(it), 0); } }));
           if (nqShow(s0)) { var c0 = chips.lastChild; c0.classList.add('k-nq'); c0.setAttribute('aria-label', c0.getAttribute('aria-label') + '（未確認）'); }
         } else if (exNShow) {
           chips.appendChild(el('button', { type: 'button', class: 'k-hvchip k-hvmemo k-exnotebtn' + (it.note || it.memoOpen ? ' k-hvon' : '') + (nqShow(it) ? ' k-nq' : ''), 'data-nodirty': '1', 'aria-label': it.exercise + 'のメモ' + (nqShow(it) ? '（未確認）' : ''), 'aria-expanded': exNoteOpen(it) ? 'true' : 'false',
@@ -7146,14 +7577,16 @@
       var exN = (!HV && exNShow) ? el('button', { type: 'button', class: 'k-exnotebtn' + (nqShow(it) ? ' k-nq' : ''), 'aria-label': it.exercise + 'のメモ' + (nqShow(it) ? '（未確認）' : ''), 'aria-expanded': exNoteOpen(it) ? 'true' : 'false',
         style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (it.note ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
         text: '✎', onclick: function () { exNoteToggle(it); save(); draw(); var m = view().querySelector('input[data-exnote="' + ei + '"]'); if (m) { try { m.focus(); } catch (e) {} } } }) : null;
-      if (exN) blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:0 0 8px;' }, [el('span', { class: 'k-sub k-doneonly', style: 'font-size:13px;', text: '実施' }), exN]));   // 設計65：説明の文は出さない
-      if (exNShow && exNoteOpen(it)) {
+      if (exN) blk.appendChild(el('div', { style: 'display:flex;align-items:center;gap:8px;margin:0 0 8px;' }, [it.sets.length ? el('span', { class: 'k-sub', style: 'font-size:13px;', text: '種目のメモ' }) : el('span', { class: 'k-sub k-doneonly', style: 'font-size:13px;', text: '実施' }), exN]));   // 設計65：説明の文は出さない・設計104：数字のある種目は「種目のメモ」
+      var fzx = (exNShow && fudaOn()) ? fudaZone({ k: 'x', it: it }, 'k-fzx', '種目のメモ', it.fr || []) : null;   // 設計104：種目のメモの札と置き場
+      if (fzx) { fzx.setAttribute('data-ei', String(ei)); blk.appendChild(fzx); }
+      if (exNShow && exNoteOpen(it) && !it.fr) {
         var eni = el('input', { type: 'text', class: 'k-exnote', maxlength: '200', 'aria-label': it.exercise + 'のメモ（200字まで）', 'data-exnote': String(ei), enterkeyhint: 'done', autocomplete: 'off',
           style: 'box-sizing:border-box;width:100%;min-height:44px;border:1px solid #8692a6;border-radius:10px;padding:0 10px;font-size:16px;background:#fff;' });
         eni.value = String(it.note || '');
         eni.oninput = function () { var v = eni.value; delete it.nq; if (String(v).trim()) it.note = v; else delete it.note; save(); };
         eni.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); eni.blur(); } };
-        blk.appendChild(el('div', { class: 'k-setnote', style: 'margin-left:0;' }, [eni, noteHint()]));   // I55：入力欄の真下（設計78：お客様に見えるときは「お客様に見えます」＋?）
+        (fzx || blk).appendChild(el('div', { class: 'k-setnote', style: 'margin-left:0;' }, [eni, noteHint()]));   // I55：入力欄の真下（設計78：お客様に見えるときは「お客様に見えます」＋?）
       }
       if (it.regPart && !registeredEx(it.exercise) && !MEMO_PII_WEAK.test(String(it.exercise || ''))) blk.appendChild(regCard(it));   // 設計52：名前らしい印の名前は登録の欄を出さない
       if (it.sets.length && HV) blk.appendChild(el('div', { class: 'k-setrow k-sethead k-hvhd' }, [el('span', { text: 'セット' }), el('span', { class: 'k-prevh', text: prevHead(it) }), el('span', { text: 'kg' }), el('span', { text: '回数' }), el('span')]));   // 設計97：13 灰
@@ -7178,10 +7611,10 @@
         var hasN = hasNote(s), open1 = s.memoOpen === true;
         var nqS = nqShow(s), nqL = nqS ? '（未確認）' : '';   // 設計103：未確認の文の印（説明の文は足さない）
         var pen = HV ? el('button', { type: 'button', class: 'k-setpen k-hvpen' + (hasN ? ' k-hasnote' : '') + (hasN || hasExt(s) || open1 ? ' k-hvon' : '') + (nqS ? ' k-nq' : ''), 'aria-label': (si + 1) + 'セット目のメモ' + (hasN ? '（メモあり）' : '') + nqL, 'aria-expanded': open1 ? 'true' : 'false',
-            text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen === true); if (s.memoOpen) delete s.nq; save(); draw(); if (s.memoOpen) focusMemo(ei, si); } })   // 設計97：同じ灰の面（✓ は置かない）
+            text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen === true); if (s.memoOpen) { delete s.nq; delete s.fr; } save(); draw(); if (s.memoOpen) focusMemo(ei, si); } })   // 設計97：同じ灰の面（✓ は置かない）
           : el('button', { type: 'button', class: 'k-setpen' + (hasN ? ' k-hasnote' : '') + (nqS ? ' k-nq' : ''), 'aria-label': (si + 1) + 'セット目のメモ' + (hasN ? '（メモあり）' : '') + nqL, 'aria-expanded': open1 ? 'true' : 'false',
             style: 'min-width:44px;min-height:44px;border-radius:10px;font-size:16px;' + (hasN || hasExt(s) ? 'background:var(--k-acc-l);color:var(--k-acc);border:1px solid var(--k-acc);' : 'background:#fff;color:#9a9ea6;border:1px solid #8692a6;'),
-            text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen === true); if (s.memoOpen) delete s.nq; save(); draw(); if (s.memoOpen) focusMemo(ei, si); } });   // 設計93：メモは ✎ を押したときだけ開く（書いてあれば点）
+            text: '✎', onclick: function () { s.memoOpen = !(s.memoOpen === true); if (s.memoOpen) { delete s.nq; delete s.fr; } save(); draw(); if (s.memoOpen) focusMemo(ei, si); } });   // 設計93：メモは ✎ を押したときだけ開く（書いてあれば点）
         if (HV) srow = el('div', { class: 'k-setrow k-hvrow', style: 'background:' + blkBg + ';' }, [
           el('span', { class: 'k-setno k-hvno', text: String(si + 1) }),
           el('span', { class: 'k-prevc k-hvprev', 'aria-label': (si + 1) + 'セット目の前回 ' + prevCellHv(pv, si), text: prevCellHv(pv, si) }),
@@ -7193,6 +7626,10 @@
         sw = swWrap(srow, 'k-setsw');   // 設計79：セットの行を左へ滑らせて消す
         sw.setAttribute('data-si', String(si)); sw.setAttribute('data-ei', String(ei));   // 設計81：ページには種目の包みが無い＝セットの包みが種目の位置も持つ
         blk.appendChild(sw);
+        if (fudaOn()) {   // 設計104：セットの行とその下の札の段が置き場（同じセット）
+          sw.classList.add('k-fz'); sw._fz = { k: 's', it: it, s: s };
+          if (s.fr && s.fr.length) { var fzs = fudaZone({ k: 's', it: it, s: s }, 'k-fzs', '', s.fr); fzs.setAttribute('data-ei', String(ei)); fzs.setAttribute('data-si', String(si)); blk.appendChild(fzs); }
+        }
         //   印（補助・ドロップ・無理やり）はセットの行の真下に小さく＝✎ を閉じていても分かる（設計38 §5-4）
         var mk = marksOf(s);
         if (mk) blk.appendChild(el('div', { class: 'k-marks', text: mk }));
@@ -7203,7 +7640,7 @@
         if (s.memoOpen === true) {   // 設計93：✎ の中（書いてあっても閉じたまま＝1行の背を約50px に）
           var mi = el('input', { type: 'text', maxlength: '200', placeholder: SET_MEMO_PH, 'aria-label': (si + 1) + 'セット目のメモ（200字まで）', 'data-memo': ei + ':' + si, enterkeyhint: 'done', autocomplete: 'off' });
           if (s.note) mi.value = s.note;
-          mi.oninput = function () { s.note = mi.value; delete s.nq; save(); };
+          mi.oninput = function () { s.note = mi.value; delete s.nq; delete s.fr; save(); };
           mi.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); mi.blur(); } };
           //   2026-12-04d 案A：入力1行＋補助・無理やり・ドロップ＋の1行だけ（定型のボタン・欄の下の注意書きはやめ、注意は placeholder に・I55）
           //   ★お客様に見えるとき（setNoteMember）だけ「お客様に見えます」＋? を残す（誰が読むかの印＝設計78）
@@ -7220,7 +7657,7 @@
         var last = it.sets[it.sets.length - 1] || { w: '', r: '' };
         var ns = { w: last.w, r: last.r };
         //   設計67：数字の無い種目にセットを足したら、種目のメモは1セット目のメモへ移す（数字のある種目は種目のメモを持たない＝黙って捨てない）
-        if (!it.sets.length && String(it.note || '').trim()) { ns.note = String(it.note).trim().slice(0, 200); if (it.nq) ns.nq = 1; delete it.note; delete it.nq; }   // 設計103：未確認の印も一緒に移す
+        if (!it.sets.length && String(it.note || '').trim() && !exNoteAllOk()) { ns.note = String(it.note).trim().slice(0, 200); if (it.nq) ns.nq = 1; if (it.fr) ns.fr = it.fr; delete it.note; delete it.nq; delete it.fr; }   // 設計103：未確認の印も一緒に移す・設計104：Worker が受けるなら種目のメモのまま
         it.sets.push(ns); save(); draw();
       } });
       //   休憩の秒数はこの種目に覚える。★設計55：「＋ セット」と同じ行に置く（終了音は上部に1つ）。タイマーなしなら秒数は出さない
@@ -7785,7 +8222,7 @@
     function editSave() {
       if (edFrozen || edDisposed || sending) return;
       //   設計67 関門②（重大）：数字の無い種目のメモがある記録は、Worker が受けない（exNote が偽）間は直さない（置き換えで現行版からメモが消えるため）
-      if (!exNoteOk() && D.items.some(function (it) { return String(it.note || '').trim(); })) { window.alert('この記録には種目のメモがあるため、いまは直せません（直すとメモが消えます）。'); return; }
+      if ((!exNoteOk() && D.items.some(function (it) { return String(it.note || '').trim(); })) || (!exNoteAllOk() && D.items.some(function (it) { return anyR(it) && String(it.note || '').trim(); }))) { window.alert('この記録には種目のメモがあるため、いまは直せません（直すとメモが消えます）。'); return; }
       var items = buildPayload(D.items);
       //   ★送るものが無い＝送らない（直すで記録を消さない。消すのは［削除］・I88）
       if (!items.length) { window.alert('記録を全部消すときは、日別の記録の［削除］を使ってください。'); return; }
@@ -7796,7 +8233,7 @@
       if (total > TR_TOTAL) { window.alert('1回の記録は合計60セットまでです。'); return; }
       //   2026-11-25 オーナー指示：変更が無くても「保存する」で閉じられる。★サーバーには送らない（空の置き換えで版を増やさない）。直しかけの下書きだけ片づけ、直したときと同じ完了の画面を出す
       if (edBase(D.sessionDate, D.items) === D.base) { editNoChange(items); return; }
-      var ep = { sessionId: String(D.editOf), rev: Number(D.editRev), sessionDate: D.sessionDate, items: items };
+      var ep = { sessionId: String(D.editOf), rev: Number(D.editRev), sessionDate: D.sessionDate, items: items, exNoteAll: true };   // 設計104：数字のある種目の種目のメモを戻せる画面（Worker は無いと 409 EX_NOTE_CLIENT）
       if (cur.setNoteMember === true && (noteOkOn() || !anyNq(D.items))) ep.noteMember = true;   // 設計103：未確認の文を古い Worker に送るときは noteMember を落とす（1文も出さない側）。設計78：「お客様に見えます」を出していた画面で直した（Worker は真のときだけ新しい文に時刻を付ける）
       sendEdit(ep, D.reqId);
     }
@@ -7804,6 +8241,8 @@
     saveBtn = el('button', { type: 'button', class: hdr ? 'k-hsave' : 'k-btn', text: '保存する', onclick: function () {
       gripCancel();   // 設計53 関門① 2：動かしている途中の並べ替えは捨ててから送る中身を作る（送る中身と下書きの順を食い違わせない）
       if (EDIT) { editSave(); return; }   // 設計58：直す画面は k_editTraining だけ
+      fudaEditFlush(); fudaEnd();
+      if (!fudaFlush()) return;   // 設計104：下の箱を欄へ（確かめた札だけ・I106 ②）。やめたら何も変えない
       var items = buildPayload(D.items);
       var memo = String(D.memo || '').trim();
       var mem = memberOf(D.member);
@@ -7846,7 +8285,7 @@
       if (sending || !same()) return;
       var st = lsGet(draftKey);
       if (st && (st.pending || st.mpending || st.memoPending)) { window.alert('保存の結果を確かめている記録があるため、破棄できません。開き直してください。'); open(cid, cname, 'training', null, 'replace'); return; }
-      lsDel(draftKey); restStop(); leaveForm(); cur.dirty = false;
+      lsDel(draftKey); delete fudaMem[draftKey]; restStop(); leaveForm(); cur.dirty = false;   // 設計104：メモリの札も捨てる
       open(cid, cname, 'training', null, 'replace');
     } });
     if (discardBtn2) { if (HV && hvFoot) hvFoot.appendChild(discardBtn2); else c.appendChild(discardBtn2); }
@@ -8173,8 +8612,8 @@
     var o = exOrder(sess), out = el('div', { style: 'display:flex;flex-direction:column;gap:6px;font-size:14px;' });
     o.groups.forEach(function (g) {
       out.appendChild(exBlock(g.exercise, g.sets.slice().sort(function (a, b) { return a.set_no - b.set_no; })));
+      if (withNotes && g.note) out.appendChild(el('div', { class: 'k-sub k-exnoteview', style: 'margin:-2px 0 2px 10px;', text: 'メモ：' + g.note }));   // 設計67・設計104：種目のメモ（セットのメモより先）
       if (withNotes) g.sets.forEach(function (st) { if (st.note) out.appendChild(el('div', { class: 'k-sub', style: 'margin:-2px 0 2px 10px;', text: st.set_no + 'セット目：' + st.note })); });
-      if (withNotes && g.note) out.appendChild(el('div', { class: 'k-sub k-exnoteview', style: 'margin:-2px 0 2px 10px;', text: 'メモ：' + g.note }));   // 設計67：数字の無い種目のメモ
     });
     return out;
   }

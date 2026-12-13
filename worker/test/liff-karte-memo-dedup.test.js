@@ -1,4 +1,5 @@
 // 設計64：同じ文を社内メモ・お客様の欄に2回書かない（消さない・削らない・1回だけ残す）。本番の liff/karte.js を jsdom で動かし、入口から click で通す・2026-11-26
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-memo-dedup.test.js
 //   ★再現した重複：同じ下書き（AI・読み取る）をもう一度入れると、社内メモの同じ行・お客様へ・次回までにが2回入った
 //   ★守ること：行単位の完全一致（NFKC＋空白の詰め＋前後の空白だけ）だけを重ねない。片方にしか無い行は必ず残る。重ねなかった行数は入れた後の1行で言う
@@ -60,7 +61,7 @@ function boot() {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.eval(SRC);
   return w;
 }
 const R = (w) => w.document.getElementById('karteRoot');

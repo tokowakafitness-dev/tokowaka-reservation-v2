@@ -1,4 +1,5 @@
 // 音声のセッションログ（AI の下書き v2）を記録の画面に入れたときの行き先：本番の liff/karte.js を jsdom で動かし、入口から click で通す・2026-11-26
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-voice-target.test.js
 //
 //   ★オーナー報告（2026-11-26・本番 2026-11-26c）：「手動で入れる」を選んでから音声ログを足すと、その日のログ全体ではなく種目1に入るように見える
@@ -66,7 +67,7 @@ function boot() {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.eval(SRC);
   return w;
 }
 const R = (w) => w.document.getElementById('karteRoot');
