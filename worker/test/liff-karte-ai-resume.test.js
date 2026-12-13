@@ -90,6 +90,7 @@ function boot(o = {}) {
   };
   if (o.crypto !== false) { try { Object.defineProperty(w, 'crypto', { value: globalThis.crypto, configurable: true }); } catch (e) {} w.TextEncoder = TextEncoder; }
   if (o.before) o.before(w);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off';   // 設計104 改訂1：この検査は確認の画面（札を使わない形）を守る（札の形は liff-karte-memo-fuda.test.js）
   w.eval(o.src || SRC);
   return { w, sent };
 }

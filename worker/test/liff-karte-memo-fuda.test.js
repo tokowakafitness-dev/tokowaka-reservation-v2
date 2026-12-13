@@ -3,7 +3,7 @@
 //   実行: node worker/test/liff-karte-memo-fuda.test.js
 //   ★身代わりは fetch（Worker）・LINE の SDK・elementFromPoint（jsdom に配置が無い）だけ。名前・文はすべて架空（liff-karte-note-confirm.test.js の身代わりを写した）
 import { inputOf } from './_expage.mjs';
-import { pe } from './_swipe.mjs';
+import { pe, swipeLeft } from './_swipe.mjs';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -216,7 +216,7 @@ async function viaAi20(w) {
   const d = draftOf(w);
   ok('F1-1 ★カードの画面を挟まず記録の画面（題名）', !R(w).querySelector('.k-impcard') && /今日の記録/.test(R(w).textContent));
   ok('F1-2 ★括弧と行の残りはそのセットの札（未確認）', !!d && d.items[0].sets[0].fr[0].t === 'ゆっくり下ろす' && d.items[0].sets[0].fr[0].nq === 1 && d.items[0].sets[1].note === '軽く補助', JSON.stringify(d && d.items));
-  ok('F1-3 ★文の行は社内メモの箱・体のことは注意すること（画面）', JSON.stringify(binTexts(w, 'memo')) === JSON.stringify(['フォームよかった', 'ほぐし 前もも張ってる']) && JSON.stringify(binTexts(w, 'health')) === JSON.stringify(['腰が少し痛い']), JSON.stringify([binTexts(w, 'memo'), binTexts(w, 'health')]));
+  ok('F1-3 ★文の行は社内メモの箱・体のことは注意すること・ほぐしの行はコンディショニング＋種目のメモ（設計104 改訂1）', JSON.stringify(binTexts(w, 'memo')) === JSON.stringify(['フォームよかった']) && JSON.stringify(binTexts(w, 'health')) === JSON.stringify(['腰が少し痛い']) && d.items[2].exercise === 'コンディショニング' && d.items[2].note === 'ほぐし 前もも張ってる', JSON.stringify([binTexts(w, 'memo'), binTexts(w, 'health'), d.items[2]]));
   ok('F1-4 ★体のことの文は端末に残らない（I106 ③・設計51）', !w.localStorage.getItem(DKEY).includes('腰が少し痛い'));
   ok('F1-5 セットの札に橙の点（お客様に見えますの間）・社内メモの札には無い', chip(w, 'ゆっくり下ろす').classList.contains('k-nq') && !chip(w, 'フォームよかった').classList.contains('k-nq'));
   ok('F1-6 箱は5つ（お客様に見える2つに印）', ['memo', 'member', 'todo', 'health', 'drop'].every((k) => !!bin(w, k)) && /お客様に見えます/.test(bin(w, 'todo').textContent) && !/お客様に見えます/.test(bin(w, 'memo').textContent));
@@ -237,8 +237,7 @@ async function viaAi20(w) {
   const a = lastAdd(sent);
   ok('F2-4 ★保存：ベンチのセットのメモと種目のメモ（noteOk:true）・スクワット1セット目はメモなし・軽く補助は未確認（noteOk:false）', !!a && setOf(a, 'ベンチプレス').note === 'ゆっくり下ろす' && setOf(a, 'ベンチプレス').noteOk === true && itOf(a, 'ベンチプレス').note === 'フォームよかった' && itOf(a, 'ベンチプレス').noteOk === true && !('note' in setOf(a, 'スクワット')) && setOf(a, 'スクワット', 1).noteOk === false, a && JSON.stringify(a.items));
   ok('F2-5 ★注意することの札は保存しないと確認で数える', w.confirms.some((m) => /注意すること」の札 1 枚/.test(m)), JSON.stringify(w.confirms));
-  const mn = memoAdds(sent).pop();
-  ok('F2-6 ★社内メモの箱の札は社内メモへ（保存の最初に移す）', !!mn && /ほぐし 前もも張ってる/.test(mn.body) && !/腰が少し痛い/.test(mn.body), mn && mn.body);
+  ok('F2-6 ★ほぐしの行はコンディショニング（実施のみ）の種目のメモで送る（設計104 改訂1）・体のことは送らない', !!itOf(a, 'コンディショニング') && itOf(a, 'コンディショニング').note === 'ほぐし 前もも張ってる' && itOf(a, 'コンディショニング').doneOnly === true && !JSON.stringify(a).includes('腰が少し痛い'), a && JSON.stringify(itOf(a, 'コンディショニング')));
 }
 // ---- F3 指が 8px 動いたら持ち上げない（スクロール優先）・軽くタップは書き換え ----
 {
@@ -322,28 +321,103 @@ async function viaAi2(w) {
   const a = lastAdd(sent);
   ok('F7-9 ★触らなければお客様へ・次回までには送らない（member なし）・確認で2枚と数える', !!a && !('member' in a) && w.confirms.some((m) => /確かめていない札 2 枚/.test(m)), a && JSON.stringify([a.member, w.confirms]));
 }
-// ---- F10 AI：確かめることがあるときは今の確認の画面 ----
-for (const [label, dr] of [
-  ['推測の数字', ADRAFT({ exercises: [{ name: 'スクワット', heard: 'スクワット', note: '', sets: [{ status: 'inferred', w: 40, r: 10, bw: false, evidence: 'たぶん40', unsure: '', note: '' }] }] })],
-  ['根拠なしの数字', ADRAFT({ exercises: [{ name: 'スクワット', heard: 'スクワット', note: '', sets: [{ status: 'nobasis', w: 40, r: 10, bw: false, evidence: '', unsure: '', note: '' }] }] })],
-  ['一覧に無い名前', ADRAFT({ exercises: [{ name: 'カエルスクワット', heard: 'カエル', note: '', sets: [{ status: 'match', w: 0, r: 10, bw: true, evidence: 'カエル10回', unsure: '', note: '' }] }] })],
-  ['種目名に体のこと', ADRAFT({ exercises: [{ name: '腰痛体操', heard: '腰痛体操', note: '', sets: [] }] })],
+// ---- F10 設計104 改訂1：AI も確認の画面を出さない（推測・根拠なし・一覧に無い名前＝確かめていない種目・体のことの種目名＝注意すること） ----
+for (const [label, dr, chk] of [
+  ['推測の数字', ADRAFT({ exercises: [{ name: 'スクワット', heard: 'スクワット', note: '', sets: [{ status: 'inferred', w: 40, r: 10, bw: false, evidence: 'たぶん40', unsure: '', note: '' }] }] }), (d) => d.items[0].exercise === 'スクワット' && d.items[0].nn === 1 && d.items[0].sets[0].w === '40'],
+  ['根拠なしの数字', ADRAFT({ exercises: [{ name: 'スクワット', heard: 'スクワット', note: '', sets: [{ status: 'nobasis', w: 40, r: 10, bw: false, evidence: '', unsure: '', note: '' }] }] }), (d) => d.items[0].nn === 1],
+  ['一覧に無い名前', ADRAFT({ exercises: [{ name: 'カエルスクワット', heard: 'カエル', note: '', sets: [{ status: 'match', w: 0, r: 10, bw: true, evidence: 'カエル10回', unsure: '', note: '' }] }] }), (d) => d.items[0].exercise === 'カエルスクワット' && d.items[0].nn === 1 && !d.items[0].regPart],
+  ['種目名に体のこと', ADRAFT({ exercises: [{ name: '腰痛体操', heard: '腰痛体操', note: '', sets: [] }] }), (d, w) => !d.items.length && binTexts(w, 'health').includes('腰痛体操')],
+  ['関門②：捨てるの札だけ（名前の無い種目）', ADRAFT({ summary: [], coaching: [], caution: [], member_message: '', member_todo: [], exercises: [{ name: '', heard: '', note: '聞き取れない部分', sets: [] }] }), (d, w) => !d.items.length && binTexts(w, 'drop').includes('聞き取れない部分')],
+  ['モビリティ（数字なし）', ADRAFT({ exercises: [{ name: '胸椎モビリティ', heard: '胸椎モビリティ', note: '', sets: [] }] }), (d) => d.items[0].exercise === 'コンディショニング' && !d.items[0].nn && d.items[0].note === '胸椎モビリティ'],
 ]) {
   const { w } = boot({ sessions: [], hv: true, ai: true, draft: dr });
   await openRecord(w);
   await viaAi2(w);
-  ok('F10 ★' + label + '：確認の画面を出す（記録の画面に入れない）', !!R(w).querySelector('.k-rvput') && !(draftOf(w) || { items: [] }).items.length);
+  const d = draftOf(w) || { items: [] };
+  ok('F10 ★' + label + '：確認の画面を出さず記録の画面へ', !R(w).querySelector('.k-rvput') && !R(w).querySelector('.k-impcard') && chk(d, w), JSON.stringify(d.items));
 }
-// ---- F11 名前の決まらない行だけカード・決めたら記録の画面へ ----
+// ---- F11 設計104 改訂1：オーナーのメモと同じ型（架空）＝カードを1枚も出さない ----
+const OWNER_MEMO = '12/13(土)\n胸椎モビリティ\nベアクロール\n15×2\nワイドスクワット\n40×10\nペアでスクワット練習\n膝が痛いと話した\nフォームよかった';
 {
-  const { w } = boot({ sessions: [], hv: true });
+  const { w, sent } = boot({ sessions: [], hv: true });
   await openRecord(w);
-  await readMemo(w, 'スクワット\n40×10\nタオルフェイスプル\n15×2\nフォームよかった');
-  const cs = [...R(w).querySelectorAll('.k-impcard')];
-  ok('F11-1 ★カードは決まらない名前だけ', cs.length >= 1 && cs.every((c) => c.dataset.kind === 'name' || c.dataset.kind === 'rule' || c.dataset.kind === 'paren') && /タオルフェイスプル/.test(cs[0].textContent), cs.map((c) => c.dataset.kind + ':' + c.textContent.slice(0, 30)).join(' | '));
-  btn(cs[0], '社内メモに足す').click(); await nav();
-  for (let i = 0; i < 3; i++) { const c2 = R(w).querySelector('.k-impcard'); if (!c2) break; const b2 = btn(c2, '社内メモに足す'); if (!b2) break; b2.click(); await nav(); }
-  ok('F11-2 ★全部決めたら記録の画面に入る（押すボタン無し）', !R(w).querySelector('.k-impcard') && !!draftOf(w) && draftOf(w).items.length === 1 && binTexts(w, 'memo').some((t) => /タオルフェイスプル/.test(t)), JSON.stringify(draftOf(w) && draftOf(w).bins));
+  await readMemo(w, OWNER_MEMO);
+  const d = draftOf(w) || { items: [] };
+  const names = d.items.map((i) => i.exercise);
+  ok('F11-1 ★カードを1枚も出さず記録の画面に入る', !R(w).querySelector('.k-impcard') && /記録/.test(R(w).textContent) && d.items.length >= 4, JSON.stringify(names));
+  ok('F11-2 ★モビリティの行＝コンディショニング・元の言葉は種目のメモ（未確認の札）', d.items[0].exercise === 'コンディショニング' && d.items[0].fr[0].t === '胸椎モビリティ' && d.items[0].fr[0].nq === 1 && !d.items[0].nn, JSON.stringify(d.items[0]));
+  const tf = d.items.find((i) => i.exercise === 'ベアクロール');
+  ok('F11-3 ★一覧に無い名前＝新しい種目・下の数字はそのセット・確かめていない（nn）', !!tf && tf.nn === 1 && tf.sets.length === 1 && tf.sets[0].w === '15' && tf.sets[0].r === '2', JSON.stringify(tf));
+  const ws = d.items.find((i) => i.exercise === 'ワイドスクワット');
+  ok('F11-4 ★ワイドスクワットは一覧の種目（確かめ不要・部位は脚・尻）', !!ws && !ws.nn && ws.sets[0].w === '40' && w.KarteUI.exPartKey('ワイドスクワット', {}) === 'legs', JSON.stringify(ws));
+  const sq = d.items.find((i) => i.exercise === 'スクワット');
+  ok('F11-5 ★行の途中の一覧の種目名（r3）＝種目「スクワット」＋元の文を種目のメモ', !!sq && sq.fr && sq.fr[0].t === 'ペアでスクワット練習' && !sq.nn, JSON.stringify(sq));
+  ok('F11-6 文の行は社内メモ・体のことは注意すること', binTexts(w, 'memo').includes('フォームよかった') && binTexts(w, 'health').includes('膝が痛いと話した'), JSON.stringify([binTexts(w, 'memo'), binTexts(w, 'health')]));
+  const dots = [...R(w).querySelectorAll('.k-hvex')].filter((b) => b.querySelector('.k-nndot')).map((b) => b.querySelector('.k-hvname').textContent);
+  ok('F11-7 ★橙の点は確かめていない種目だけ', JSON.stringify(dots) === JSON.stringify(['ベアクロール']), JSON.stringify(dots));
+  //   ⋮ に「共有の一覧に登録」（一覧に無い名前だけ）・押すと登録の欄（部位は名前から推定）
+  const blk = (n) => [...R(w).querySelectorAll('.k-hvex')].find((b) => b.querySelector('.k-hvname').textContent === n);
+  blk('ワイドスクワット').querySelector('.k-hvmore').click(); await settle();
+  ok('F11-8 一覧の種目の ⋮ には登録が無い', !R(w).querySelector('.k-hvmenu .k-hvreg'));
+  R(w).querySelector('.k-sheetx').click(); await settle();
+  blk('ベアクロール').querySelector('.k-hvmore').click(); await settle();
+  R(w).querySelector('.k-hvmenu .k-hvreg').click(); await settle();
+  const rc = blk('ベアクロール').querySelector('.k-exunreg');
+  ok('F11-9 ★⋮ から登録の欄（推定の部位が選ばれている・押すまで送らない）', !!rc && !!rc.querySelector('.k-pill.on[data-part="' + w.KarteUI.exPartKey('ベアクロール', {}) + '"]') && !sent.some((b) => b.action === 'k_saveExercise'), rc && rc.outerHTML.slice(0, 200));
+}
+// ---- F16 名前をタップで書き換え（候補を押す・Enter）・滑らせて消す・保存の確認と中身 ----
+{
+  const { w, sent } = boot({ sessions: [], hv: true });
+  await openRecord(w);
+  await readMemo(w, OWNER_MEMO);
+  const blk = (n) => [...R(w).querySelectorAll('.k-hvex')].find((b) => b.querySelector('.k-hvname, .k-nmin') && ((b.querySelector('.k-hvname') || {}).textContent === n));
+  blk('ベアクロール').querySelector('button.k-nmtap').click(); await settle();
+  const inp = R(w).querySelector('input.k-nmin');
+  ok('F16-1 ★タップでその場の入力欄（今の名前・focus）', !!inp && inp.value === 'ベアクロール' && w.document.activeElement === inp);
+  inp.value = 'くらん'; inp.dispatchEvent(new w.Event('input'));
+  const cands = [...R(w).querySelectorAll('.k-nmcands button.k-nmcand')].map((b) => b.textContent);
+  ok('F16-2 ★候補は入力の下に縦1列（ひらがなでも一覧の名前）', cands.includes('クランチ'), JSON.stringify(cands));
+  [...R(w).querySelectorAll('button.k-nmcand')].find((b) => b.textContent === 'クランチ').click(); await settle();
+  const fp = itemOf(w, 'クランチ');
+  ok('F16-3 ★候補を押すと名前が替わり、確かめていない印が外れる（セットは残る）', !!fp && !fp.nn && fp.sets[0].r === '2' && !itemOf(w, 'ベアクロール') && !R(w).querySelector('.k-nndot'), JSON.stringify(fp));
+  blk('ワイドスクワット').querySelector('button.k-nmtap').click(); await settle();
+  const i2 = R(w).querySelector('input.k-nmin'); i2.value = 'ワイドスタンススクワット'; i2.dispatchEvent(new w.Event('input'));
+  i2.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+  ok('F16-4 ★打って Enter で確定（一覧に無い新しい名前でもよい）', !!itemOf(w, 'ワイドスタンススクワット') && !itemOf(w, 'ワイドスクワット'));
+  blk('ワイドスタンススクワット').querySelector('button.k-nmtap').click(); await settle();
+  const i3 = R(w).querySelector('input.k-nmin'); i3.value = '膝痛対策'; i3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+  ok('F16-5 ★体のことの言葉は種目名にしない（知らせて元のまま）', !itemOf(w, '膝痛対策') && w.alerts.some((m) => /体のこと/.test(m)));
+  i3.value = '見本様'; i3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+  ok('F16-5b ★関門②：名前らしい印は種目名にしない（知らせて元のまま）', !itemOf(w, '見本様') && w.alerts.some((m) => /名前らしい/.test(m)));
+  i3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  const n0 = draftOf(w).items.length;
+  await swipeLeft(w, blk('スクワット').querySelector('.k-hvname'), settle);
+  ok('F16-6 ★要らない種目は左へ滑らせて消す（設計79）', draftOf(w).items.length === n0 - 1 && !itemOf(w, 'スクワット'));
+  btn(R(w), '保存する').click(); await nav();
+  const a = lastAdd(sent);
+  ok('F16-7 ★保存の中身：直した名前・セット・コンディショニングの種目のメモ・確かめていない印は送らない', !!a && setOf(a, 'クランチ').reps === 2 && itOf(a, 'コンディショニング').note === '胸椎モビリティ' && !JSON.stringify(a).includes('"nn"') && !JSON.stringify(a).includes('膝が痛い'), a && JSON.stringify(a.items));
+  ok('F16-8 確かめた後は「確かめていない種目」の確認を出さない', !w.confirms.some((m) => /確かめていない種目/.test(m)), JSON.stringify(w.confirms));
+}
+{
+  //   確かめていない種目が残ったまま保存＝1回だけ確認・いいえなら送らない・はいなら送って印を外す
+  const { w, sent } = boot({ sessions: [], hv: true });
+  w.confirm = (m) => { w.confirms.push(String(m)); return !/確かめていない種目/.test(m); };
+  await openRecord(w);
+  await readMemo(w, OWNER_MEMO);
+  btn(R(w), '保存する').click(); await nav();
+  ok('F16-9 ★確かめていない種目の確認（名前を出す）・いいえなら送らない・印は残る', !lastAdd(sent) && w.confirms.some((m) => /確かめていない種目が 1 件あります（ベアクロール）/.test(m)) && itemOf(w, 'ベアクロール').nn === 1, JSON.stringify(w.confirms));
+  w.confirm = (m) => { w.confirms.push(String(m)); return true; };
+  btn(R(w), '保存する').click(); await nav();
+  const a = lastAdd(sent);
+  ok('F16-10 はいなら送る（その名前のまま）', !!a && !!itOf(a, 'ベアクロール'));
+}
+{
+  //   ページの形でも橙の点（一覧のカード）・名前のタップは1枚の形だけ（ページは ⇄ で替える）
+  const { w } = boot({ sessions: [], hv: false });
+  await openRecord(w);
+  await readMemo(w, OWNER_MEMO);
+  const card = [...R(w).querySelectorAll('button.k-excard')].find((c) => c.querySelector('.k-exname').textContent === 'ベアクロール');
+  ok('F16-11 ページの形：カードを出さず入る・一覧のカードに橙の点', !R(w).querySelector('.k-impcard') && !!card && !!card.querySelector('.k-nndot'));
 }
 // ---- F12 名前らしい印は伏せた文（I106 ④） ----
 {
