@@ -1,4 +1,5 @@
 // 設計49 段階0：「読み取る」に長い文字起こしを入れたときの案内（止めない）・AI のボタンが出ない理由・見出しの行を自動で消さない・2026-11-20
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-transcript-guide.test.js
 //
 //   ★本番の liff/karte.js を jsdom で動かし、カルテを開く → 今日の記録 → メモから取り込む → 貼る → 読み取る、を click で通す
@@ -48,7 +49,7 @@ function boot(cfg = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');
@@ -168,7 +169,7 @@ function bootSrc(src) {
     else if (body.action === 'k_exercises') r = { success: true, karteSchema: 33, exercises: [], truncated: false };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(src);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.eval(src);
   void save;
   return { w };
 }

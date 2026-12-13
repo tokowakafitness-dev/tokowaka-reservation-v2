@@ -572,7 +572,8 @@ Object.assign(console, orig);
   const ls = AI_SYSTEM_V2.split('\n');
   const i7 = ls.findIndex((l) => l.startsWith('7. 同じ事実は1つの欄にだけ書く'));
   const i6 = ls.findIndex((l) => l.startsWith('6. unclear')), iNo = ls.findIndex((l) => l.startsWith('書かない：'));
-  ok('V2-34 7. の行は1行・6. の直後・書かないの直前', ls.filter((l) => l.startsWith('7. ')).length === 1 && i7 === i6 + 1 && iNo === i7 + 1, [i6, i7, iNo].join(','));
+  //   設計102：7. と書かないの間にメモの読み方の 8.（1行）が入った
+  ok('V2-34 7. の行は1行・6. の直後・8.（メモの読み方）を挟んで書かないの直前', ls.filter((l) => l.startsWith('7. ')).length === 1 && i7 === i6 + 1 && ls[i7 + 1].startsWith('8. ') && iNo === i7 + 2, [i6, i7, iNo].join(','));
   const l7 = ls[i7] || '';
   //   設計66：種目・重さ・回数・セットの備考は記録にだけ・flow は記録に残らないことだけ・caution も重ねない・お客様の欄は重なってよい
   const marks = ['言い換えて別の欄に繰り返さない', '種目・重さ・回数・セットの備考はトレーニングの記録（exercises）にだけ書き、summary.flow に重ねない', 'その種目の note にだけ書き', 'coaching と summary.flow に重ねない', 'summary.flow＝記録に残らないことだけ', '指導の中身・状態・次回のことは書かない', 'coaching＝種目に結びつかない全体の指導だけ', 'condition・hearing・next_actions・caution もほかの欄と同じことを書かない', '事実そのものは省かない', 'お客様の画面に出る欄（5.）は社内の欄と重なってよい'];

@@ -1,4 +1,5 @@
 // 設計56 種目を探す欄の直下に候補（予測変換のような縦1列）：本番の liff/karte.js を jsdom で動かし、入口から描いて値で確かめる・2026-11-24
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-suggest.test.js
 //   ★下の U1〜U8 の説明は設計55 の検査から写した起動の部品の説明。この検査は G1〜G8
 //
@@ -64,7 +65,7 @@ function boot(o = {}) {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return { w, sent };
 }
 const R = (w) => w.document.getElementById('karteRoot');

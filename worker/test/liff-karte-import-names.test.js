@@ -259,7 +259,9 @@ const OUT = [
     await openImport(w);
     await paste(w, ['=====', '2025/9/2', '田中様', '※一部省略', '膝が痛いのでゆっくり', '体験レッスン'].join('\n'));
     const gs = groups(w);
-    ok('N3 ★名前らしい行・記号で始まる行・健康の言葉の行・名前らしい印（体験）の行は［種目にする］を出さない', gs.length === 4 && gs.every((g) => !g.querySelector('.k-pimp-ex')) && !gs[2].querySelector('.k-pimp-memo'), gs.map((g) => g.textContent).join(' | '));
+    //   設計102 N5（2026-12-12 オーナー決定）：「〇〇様」だけの行は捨てる＝決めることにも出さない（画面のどこにも名前を出さない）
+    ok('N3 ★名前らしい行・記号で始まる行・健康の言葉の行・名前らしい印（体験）の行は［種目にする］を出さない', gs.length === 3 && gs.every((g) => !g.querySelector('.k-pimp-ex')) && !gs[1].querySelector('.k-pimp-memo'), gs.map((g) => g.textContent).join(' | '));
+    ok('N3b ★N5：「田中様」は画面のどこにも出ない', !R(w).textContent.includes('田中'));
   }
 }
 

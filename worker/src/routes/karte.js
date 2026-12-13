@@ -17,7 +17,7 @@ import { canSeeCustomer } from '../perms.js';
 import { synthesizeBody, pickGoalLine } from '../lib/body-series.js';
 import { normalizeHearing, normalizePainMap, normalizeReasons, normalizeTag, parseJsonCol, has, HEARING_REVISION_SQL } from '../lib/karte-hearing.js';
 import { buildMemberKarte, bestAllQuery, e1rm, exerciseSeries, exerciseDoneDays } from '../lib/member-karte.js';
-import { setNoteMemberNow } from '../lib/member-set-remark.js';   // 設計78
+import { setNoteMemberNow, shownNoteKeys } from '../lib/member-set-remark.js';   // 設計78
 import { EXERCISE_LIMITS, normalizeExerciseName, normalizePart } from '../lib/karte-exercises.js';
 import { readRecRow, recConsentValid, readHealthCurAnswer } from './member-consent.js';
 import { MEMBER_ACTOR, CONSENT_DOCS, CONSENT_VALID_REC } from '../lib/consent-docs.js';
@@ -269,8 +269,9 @@ export const TR_SHAPE_CONDS = [
   ['n_ex', `(SELECT COUNT(*) FROM karte_tr_exercises x WHERE x.session_id IS p.sid) IS NOT p.n_ex`],
   //   設計67：数字の無い種目のメモの数・付き先（done_only = 1 の種目の並びの行にだけ）
   ['n_notes', `(SELECT COUNT(*) FROM karte_tr_ex_notes n WHERE n.session_id IS p.sid) IS NOT p.n_notes`],
-  ['note_without_done_only', `EXISTS (SELECT 1 FROM karte_tr_ex_notes n WHERE n.session_id IS p.sid
-             AND NOT EXISTS (SELECT 1 FROM karte_tr_exercises x WHERE x.session_id IS n.session_id AND x.ord IS n.ord AND x.done_only IS 1))`],
+  //   設計104：付き先は種目の並びの行（数字のある種目にも付く）。並びの行の無いメモ＝壊れた形
+  ['note_without_ex', `EXISTS (SELECT 1 FROM karte_tr_ex_notes n WHERE n.session_id IS p.sid
+             AND NOT EXISTS (SELECT 1 FROM karte_tr_exercises x WHERE x.session_id IS n.session_id AND x.ord IS n.ord))`],
   // 1 本セットの行数と付加の行数が違う
   ['ext_count', `(SELECT COUNT(*) FROM karte_tr_sets t WHERE t.session_id IS p.sid) IS NOT (SELECT COUNT(*) FROM karte_tr_set_ext e WHERE e.session_id IS p.sid)`],
   // 2 付加の指す先：付加の無い本セット
@@ -817,8 +818,8 @@ async function saveHistory(c) {
 }
 
 //   トレーニングの要求の鍵（設計38 §3-3）。★知らない鍵は 400（SET_KEY）。古い画面が送る鍵（exercise・sets／weight・reps・note）は全部ここにある
-const TR_ITEM_KEYS = ['exercise', 'sets', 'doneOnly', 'note'];   // note＝数字の無い種目のメモ（設計67・doneOnly のときだけ）
-const TR_SET_KEYS = ['weight', 'reps', 'note', 'assist', 'forced', 'drops'];
+const TR_ITEM_KEYS = ['exercise', 'sets', 'doneOnly', 'note', 'noteOk'];   // noteOk＝設計103 トレーナーが読んで確かめた文か（偽＝時刻を作らない）   // note＝数字の無い種目のメモ（設計67・doneOnly のときだけ）
+const TR_SET_KEYS = ['weight', 'reps', 'note', 'assist', 'forced', 'drops', 'noteOk'];
 const TR_DROP_KEYS = ['weight', 'reps', 'assist', 'forced'];   // drop に note・drops は持たない
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 function onlyKeys(o, keys) {
@@ -830,13 +831,19 @@ export function trainingExtUsed(items) {
   return (Array.isArray(items) ? items : []).some((it) => has(it, 'doneOnly') || (it && typeof it.note === 'string' && it.note.trim() !== '')
     || (Array.isArray(it && it.sets) && it.sets.some((st) => has(st, 'assist') || has(st, 'forced') || has(st, 'drops'))));
 }
-/** 新しい鍵を使う要求の重さ：0.1 刻みでなければ丸めずに 400（設計38 §3-3。古い形の要求は今までどおり numOrNull で丸める） */
+/** 新しい鍵を使う要求の重さ：0.01 刻みでなければ丸めずに 400（設計38 §3-3。設計103 (a)：キーパッドは小数第2位まで打てる＝1.25 を受ける。古い形の要求は numOrNull で第2位に丸める） */
 function weightStrict(v) {
   if (v == null || v === '') return null;
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0 || n > 500) throw new RangeError('OUT_OF_RANGE');
-  if (Math.abs(n * 10 - Math.round(n * 10)) > 1e-9) throw new RangeError('SET_VALUE');
-  return Math.round(n * 10) / 10;
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) throw new RangeError('SET_VALUE');
+  return Math.round(n * 100) / 100;
+}
+/** 設計103：noteOk は真偽値だけ（鍵が無ければ null＝今までの規則） */
+function noteOkOf(o) {
+  if (!has(o, 'noteOk')) return null;
+  if (typeof o.noteOk !== 'boolean') throw new RangeError('SET_VALUE');
+  return o.noteOk;
 }
 function repsOf(v) {
   const r = Number(v);
@@ -865,7 +872,7 @@ export function normalizeTraining(rawItems) {
   const items = Array.isArray(rawItems) ? rawItems : [];
   if (!items.length || items.length > L.EXERCISES) throw new RangeError('ITEMS');
   const extUsed = trainingExtUsed(items);
-  const weightOf = (v) => (extUsed ? weightStrict(v) : numOrNull(v, 0, 500, 1));
+  const weightOf = (v) => (extUsed ? weightStrict(v) : numOrNull(v, 0, 500, 2));   // 設計103 (a)：第2位まで
   const out = [];
   let total = 0;
   for (const it of items) {
@@ -887,7 +894,7 @@ export function normalizeTraining(rawItems) {
       if (typeof it.note !== 'string') throw new RangeError('EX_NOTE');
       const t = it.note.trim();
       if (t) {
-        if (t.length > 200 || doneOnly !== 1) throw new RangeError('EX_NOTE');
+        if (t.length > 200) throw new RangeError('EX_NOTE');   // 設計104：全部の種目が種目のメモを持つ（数字のある種目も）
         exNote = t;
       }
     }
@@ -909,9 +916,9 @@ export function normalizeTraining(rawItems) {
         });
       }
       total += 1 + drops.length;
-      return { set_no: i + 1, weight_kg: w, reps: r, note: text(st.note, 200), assist_reps: assist, forced, drops };
+      return { set_no: i + 1, weight_kg: w, reps: r, note: text(st.note, 200), note_ok: noteOkOf(st), assist_reps: assist, forced, drops };
     });
-    out.push({ exercise: ex, done_only: doneOnly, note: exNote, sets });
+    out.push({ exercise: ex, done_only: doneOnly, note: exNote, note_ok: isObj(it) ? noteOkOf(it) : null, sets });
   }
   return { extUsed, items: out, total };
 }
@@ -921,8 +928,10 @@ function trainingHashItems(items) {
     const o = { exercise: it.exercise };
     if (it.done_only) o.doneOnly = true;
     if (it.note) o.note = it.note;   // 設計67：値があるときだけ（無い要求のハッシュは今までと同じ）
+    if (it.note_ok != null) o.noteOk = it.note_ok;   // 設計103：鍵があるときだけ
     o.sets = it.sets.map((s) => {
       const so = { weight_kg: s.weight_kg, reps: s.reps, note: s.note };
+      if (s.note_ok != null) so.noteOk = s.note_ok;   // 設計103：鍵があるときだけ
       if (s.assist_reps != null) so.assist = s.assist_reps;
       if (s.forced) so.forced = true;
       if (s.drops.length) {
@@ -950,11 +959,16 @@ function trainingHashItems(items) {
  *     （切り替え前・取り込み・古い画面の文＝出さない）。全部に時刻があれば最小の時刻を引き継ぐ。古い版に無い文は fresh のときだけ now
  *   stamp：{ now, fresh（真偽値）, prev（古い session の id か null） }。null なら1文も作らない（k_importDay）
  */
-function noteAtStmt(sid, ord, setNo, text, stamp) {
+/*   設計103：ok＝そのメモの noteOk。false＝作らない（読み取り・取り込み・AI で入り、トレーナーが ✎ を開いていない文）／
+ *     true＝古い版の同じ文が全部時刻ありなら最小を引き継ぐ・そうでなければ fresh のときだけ now（時刻の無い古い文でも、開いて確かめたら出す）／
+ *     null（鍵なし＝古い画面）＝今まで（時刻の無い同じ文が1つでもあれば作らない） */
+function noteAtStmt(sid, ord, setNo, text, stamp, ok) {
+  if (ok === false) return null;
   const prev = stamp.prev == null ? '' : String(stamp.prev);
+  const confirmed = ok === true ? 1 : 0;
   return S(`INSERT INTO karte_tr_note_at (session_id, ord, set_no, written_at)
     SELECT ?, ?, ?, w FROM (
-      SELECT CASE WHEN o.n > 0 THEN o.mw WHEN ? = 1 THEN ? ELSE NULL END AS w, COALESCE(o.nnull, 0) AS nnull FROM (
+      SELECT CASE WHEN o.n > 0 AND COALESCE(o.nnull, 0) = 0 THEN o.mw WHEN o.n > 0 AND ? = 0 THEN NULL WHEN ? = 1 THEN ? ELSE NULL END AS w, COALESCE(o.nnull, 0) AS nnull FROM (
         SELECT COUNT(*) AS n, SUM(CASE WHEN q.wa IS NULL THEN 1 ELSE 0 END) AS nnull, MIN(q.wa) AS mw FROM (
           SELECT a.written_at AS wa FROM karte_tr_sets t
             LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
@@ -964,8 +978,8 @@ function noteAtStmt(sid, ord, setNo, text, stamp) {
           SELECT a.written_at AS wa FROM karte_tr_ex_notes n
             LEFT JOIN karte_tr_note_at a ON a.session_id = n.session_id AND a.ord = n.ord AND a.set_no = 0
            WHERE n.session_id = ? AND n.note = ?) q) o)
-     WHERE w IS NOT NULL AND nnull = 0`,
-    sid, ord, setNo, stamp.fresh === true ? 1 : 0, Number(stamp.now), prev, text, prev, text);
+     WHERE w IS NOT NULL AND (nnull = 0 OR ? = 1)`,
+    sid, ord, setNo, confirmed, stamp.fresh === true ? 1 : 0, Number(stamp.now), prev, text, prev, text, confirmed);
 }
 
 export function trainingRows(sid, tr, stamp) {
@@ -980,17 +994,19 @@ export function trainingRows(sid, tr, stamp) {
     if (it.note) {
       nNotes++;
       rows.push(S(`INSERT INTO karte_tr_ex_notes (session_id, ord, note)
-                   SELECT session_id, ord, ? FROM karte_tr_exercises WHERE session_id = ? AND ord = ? AND done_only = 1`, it.note, sid, ord));
+                   SELECT session_id, ord, ? FROM karte_tr_exercises WHERE session_id = ? AND ord = ?`, it.note, sid, ord));   // 設計104：数字のある種目にも
       rows.push(S(`INSERT INTO karte_guard (state) SELECT 1 WHERE NOT EXISTS (
                      SELECT 1 FROM karte_tr_ex_notes WHERE session_id = ? AND ord = ?)`, sid, ord));
-      if (stamp) rows.push(noteAtStmt(sid, ord, 0, it.note, stamp));
+      const na0 = stamp ? noteAtStmt(sid, ord, 0, it.note, stamp, it.note_ok) : null;
+      if (na0) rows.push(na0);
     }
     for (const x of it.sets) {
       rows.push(S(`INSERT INTO karte_tr_sets (session_id, exercise, set_no, weight_kg, reps, note)
                    VALUES (?, ?, ?, ?, ?, ?)`, sid, it.exercise, x.set_no, x.weight_kg, x.reps, x.note));
       rows.push(S(`INSERT INTO karte_tr_set_ext (set_id, session_id, ord, assist_reps, forced)
                    SELECT MAX(set_id), ?, ?, ?, ? ${parent}`, sid, ord, x.assist_reps, x.forced, sid));
-      if (stamp && x.note) rows.push(noteAtStmt(sid, ord, x.set_no, x.note, stamp));
+      const na = stamp && x.note ? noteAtStmt(sid, ord, x.set_no, x.note, stamp, x.note_ok) : null;
+      if (na) rows.push(na);
       for (const dp of x.drops) {
         rows.push(S(`INSERT INTO karte_tr_drops (set_id, drop_seq, weight_kg, reps, assist_reps, forced)
                      SELECT MAX(set_id), ?, ?, ?, ?, ? ${parent}`, dp.drop_seq, dp.weight_kg, dp.reps, dp.assist_reps, dp.forced, sid));
@@ -1253,6 +1269,14 @@ async function editTraining(c) {
   const sid = newId();
   const date = String(b.sessionDate);
   const nm = b.noteMember === true;   // 設計78
+  //   設計104 関門① 重大1：数字のある種目の種目のメモを戻せない古い画面（要求に exNoteAll:true が無い）からの直しは、
+  //     直す元の回にそのメモがあれば書かない（置き換えでメモが消えるため）。新しい画面は必ず送る
+  if (b.exNoteAll !== true) {
+    const lost = await c.env.DB.prepare(
+      `SELECT 1 AS x FROM karte_tr_ex_notes n JOIN karte_tr_exercises e ON e.session_id = n.session_id AND e.ord = n.ord
+        WHERE n.session_id = ? AND COALESCE(e.done_only, 0) <> 1 LIMIT 1`).bind(old).first();
+    if (lost) return err('EX_NOTE_CLIENT', 409);
+  }
   return runWrite(c, {
     action: 'k_editTraining', section: override ? 'training_owner_override' : 'training', customerId: cid,
     payload: nm ? { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items), nm: true } : { v: 1, sid: old, rev, date, items: trainingHashItems(tr.items) },
@@ -1944,7 +1968,7 @@ async function loadSessions(env, sessions) {
   for (const x of (xs.results || [])) {
     const e = { ord: x.ord, exercise: x.exercise, doneOnly: x.done_only === 1 };
     const nt = noteBy[x.session_id + '\u0000' + x.ord];
-    if (nt != null && e.doneOnly) e.note = nt;   // 設計67：値があるときだけ鍵を付ける（数字の無い種目だけ）
+    if (nt != null) e.note = nt;   // 設計67・設計104：値があるときだけ鍵を付ける（全部の種目）
     (exBy[x.session_id] = exBy[x.session_id] || []).push(e);
   }
   const dropBy = {};
@@ -2108,7 +2132,7 @@ async function training(c) {
     if (f.bad) return err(f.status === 409 ? 'BOUNDARY_MOVED' : 'BAD_REQUEST', f.status || 400, f.bad);
     const aiConsent = await aiConsentFor(c.env, c.who, cid);   // 設計44：画面の補助（関門は k_aiDraft の中）
     const trainingEdit = trainingEditOn(c.env, c.who);   // 設計58：［編集］を出すか（真偽値だけ）
-    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()) };   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
+    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), exNoteAll: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()), noteOk: true };   // 設計103：noteOk＝文ごとの「確かめた」を受ける   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
     if (f.form === 'one') {
       //   ★1件の読み直しは extra と trace だけ（20回・集計は返さない＝［編集］のたびに重い集計を走らせない）
       const t = await traceSession(c.env, cid, f.sid);
@@ -2120,6 +2144,8 @@ async function training(c) {
       ).bind(t.sid, cid).first();
       if (!one) return { ...head, extra: null, trace: 'broken' };   // たどった直後に消えた
       const [x] = await loadSessions(c.env, [one]);
+      //   設計103：直す画面は、出ていない文に「未確認」の印を戻す（読めなければ鍵を付けない＝画面は印を出さず今までの規則）
+      try { if (x) x.noteAt = await shownNoteKeys(c.env.DB, c.env, x.session_id); } catch (_) {}
       return { ...head, extra: x, trace: t.trace, ...(t.replacedFrom ? { replacedFrom: t.replacedFrom } : {}) };
     }
     const w = pageWhere(f, 'session_id', boundary);

@@ -22,7 +22,7 @@ import { AI_V2_LIMITS, AI_SCHEMA_V2, AI_SYSTEM_V2, aiEffort, readSse, SseError, 
 import { normalizeExerciseName } from '../lib/karte-exercises.js';
 import { readRecRow, recConsentValid } from './member-consent.js';
 
-export const AI_BUILD = '2026-11-26b 設計66（社内の欄は重ならない・今日の流れは記録に残らないことだけ・欄の役割）／2026-11-26a 設計64（同じ事実は1つの欄にだけ）／2026-11-25a 設計39＋設計44 同意＋設計49 v2＋設計50（根拠の探し方・数字の分類・自重の区別・お客様を伏せない・指示文）＋設計61（お客様へのふり返りの組み立て）';
+export const AI_BUILD = '2026-12-12b 設計102 第2弾（日付の見出し・要望／情報・〇〇様は書かない・種目名の直後の数字1つ＝重さ×10回・1個／2個＝片手／両手・ブルガリ・筋肉の名前＝コンディショニング N1〜N11）／2026-12-12a 設計102（トレーナーの手書きのメモの読み方 M1〜M15・lib/memo-rules.js）／2026-11-26b 設計66（社内の欄は重ならない・今日の流れは記録に残らないことだけ・欄の役割）／2026-11-26a 設計64（同じ事実は1つの欄にだけ）／2026-11-25a 設計39＋設計44 同意＋設計49 v2＋設計50（根拠の探し方・数字の分類・自重の区別・お客様を伏せない・指示文）＋設計61（お客様へのふり返りの組み立て）';
 
 export const AI_LIMITS = {
   BODY_BYTES: 128 * 1024,   // このパス（/karte/ai-draft）だけ。3万字×3バイト＋余裕

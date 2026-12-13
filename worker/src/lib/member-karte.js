@@ -187,7 +187,7 @@ export function e1rm(weight, reps) {
   const w = Number(weight), r = Number(reps);
   if (!(w >= 0) || !(r >= 1)) return null;
   if (r > 12) return null;
-  if (r === 1) return Math.round(w * 10) / 10;
+  if (r === 1) return Math.round(w * 100) / 100;   // 設計103 (a)：重さは小数第2位まで（1.25 を 1.3 にしない）
   return Math.round(w * (1 + r / 30) * 10) / 10;
 }
 
@@ -370,11 +370,13 @@ async function readTraining(env, db, cid) {
         }
         const ss = byOrd[x.ord] || [];
         if (ss.length) {
-          items.push({ exercise: String(x.exercise), sets: ss.map((s) => {
+          const it = { exercise: String(x.exercise), sets: ss.map((s) => {
             const o = setOut(s);
             refs.push({ sid: se.session_id, ord: x.ord, setNo: numOrNull(s.set_no), obj: o });
             return o;
-          }) });
+          }) };
+          refs.push({ sid: se.session_id, ord: x.ord, setNo: 0, obj: it });   // 設計104：数字のある種目の種目のメモ（set_no 0・I-M12 の決まりで remark）
+          items.push(it);
         }
       }
     } else {
