@@ -301,7 +301,8 @@ const pro = (r) => r.pending.map((p) => p.propose || '-').join(',');
   // G1 日付＋時刻
   const r1 = run('11/3(火)12:30～\nスクワット\n50×10');
   ok('P64 G1 日付＋時刻（～）：日付として読む', r1.date === '2025-11-03' || r1.date === '2026-11-03', show(r1));
-  ok('P64b G1 時刻は保存しない・決定待ちなし', r1.pending.length === 0 && itemsS(r1) === 'スクワット:50×10', show(r1));
+  //   設計102 N1（2026-12-12 オーナー決定）：曜日のある見出しの開始時刻は社内メモの提案（G1 の「保存しない」から変えた）
+  ok('P64b G1→N1 時刻は社内メモの提案の1件だけ・種目は今どおり', r1.pending.length === 1 && r1.pending[0].propose === 'memo' && r1.pending[0].text === '12:30~' && itemsS(r1) === 'スクワット:50×10', show(r1));
   const r2 = run('11/3 99:99\nスクワット\n50×10');
   ok('P65 G1 実在しない時刻（99:99）は日付にしない', r2.date === null, show(r2));
   // G2 known 名＋数値（空白なし）＋残り
@@ -381,10 +382,12 @@ const pro = (r) => r.pending.map((p) => p.propose || '-').join(',');
   const r18 = run('スクワット\n50×10\n首入れやすくなった\nブックオープニング');
   ok('P84 G11 文は提案「種目のメモ」・短い名詞は提案なし', pro(r18) === 'exnote,-', show(r18));
   const r19 = run('スクワット\n50×10\nゴブレット 片足\n30×10');
-  ok('P85 下に数値が続く名前（種目かもしれない）は提案を外す', kinds(r19) === 'name' && !r19.pending[0].propose && r19.pending[0].parsed.sets.length === 1, show(r19));
+  //   設計102 N11：片仮名の名前＋空白＋言葉は、名前（提案なし）＋言葉はその名前を種目にしたときのメモの提案
+  ok('P85 下に数値が続く名前（種目かもしれない）は提案を外す', kinds(r19) === 'name,name' && !r19.pending[0].propose && r19.pending[0].parsed.exercise === 'ゴブレット' && r19.pending[0].parsed.sets.length === 1 && r19.pending[1].note === '片足' && r19.pending[1].prevPend === 0, show(r19));
   // 名前と数値が空白なしで続く形
   const r20 = run('スクワット\n50×10\nインクラインスミス20×10トップで抜ける');
-  ok('P86 名前＋数値（空白なし）：名前の決定待ち（下見1セット）＋残りは別の決定待ち（prevPend・note）', kinds(r20) === 'name,name' && r20.pending[0].parsed.exercise === 'インクラインスミス' && r20.pending[0].parsed.sets.length === 1 && r20.pending[1].prevPend === 0 && r20.pending[1].note === 'トップで抜ける' && r20.pending[1].propose === 'exnote', show(r20));
+  //   設計102 M12（2026-12-12 オーナー決定）：セットの後ろの言葉はそのセットのメモ＝下見のセット（通し番号）のメモの提案に変えた（旧：名前の種目のメモ）
+  ok('P86 名前＋数値（空白なし）：名前の決定待ち（下見1セット）＋残りはそのセットのメモの提案（setSq）', kinds(r20) === 'name,tail' && r20.pending[0].parsed.exercise === 'インクラインスミス' && r20.pending[0].parsed.sets.length === 1 && r20.pending[1].setSq === r20.pending[0].parsed.sets[0].sq && r20.pending[1].text === 'トップで抜ける' && r20.pending[1].propose === 'setnote', show(r20));
   const r21 = run('スクワット\n50×10\n赤チューブ×10');
   //   設計41 R2（オーナー決定）：種目の下の「色＋チューブ×回数」はその種目のセット。★items には入れず確認の一覧へ（addset）
   ok('P87 道具＋×10：名前に切らない・設計41 R2 で確認の一覧へ（重さなし×10・メモ「赤チューブ」）', kinds(r21) === 'rule' && r21.pending[0].propose === 'addset' && r21.pending[0].parsed.sets[0].note === '赤チューブ' && itemsS(r21) === 'スクワット:50×10', show(r21));
@@ -445,7 +448,7 @@ const MEMO_B = `11/3(火)12:30～
   ok('P88c 実例A 登録後：1件ずつは0件（設計41）', cnt(a2).pend - cnt(a2).pro === 0, JSON.stringify(cnt(a2)));
   const a3 = run(MEMO_A, REG.concat(['胸椎ストレッチ']), []);
   ok('P88d 設計41 R3：胸椎ストレッチを登録すると、行の途中の種目名は R3（提案なし＝一括に入れない）の1件だけ', cnt(a3).pend - cnt(a3).pro === 1 && a3.pending.some((p) => p.r3 === '胸椎ストレッチ' && !p.propose), JSON.stringify(cnt(a3)));
-  ok('P89 実例B：日付 11/3・名前の行は drop（〇〇様1回目）', b1.date?.endsWith('-11-03') && b1.pending[0].propose === 'drop' && b1.pending[0].masked === '〇〇様1回目', show(b1));
+  ok('P89 実例B：日付 11/3・名前の行は drop（〇〇様1回目）', b1.date?.endsWith('-11-03') && b1.pending[1].propose === 'drop' && b1.pending[1].masked === '〇〇様1回目', show(b1));
   ok('P89b 実例B 登録後：8種目が自動', b2.items.length === 8, show(b2));
   ok('P89c 実例B 登録後：1件ずつはちょうど1件（黙って消えていない）', cnt(b2).pend - cnt(b2).pro === 1, JSON.stringify(cnt(b2)));
   ok('P89d ★実例B：「山田」はどの提案の行き先の文にも入らない（masked のみ）', !b2.pending.some((p) => p.propose && p.propose !== 'drop' && p.text.includes('山田')), show(b2));

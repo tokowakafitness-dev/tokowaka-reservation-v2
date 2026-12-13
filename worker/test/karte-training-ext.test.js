@@ -249,13 +249,15 @@ let p1sid;
   const t15 = await add('U_t1', 'C2', today, i21);
   const t15ok = await add('U_t1', 'C2', today, i21.slice(0, 20));
   ok('T15 種目21は 400 ITEMS（数字の無い種目も数える）・20は通る', t15.status === 400 && t15.detail === 'ITEMS' && t15ok.status === 200, JSON.stringify([t15, t15ok.status]));
-  const t15b = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.25, reps: 10, assist: 2 }] }]);
-  const t15c = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 10, reps: 10, drops: [{ weight: 7.25, reps: 10 }] }] }]);
+  //   設計103 (a)：キーパッドは小数第2位まで打てる＝0.01 刻みまで受ける（第3位は丸めずに 400）・古い形の丸めも第2位
+  const t15b = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.255, reps: 10, assist: 2 }] }]);
+  const t15c = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 10, reps: 10, drops: [{ weight: 7.255, reps: 10 }] }] }]);
   const t15d = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.25, reps: 10 }] }]);
+  const t15g = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.25, reps: 10, assist: 2, drops: [{ weight: 7.25, reps: 10 }] }] }]);
   const w15 = t15d.sessionId ? q1(env, `SELECT weight_kg w FROM karte_tr_sets WHERE session_id = ?`, t15d.sessionId).w : null;
   const t15e = await add('U_t1', 'C2', today, [{ exercise: 'スクワット', sets: [{ weight: 12.5, reps: 10, forced: true }] }]);
-  ok('T15b ★新しい鍵を使う要求の 12.25（ドロップの 7.25 も）は丸めずに 400 SET_VALUE／古い形の 12.25 は今までどおり 12.3 で保存／12.5 は通る',
-     t15b.status === 400 && t15b.detail === 'SET_VALUE' && t15c.status === 400 && t15c.detail === 'SET_VALUE' && t15d.status === 200 && w15 === 12.3 && t15e.status === 200, JSON.stringify([t15b, t15c, w15, t15e.status]));
+  ok('T15b ★新しい鍵を使う要求の 12.255（ドロップの 7.255 も）は丸めずに 400 SET_VALUE／12.25・7.25 は通る（設計103）／古い形の 12.25 は 12.25 のまま保存／12.5 は通る',
+     t15b.status === 400 && t15b.detail === 'SET_VALUE' && t15c.status === 400 && t15c.detail === 'SET_VALUE' && t15g.status === 200 && t15d.status === 200 && w15 === 12.25 && t15e.status === 200, JSON.stringify([t15b, t15c, t15g.status, w15, t15e.status]));
   const t15f = await add('U_t1', 'C2', today, [{ exercise: ' スクワット', sets: [{ weight: 10, reps: 10 }] }]);
   ok('T15c 前後に空白のある種目名は 400 EXERCISE（種目の並びの表の CHECK と同じ・黙って直さない）', t15f.status === 400 && t15f.detail === 'EXERCISE');
 }
@@ -326,9 +328,10 @@ let p1sid;
   }
   //   設計67：メモ付きの要求で、メモの見張りを壊す
   for (const [label, hook] of [
-    ['★種目のメモを数字のある種目（ord 1）にも1行余分に付ける（その行の見張りは自分の行しか見ない＝trShape の数・付き先でだけ捕まる）', (q, a) => { probe(q, a); if (/^INSERT INTO karte_tr_ex_notes/.test(q)) return [[q, a], [`INSERT INTO karte_tr_ex_notes (session_id, ord, note) VALUES (?, 1, '余分なメモ')`, [a[1]]]]; return null; }],
+    ['★種目のメモを並びの行の無い ord 9 にも1行余分に付ける（その行の見張りは自分の行しか見ない＝trShape の数・付き先でだけ捕まる・設計104 で付き先は note_without_ex）', (q, a) => { probe(q, a); if (/^INSERT INTO karte_tr_ex_notes/.test(q)) return [[q, a], [`INSERT INTO karte_tr_ex_notes (session_id, ord, note) VALUES (?, 9, '余分なメモ')`, [a[1]]]]; return null; }],
+    ['種目のメモを数字のある種目（ord 1）にも1行余分に付ける（設計104 では付き先として正しい＝数でだけ捕まる）', (q, a) => { probe(q, a); if (/^INSERT INTO karte_tr_ex_notes/.test(q)) return [[q, a], [`INSERT INTO karte_tr_ex_notes (session_id, ord, note) VALUES (?, 1, '余分なメモ')`, [a[1]]]]; return null; }],
     ['種目のメモの行を落とす（その行の見張りで戻る）', (q, a) => { probe(q, a); return /^INSERT INTO karte_tr_ex_notes/.test(q) ? [] : null; }],
-    ['種目のメモの付き先を別の ord（数字のある種目）にする（done_only = 1 でないので入らない→見張りで戻る）', (q, a) => { probe(q, a); return /^INSERT INTO karte_tr_ex_notes/.test(q) ? [[q, [a[0], a[1], 1]]] : null; }],
+    ['種目のメモの付き先を別の ord（数字のある種目）にする（設計104：入るが自分の ord の行が無い→見張りで戻る）', (q, a) => { probe(q, a); return /^INSERT INTO karte_tr_ex_notes/.test(q) ? [[q, [a[0], a[1], 1]]] : null; }],
   ]) {
     clearRate();
     const before = counts();
@@ -360,7 +363,7 @@ let p1sid;
   const ALL = TR_SHAPE_CONDS.map((x) => x[0]);
   const never = ALL.filter((k) => !fired.has(k) && k !== 'ord_max');
   ok('T16c ★見張りのどの条件も、壊した状態のどれかで実際に当たる（当たらない条件＝飾りが無い。ord_max は CHECK で作れない）', never.length === 0, '当たらなかった条件: ' + never.join(','));
-  ok('T16c 条件の一覧（設計38 §3-3 の7条件＋数の照合）が欠けていない', same(ALL, ['n_sets', 'n_drops', 'n_ex', 'n_notes', 'note_without_done_only', 'ext_count', 'set_without_ext', 'ext_without_parent', 'ext_other_session',
+  ok('T16c 条件の一覧（設計38 §3-3 の7条件＋数の照合）が欠けていない', same(ALL, ['n_sets', 'n_drops', 'n_ex', 'n_notes', 'note_without_ex', 'ext_count', 'set_without_ext', 'ext_without_parent', 'ext_other_session',
      'ext_exercise', 'ord_seq', 'set_no_seq', 'done_with_sets', 'sets_missing', 'drop_seq', 'total', 'ord_max']), ALL.join(','));
   ok('T16d 見張りは batch の最後（karte_requests の直前）・NULL 比較に = を使わない', /G\.trShape\(sid, \{[^}]*\}\),\n\s*\],\n\s*result:/.test(KSRC)
      && TR_SHAPE_CONDS.every(([, c]) => !/session_id\s*=\s*p\.sid|\.ord\s*=\s*e\.ord|\.set_id\s*=\s*/.test(c)));

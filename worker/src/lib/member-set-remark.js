@@ -61,3 +61,14 @@ export async function attachMemberSetNotes(db, env, refs) {
     if (t) ref.obj.remark = t;
   }
 }
+
+/**
+ * 設計103：直す画面のための、その回でいまお客様に出ている文の位置（"ord:set_no"・0＝種目のメモ）。
+ *   切り替えの日時が無効なら空の配列（＝どの文も出ていない）。中身（文）は返さない＝トレーナーの k_training がもう返している
+ */
+export async function shownNoteKeys(db, env, sid) {
+  const since = memberSetNoteSince(env);
+  if (since == null) return [];
+  const r = await db.prepare(`SELECT ord, set_no FROM karte_tr_note_at WHERE session_id = ? AND written_at >= ?`).bind(String(sid), since).all();
+  return ((r && r.results) || []).map((x) => `${Number(x.ord)}:${Number(x.set_no)}`).sort();
+}

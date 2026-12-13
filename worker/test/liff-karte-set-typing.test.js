@@ -191,7 +191,7 @@ for (const layout of ['single', 'pages']) {
 // ================= V 版の印 =================
 {
   const LIFF = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
-  ok('V1 版の印 2026-12-12a（KARTE_BUILD・LIFF_BUILD・karte.js?v=）', /var KARTE_BUILD = '2026-12-12a /.test(SRC) && /var LIFF_BUILD = '2026-12-12a /.test(LIFF) && LIFF.includes('karte.js?v=2026-12-12a'));
+  ok('V1 版の印 2026-12-12a が履歴に残る（KARTE_BUILD・LIFF_BUILD。設計102 で 2026-12-12b に進めた）', /var KARTE_BUILD = '[^']*2026-12-12a /.test(SRC) && /var LIFF_BUILD = '[^']*2026-12-12a /.test(LIFF));
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} liff-karte-set-typing: ${pass} 通過 / ${fail} 失敗`);

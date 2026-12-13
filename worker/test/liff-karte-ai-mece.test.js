@@ -1,4 +1,5 @@
 // AI のセッションログを社内では重ねず、表示される場所に入れる（設計66・2026-11-26 オーナー「社内は MECE に重複なし・表示されるべき場所へ」）
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-ai-mece.test.js
 //   本番の liff/karte.js を jsdom で動かし、入口から click で通す。AI は身代わり（worker/src/routes/karte-ai-v2.js の draft v:2 の形・値は架空の文字起こし風）
 //   ★この検査が守ること
@@ -66,7 +67,7 @@ function boot() {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.__KARTE_TR_LAYOUT = 'pages'; w.eval(SRC);
   return w;
 }
 const R = (w) => w.document.getElementById('karteRoot');

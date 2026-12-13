@@ -1,4 +1,5 @@
 // 説明の文を削った画面（設計65・2026-11-26 オーナー「挙動の説明は不要・注意は項目ごとに?」）：本番の liff/karte.js を jsdom で動かし、入口から click で通す
+// 設計104：この検査は札を使わない今の形（MEMO_FUDA='off'）を守る（札の形は liff-karte-memo-fuda.test.js）
 //   実行: node worker/test/liff-karte-less-text.test.js
 //   ★この検査が守ること
 //     ・挙動の説明（後ろに足します・✓の無いセットは保存されません・何も送りません・押すと…）が画面に出ない
@@ -64,7 +65,7 @@ function boot() {
     else r = { success: true };
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
-  w.eval(SRC);
+  w.__KARTE_MEMO_FUDA = w.__KARTE_MEMO_FUDA || 'off'; w.eval(SRC);
   return w;
 }
 const R = (w) => w.document.getElementById('karteRoot');
