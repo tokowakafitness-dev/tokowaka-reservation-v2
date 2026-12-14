@@ -1,8 +1,8 @@
 {
-  "op": "remaining",
-  "requestId": "job-20261210011715-13492e1e",
+  "op": "quotaBuild",
+  "requestId": "job-20261214204120-6d0d113c",
   "args": {
-    "writePerf": true,
-    "_rk": "7c2c2721c357a24163a3e6a9b8864035a11f78337ee99acdb37963432865f825"
+    "resv": "status",
+    "_rk": "387efac96c444fa500619990920df844e10003f83a8b171e48cc430993ccb58e"
   }
 }
