@@ -81,7 +81,7 @@ const TRANSCRIPT = LINES.join('\n');
   await openImport(w);
   paste(w, TRANSCRIPT);
   ok('G1-0 架空の文字起こしは3,000字以上・300行', TRANSCRIPT.length >= 3000 && LINES.length === 301, String(TRANSCRIPT.length));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const g = guide(w);
   ok('G1-1 ★カードの代わりに案内が出る（確かめが必要な行の件数つき）', !!g && cards(w).length === 0 && /確かめが必要な行が\d+件/.test(g.textContent), g ? g.textContent : R(w).textContent.slice(0, 200));
   ok('G1-2 ★AI が使えるときは「下の「AIで振り分ける」が向いています」の1行だけ（紙のメモ向けの説明は出さない・設計65）・ボタンが帯にある', g && g.textContent.includes('下の「AIで振り分ける」が向いています') && !g.textContent.includes('紙のメモ向け') && !!btn(R(w), 'AIで振り分ける'));
@@ -101,7 +101,7 @@ for (const [label, cfg, want] of [
   const { w } = boot(cfg);
   await openImport(w);
   paste(w, TRANSCRIPT);
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const g = guide(w);
   ok('G2 ★' + label + '：案内に理由が出る・AI のボタンは無い・「それでも1件ずつ確認する」はある', g && g.textContent.includes(want) && !btn(R(w), 'AIで振り分ける') && !!btn(g, 'それでも1件ずつ確認する'), g ? g.textContent : '');
 }
@@ -111,7 +111,7 @@ for (const [label, cfg, want] of [
   const { w } = boot();
   await openImport(w);
   paste(w, SPEECH.concat(SPEECH, SPEECH, SPEECH, SPEECH).join('\n'));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('G3-1 3,000字未満は案内しない（今どおりカード）', !guide(w) && cards(w).length > 0);
   //   長くても構造になる行が多い（紙のメモを長く貼った）なら案内しない
   const EX = ['ベンチプレス', 'スクワット', 'レッグプレス', 'デッドリフト', 'ラットプルダウン', 'ショルダープレス', 'サイドレイズ', 'アームカール'];
@@ -119,7 +119,7 @@ for (const [label, cfg, want] of [
   for (const e of EX) { memo.push(e); for (let k = 0; k < 5; k++) memo.push((30 + k * 5) + '×10'); }
   for (let i = 0; i < 45; i++) memo.push('今日の様子のメモで少し長めに書いた行がここにある' + i + '番目の行として残しておくための文です。セッションの最後に話した内容を少し詳しく書いておく');
   paste(w, memo.join('\n'));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const pend = cards(w).length;
   ok('G3-2 構造になる行が1割以上なら案内しない（字数3,000以上・決定待ち40件超でも）', !guide(w) && pend > 40 && memo.join('\n').length >= 3000, guide(w) ? guide(w).textContent : 'pend=' + pend + ' len=' + memo.join('\n').length);
 }

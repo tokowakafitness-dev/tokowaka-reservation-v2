@@ -181,7 +181,7 @@ for (const [label, mem] of [['次回までにの3つ目だけ', { message: '', t
   ok('B6-2 ★画面の題名も「音声・メモから取り込む」・旧い呼び名が無い', R(w).querySelector('.k-entrytitle').textContent === '音声・メモから取り込む' && !/メモ・文字起こし|録音の文字起こし|音声でセッションログ|メモ・音声から/.test(R(w).textContent));
   const main = [...R(w).querySelectorAll('.k-savebar .k-btn')];
   const rd = R(w).querySelector('button.k-impread');
-  ok('B6-3 ★主ボタンは［AIで振り分ける］1つ・直下に外部へ送る1行・その下に文字のリンク', main.length === 1 && main[0].textContent === 'AIで振り分ける' && main[0].nextElementSibling === R(w).querySelector('.k-aiexplain') && R(w).querySelector('.k-aiexplain').nextElementSibling === rd && rd.classList.contains('k-link'));
+  ok('B6-3 ★塗りは［AIで振り分ける］・直下に外部へ送る1行・その下に枠の［ルールで振り分ける］（2026-12-14）', main.length === 2 && main[0].textContent === 'AIで振り分ける' && main[0].nextElementSibling === R(w).querySelector('.k-aiexplain') && R(w).querySelector('.k-aiexplain').nextElementSibling === rd && main[1] === rd && rd.classList.contains('out'));
   ok('B6-4 ★押す前に AI へは何も送っていない（自動では始めない）', !w.sent.some((b) => b.action === 'k_aiDraft'));
 }
 {
@@ -196,7 +196,7 @@ for (const [label, set] of [['同意なし', (w) => { w.consent = 'none'; }], ['
   await openRecord(w);
   R(w).querySelector('.k-start button.k-impgo').click(); await settle();
   const rd = R(w).querySelector('button.k-impread');
-  ok('B6-6 ★' + label + '：［読み取る］が塗りの主ボタン（今どおり）・AI のボタンは無い', !!rd && rd.classList.contains('k-btn') && rd.textContent === '読み取る' && !btn(R(w), 'AIで振り分ける'));
+  ok('B6-6 ★' + label + '：［ルールで振り分ける］が塗りの主ボタン・AI のボタンは無い', !!rd && rd.classList.contains('k-btn') && !rd.classList.contains('out') && rd.textContent === 'ルールで振り分ける' && !btn(R(w), 'AIで振り分ける'));
 }
 // ---- B7 I55：欄の中（placeholder）と ?・帯が無い ----
 {
@@ -218,6 +218,39 @@ for (const [label, set] of [['同意なし', (w) => { w.consent = 'none'; }], ['
   const ta = R(w).querySelector('textarea[aria-label="社内メモ"]'), nx = R(w).querySelector('.k-field textarea');
   ok('B7-4 ★指導メモを書く：社内メモと次回やることの欄の中に健康の言葉・帯と「保存すると…戻ります」が無い・? がある', /痛み・服薬は「注意すること」へ/.test(ta.getAttribute('placeholder')) && /痛み・服薬は「注意すること」へ/.test(nx.getAttribute('placeholder')) && !R(w).querySelector('.k-note-hint') && !R(w).textContent.includes('保存すると「指導の履歴」の画面に戻ります') && !!R(w).querySelector('.k-notehelp2 .k-q'));
   ok('B7-5 ［＋ メモを書く］は残す（案C はやらない）', R(w).querySelector('.k-entrytitle').textContent === '指導メモを書く');
+}
+
+// ---- B8 取り込みの2つのボタン（2026-12-14 オーナー実機）：どちらもボタンの見た目・縦に並べ間を空ける・呼び名は「ルールで振り分ける」 ----
+{
+  const w = boot();
+  await openRecord(w);
+  R(w).querySelector('.k-start button.k-impgo').click(); await settle();
+  const bs = [...R(w).querySelectorAll('.k-savebar button.k-btn')];
+  const ai = bs[0], rd = bs[1];
+  ok('B8-1 ★ボタンは2つ（AI＝塗り・ルール＝白地に紺の枠）・同じ .k-btn（高さ44px以上・角丸10px）', bs.length === 2 && ai.textContent === 'AIで振り分ける' && !ai.classList.contains('out') && rd.textContent === 'ルールで振り分ける' && rd.classList.contains('out') && rd.classList.contains('k-impread') && !rd.classList.contains('k-link')
+    && /\.k-btn\{display:block;width:100%;min-height:44px;border:none;border-radius:10px;/.test(SRC) && /\.k-btn\.out\{background:#fff;color:var\(--k-acc\);border:1\.5px solid var\(--k-acc\)/.test(SRC), bs.map((b) => b.className + ':' + b.textContent).join(' / '));
+  const ex = R(w).querySelector('.k-aiexplain'), nt = R(w).querySelector('.k-impreadnote');
+  ok('B8-2 ★縦の順：AI → 外部へ送る1行（?）→ ルール（上に間）→「外へ送りません」', !!ex && !!nt && ai.nextElementSibling === ex && ex.nextElementSibling === rd && rd.nextElementSibling === nt && nt.textContent === '外へ送りません' && parseInt(rd.style.marginTop, 10) >= 16 && ex.querySelector('.k-aisendline').textContent === '外部のAI（Anthropic）へ送ります');
+  ok('B8-3 ★取り込みの画面に旧い呼び名「読み取る」が無い（? の中も）', (() => { R(w).querySelector('.k-aiexplain .k-q').click(); R(w).querySelector('.k-imphelp .k-q').click(); const t = R(w).textContent; return !t.includes('読み取る') && t.includes('「ルールで振り分ける」は端末の中だけで読みます') && t.includes('「ルールで振り分ける」と添付したファイルは端末の中だけで読み'); })(), R(w).textContent.slice(0, 400));
+  const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]');
+  ta.value = 'ベンチプレス\n50×10'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  rd.click(); await nav();
+  ok('B8-4 ★［ルールで振り分ける］を押すと端末の中で読み記録の画面に入る（AI へは送らない）', !w.sent.some((b) => b.action === 'k_aiDraft') && !R(w).querySelector('textarea[aria-label="メモを貼る"]') && R(w).textContent.includes('ベンチプレス'), JSON.stringify(w.sent.map((b) => b.action)));
+}
+{
+  const w = boot();
+  await openRecord(w);
+  R(w).querySelector('.k-start button.k-impgo').click(); await settle();
+  const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]');
+  ta.value = 'ベンチプレス\n50×10'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  btn(R(w), 'AIで振り分ける').click(); await nav();
+  ok('B8-5 ★［AIで振り分ける］を押すと AI へ送る', w.sent.filter((b) => b.action === 'k_aiDraft').length === 1);
+}
+for (const [label, set] of [['同意なし', (w) => { w.consent = 'none'; }], ['AI 無効', (w) => { w.aiOff = true; }]]) {
+  const w = boot(); set(w);
+  await openRecord(w);
+  R(w).querySelector('.k-start button.k-impgo').click(); await settle();
+  ok('B8-6 ★' + label + '：旧い呼び名「読み取る」が画面に無い', !R(w).textContent.includes('読み取る') && !!btn(R(w), 'ルールで振り分ける'));
 }
 
 console.log(`${fail ? '❌' : '✅'} 設計83 メモを1枚に（liff） 検証: ${pass} passed / ${fail} failed`);

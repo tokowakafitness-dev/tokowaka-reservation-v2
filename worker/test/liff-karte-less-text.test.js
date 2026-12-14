@@ -154,7 +154,7 @@ const noBad = (w) => BAD.filter((t) => R(w).textContent.includes(t));
   await openRecord(w);
   R(w).querySelector('.k-start button.k-impgo').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = '架空のなにか\n50×10\nふしぎな種目\n30×10\nもう一つの架空\n20×10'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const cards = [...R(w).querySelectorAll('.k-impcard')];
   const hl = R(w).querySelectorAll('.k-imphealth');
   ok('L2-1 ★カードが2枚以上でも健康の1行は1つ・カードの中には繰り返さない', cards.length >= 2 && hl.length === 1 && hl[0].textContent.includes('痛み・診断・服薬') && cards.every((c) => !c.textContent.includes('痛み・診断・服薬')) && !!(hl[0].compareDocumentPosition(cards[0]) & 4), cards.length + '/' + hl.length);
@@ -194,7 +194,7 @@ let w3;
   await openRecord(w);
   R(w).querySelector('.k-start button.k-impgo').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = 'スクワット\n50×10'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await nav();
+  btn(R(w), 'ルールで振り分ける').click(); await nav();
   ok('L4-3 読み取る経路も「1種目を入れました」', (R(w).querySelector('.k-toast') || {}).textContent === '1種目を入れました', (R(w).querySelector('.k-toast') || {}).textContent);
   await new Promise((r) => setTimeout(r, 3700));
   ok('L4-4 ★3.5秒で消える', !R(w).querySelector('.k-toast'));
@@ -209,7 +209,7 @@ let w3;
   const w2 = boot(); w2.aiOff = true;
   await openRecord(w2);
   R(w2).querySelector('.k-start button.k-impgo').click(); await settle();
-  ok('L5-2 AI 無効：外部へ送る1行も AI のボタンも無い・「読み取る」はある・説明の帯は無い', !R(w2).querySelector('.k-aiexplain') && !btn(R(w2), 'AIで振り分ける') && !!btn(R(w2), '読み取る') && noBad(w2).length === 0);
+  ok('L5-2 AI 無効：外部へ送る1行も AI のボタンも無い・「読み取る」はある・説明の帯は無い', !R(w2).querySelector('.k-aiexplain') && !btn(R(w2), 'AIで振り分ける') && !!btn(R(w2), 'ルールで振り分ける') && noBad(w2).length === 0);
 }
 // ---- L6 記録の画面：説明の文が出ない（数字の無い種目・指導メモの括弧・お客様の欄の挙動） ----
 {

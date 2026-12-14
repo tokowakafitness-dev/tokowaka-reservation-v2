@@ -94,7 +94,7 @@ const msgOf = (w) => { const m = R(w).querySelector('.k-trform > .k-toast'); ret
 async function readAndPlace(w, text) {
   R(w).querySelector('button.k-voicelog, .k-start button.k-impgo, button.k-voicelog').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = text; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const toMemo = btn(R(w), '社内メモに足す'); if (toMemo) { toMemo.click(); await settle(); }
   const put = R(w).querySelector('button.k-impput'); if (put) { put.click(); await settle(); }
   const ask = btn(R(w), 'いまの入力の後ろに足す'); if (ask) ask.click();

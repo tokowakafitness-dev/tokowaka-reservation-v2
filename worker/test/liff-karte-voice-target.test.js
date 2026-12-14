@@ -294,7 +294,7 @@ for (const restore of [false, true]) {
   await openRecord(w);
   R(w).querySelector('button.k-voicelog').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = 'スクワット\n60×8'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const T = draftOf(w); T.memoPending = { date: TODAY, body: '架空', tag: '', reqId: 'm1', withTraining: false, memberSaved: false }; w.localStorage.setItem(DKEY, JSON.stringify(T));
   btn(R(w), 'いまの入力の後ろに足す').click(); await nav();
   const pe = R(w).querySelector('.k-rvperr');
