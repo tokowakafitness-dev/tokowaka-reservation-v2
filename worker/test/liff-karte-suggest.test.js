@@ -327,9 +327,9 @@ for (const [label, o] of [['AI 無効', { aiDraft: false }], ['同意なし', { 
   //   2026-11-26 オーナー：「種目 1」が「種目1に足される」と読めた＝数は「1種目」・行き先を言う（liff-karte-voice-target.test.js でも固定）
   //   設計65（2026-11-26 オーナー「挙動の説明は不要」）：「いまの記録は消さずに後ろに足します…」の案内は出さない（足されることは下の検査で入れた結果を見る）
   ok('G11 ' + label + '：取り込みの画面に「後ろに足します」の案内を出さない', !an && !R(w).textContent.includes('後ろに足します') && !R(w).textContent.includes('書き足しません'));
-  ok('G11 ' + label + '：AI のボタンは出ず「読み取る」（従来どおり）', !btn(R(w), 'AIで振り分ける') && !!btn(R(w), '読み取る'));
+  ok('G11 ' + label + '：AI のボタンは出ず「読み取る」（従来どおり）', !btn(R(w), 'AIで振り分ける') && !!btn(R(w), 'ルールで振り分ける'));
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = 'スクワット\n60×8'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(R(w), 'いまの入力の後ろに足す').click(); await new Promise((r) => setTimeout(r, 40)); await settle();
   const d = draftOf(w);
   ok('G11 ★' + label + '：既存の種目は残り、後ろに足される・社内メモとお客様に見える欄はそのまま', JSON.stringify(d.items.map((x) => x.exercise)) === '["ベンチプレス","スクワット"]' && d.items[0].sets[0].w === '40' && d.memo === '既存の社内メモ' && d.member.message === '既存のお客様へ' && d.member.todo[0] === '既存の宿題', JSON.stringify(d));

@@ -170,7 +170,7 @@ async function readMemo(w, text) {
   R(w).querySelector('.k-start button.k-impgo, button.k-impgo').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]');
   ta.value = text; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await nav();
+  btn(R(w), 'ルールで振り分ける').click(); await nav();
 }
 const chips = (w) => [...R(w).querySelectorAll('button.k-fuda')];
 const chip = (w, t) => chips(w).find((c) => c.textContent === t);

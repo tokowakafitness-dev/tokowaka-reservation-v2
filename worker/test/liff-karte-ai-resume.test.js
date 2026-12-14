@@ -326,7 +326,7 @@ for (const [label, mut] of [['24時間を超えた', (v) => { v.at = now0 - 25 *
   ok('U15 ★AI のボタンの直下に1行「外部のAI（Anthropic）へ送ります」・説明は閉じている', !!ex && ex.previousElementSibling && ex.previousElementSibling.classList.contains('k-impai') && ex.querySelector('.k-aisendline').textContent === '外部のAI（Anthropic）へ送ります' && !ex.querySelector('.k-qbody') && !R(w).textContent.includes('機械的に伏せます'));
   ex.querySelector('.k-q').click();
   const tx = (ex.querySelector('.k-qbody') || {}).textContent || '';
-  ok('U15 ★? を開くと元の全文（画面に出る文で固定）', ex.querySelector('.k-q').getAttribute('aria-expanded') === 'true' && tx === '「読み取る」は端末の中だけで読みます。「AIで振り分ける」は外部（Anthropic）へ送ります。登録済みの氏名などは機械的に伏せますが、聞き違い・第三者の名前・トレーナーの名前のかな書きは残ることがあります。送った文字起こしは保存しません。振り分けた内容は、この端末に当日中だけ残ります（記録の画面に入れると消えます。根拠・体のことは残しません。同じ端末を使う人は読めます）。', tx);
+  ok('U15 ★? を開くと元の全文（画面に出る文で固定）', ex.querySelector('.k-q').getAttribute('aria-expanded') === 'true' && tx === '「ルールで振り分ける」は端末の中だけで読みます。「AIで振り分ける」は外部（Anthropic）へ送ります。登録済みの氏名などは機械的に伏せますが、聞き違い・第三者の名前・トレーナーの名前のかな書きは残ることがあります。送った文字起こしは保存しません。振り分けた内容は、この端末に当日中だけ残ります（記録の画面に入れると消えます。根拠・体のことは残しません。同じ端末を使う人は読めます）。', tx);
   ok('U15 ★「保存はしません」（一時保存と逆の説明）が画面に無い', !R(w).textContent.includes('保存はしません。'));
 }
 // ---------- 純粋データ ----------

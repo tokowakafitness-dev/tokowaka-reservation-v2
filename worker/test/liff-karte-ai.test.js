@@ -103,12 +103,12 @@ const aiSends = (sent) => sent.filter((x) => x.body.action === 'k_aiDraft');
   const b = boot();
   await openImport(b.w);
   const ab = btn(R(b.w), 'AIで振り分ける');
-  ok('L1-2 aiDraft が真なら「読み取る」の下にボタン・外部へ送る案内', !!ab && !!btn(R(b.w), '読み取る') && R(b.w).querySelector('.k-aisendline').textContent === '外部のAI（Anthropic）へ送ります' && (() => { R(b.w).querySelector('.k-aiexplain .k-q').click(); return (R(b.w).querySelector('.k-aiexplain .k-qbody') || {}).textContent.includes('聞き違い・第三者の名前・トレーナーの名前のかな書きは残ることがあります'); })());
+  ok('L1-2 aiDraft が真なら「読み取る」の下にボタン・外部へ送る案内', !!ab && !!btn(R(b.w), 'ルールで振り分ける') && R(b.w).querySelector('.k-aisendline').textContent === '外部のAI（Anthropic）へ送ります' && (() => { R(b.w).querySelector('.k-aiexplain .k-q').click(); return (R(b.w).querySelector('.k-aiexplain .k-qbody') || {}).textContent.includes('聞き違い・第三者の名前・トレーナーの名前のかな書きは残ることがあります'); })());
   //   設計44：お客様の録音・AI の同意が無い・確認できない・古い Worker（aiConsent が無い）はボタンを出さない
   for (const [label, v, want] of [['none', 'none', '同意がありません'], ['unknown', 'unknown', '確かめられませんでした'], ['無い（古い Worker）', undefined, '確かめられませんでした']]) {
     const x = boot({ cfg: { aiConsent: v } });
     await openImport(x.w);
-    ok('L1-4 ★aiConsent が' + label + 'なら AI のボタンを出さず、理由の文と「読み取る」', !btn(R(x.w), 'AIで振り分ける') && !!btn(R(x.w), '読み取る') && R(x.w).textContent.includes(want));
+    ok('L1-4 ★aiConsent が' + label + 'なら AI のボタンを出さず、理由の文と「読み取る」', !btn(R(x.w), 'AIで振り分ける') && !!btn(R(x.w), 'ルールで振り分ける') && R(x.w).textContent.includes(want));
   }
   ab.click(); await settle();
   ok('L1-3 空なら送らない', aiSends(b.sent).length === 0 && R(b.w).textContent.includes('文字起こしを貼ってください'));
@@ -184,7 +184,7 @@ const aiSends = (sent) => sent.filter((x) => x.body.action === 'k_aiDraft');
   await openImport(w);
   const ta = paste(w, TRANSCRIPT);
   btn(R(w), 'AIで振り分ける').click(); await settle();
-  ok('L3-1 ★失敗は画面の1行で知らせ・貼った文字は残り・「読み取る」が使える', R(w).textContent.includes('AIの振り分けはいま使えません') && ta.value === TRANSCRIPT && !!btn(R(w), '読み取る') && w.alerts.length === 0);
+  ok('L3-1 ★失敗は画面の1行で知らせ・貼った文字は残り・「読み取る」が使える', R(w).textContent.includes('AIの振り分けはいま使えません') && ta.value === TRANSCRIPT && !!btn(R(w), 'ルールで振り分ける') && w.alerts.length === 0);
   w.cfg.aiReply = () => ({ success: false, code: 'AI_TIMEOUT' });
   btn(R(w), 'AIで振り分ける').click(); await settle();
   ok('L3-2 時間切れは「もう一度押すと1日の回数を1回使います」', R(w).textContent.includes('もう一度押すと1日の回数を1回使います') && aiSends(sent).length === 2);
@@ -236,7 +236,7 @@ const aiSends = (sent) => sent.filter((x) => x.body.action === 'k_aiDraft');
   const { w, sent } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n30×10');
-  btn(R(w), '読み取る').click(); await nav();
+  btn(R(w), 'ルールで振り分ける').click(); await nav();
   ok('L3-9 「読み取る」は AI を呼ばない（今どおり端末の中）', aiSends(sent).length === 0 && draftOf(w) && draftOf(w).items.length === 1);
 }
 

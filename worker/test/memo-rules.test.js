@@ -311,7 +311,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
 フェイスプル12×20 3セット30s
 ▽ ・外食は弁当で`;
   const ta = R().querySelector('textarea[aria-label="メモを貼る"]'); ta.value = MEMO; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(), '読み取る').click(); await settle();
+  btn(R(), 'ルールで振り分ける').click(); await settle();
   const pb = btn(R(), '提案どおりに決める');
   ok('T5-1 提案どおりに決めるが出る（メモ・器具・社内メモの提案 8件）', !!pb && pb.textContent === '提案どおりに決める（8件）', pb && pb.textContent);
   if (pb) { pb.click(); await settle(); const go = btn(R().querySelector('.k-impplanbox'), 'この内容で決める'); if (go) { go.click(); await settle(); } }
@@ -368,7 +368,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
 要望:上半身を自分でできる種目
 情報:腰痛あり`;
   const ta = R().querySelector('textarea[aria-label="メモを貼る"]'); ta.value = MEMO; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(), '読み取る').click(); await settle();
+  btn(R(), 'ルールで振り分ける').click(); await settle();
   const cards = [...R().querySelectorAll('.k-impcard')];
   ok('T6-1 ★N5：読み取った後の画面（カード）に氏名が出ない', cards.length > 0 && !cards.some((c) => /見本/.test(c.textContent)), cards.map((c) => c.textContent).join(' | '));
   const cc = cards.find((c) => c.textContent.includes('情報:腰痛あり'));

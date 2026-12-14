@@ -244,7 +244,7 @@ for (const hv of [false, true]) {
   await openRecord(w);
   R(w).querySelector('.k-start button.k-impgo').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = 'スクワット\n40×10(ゆっくり下ろす)'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const pc = [...R(w).querySelectorAll('.k-impcard')].find((c) => c.dataset.kind === 'paren');
   if (pc) { btn(pc, '括弧の中をセットのメモに入れてセットにする').click(); await settle(); }
   { const g = btn(R(w), '記録の画面に入れる'); if (g) { g.click(); await nav(); } }

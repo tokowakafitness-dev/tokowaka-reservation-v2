@@ -109,7 +109,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   R(w).querySelector('button.k-impgo').click(); ops++; await settle();
   ok('M1-0 取り込みの画面（専用の画面・履歴は trimport）', R(w).querySelector('.k-entrytitle').textContent === '音声・メモから取り込む' && w.history.state.sub === 'trimport');
   paste(w, P1); ops++;
-  btn(R(w), '読み取る').click(); ops++; await nav();
+  btn(R(w), 'ルールで振り分ける').click(); ops++; await nav();
   //   設計56（CEO 判断）：日付の文だけでは確認画面で止めない＝記録の画面に戻った直後の上の1行で知らせる
   //   設計65：空の下書きの日付をメモの日付にしたときは、短い通知に日付を添えるだけ（食い違いの1行 k-impdate は出さない）
   ok('M1-0b ★空の下書き×日付のあるメモ：記録の画面の上の短い通知「9/18 に 7種目を入れました」・k-impdate なし', (R(w).querySelector('.k-trform .k-toast') || {}).textContent === '9/18 に 7種目を入れました' && !R(w).querySelector('.k-trform .k-impdate'), (R(w).querySelector('.k-toast') || {}).textContent);
@@ -142,7 +142,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot();
   await openImport(w);
   paste(w, 'ヒップリフト\n30×10 50×10+5\n架空の謎の行だけ');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const lsT = storeText(w.localStorage) + storeText(w.sessionStorage);
   ok('M1b ★決定待ちを出している間も、原文・決定待ちの文字は保存領域に無い', !lsT.includes('架空の謎の行だけ') && !lsT.includes('30×10 50×10+5') && w.logs.length === 0);
 }
@@ -152,7 +152,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w, sent } = boot();
   await openImport(w);
   paste(w, '50×10\nヒップリフト\n30×10 80×5(片足)\n45度レッグプレス\n50×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const go = () => btn(R(w), '記録の画面に入れる');
   ok('M2-1 カードが3枚（種目の無い数値・括弧書き・名前）・「記録の画面に入れる」は押せない・ダイアログなし', R(w).querySelectorAll('.k-impcard').length === 3 && go() && go().disabled === true && w.confirms === 0 && w.alerts.length === 0);
   ok('M2-2 読めた分の要約（日付の行なし・1種目）', R(w).querySelector('.k-impsum').textContent.includes('1種目') && R(w).querySelector('.k-impsum').textContent.includes('確かめが必要 3件'));
@@ -175,7 +175,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot();
   await openImport(w);
   const ta = paste(w, '9/18\nスクワット\n50×10\n9/20\nベンチプレス\n40×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const c = card(w, 'second_date');
   ok('M3-1 2つ目の日付から後ろは1枚のカード・「1日分だけ」「保存した後にもう一度」・選べるのは捨てるだけ', !!c && c.textContent.includes('1回に1日分') && c.textContent.includes('保存した後にもう一度') && !btn(c, '社内メモに足す') && !!btn(c, '捨てる'));
   ok('M3-2 貼った欄の文字は消さない', ta.value.includes('9/20'));
@@ -190,7 +190,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot({ ls: draftLS([{ exercise: 'ベンチプレス', sets: [{ w: '40', r: '10', done: false }] }], { sessionDate: '2026-11-01' }) });
   await openImport(w);
   paste(w, '9/18\nスクワット\n50×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const dn = R(w).querySelector('.k-impdate');
   ok('M4-1 ★中身のある下書き：確認画面に「メモの日付（9/18）と記録の日付（11/1）が違います」だけ（止めない・日付は変えない）', !!dn && dn.textContent === 'メモの日付（9/18）と記録の日付（11/1）が違います' && !R(w).textContent.includes('いまの記録を保存してから') && draftOf(w).sessionDate === '2026-11-01', dn && dn.textContent);
   const go1 = btn(R(w), '記録の画面に入れる'); if (go1 && !go1.disabled) { go1.click(); await settle(); }
@@ -202,7 +202,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot({ ls: draftLS([{ exercise: 'ベンチプレス', sets: [{ w: '40', r: '10', done: false }] }], { sessionDate: '2026-11-01' }) });
   await openImport(w);
   paste(w, 'スクワット\n60×8');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M4-2 日付の行が無い→画面の中で2択（後ろに足す／やめる）・ダイアログなし', !!btn(R(w), 'いまの入力の後ろに足す') && !!btn(R(w), 'やめる') && w.confirms === 0 && draftOf(w).items.length === 1);
   btn(R(w), 'いまの入力の後ろに足す').click(); await nav();
   const d = draftOf(w);
@@ -213,7 +213,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot({ ls: draftLS([], { sessionDate: '2026-11-01', memo: '既存のメモ' }) });
   await openImport(w);
   paste(w, '9/18\nスクワット\n50×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const dn = R(w).querySelector('.k-impdate');
   ok('M4-4 ★社内メモだけある下書き：記録の画面の上に「違います」の1行（日付を変えたとは言わない）', !!dn && !!dn.closest('.k-trform') && dn.textContent === 'メモの日付（9/18）と記録の日付（11/1）が違います', dn && dn.textContent);
   const go = btn(R(w), '記録の画面に入れる'); if (go && !go.disabled) { go.click(); await nav(); }
@@ -225,7 +225,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot({ ls: draftLS([], { sessionDate: '2026-11-01', member: { message: '既存のお客様へ', todo: ['', '', ''], tags: [] } }) });
   await openImport(w);
   paste(w, '9/18\nスクワット\n50×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const go = btn(R(w), '記録の画面に入れる'); if (go && !go.disabled) { go.click(); await nav(); }
   ok('M4-5 ★お客様へだけある下書き：記録の日付は 11/1 のまま', draftOf(w).sessionDate === '2026-11-01');
 }
@@ -234,7 +234,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w } = boot({ ls: draftLS([], { sessionDate: '2026-11-01' }) });
   await openImport(w);
   paste(w, '9/18\nスクワット\n50×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const dn = R(w).querySelector('.k-toast');
   ok('M4-6 ★完全に空の下書き：確認画面で止めず、記録の画面の上の短い通知「9/18 に 1種目を入れました」', !!dn && !!dn.closest('.k-trform') && dn.textContent === '9/18 に 1種目を入れました' && !R(w).querySelector('.k-impdate'), dn && dn.textContent);
   const go = btn(R(w), '記録の画面に入れる'); if (go && !go.disabled) { go.click(); await nav(); }
@@ -250,7 +250,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w, sent } = boot();
   await openImport(w);
   paste(w, P1);
-  btn(R(w), '読み取る').click(); await nav();
+  btn(R(w), 'ルールで振り分ける').click(); await nav();
   const d = draftOf(w);
   ok('M5-1 ★取り込んだセットに done の鍵は無い・数字の無い種目の印も立てない・「メモから」の印', d.items.every((it) => it.sets.every((s) => !('done' in s)) && it.doneOnly !== true && it.fromMemo === true) && R(w).querySelectorAll('.k-frommemo').length === 7);
   btn(R(w), '保存する').click(); await settle();
@@ -263,7 +263,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w, sent } = boot();
   await openImport(w);
   paste(w, 'フロアアブ\n10×10+0×10 20×10+5×10\n腸腰筋ストレッチ');
-  btn(R(w), '読み取る').click(); await nav();
+  btn(R(w), 'ルールで振り分ける').click(); await nav();
   ok('M6-a 取り込んだら一覧（設計81）・種目のカードが2つ（フロアアブ・腸腰筋ストレッチ）', !R(w).querySelector('.k-trform.k-pgmode') && [...R(w).querySelectorAll('button.k-excard .k-exname')].map((x) => x.textContent).join(',') === 'フロアアブ,腸腰筋ストレッチ');
   openEx(w, 'フロアアブ');
   ok('M6-0 印はセットの行の真下（✎ を閉じていても見える）', [...R(w).querySelectorAll('.k-marks')].map((x) => x.textContent).join('|') === 'ドロップ 自重 × 10|ドロップ 5kg × 10');
@@ -287,7 +287,7 @@ const card = (w, kind, i = 0) => [...R(w).querySelectorAll('.k-impcard')].filter
   const { w, sent } = boot();
   await openImport(w);
   paste(w, 'ピストルスクワット\n20×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(card(w, 'name'), '種目にする').click(); await settle();
   card(w, 'name').querySelector('button[data-part="legs"]').click(); await settle();
   btn(R(w), '記録の画面に入れる').click(); await nav();
@@ -382,7 +382,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const e = boot({ token: jwt(61 * 60) });
   await openImport(e.w);
   paste(e.w, 'ヒップリフト\n30×10\n架空の謎の行');
-  btn(R(e.w), '読み取る').click(); await settle();
+  btn(R(e.w), 'ルールで振り分ける').click(); await settle();
   btn(card(e.w, 'name'), '捨てる').click(); await settle();
   btn(R(e.w), '記録の画面に入れる').click(); await nav();
   ok('M17-2 ★取り込みの画面ではトークンの取り直しが起きない・退避（sessionStorage）に何も乗らない', e.w.reloaded === 0 && !e.w.sessionStorage.getItem('karte_draft_v1') && !e.sent.some((x) => !allOnly(x) && !['k_training', 'k_exercises'].includes(x.action)));
@@ -428,7 +428,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const { w, sent } = boot({ cfg: { sessions: [HEALTH] } });
   await openImport(w);
   paste(w, '腰が痛い\nヒップリフト\n50×10(右膝痛)\nｽｸﾜｯﾄ\n40×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const go = () => btn(R(w), '記録の画面に入れる');
   const cH = () => [...R(w).querySelectorAll('.k-impcard[data-kind="name"]')].find((c) => c.querySelector('.k-imptext').textContent === '腰が痛い');
   const cS = () => [...R(w).querySelectorAll('.k-impcard[data-kind="name"]')].find((c) => c.querySelector('.k-imptext').textContent.startsWith('ｽｸﾜｯﾄ'));
@@ -457,7 +457,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]');
   ok('M22-1 貼る欄：16px・6行（設計55）・自動補完/大文字/綴りの確認を切る・クリップボードの API を使わない', /k-memo\{[^}]*font-size:16px/.test(SRC) && ta.getAttribute('rows') === '6' && ta.getAttribute('autocomplete') === 'off' && ta.getAttribute('autocapitalize') === 'off' && ta.getAttribute('spellcheck') === 'false' && !/navigator\.clipboard/.test(SRC));
   ok('M22-2 ★新しいボタンは44px以上（設計78：全部✓・実施した のボタンは作らない）', !/class: 'k-allchk'/.test(SRC) && !/class: 'k-donechk'/.test(SRC) && /\.k-dropadd\{[^}]*min-height:44px/.test(SRC) && /\.k-btn\{[^}]*min-height:44px/.test(SRC) && /\.k-rtg\{min-height:44px/.test(SRC));
-  ok('M22-3 「読み取る」は下に固定・決定待ちのボタンは縦に並べ間を8px', btn(R(w), '読み取る').parentNode.classList.contains('k-savebar') && /\.k-impbtns\{display:flex;flex-direction:column;gap:8px;\}/.test(SRC));
+  ok('M22-3 「読み取る」は下に固定・決定待ちのボタンは縦に並べ間を8px', btn(R(w), 'ルールで振り分ける').parentNode.classList.contains('k-savebar') && /\.k-impbtns\{display:flex;flex-direction:column;gap:8px;\}/.test(SRC));
   ok('M22-4 設計78：「全部✓」「✓ 実施した」の文字は画面に出さない', !/text: '全部✓'/.test(SRC) && !/text: '✓ 実施した'/.test(SRC));
 }
 
@@ -487,7 +487,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const { w, sent } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n肘を上げる意識\n40×10 50×10\n胸を張る\nプランク\n体幹を意識\nヒップリフト\n30×10\n50キロ10回やろう');   // 設計41：「50キロ10回」は R10 で読むので、読めない形（相談の言い方）にした
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const names = [...R(w).querySelectorAll('.k-impcard')];
   ok('M24-1 種目の直下の名前の決定待ち：直前の種目「ベンチプレス」のメモにする が出る（設計67：文言）・プランクの下はプランク', !!btn(card(w, 'name', 0), '直前の種目「ベンチプレス」のメモにする') && !!btn(card(w, 'name', 2), '直前の種目「プランク」'), names.map((c) => c.textContent).join(' | '));
   ok('M24-1b ★直前が決まっていない名前の決定待ちの下には出さない（どの種目か決まらない）', !btn(card(w, 'name', 1), '直前の種目'));
@@ -518,7 +518,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const { w } = boot();
   await openImport(w);
   paste(w, '謎の行\nベンチプレス\n40×10\n架空の種目 50×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M24-8 先頭の名前・「名前 数値」の行には「〜のメモにする」を出さない', !btn(card(w, 'name', 0), '直前の種目') && !btn(card(w, 'name', 1), '直前の種目'), [...R(w).querySelectorAll('.k-impcard')].map((c) => c.textContent).join(' | '));
 }
 {
@@ -527,7 +527,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   await openImport(w);
   const long = 'あ'.repeat(199);
   paste(w, 'ベンチプレス\n40×10\n' + long + '\n' + 'い'.repeat(5));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   for (let i = 0; i < 2; i++) { const c = card(w, 'name', i); if (c) { btn(c, '直前の種目').click(); await settle(); } }
   btn(R(w), '記録の画面に入れる').click(); await nav();
   const d = draftOf(w);
@@ -539,7 +539,7 @@ const pendOf = (items) => ({ pending: { payload: { customerId: 'C1', sessionDate
   const { w } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n架空の新種目\n肘を上げる意識\n40×10');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M24-10 前の名前が決まるまで、下のメモには宛先を出さない', !btn(card(w, 'name', 1), '直前の種目'));
   btn(card(w, 'name', 0), '種目にする').click(); await settle();
   card(w, 'name', 0).querySelector('button[data-part="chest"]').click(); await settle();
@@ -562,7 +562,7 @@ const M25 = '11/3(火)12:30～\n山田様1回目\nベンチプレス　パワー
   const { w, sent } = boot();
   await openImport(w);
   paste(w, M25);
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const pb = btn(R(w), '提案どおりに決める');
   //   設計102 N1：見出しの開始時刻（12:30～）が社内メモの提案に足された＝+1件
   ok('M25-1 「提案どおりに決める（6件）」が出る（名前・tail×3・箇条書き・開始時刻。健康の言葉・たなかさんは入らない）', !!pb && pb.textContent === '提案どおりに決める（6件）', pb && pb.textContent);
@@ -598,7 +598,7 @@ const M25 = '11/3(火)12:30～\n山田様1回目\nベンチプレス　パワー
   const { w } = boot();
   await openImport(w);
   paste(w, M25);
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(card(w, 'tail', 1), '社内メモに足す').click(); await settle();
   ok('M25-15 決めたものは計画に入らない（5件）', btn(R(w), '提案どおりに決める')?.textContent === '提案どおりに決める（5件）');
   btn(R(w), '提案どおりに決める').click(); await settle();
@@ -613,7 +613,7 @@ const M25 = '11/3(火)12:30～\n山田様1回目\nベンチプレス　パワー
   const { w } = boot();
   await openImport(w);
   paste(w, 'スクワット\n50×10\n・ひざを前に\n・かかと重心');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M25-18 ★2つ目の箇条書きも計画に入る（2件）', btn(R(w), '提案どおりに決める')?.textContent === '提案どおりに決める（2件）');
   btn(R(w), '提案どおりに決める').click(); await settle();
   btn(R(w).querySelector('.k-impplanbox'), 'この内容で決める').click(); await settle();
@@ -627,7 +627,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n50×10\n55キロで5回いきます\n60×3 足を使えた');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M26-1 ★R10 は読み取っただけでは記録に入らない（確認の一覧に出る）', !!card(w, 'rule', 0) && R(w).querySelector('.k-impsum').textContent.includes('本セット2'));
   btn(R(w), '提案どおりに決める').click(); await settle();
   const box = R(w).querySelector('.k-impplanbox');
@@ -641,7 +641,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n55キロで5回いきます\n60×3 足を使えた');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(card(w, 'rule', 0), '捨てる').click(); await settle();
   btn(R(w), '提案どおりに決める').click(); await settle();
   btn(R(w).querySelector('.k-impplanbox'), 'この内容で決める').click(); await settle();
@@ -653,7 +653,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot();
   await openImport(w);
   paste(w, 'スクワット\n55×10(+3更新)\n57.5×8');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(R(w), '提案どおりに決める').click(); await settle();
   btn(R(w).querySelector('.k-impplanbox'), 'この内容で決める').click(); await settle();
   btn(R(w), '記録の画面に入れる').click(); await nav();
@@ -664,7 +664,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot();
   await openImport(w);
   paste(w, 'スクワット\n' + Array.from({ length: 9 }, (_, i) => (40 + i) + '×10').join('\n') + '\n×10ずつ 2種類');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M26-6 ★上限を超える addset は計画に入らない（提案どおりに決める が出ない）', !btn(R(w), '提案どおりに決める'), R(w).textContent.slice(0, 200));
   ok('M26-6b カードのボタンに足す数値（重さなし×10 を2セット）', !!btn(card(w, 'rule', 0), '「スクワット」に 自重 × 10・10 を足す'), card(w, 'rule', 0).textContent);
   btn(card(w, 'rule', 0), '「スクワット」に').click(); await settle();
@@ -675,7 +675,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot({ cfg: { shared: SHARED.concat([{ name: 'ディップス', part: 'chest' }]) } });
   await openImport(w);
   paste(w, 'ディップス\n×5+5自重　フォームうまい');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(R(w), '提案どおりに決める').click(); await settle();
   btn(R(w).querySelector('.k-impplanbox'), 'この内容で決める').click(); await settle();
   ok('M26-8 計画で2件とも決まる（R5 と、その後ろの文）', btn(R(w), '記録の画面に入れる') && !btn(R(w), '記録の画面に入れる').disabled);
@@ -692,7 +692,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot({ cfg: { shared: SHARED.concat([{ name: 'ディップス', part: 'chest' }]) } });
   await openImport(w);
   paste(w, 'ディップス\n×5+5自重　フォームうまい');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(card(w, 'rule', 0), '捨てる').click(); await settle();
   btn(card(w, 'tail', 0), '社内メモに足す').click(); await settle();
   btn(R(w), '記録の画面に入れる').click(); await nav();
@@ -704,7 +704,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n50×10\n背中を台に押しつけてスクワット');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   ok('M26-11 ★R3 の行は計画に入らない', !btn(R(w), '提案どおりに決める'));
   btn(card(w, 'name', 0), '「スクワット」を種目にして').click(); await settle();
   btn(R(w), '記録の画面に入れる').click(); await nav();
@@ -716,7 +716,7 @@ const setsOf = (d) => d && d.items.map((x) => [x.exercise, x.sets.map((s) => s.w
   const { w } = boot();
   await openImport(w);
   paste(w, 'ベンチプレス\n55キロで5回いきます');
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   btn(R(w), '提案どおりに決める').click(); await settle();
   ok('M26-13 ★I63：原文は保存領域に無い', !/55キロ/.test(storeText(w.localStorage) + storeText(w.sessionStorage)));
 }

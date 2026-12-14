@@ -236,7 +236,7 @@ const itemOf = (w, n) => (draftOf(w) || { items: [] }).items.find((i) => i.exerc
   await openRecord(w);
   R(w).querySelector('.k-start button.k-impgo').click(); await settle();
   const ta = R(w).querySelector('textarea[aria-label="メモを貼る"]'); ta.value = 'プランク\n体幹がぶれないように'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-  btn(R(w), '読み取る').click(); await settle();
+  btn(R(w), 'ルールで振り分ける').click(); await settle();
   const b = [...R(w).querySelectorAll('button')].find((x) => x.textContent.indexOf('直前の種目「プランク」のメモにする') === 0);
   ok('D6-1 決め方の文言は「直前の種目「プランク」のメモにする」', !!b);
   if (b) { b.click(); await settle(); }
