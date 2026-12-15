@@ -158,6 +158,7 @@ const btnT = (root, t) => [...root.querySelectorAll('button')].find((x) => x.tex
   seg[2].click();
   ok('4-3 ★押すと今までの選択欄に入る（送る処理は変えない）', w.document.getElementById('ahKind').value === 'モニター' && seg[2].getAttribute('aria-pressed') === 'true' && seg[0].getAttribute('aria-pressed') === 'false');
   w.document.getElementById('ahName').value = '田中 一郎';
+  w.document.getElementById('ahManual').hidden = false;   // 設計107：日付・時刻の入力は「空き枠に無い時刻で作る」の道（表から選ぶ道は liff-admin-hold-grid.test.js）
   w.document.getElementById('ahDate').value = '2026-11-12';
   w.document.getElementById('ahTime').value = '19:45';
   btnT(box, 'この内容で予約枠を作る').click(); await settle();
