@@ -776,7 +776,7 @@ export async function runLineCron(env, nowArg) {
 }
 
 //   処理落ちの知らせ：ev:<event_id> が残り、受付が lost のもの。条件つきで取ってから push・送れたら消す
-//   ★送る直前に、その customer_id のいまの LINE ID の印が受けたときの印と同じか確かめる（違えば送らない・§29）
+//   ★送る直前に、その customer_id のいまの LINE ID の印が受けたときの印と同じか確かめる（違えば送らない・§29）。退会・統合済みになっていても送らない
 async function notifyLost(env, now, st) {
   if (!hasToken(env)) return;
   const rows = rowsOf(await env.DB.prepare(`SELECT b.k AS k, b.v AS v FROM line_body_state b JOIN line_wh_seen s ON s.event_id = substr(b.k, 4)
@@ -790,9 +790,11 @@ async function notifyLost(env, now, st) {
     const nv = JSON.stringify({ ...v, s: 'sending', t: token, ts: now });
     const got = changesOf(await env.DB.prepare(`UPDATE line_body_state SET v = ? WHERE k = ? AND v = ?`).bind(nv, row.k, String(row.v)).run()) === 1;
     if (!got) continue;
-    const cust = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u FROM customers WHERE customer_id = ?`).bind(String(v.c || '')).first();
+    const cust = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u, contract_status AS cs FROM customers WHERE customer_id = ?`).bind(String(v.c || '')).first();
     const to = cust ? String(cust.u || '') : '';
-    if (!to || !v.u || (await lineMac(env, to)) !== String(v.u)) {
+    //   ★その間に退会・統合済みになった会員へは送らない（受け付けない会員と同じ判定・2026-12-15 関門② Codex。ONLY のオーナーは問わない）
+    const refused = !!cust && !lineBodyStatusOk(cust.cs) && (await cidHash(String(v.c || ''))) !== onlyHash(env);
+    if (!to || !v.u || refused || (await lineMac(env, to)) !== String(v.u)) {
       await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? AND v = ?`).bind(row.k, nv).run();
       st.add('lost_notify_skip');
       continue;

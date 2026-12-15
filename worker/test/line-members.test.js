@@ -329,6 +329,8 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   ok('M4-2 送り直せば新しい customer_id に記録', JSON.stringify(rows(env, 'C5')) === '[{"w":68.5,"f":null}]');
   //   ★解決（応答の前）の後・書く直前に状態が変わった：退会・統合済みは書かない／expired（契約終了）は書く（2026-12-15）
   for (const [cs, want, label] of [['退会', 1, 'M4-3 ★解決の後に「退会」になったら書かない（見張りは contract_status も見る）'],
+                                   ['退会（12月）', 1, 'M4-3b ★解決の後に「退会」を含む値になっても書かない'],
+                                   ['休会', 2, 'M4-5b 解決の後に休会になっても書く'],
                                    ['統合済み', 1, 'M4-4 ★解決の後に「統合済み」になったら書かない'],
                                    ['expired', 2, 'M4-5 解決の後に expired（契約終了）になっても書く']]) {
     env._db.exec(`UPDATE customers SET contract_status = 'active' WHERE customer_id = 'C5'`);
@@ -376,6 +378,18 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   await runLineCron(env, clock.t);
   const st = env._db.prepare(`SELECT SUM(n) AS n FROM line_wh_stat WHERE key = 'lost_notify_skip'`).get();
   ok('M5-4 ★紐付けが別の LINE に変わっていたら知らせない（別人へ送らない）・数える', net.push.filter((p) => p.to === NEW || p.to === M).length === 0 && Number(st.n) === 1, JSON.stringify(net.push));
+}
+for (const [cs, want, label] of [['退会', 0, 'M5-4b ★処理が落ちた後に退会になったら知らせない・数える（2026-12-15）'], ['統合済み', 0, 'M5-4c 統合済みになっても知らせない'], ['休会', 1, 'M5-4d 休会になっても知らせる（受け付ける会員）']]) {
+  const env = fresh();
+  net.push.length = 0;
+  env._blockRe = /SET state = 'processing'/;
+  await postWebhook(worker, env, { destination: 'x', events: [msg(M, '68.5')] });
+  ok('止めた所まで届いた', (await dropBlocked(env)) === 1);
+  env._db.exec(`UPDATE customers SET contract_status = '${cs}' WHERE customer_id = 'C2'`);
+  clock.t += 3 * 60 * 1000;
+  await runLineCron(env, clock.t);
+  const st = env._db.prepare(`SELECT SUM(n) AS n FROM line_wh_stat WHERE key = 'lost_notify_skip'`).get();
+  ok(label, net.push.filter((p) => p.to === M).length === want && (want === 1 || Number(st.n) === 1), JSON.stringify([net.push.length, st.n]));
 }
 {
   const env = fresh();
