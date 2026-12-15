@@ -56,7 +56,7 @@ set_no は同じ種目（ord）の本セットと**同じ番号の並び**（1�
 - メモの時刻（設計78/103）：`noteAtStmt` の前の版の文を探す所と、会員に出す文（`attachMemberSetNotes`）に `karte_tr_fails` を足す（本セットのメモと同じ扱い）
 - 読む：`loadSessions`（トレーナーの k_training）と `buildMemberKarte`（会員・お客様の見え方）が `karte_tr_fails` を読み、`reps: 0` のセットとして同じ ord の並びに set_no の順で入れる（`e1rm: null`・ドロップなし）。スイッチに関係なく読む（行が在れば出す）
 - 頭（k_training）に `zeroRep: true|false`（受けるか）
-- **受ける・返すのは要求に `zeroRep: true` があるときだけ**（`zeroClient`・loadSessions の opts.fails）。画面は k_training・k_addTraining・k_editTraining に常に付け、k_importDay は `zeroOk()` のときだけ付ける（古い Worker の取り込みは知らない鍵を 400 にするため）。古い画面の直しは元の回に回数0があれば 409 ZERO_CLIENT
+- **受ける・返すのは要求に `zeroRep: true` があるときだけ**（`zeroClient`・loadSessions の opts.fails）。画面は k_training・k_editTraining に常に、k_addTraining は回数0のセットを送るときだけ付け（それ以外の中身は今までと1字も変えない）、k_importDay は `zeroOk()` のときだけ付ける（古い Worker の取り込みは知らない鍵を 400 にするため）。古い画面の直しは元の回に回数0があれば 409 ZERO_CLIENT
 
 ### 4-3. 画面（`liff/karte.js`）
 - キーパッド：回数の欄で 0 を打てる（今もできる）・［−］は回数1から0へ（`zeroOk()` のときだけ。でなければ今どおり1まで）
@@ -99,3 +99,12 @@ set_no は同じ種目（ord）の本セットと**同じ番号の並び**（1�
 | 中4 | 古い Worker では回数0が無かったことになる | 重大2 と同じ（戻し方をスイッチに固定） |
 | 中5 | 古い画面の今日の保存に回数0の守りが無い | **直した**：zeroRep の無い要求の回数0は Worker が 400（Z9-1）＝古い画面は作れない |
 問題なし（Codex 確認）：受付の制御・karte_tr_fails への分離・trShape・loadSessions のマージ・会員側の並べ替え・bind の数・memoSet の規則・今日の合計・_mkSetLine・AI の回数不明を 0 と誤認する経路は無い（verifySet は根拠に 0 が要る）
+### 関門② 2周目（Codex・0e67e76）
+| 重さ | 指摘 | 対処 |
+|---|---|---|
+| 重大1 | 新しい画面＋古い Worker の k_importDay に zeroRep が付き KEY 400 | **却下（起きない）**：画面が付けるのは `zeroOk()`＝k_training の頭の `zeroRep === true` のときだけ。古い Worker の頭には zeroRep の鍵が無い（`git show 8984d05^:worker/src/routes/karte.js` の head）＝付かない。新しい Worker で頭を読んだ後に Worker のコードを戻した場合だけ起き、その時も「止めました」と理由が出る（黙って落とさない）。戻し方はスイッチ off に固定（§6・§8） |
+| 重大2 | 古い Worker の直しは ZERO_CLIENT の守りが無い | **残した（同じ理由）**：古い Worker が動くのはコードを戻したときだけ＝戻し方をスイッチ off に固定 |
+| 中3 | 頭の zeroRep は要求の鍵でなくスイッチを返す | **意図どおり**：頭は「鍵を付ければ受ける」を言う。古い画面は鍵を送らない＝回数0を受け取らない（Codex も数字の混入なしを確認） |
+| 中4 | 取り込みの 400 が一般の失敗に見える | **残した**：取り込みは日ごとに「（止めました）」と errText を出す（黙って落とさない） |
+| 軽5 | 設計の文が「常に付ける」 | **直した**（上の §4-2） |
+確認済み（Codex）：k_training の初回・1件・before・cursor・older の全経路で zeroRep が渡る／zeroRep の無い k_training は回数0だけの種目が「実施」に見えるが数字は誤らない
