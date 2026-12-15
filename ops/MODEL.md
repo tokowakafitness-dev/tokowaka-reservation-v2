@@ -833,6 +833,8 @@ transferCredits   振替権（ホームの「振替 N回」＋予約画面の①
      ★EDGE_URL は liff/index.html に平文＝顧客のブラウザが叩く公開情報
      ★15秒ごとに最大10分ポーリングする（foreground の sleep は禁止なので背景で）
 ```
+★**10分報告が無い作業（2026-12-15）**：読み取りの作業は pending に戻り、もう一度走る。**書き込みの作業（pushAll・quotaBuild・bodyImport 系）は戻さず `failed`・error `CLAIM_TIMEOUT` で閉じる**（二重に走らせない・2回目の結果で1回目の結果を上書きしない＝12/14 の quotaBuild {resv:export} で起きた）。遅れて届いた1回目の報告は1回だけ受ける。やり直すかは人が決める（同じ依頼を出し直す）。守る検査＝`jobs.test.js` 5b
+★取り込み（設計69）が途中で止まったら：`quotaBuild {resv:"status"}` の `latest.runId` と `latest.received`（種類ごとに Worker が受けた行の数）から続きを作る。part は ledger→calendar→tcredit→cnote の順に400行ずつ。fromPart＝済んだ種類の part の数の合計＋最後の種類の floor(行数/400)（送り直しは冪等なので控えめに）。`{resv:"export", runId, fromPart}`
 
 ### ★作り直しの順序
 ```
