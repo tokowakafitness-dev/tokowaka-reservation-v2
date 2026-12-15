@@ -108,6 +108,21 @@ try {
   ok('T6-19b 未登録客の表示名だけ送る', bodies.indexOf(GUEST) >= 0);
   const dump = JSON.stringify(d1.q('SELECT * FROM bookings'));
   ok('T6-20 ★D1 に会員の氏名・LINE ID が入らない', dump.indexOf(NAME) < 0 && dump.indexOf(LUID) < 0 && dump.indexOf('手で書いたメモ') < 0);
+  // ---------- T12-6 途中で止まった回を続きから流すための status（2026-12-15）----------
+  {
+    const stt = d1.post('/resv/status', {});
+    const lt = stt.latest || {};
+    ok('T12-6 status が最新の回の ID を返す', /^R\d{14}_[0-9a-f]{8}$/.test(String(lt.runId)), JSON.stringify(lt));
+    ok('T12-6b status が種類ごとに受けた行の数を返す（台帳・振替権・キャンセルの記録）', lt.received && lt.received.ledger === ledger.length
+       && lt.received.tcredit === tc.length && lt.received.cnote === cn.length, JSON.stringify(lt.received));
+    ok('T12-6c 印が無ければ activeRun は null', stt.activeRun === null && stt.busy === false, JSON.stringify(stt));
+    const odd = 'R20261215000000_--------';
+    d1.post('/resv/import', { runId: odd, start: true });
+    const st2 = d1.post('/resv/status', {});
+    ok('T12-6e ★形の違う runId は中身を出さない（印の持ち主・最新の回）', st2.activeRun === '(form)' && st2.latest && st2.latest.runId === '(form)' && JSON.stringify(st2).indexOf(odd) < 0, JSON.stringify(st2));
+    d1.post('/resv/import', { runId: odd, release: true });
+    ok('T12-6d ★status に予約ID・顧客IDを出さない', !/LFUT1|C0001|SFUT1/.test(JSON.stringify(stt)));
+  }
   // ---------- T12 応答・ログ ----------
   ok('T12-1 ★作業依頼の結果に予約ID・顧客ID・氏名が出ない', !/LFUT1|C0001|テスト 太郎|SFUT1/.test(out1), out1);
   ok('T12-2 ★/resv/* は CORS を返さない', d1.fetch('/resv/status', {}).hasCors === false);
