@@ -13,6 +13,8 @@
 //     8. 「空き枠に無い時刻で作る」→ 今の日付・時刻の入力（その値で送る＝今までの道）
 //     9. 枠を作った後の代行・変更の表は今までどおり確認の画面へ進む
 //    10. 一般のトレーナーの担当は自分だけ
+//    12. 関門②：別の担当の表のままホーム／枠が読めない → 状態を残さない・その後の代行・振替・会員の直行・オーナーの無料変更の送る値
+//    13. 関門②：送る直前に、欄の日時と担当を選んだ枠と照らす（手入力の道は照らさない）
 //   名前はすべて架空。
 
 import { readFileSync } from 'node:fs';
@@ -67,6 +69,7 @@ function boot(opts) {
   const owner = o.owner !== false;
   const H = Object.assign({
     line_getTrainerReservations: { success: true, reservations: [], customers: [] },
+    line_getTrainers: { success: true, trainers: TRAINERS },
     line_getAllTrainers: { success: true, trainers: owner ? TRAINERS : [TRAINERS[0]], isOwner: owner, reassign: 'off' },
     line_getTrainerSlots: (p) => ({ success: true, slots: SLOTS.map((s) => Object.assign({}, s, { trainerId: p.trainerId })) }),
     line_trialHome: { success: true, invite: true, result: false, inviting: 0, results: 0 },
@@ -83,7 +86,7 @@ function boot(opts) {
   };
   w.__boot = () => Promise.resolve({ success: true, role: 'trainer', trainerId: 'T1', trainerName: '架空一郎', isOwner: owner });
   w.liff = { init: () => Promise.resolve(), isLoggedIn: () => true, getIDToken: () => 'tok', getAppLanguage: () => 'ja', getLanguage: () => 'ja', closeWindow() {}, isInClient: () => true, isApiAvailable: () => false };
-  w.eval(SRC + '\n;window.__g = { state: state, startTrainerChange: startTrainerChange };');
+  w.eval(SRC + '\n;window.__g = { state: state, startTrainerChange: startTrainerChange, startProxyReservation: startProxyReservation, startTransfer: startTransfer, loadTrainers: loadTrainers, goHome: goHome };');
   w.eval(TRIAL);
   return w;
 }
@@ -238,6 +241,102 @@ function setTrainer(w, id) { const s = $(w, 'ahTrainer'); s.value = id; s.dispat
   btnT(w, 'この内容で予約枠を作る').click(); await settle();
   const mk = last(w, 'line_makeAdminBooking');
   ok('10-3 自分の担当・枠の開始で送る', !!mk && mk.trainerId === 'T1' && mk.startISO === ISO(16, 0), JSON.stringify(mk));
+}
+
+
+// ================= 12. 関門②：状態を残さない =================
+const HOLD_CLEAN = (w) => { const s = w.__g.state; return s._weekFrom !== 'hold' && s._holdDraft === null && s._holdPick === null && s.trainerId === 'T1' && s.trainerName === '架空一郎'; };
+const HOLD_DUMP = (w) => { const s = w.__g.state; return JSON.stringify({ wf: s._weekFrom, d: s._holdDraft, p: s._holdPick, t: s.trainerId, n: s.trainerName }); };
+async function pickT2(w) { setKind(w, '通常'); $(w, 'ahName').value = 'テスト 七郎'; setTrainer(w, 'T2'); $(w, 'ahPick').click(); await settle(); }
+{
+  //   ① 別の担当（T2）の表を開いたまま「← ホームに戻る」
+  const w = boot(); await openForm(w); await pickT2(w);
+  ok('12-0 表の間は T2・hold', w.__g.state.trainerId === 'T2' && w.__g.state._weekFrom === 'hold');
+  $(w, 'weekHome').click(); await settle();
+  ok('12-1 ★表からホーム（goHome）→ hold の状態を消し、担当は本人へ', HOLD_CLEAN(w) && cur(w) === 's-tadmin', HOLD_DUMP(w));
+  //   T2 の枠を選んだ後にホームへ（選んだ枠も消える）
+  const w1 = boot(); await openForm(w1); await pickT2(w1); cell(w1, 10).click(); await settle(); await pickT2(w1);
+  w1.__g.goHome(); await settle();
+  ok('12-1b 選んだ枠がある状態から goHome → 全部消える', HOLD_CLEAN(w1), HOLD_DUMP(w1));
+  //   ③ そのあと代行：T2 を選ぶ → ○ → 確認の画面 → 代行の値
+  w.__g.startProxyReservation('C9', 'テスト 八郎', 'T2'); await settle();
+  [...w.document.querySelectorAll('#trainerList .trainer')].find((x) => x.textContent.includes('架空次郎')).click(); await settle();
+  cell(w, 10).click(); await settle();
+  ok('12-2 ★その後の代行：○ → 確認の画面（記入の画面へ戻らない）', cur(w) === 's-confirm', cur(w));
+  $(w, 'confirmBtn').click(); await settle();
+  const px = last(w, 'line_makeReservationLineProxy');
+  ok('12-3 代行の送る値（会員・担当 T2・枠の開始）', !!px && px.customerId === 'C9' && px.trainerId === 'T2' && px.startISO === ISO(10, 0) && !sentOf(w, 'line_makeAdminBooking').length, JSON.stringify(px));
+}
+{
+  //   ② 枠が読めない（line_getTrainerSlots の失敗）
+  const w = boot({ handlers: { line_getTrainerSlots: { success: false, code: 'X' } } }); await openForm(w); await pickT2(w);
+  ok('12-4 ★枠が読めない → エラーの画面・hold の状態を消し、担当は本人へ', cur(w) === 's-error' && HOLD_CLEAN(w), HOLD_DUMP(w) + ' ' + cur(w));
+  let thrown = 0;
+  const w2 = boot({ handlers: { line_getTrainerSlots: () => { thrown++; return Promise.reject(new Error('net')); } } });
+  w2.__api = ((orig) => (p) => (p.action === 'line_getTrainerSlots' ? (w2.sent.push(p), Promise.reject(new Error('net'))) : orig(p)))(w2.__api);
+  await openForm(w2); await pickT2(w2);
+  ok('12-5 ★通信の失敗でも同じ', cur(w2) === 's-error' && HOLD_CLEAN(w2), HOLD_DUMP(w2) + ' ' + cur(w2));
+}
+{
+  //   ③ 失敗の後の振替・オーナーの無料変更・会員の直行（同じ画面の中で続けて）
+  let fail1 = true;
+  const w = boot({ handlers: { line_getTrainerSlots: (p) => (fail1 ? { success: false, code: 'X' } : { success: true, slots: SLOTS.map((x) => Object.assign({}, x, { trainerId: p.trainerId })) }) } });
+  await openForm(w); await pickT2(w);
+  fail1 = false;
+  w.__g.startTransfer({ reservationId: 'R2', trainerId: 'T1', trainerName: '架空一郎', startISO: ISO(9, 0) }); await settle();
+  ok('12-6 その後の振替：担当 T1 の表・「空き枠に無い時刻で作る」は出さない', cur(w) === 's-week' && last(w, 'line_getTrainerSlots').trainerId === 'T1' && !vis(w, 'weekHoldManual'));
+  cell(w, 14).click(); await settle();
+  ok('12-7 ★振替：○ → 確認の画面', cur(w) === 's-confirm', cur(w));
+  $(w, 'confirmBtn').click(); await settle();
+  const tr = last(w, 'line_makeTransferReservation');
+  ok('12-8 振替の送る値（担当 T1・枠の開始）', !!tr && tr.trainerId === 'T1' && tr.startISO === ISO(14, 0), JSON.stringify(tr));
+  w.__g.goHome(); await settle();
+  w.__g.startTrainerChange({ reservationId: 'R3', trainerId: 'T1', startISO: ISO(9, 0), customerName: 'テスト 九郎', customerId: 'C3' }, true); await settle();
+  cell(w, 16).click(); await settle();
+  $(w, 'confirmBtn').click(); await settle();
+  const of = last(w, 'line_ownerFreeChange');
+  ok('12-9 ★オーナーの無料変更：確認の画面へ進み、その予約の値で送る', !!of && of.reservationId === 'R3' && of.newStartISO === ISO(16, 0) && sentOf(w, 'line_makeAdminBooking').length === 0, JSON.stringify(of));
+  //   会員の直行（loadTrainers：担当がいる・代行でない）
+  w.__g.goHome(); await settle();
+  const s = w.__g.state; s.defaultTrainerId = 'T2'; s.proxyMode = false; s._fromTrainerAdmin = false;
+  w.__g.loadTrainers(); await settle();
+  ok('12-10 ★会員の直行：担当の表（目印は lock・hold の分かれ道に入らない）', cur(w) === 's-week' && s._weekFrom === 'lock' && !vis(w, 'weekHoldManual'), cur(w) + ' ' + s._weekFrom);
+  cell(w, 10).click(); await settle();
+  ok('12-11 会員の直行：○ → 確認の画面', cur(w) === 's-confirm', cur(w));
+}
+
+// ================= 13. 関門②：送る直前の照らし合わせ =================
+{
+  const w = boot(); await openForm(w);
+  setKind(w, '通常'); $(w, 'ahName').value = 'テスト 十郎'; setTrainer(w, 'T2');
+  $(w, 'ahPick').click(); await settle(); cell(w, 10).click(); await settle();
+  $(w, 'ahTime').value = '11:00';   // 欄だけが選んだ枠とずれた（表から選んだ道）
+  btnT(w, 'この内容で予約枠を作る').click(); await settle();
+  ok('13-1 ★欄の日時が選んだ枠と違う → 作らない', sentOf(w, 'line_makeAdminBooking').length === 0 && w.alerts[w.alerts.length - 1] === '空き枠から日時を選んでください。', JSON.stringify(w.alerts));
+  $(w, 'ahTime').value = '10:00';
+  w.__g.state._holdPick.trainerId = 'T1';   // 担当がずれた
+  btnT(w, 'この内容で予約枠を作る').click(); await settle();
+  ok('13-2 ★担当が選んだ枠と違う → 作らない', sentOf(w, 'line_makeAdminBooking').length === 0);
+  w.__g.state._holdPick.trainerId = 'T2';
+  btnT(w, 'この内容で予約枠を作る').click(); await settle();
+  ok('13-3 合っていれば作る', sentOf(w, 'line_makeAdminBooking').length === 1 && last(w, 'line_makeAdminBooking').startISO === ISO(10, 0));
+  ok('13-3b 作った後は hold の状態を消す', HOLD_CLEAN(w), HOLD_DUMP(w));
+  //   招待（trial.js のボタン）も照らす
+  const w2 = boot(); await openForm(w2); setTrainer(w2, 'T2');
+  $(w2, 'ahPick').click(); await settle(); cell(w2, 10).click(); await settle();
+  $(w2, 'ahTime').value = '18:00';
+  w2.document.querySelector('[data-tri="invite-make"]').click(); await settle();
+  ok('13-4 ★招待も欄が選んだ枠と違えば送らない', sentOf(w2, 'line_trialInviteCreate').length === 0 && w2.alerts[w2.alerts.length - 1] === '空き枠から日時を選んでください。', JSON.stringify(w2.alerts));
+  $(w2, 'ahTime').value = '10:00';
+  w2.document.querySelector('[data-tri="invite-make"]').click(); await settle();
+  ok('13-5 合っていれば招待を送る', sentOf(w2, 'line_trialInviteCreate').length === 1 && last(w2, 'line_trialInviteCreate').startISO === ISO(10, 0));
+  //   手入力の道は照らさない（表で選んだ後に手入力へ替えて時刻を変えても送れる）
+  const w3 = boot(); await openForm(w3);
+  setKind(w3, '通常'); $(w3, 'ahName').value = 'テスト 十一郎'; setTrainer(w3, 'T2');
+  $(w3, 'ahPick').click(); await settle(); $(w3, 'weekHoldManual').click(); await settle();
+  $(w3, 'ahDate').value = '2027-01-21'; $(w3, 'ahTime').value = '23:00';
+  btnT(w3, 'この内容で予約枠を作る').click(); await settle();
+  ok('13-6 ★手入力の道は照らさずに送る', sentOf(w3, 'line_makeAdminBooking').length === 1 && last(w3, 'line_makeAdminBooking').startISO === new Date(2027, 0, 21, 23, 0).toISOString());
 }
 
 // ================= 11. 版の印 =================

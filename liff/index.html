@@ -2208,6 +2208,21 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     loadSlots();
   }
   //   表から記入の画面へ戻る（担当は管理画面の本人へ戻す＝loadTrainerReservations と同じ）
+  //   未登録客の枠の状態を全部消す（関門②）：表の目印・記入の控え・選んだ枠。担当は管理画面の本人へ戻す。
+  //     作った後・ホーム／閉じる（goHome）・枠が読めなかったとき（loadSlots の失敗）に呼ぶ。表の目印が残ったまま代行・変更へ進ませない
+  function _holdReset(){
+    if (state._weekFrom === 'hold') state._weekFrom = '';
+    state._holdDraft = null; state._holdPick = null;
+    if (state._adminTrainerId) { state.trainerId = state._adminTrainerId; state.trainerName = state._adminTrainerName || ''; }
+  }
+  //   送る直前の照らし合わせ（関門②）：表から選んだ道では、欄の日時と担当が選んだ枠（_holdPick）と同じときだけ送る。手入力の道は照らさない
+  function _holdPickOk(){
+    var m = document.getElementById('ahManual'); if (!m || !m.hidden) return true;
+    var p = state._holdPick; if (!p) return false;
+    var iso = _adminBuildISO((document.getElementById('ahDate') || {}).value, (document.getElementById('ahTime') || {}).value);
+    var tid = (document.getElementById('ahTrainer') || {}).value || '';
+    return !!iso && new Date(iso).getTime() === new Date(p.startISO).getTime() && String(tid) === String(p.trainerId);   // 時刻の値で比べる（ISO の書き方の違いで止めない）
+  }
   function _holdBack(){
     state._fromTrainerAdmin = false; state._weekFrom = '';
     if (state._adminTrainerId) { state.trainerId = state._adminTrainerId; state.trainerName = state._adminTrainerName || ''; }
@@ -2288,16 +2303,21 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var name = (document.getElementById('ahName').value||'').trim();
       var iso = _adminBuildISO(document.getElementById('ahDate').value, document.getElementById('ahTime').value);
       if (!name) { window.alert('お名前をご入力ください。'); return; }
-      if (!iso) { window.alert(document.getElementById('ahManual').hidden ? '空き枠から日時を選んでください。' : '日付・時刻をご入力ください。'); return; }
+      if (!iso || !_holdPickOk()) { window.alert(document.getElementById('ahManual').hidden ? '空き枠から日時を選んでください。' : '日付・時刻をご入力ください。'); return; }
       var _when = _adminWhenText(document.getElementById('ahDate').value, document.getElementById('ahTime').value);
       if (!window.confirm('この内容で予約枠を作成します。\n\n' + _when + '\n' + name + ' 様（' + document.getElementById('ahKind').value + '）\n\nよろしいですか？')) return;
       submit.disabled = true; submit.textContent = '作成中…';
       api({ action:'line_makeAdminBooking', trainerId: ((document.getElementById('ahTrainer')||{}).value || state.trainerId), startISO: iso, customerName: name, kind: document.getElementById('ahKind').value }).then(function(res){
-        if (res && res.success) { window.alert('予約枠を作成しました（'+res.start+'）。\n会員登録後に自動で残数へ反映されます。'); renderCustomerList(); }
+        if (res && res.success) { _holdReset(); window.alert('予約枠を作成しました（'+res.start+'）。\n会員登録後に自動で残数へ反映されます。'); renderCustomerList(); }
         else { submit.disabled=false; submit.textContent='この内容で予約枠を作る'; window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
       }).catch(function(e){ submit.disabled=false; submit.textContent='この内容で予約枠を作る'; showError('通信に失敗しました：'+e); });
     };
     holdBar.appendChild(submit);
+    //   ［招待URLを作る］（trial.js）も送る前に照らす：外側で先に受けて、合わなければボタンまで届かせない（trial.js は変えない）
+    holdBar.addEventListener('click', function(e){
+      var t0 = e.target && e.target.closest ? e.target.closest('[data-tri="invite-make"]') : null;
+      if (t0 && !_holdPickOk()) { e.stopPropagation(); e.preventDefault(); window.alert('空き枠から日時を選んでください。'); }
+    }, true);
     if (window.TrialUI) TrialUI.holdAddon(d, holdBar);   // 設計90：種別が体験のとき［招待URLを作る］（招待が開いているトレーナーだけ）
     var note = document.createElement('p'); note.className='muted'; note.style.marginTop='10px';
     note.textContent='※施設が空いていれば作成できます（出勤シフト外・翌月分も可）。会員登録＆同期で残数に反映されます。体験・カウンセリングは残数計上されません（枠確保のみ）。';
@@ -4441,13 +4461,13 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state._repaint = null;   // 読み込み中の言語切替で前の画面（予約の一覧等）を描き直さない（設計59 §3-4b）
     show('s-loading'); dbg(t('loading'));
     api(slotsReq(state.trainerId, state.excludeStartISO || '')).then(function(res){
-      if (!res.success) { showError(t('err_slots')); return; }
+      if (!res.success) { if (state._weekFrom === 'hold' && typeof _holdReset === 'function') _holdReset(); showError(t('err_slots')); return; }
       state.slots = (typeof _holdSlots === 'function') ? _holdSlots(res.slots || []) : (res.slots || []);   // 設計107：未登録客の体験は90分取れる枠だけ
       state.batchMode = false; state.batchSel = {};   // 週画面に入るたびにバッチ選択をリセット（変更/振替モードでは出さない）
       renderWeek(); renderBatchBar();
       state._repaint = function(){ renderWeek(); renderBatchBar(); };   // 言語切替で週グリッド＋バッチバーを再描画
       show('s-week');
-    }).catch(function(e){ showError(t('comm_fail',{msg:e})); });
+    }).catch(function(e){ if (state._weekFrom === 'hold' && typeof _holdReset === 'function') _holdReset(); showError(t('comm_fail',{msg:e})); });
   }
 
   // 枠を取る要求（設計92：代行のときだけ会員の ID を添える＝サーバーがその会員の予約日ごとの長さで30分／60分の枠を選ぶ。長さは画面で決めない）
@@ -4868,6 +4888,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // 全体に戻る＝どの画面/モードからでも最初（会員ホーム／トレーナーは管理一覧）へ抜ける。詰まった時の脱出口。
   function goHome(){
     var wasTrainer = state._fromTrainerAdmin || state.proxyMode;
+    if (typeof _holdReset === 'function') _holdReset();   // 設計107：未登録客の枠の表から閉じても状態を残さない
     state.changeMode=false; state._ownerFreeResId=''; state.changeCustomerId=''; state.changeReservationId=''; state.transferMode=false; state.proxyMode=false;
     state.proxyCustomerId=''; state.proxyCustomerName=''; state.batchMode=false; state.batchSel={};
     state.excludeStartISO=''; state.useTransfer=false; state.repeatCount=1; state._fromTrainerAdmin=false;
