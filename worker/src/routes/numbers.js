@@ -159,8 +159,10 @@ async function prevReconcileOk(env, mk, tid) {
   const r = await env.DB.prepare(`SELECT state FROM numbers_reconcile WHERE month_key = ? AND kind = 'reward' AND trainer_key = ?`).bind(addMonths(mk, -1), String(tid)).first();
   return !!(r && r.state === 'ok');
 }
+//   ★その月の予約の材料（D1 bookings）が1行も無いときは、0円と言わず「無い」に倒す（I-NUM2・2026-12-15 本番で S3 の前に全員「〜¥0」と出ていた）
+function noResvInput(I) { return I.bookings.state !== 'ok' || !((I.bookings.rows || []).length); }
 function estimateOf(R, I) {
-  if (I.bookings.state !== 'ok') return { state: 'none', updatedAt: null };
+  if (noResvInput(I)) return { state: 'none', updatedAt: null };
   if (I.contracts.state !== 'ok' || R.state !== 'ok') return { state: 'stale', reason: I.contracts.state !== 'ok' ? I.contracts.state : R.state, updatedAt: null };
   const s = R.store;
   return { state: 'ok', amount: s.done.amount + s.upcoming.amount, doneAmount: s.done.amount, unresolved: sumVals(s.unresolved), unitFallback: s.unitFallback, transferProvisional: s.transferProvisional, updatedAt: Date.now() };
@@ -245,7 +247,7 @@ async function nAll({ env, ctx }) {
   for (const k of keys) {
     const [s, m] = await Promise.all([sessionCounts(env, mk, nowMs, k), k === '?' ? Promise.resolve(null) : membersFor(env, mk, k)]);
     const T = R.byTrainer[k];
-    const est = (I.bookings.state === 'ok' && I.contracts.state === 'ok' && R.state === 'ok' && T)
+    const est = noResvInput(I) ? { state: 'none' } : (I.bookings.state === 'ok' && I.contracts.state === 'ok' && R.state === 'ok' && T)
       ? { state: 'ok', amount: T.done.amount + T.upcoming.amount, doneAmount: T.done.amount, unresolved: sumVals(T.unresolved), unresolvedBy: T.unresolved, unitFallback: T.unitFallback, transferProvisional: T.transferProvisional, partial: I.truth !== 'd1' }
       : (I.contracts.state !== 'ok' ? { state: 'stale' } : (T ? { state: 'none' } : { state: 'ok', amount: 0, doneAmount: 0, unresolved: 0, unitFallback: 0, partial: I.truth !== 'd1' }));
     const name = k === '?' ? '?' : String((trs.find((t) => t.trainer_id === k) || {}).name || '');
