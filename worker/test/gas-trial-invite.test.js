@@ -97,6 +97,13 @@ console.log('=== スイッチ・期限・押さえが無い・会員 ===');
   ok('S4 開始まで3時間を切ったら TOO_LATE・押さえを置かない', tl.code === 'TOO_LATE' && w.live('B1').length === 1);
 }
 {
+  //   段3：エディタから引数なしで押す lbTrialInviteSetOki（スクリプト プロパティの画面が読み取り専用のため）
+  const w = world();
+  w.props.delete('LB_TRIAL_INVITE');
+  w.ctx.lbTrialInviteSetOki();
+  ok('S5 lbTrialInviteSetOki で LB_TRIAL_INVITE＝list:C・C は沖さん（tr_oki）', w.props.get('LB_TRIAL_INVITE') === 'list:C' && w.ctx.LB_TRIAL.SLUGS.C === 'tr_oki', String(w.props.get('LB_TRIAL_INVITE')));
+}
+{
   const w = world();
   const { inv, res } = makeInvite(w);
   w.now = res.expiresAt;
