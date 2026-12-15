@@ -378,6 +378,7 @@ trg_alloc_return_pack       同
 | I-BK11 | **取り込みは同時に1回だけ（借りる印 booking_meta.active_run・15分）。part の中・D1 と重なる12/1 以降の booked は全部書かない（overlap_future・形を数える）。同じ回の中の同じ ID は両方書かない（送り直しの同じ行番号は重複にしない）。batch が落ちたら part を丸ごと書かない** | `bookings-import.test.js` T6-6・T6-10・T7-4・T7-5、`bookings-guard.test.js` T5b-1〜T5b-6・T5b-21 |
 | I-BK12 | **④の比較：材料（calc の3入力）が45分より古い・取り込みが途中なら not_compared。差は2回続けて同じときだけ mismatch（1回だけは moved）。どちらも ok にしない** | `bookings-compare.test.js` T9-1〜T9-6 |
 | I-BK13 | **カレンダー同期の印 src_rid：GAS は `LB_CALSYNC_TAG` が on のときだけ埋まりの予定のタグを読む（off なら getTag を呼ばない）。形の違う印は GAS が送らず、Worker も `BAD_SRC_RID` で世代を公開しない。差分の比較 EV_CMP と GAS の中身の印は同じ項目。★規則の版は上げない**（上げると Worker の CAL_RULE_VERSION と食い違い全員の空き枠が GAS へ落ちる） | `bookings-owncopy.test.js` T11-1〜T11-10 |
+| I-BK15 | **予約の枠・台帳・振替権・キャンセルの記録を書く GAS の関数は、設計105 §3 の表（W＝Worker の確定を先に呼ぶ／R＝D1 が正本の間は断る／H＝W からだけ呼ぶ部品／—＝枠を変えない）に全部載っている**。表に無い関数が書き始めたら落ちる。W・R の配線は実装が入った関数から確かめ、S3 の切り替えの前に全部が配線済みであること（設計105・S3 実装中・I-BK14／16〜20 は検査と一緒に足す） | `gas-resv-inventory.test.js` T1-1〜T1-6 |
 
 | I-LW1 | **公式 LINE の受け口（/line/webhook・設計72）は署名（X-Line-Signature・生のバイト列の HMAC-SHA256・定数時間）が通るまで処理も転送もせず、D1 に触れない**。鍵 `LINE_CHANNEL_SECRET` が無ければ 503。空の events（検証）も D1 に触れない | `line-webhook.test.js` W1 |
 | I-LW2 | **Worker が自分で処理するのは、要求の全イベントが「テスター名簿（line_body_testers）かつ `LINE_BODY_WORKER_ONLY`（SHA-256(塩＋customer_id) の1つ）に一致する1人（オーナー）の体重のイベント」のときだけ**（2026-11-29 オーナー指示「絶対オーナー以外に反映されないように」）。スイッチ・トークン・ONLY のどれかが無い／形が違う・解決の失敗・webhookEventId なし・他人のイベントが1つでも混ざる → 全員を GAS へ | `line-webhook.test.js` W3・W8 |
