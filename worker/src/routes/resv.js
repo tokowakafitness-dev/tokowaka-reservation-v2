@@ -29,7 +29,7 @@ import { loadCalcInput } from '../calc.js';
 import { _lbComputeRemaining, _lbResvValsToSessions } from '../allocate.js';
 import { ruleVersionOf, flag1fOf } from './slots.js';
 
-export const RESV_BUILD = '2026-11-27a 設計69 S2';
+export const RESV_BUILD = '2026-12-15a 設計69 S2（status に回の ID・受けた行の数・印の持ち主）';
 const MAX_ROWS = 500;            // 1 part の行数の上限（D1 の1回の batch の文の数に合わせて GAS が決める・§13）
 const MAX_BODY = 1600000;        // 本文の上限（500行×16列×1セル平均200バイトの見積もり・設計92で16列目 session_min を足した。実寸の最大は未確認）
 const MAX_ROWNO_LIST = 50;       // 応答に出す行番号の上限（理由ごと）
@@ -561,6 +561,12 @@ async function truthRoute(env, body, now) {
   return json({ success: true, truth: 'd1' });
 }
 
+//   GAS が作る回の ID の形（'R'+時刻14桁+'_'+UUID の先頭8字・gas/PushToEdge.js の lbResvExport）だけをそのまま返す。
+//   それ以外の形（手で付けた runId 等）は中身を返さない（関門② 2026-12-15：任意の文字列を status に出さない）
+function safeRunId(v) {
+  if (v == null || v === '') return null;
+  return /^R\d{14}_[0-9a-f]{8}$/.test(String(v)) ? String(v) : '(form)';
+}
 async function statusRoute(env, now) {
   const m = await env.DB.prepare('SELECT truth, changed_at, active_run, active_until, data_rev FROM booking_meta WHERE id = 1').first();
   const latest = await env.DB.prepare('SELECT run_id, started_at, finished_at, ledger_rows, counts_json FROM booking_import_runs ORDER BY started_at DESC, run_id DESC LIMIT 1').first();
@@ -574,9 +580,19 @@ async function statusRoute(env, now) {
   }
   const n = await env.DB.prepare('SELECT origin, status, COUNT(*) AS n FROM bookings GROUP BY origin, status').all();
   let counts = null; try { counts = latest && latest.counts_json ? JSON.parse(latest.counts_json) : null; } catch (_) {}
+  //   ★途中で止まった回を続きから流せるように（2026-12-15）：回の ID と、この回で Worker が受けた行の数（種類ごと）。
+  //     GAS の part は ledger→calendar→tcredit→cnote の順に400行ずつなので、種類ごとの数から続きの fromPart が出せる。
+  //     ID は乱数と時刻だけ（個人情報なし）。行の中身は返さない
+  let received = null;
+  if (latest) {
+    const rr = await env.DB.prepare('SELECT kind, COUNT(*) AS n FROM booking_import_rows WHERE run_id = ? GROUP BY kind').bind(latest.run_id).all();
+    received = {};
+    for (const x of (rr && rr.results) || []) received[x.kind] = Number(x.n);
+  }
   return json({ success: true, build: RESV_BUILD, truth: m && m.truth, busy: !!(m && m.active_run && Number(m.active_until) >= now),
-    dataRev: Number(m && m.data_rev), latest: latest ? { started_at: Number(latest.started_at), finished: latest.finished_at != null,
-      ledgerRows: latest.ledger_rows == null ? null : Number(latest.ledger_rows), counts } : null,
+    activeRun: safeRunId(m && m.active_run), activeUntil: m && m.active_until != null ? Number(m.active_until) : null,
+    dataRev: Number(m && m.data_rev), latest: latest ? { runId: safeRunId(latest.run_id), started_at: Number(latest.started_at), finished: latest.finished_at != null,
+      ledgerRows: latest.ledger_rows == null ? null : Number(latest.ledger_rows), counts, received } : null,
     checks, bookings: ((n && n.results) || []).map((x) => ({ origin: x.origin, status: x.status, n: Number(x.n) })) });
 }
 

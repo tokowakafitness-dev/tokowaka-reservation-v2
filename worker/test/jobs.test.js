@@ -107,6 +107,25 @@ eq('正しければ登録できる',
   eq('★受け取ったまま落ちた作業は戻す', !!back, true);
 }
 
+// ---------- 5b. 10分報告の無い作業：書き込みは失敗で閉じ、読み取りは戻す（2026-12-15）----------
+{
+  const env = makeEnv([]);
+  await handleJobs(post({ action: 'claim' }, 'S'), env);
+  const failQ = env._sql.filter((x) => /SET status = 'failed'/.test(x.q))[0];
+  ok5('★書き込みの作業は戻さず CLAIM_TIMEOUT で閉じる', !!failQ && /error = 'CLAIM_TIMEOUT'/.test(failQ.q) && /op IN \('pushAll', 'quotaBuild', 'bodyImport', 'bodyImportUndo'\)/.test(failQ.q));
+  const backQ = env._sql.filter((x) => /SET status = 'pending', claimed_at = NULL/.test(x.q))[0];
+  ok5('★戻すのは書き込みでない作業だけ', !!backQ && /op NOT IN \('pushAll', 'quotaBuild', 'bodyImport', 'bodyImportUndo'\)/.test(backQ.q));
+  const iFail = env._sql.indexOf(failQ), iBack = env._sql.indexOf(backQ), iSel = env._sql.findIndex((x) => /status = 'pending' ORDER BY/.test(x.q));
+  ok5('★閉じる・戻すは、次の作業を選ぶ前', iFail >= 0 && iBack >= 0 && iFail < iSel && iBack < iSel);
+}
+function ok5(name, c) { eq(name, !!c, true); }
+{
+  const env = makeEnv([]);
+  await handleJobs(post({ action: 'report', requestId: ID, ok: true, result: 'x' }, 'S'), env);
+  const rq = env._sql.filter((x) => /UPDATE jobs SET status = \?/.test(x.q))[0];
+  ok5('★CLAIM_TIMEOUT で閉じた作業の遅れた報告も受ける（running か CLAIM_TIMEOUT の failed だけ）', !!rq && /status = 'running' OR \(status = 'failed' AND error = 'CLAIM_TIMEOUT' AND result IS NULL\)/.test(rq.q));
+}
+
 // ---------- 6. 書き換える作業は区別する ----------
 {
   const env = makeEnv([{ request_id: ID, op: 'pushAll', args: null, status: 'pending' }]);
@@ -129,7 +148,7 @@ eq('正しければ登録できる',
   eq('★長すぎる結果は切る', b.truncated, true);
   const upd = env._sql.filter((x) => /UPDATE jobs SET status = \?/.test(x.q))[0];
   eq('★切ったことが分かるようにする', /途中で切りました/.test(upd.a[2]), true);
-  eq('★実行中のものだけ更新する', /AND status = 'running'/.test(upd.q), true);
+  eq('★実行中のもの（と10分で閉じた書き込みの作業）だけ更新する', /AND \(status = 'running' OR \(status = 'failed' AND error = 'CLAIM_TIMEOUT' AND result IS NULL\)\)/.test(upd.q), true);
 }
 
 // ---------- 8. 結果の読み出し（★読み取りの鍵が要る・2026-10-16）----------
