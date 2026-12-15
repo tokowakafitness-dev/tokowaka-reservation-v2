@@ -19,9 +19,10 @@ import { CUSTOMER_ID_RE } from '../lib/write-covers.js';
 import * as LB from '../lib/line-body.js';
 import { readTargetWeight } from '../lib/member-karte.js';
 import { lineMac } from '../lib/line-mac.js';
+import { lineBodyStatusOk } from '../lib/line-body-status.js';
 import { runReassignCron } from './body-reassign.js';
 
-export const LINE_WH_BUILD = '2026-12-02b 体脂肪率のカード・問いの間の数字を体重にしない（askfat で待ち f・体重の記録の後は待ち a）／2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
+export const LINE_WH_BUILD = '2026-12-15c 体重を会員登録済みの全員へ（退会・統合済みだけ断る）／2026-12-02b 体脂肪率のカード・問いの間の数字を体重にしない（askfat で待ち f・体重の記録の後は待ち a）／2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
 
 const MAX_BYTES = 1024 * 1024;
 const LINE_API = 'https://api.line.me/v2/bot/message';
@@ -59,7 +60,7 @@ function warn(word) { try { console.warn('line_wh ' + word); } catch (_) {} }
 function err(word) { try { console.error('line_wh ' + word); } catch (_) {} }
 
 export function bodyWorkerOn(env) { return String((env && env.LINE_BODY_WORKER) || '') === 'on'; }
-//   設計72 段C：会員全員（customers の LINE ID が1行に当たり contract_status が 'active'）。★厳密に "members" のときだけ。それ以外は段A（オーナーだけ）
+//   設計72 段C：会員全員（customers の LINE ID が1行に当たり contract_status が「退会」「統合済み」でない・2026-12-15）。★厳密に "members" のときだけ。それ以外は段A（オーナーだけ）
 export function scopeMembers(env) { return String((env && env.LINE_BODY_WORKER_SCOPE) || '') === 'members'; }
 function hasToken(env) { return !!(env && env.LINE_CHANNEL_ACCESS_TOKEN); }
 //   ★Worker が処理してよい1人（オーナー）：SHA-256(ONLY_SALT + customer_id) の小文字16進64桁。形が違えば ''（＝誰も処理しない）
@@ -239,7 +240,7 @@ function needsResolve(ev) {
   return false;
 }
 
-//   段C：会員全員の解決（§23-1）。LINE ID がちょうど1行に当たり、contract_status が 'active'（ONLY のオーナーは問わない）
+//   段C：会員全員の解決（§23-1）。LINE ID がちょうど1行に当たり、contract_status が「退会」「統合済み」でない（2026-12-15 オーナー決定・ONLY のオーナーは問わない）
 async function resolveMembers(env, events, now, only) {
   const map = new Map();
   if (!only) return map;
@@ -255,7 +256,7 @@ async function resolveMembers(env, events, now, only) {
   for (const x of rows) {
     if (n.get(x.u) !== 1 || !CUSTOMER_ID_RE.test(String(x.cid))) continue;
     const owner = (await cidHash(x.cid)) === only;
-    if (String(x.cs || '') !== 'active' && !owner) continue;
+    if (!lineBodyStatusOk(x.cs) && !owner) continue;
     map.set(x.u, { cid: String(x.cid), aw: x.aw || null, owner });
   }
   return map;

@@ -226,6 +226,7 @@ PAY を on に戻す                   ⬜ §16-7 の4段（単独 PR → 次の
   └ 作業依頼 {body:'testers'}（CEO）→ claude/line-body-worker-on のマージ（テスター＝オーナーだけ） ✅ 11/29
   └ オーナーが体重を送って速さを見る／?linewh=1 の中央値                               ⬜
   └ 日次点検 line_webhook（見回りの停止・テスター数の不一致）                         ⬜ 後続
+  会員登録済みの全員へ（休会・契約終了・空も記録／退会・統合済みだけ断る・オーナー決定 12/15） 🔄 12/15 claude/body-any-member（Worker 2026-12-15c・GAS の反映は要らない）→ オーナーのマージ ⬜
   戻し方：LINE Developers の Webhook URL を GAS の URL（GAS_WEBHOOK_URL の値）へ戻す（1分・GAS は何も変えていない）
 ```
 

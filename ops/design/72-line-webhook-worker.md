@@ -509,6 +509,7 @@ customers.line_user_id を持つ会員（＝GAS の押し出しが verified の�
 
 ### 23-1. 対象（`LINE_BODY_WORKER_SCOPE = "members"`・厳密一致）
 - `customers.line_user_id` が**ちょうど1行**に当たり、その行の `contract_status` が厳密に `'active'`（syncContractStatus が書く値）。`expired`（退会・失効）・`退会`・`統合済み`・空（判定保留）は対象外＝Worker は処理せず GAS へ（GAS も門番で何もしない＝スタッフが読む）。★「expired を退会と同じに扱う」は COO に確かめる点。
+- **改訂（2026-12-15 オーナー決定）**：上の「active だけ」をやめ、会員登録が済んでいれば（verified の行だけに LINE ID が付く）休会・契約終了（expired）・空も対象にする。**`contract_status` に「退会」「統合済み」を含む会員だけ対象外**（CEO の判断・個人情報の扱い）。判定は `worker/src/lib/line-body-status.js` の1か所で、解決（§23-1）・書く瞬間の見張り（I-LW11）・統合の付け替えの見張り①（§594 の条件）が同じものを使う。オーナー（ONLY）は今どおり状態を問わない。LINE ID が2行に当たれば今どおり断る。検査＝`line-members.test.js` M1-4・M4-3〜M4-5・M8、`body-reassign.test.js` R3-5〜R3-7
 - ONLY・`LINE_BODY_WORKER`・鍵の条件は今のまま（ONLY は警報の宛先。ONLY が無ければ誰も処理しない）。テスター名簿は見ない。
 - 未設定・打ち間違い＝改訂8（オーナー1人）のまま。
 
