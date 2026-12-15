@@ -168,6 +168,14 @@ ok('トレーナーは n_all に届かない（403）', (await call('U_t1', 'n_a
   ok('オーナーは正本が台帳の間も見込みを見られる（partial の印）', o1.estimate.state === 'ok' && o1.estimate.amount === 6000 && o1.estimate.partial === true, JSON.stringify(o1.estimate));
   const t4 = await call('U_t1', 'n_mine');
   ok('正本が台帳の間はトレーナーに見込みを出さない', t4.estimate.state === 'hidden');
+  // ★予約の材料（bookings）がその月に1行も無いときは 0円と言わず none（I-NUM2・2026-12-15 本番で S3 の前に全員「〜¥0」）
+  const savedBk = d.prepare('SELECT * FROM bookings').all();
+  d.prepare('DELETE FROM bookings').run();
+  const oe = await call('U_OWN', 'n_all');
+  const om = await call('U_OWN', 'n_mine');
+  ok('予約の材料が無い月：全員タブの見込みは none（0円と言わない）', oe.trainers.every((x) => x.estimate.state === 'none' && x.estimate.amount === undefined), JSON.stringify(oe.trainers.map((x) => x.estimate)));
+  ok('予約の材料が無い月：自分の見込みも none', om.estimate.state === 'none' && om.estimate.amount === undefined, JSON.stringify(om.estimate));
+  for (const r of savedBk) { const ks = Object.keys(r); d.prepare(`INSERT INTO bookings (${ks.join(',')}) VALUES (${ks.map(() => '?').join(',')})`).run(...ks.map((k) => r[k])); }
   d.prepare(`DELETE FROM numbers_reconcile`).run();
 }
 
