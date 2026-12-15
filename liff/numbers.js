@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-07d';
+  var NUMBERS_BUILD = '2026-12-15a';
   var TABS = [
     { id: 'mine', label: '自分', action: 'n_mine' },
     { id: 'store', label: '店舗', action: 'n_store' },
@@ -237,7 +237,8 @@
       c.appendChild(line);
       c.appendChild(el('div', 'num-sub', '検討中 ' + t.considering + ' ・ 見送り ' + t.declined + ' ・ 未入力 ' + (t.unentered + t.outcomeUnentered) + ' ・ 来なかった ' + t.noshow + ' ・ 予定 ' + t.upcoming));
       var rs = Object.keys(t.reasons || {}).map(function (k) { return (REASON[k] || k) + ' ' + t.reasons[k]; });
-      if (rs.length) c.appendChild(el('div', 'num-sub', '見送りの理由 ' + rs.join(' ・ ')));
+      //   理由は1件に複数ありうる＝各理由の数の合計は見送りの件数を超えうる。母数（見送りの件数）を並べる
+      if (rs.length) c.appendChild(el('div', 'num-sub', '見送りの理由（見送り ' + t.declined + ' 件・重ねて数える） ' + rs.join(' ・ ')));
       if (t.unlinked) c.appendChild(el('div', 'num-sub num-warn', '未結合 ' + t.unlinked));
       [['source', '流入元'], ['referrer', '紹介者']].forEach(function (d) {
         var o = (m.by || {})[d[0]] || {};

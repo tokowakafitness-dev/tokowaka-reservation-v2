@@ -50,6 +50,84 @@ console.log('=== 3タップの組み合わせ ===');
   ok('S8 古い rev で保存しようとしたら OUTCOME_CHANGED', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'joined', rev: 1 }).code === 'OUTCOME_CHANGED');
 }
 
+console.log('=== 見送りの理由を複数・［その他］のときだけひとこと（2026-12-15 オーナー決定・I-TRI22） ===');
+{
+  const NOTE = '近所に引っ越す予定のため（架空）';
+  const w = world({ now: jst(2026, 12, 7, 12, 0) });
+  const a = seed(w);
+  //   JSONP は配列を 'a,b' の文字で送る。並びは REASONS の順に直る
+  const r1 = w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'yes', outcome: 'declined', reasons: 'other,price', reasonNote: '  ' + NOTE + '　' });
+  const x = w.log()[0];
+  ok('MR1 ★複数選んで保存→シートに鍵をカンマ区切り（REASONS の順）・ひとことは trial_log の reason_note に', r1.success && x.outcome === 'declined' && x.decline_reason === 'price,other' && x.reason_note === NOTE, JSON.stringify({ r1, d: x.decline_reason, n: x.reason_note }));
+  ok('MR2 応答にひとことを出さない', !JSON.stringify(r1).includes(NOTE));
+  w.ctx.lbTrialPushRows();
+  const sent = w.posts.filter((p) => p.body.rows.length).map((p) => p.body.rows).flat().find((r) => r.trial_id === a.id);
+  ok('MR3 ★D1 の写し：decline_reason は許す鍵の並びだけ・reason_note の欄は無い・ひとことの文はどこにも無い', sent && sent.decline_reason === 'price,other' && !('reason_note' in sent) && !JSON.stringify(w.posts).includes(NOTE) && !JSON.stringify(w.posts).includes('近所'), JSON.stringify(sent));
+  ok('MR4 Logger にひとことを出さない', !w.logs.some((l) => l.includes('近所')));
+  ok('MR4b 一覧の応答にもひとことを出さない', !JSON.stringify(w.ctx.trialResultList(TR.O)).includes('近所'));
+  const b = seed(w);
+  const before = JSON.stringify(w.log().find((r) => r.trial_id === b.id));
+  ok('MR5 ★0個のまま見送りは保存できない', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: '' }).code === 'BAD_REQUEST'
+    && w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: ' , ' }).code === 'BAD_REQUEST');
+  ok('MR6 ★許さない値が1つでも混じれば断る（他の鍵も書かない）', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: 'price,cheap' }).code === 'BAD_REQUEST'
+    && w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: ['price', 'price;drop'] }).code === 'BAD_REQUEST');
+  ok('MR7 ★上限（100字）を超えるひとことは断る', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: 'other', reasonNote: 'あ'.repeat(101) }).code === 'NOTE_TOO_LONG');
+  ok('MR8 ひとことは［その他］のときだけ（無いのに文が来たら断る）', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: 'price', reasonNote: 'x' }).code === 'BAD_REQUEST');
+  ok('MR9 理由は見送りのときだけ', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'joined', reasons: 'price' }).code === 'BAD_REQUEST');
+  ok('MR10 断った要求は行を変えない', JSON.stringify(w.log().find((r) => r.trial_id === b.id)) === before);
+  ok('MR11 100字ちょうど（絵文字は1字）は通る', w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reasons: 'other', reasonNote: '😀' + 'あ'.repeat(99) }).success === true);
+  const c = seed(w);
+  w.ctx.trialResultSave(TR.A, { trialId: c.id, attended: 'yes', outcome: 'declined', reasons: 'other', reasonNote: ' 　 ' });
+  ok('MR12 空白だけのひとことは空', w.log().find((r) => r.trial_id === c.id).reason_note === '');
+  const d = seed(w);
+  w.ctx.trialResultSave(TR.A, { trialId: d.id, attended: 'yes', outcome: 'declined', reasons: 'other', reasonNote: '=HYPERLINK("x")' });
+  ok('MR13 式にならない（先頭に \' を付けて書く）', w.log().find((r) => r.trial_id === d.id).reason_note === "'=HYPERLINK(\"x\")");
+  const e = seed(w);
+  w.ctx.trialResultSave(TR.A, { trialId: e.id, attended: 'yes', outcome: 'declined', reason: 'schedule' });
+  ok('MR14 古い画面の reason（1つ）も受ける', w.log().find((r) => r.trial_id === e.id).decline_reason === 'schedule');
+  //   元に戻す・rev
+  const f = seed(w);
+  const s1 = w.ctx.trialResultSave(TR.A, { trialId: f.id, attended: 'yes', outcome: 'declined', reasons: 'price,other', reasonNote: NOTE });
+  ok('MR15 古い rev では保存できない', w.ctx.trialResultSave(TR.A, { trialId: f.id, attended: 'yes', outcome: 'declined', reasons: 'price', rev: s1.rev - 1 }).code === 'OUTCOME_CHANGED');
+  const s2 = w.ctx.trialResultSave(TR.A, { trialId: f.id, attended: 'yes', outcome: 'joined', rev: s1.rev });
+  const F = () => w.log().find((r) => r.trial_id === f.id);
+  ok('MR16 見送りから入会に変えると理由とひとことは空', s2.success && F().decline_reason === '' && F().reason_note === '');
+  const u = w.ctx.trialResultUndo(TR.A, { trialId: f.id, rev: s2.rev });
+  ok('MR17 ★［元に戻す］で理由（複数）とひとことが前の値に戻る', u.success && F().outcome === 'declined' && F().decline_reason === 'price,other' && F().reason_note === NOTE, JSON.stringify(F()));
+  ok('MR18 元に戻す・保存の応答の鍵は許可リストだけ', Object.keys(u).every((k) => ['success', 'code', 'rev'].includes(k)));
+}
+
+console.log('=== 後から足した列 reason_note（今のシートは35列の見出し） ===');
+{
+  const w = world({ now: jst(2026, 12, 7, 12, 0) });
+  w.on('LB_TRIAL_LOG'); w.on('LB_TRIAL_RESULT');
+  const OLD = w.ctx.LB_TRIAL.LOG_HEAD.slice(0, -1);
+  ok('H0 足したのは末尾の1列だけ', w.ctx.LB_TRIAL.LOG_HEAD[w.ctx.LB_TRIAL.LOG_HEAD.length - 1] === 'reason_note' && OLD.length === 35 && !w.ctx.LB_TRIAL.D1_COLS.includes('reason_note'));
+  const sh = w.ss.insertSheet('trial_log');
+  sh.data.push(OLD.slice());
+  const oldRow = OLD.map((h) => ({ trial_id: 'EVOLD', route: 'web', basis: 'none', kind: '体験', start_at: jst(2026, 12, 7, 10, 0), end_at: jst(2026, 12, 7, 11, 30), trainer_id: 'A', name: '甲野 花子', phone: '090-0000-0001', rev: 1, sent_rev: 1, person_key: 'P1', created_at: 1 }[h] ?? ''));
+  sh.data.push(oldRow);
+  //   本物のシートは列の数に上限がある（35列）。足りなければ列を足してから見出しを書く
+  let maxCols = 35, inserted = 0;
+  sh.getMaxColumns = () => maxCols;
+  sh.insertColumnsAfter = (after, n) => { inserted += n; maxCols += n; };
+  let t;
+  ok('H1 ★35列の見出しのシートも読める（reason_note は空）', (() => { try { t = w.ctx._lbTrialLogT(); return t.rows.length === 1 && t.rows[0].reason_note === '' && t.headShort === true; } catch (e) { return false; } })());
+  const r = w.ctx.trialResultSave(TR.A, { trialId: 'EVOLD', attended: 'yes', outcome: 'declined', reasons: 'other', reasonNote: '架空のひとこと' });
+  ok('H2 ★最初に書くときに列を足して見出しを書く', r.success && inserted === 1 && sh.data[0][35] === 'reason_note' && sh.data[1][35] === '架空のひとこと', JSON.stringify({ r, inserted, h: sh.data[0][35] }));
+  ok('H3 次からは36列の見出しで読める', w.ctx._lbTrialLogT().headShort === false);
+  const w2 = world();
+  const sh2 = w2.ss.insertSheet('trial_log');
+  const bad = OLD.slice(); bad[3] = 'x';
+  sh2.data.push(bad);
+  ok('H4 途中の列が違えば今までどおり読まない（TRIAL_BAD_HEAD）', (() => { try { w2.ctx._lbTrialLogT(); return false; } catch (e) { return /TRIAL_BAD_HEAD/.test(e.message); } })());
+  const w3 = world();
+  const sh3 = w3.ss.insertSheet('trial_log');
+  const odd = w3.ctx.LB_TRIAL.LOG_HEAD.slice(); odd[34] = '';
+  sh3.data.push(odd);
+  ok('H5 元からの列の見出しが空なら読まない（空を許すのは後から足した列だけ）', (() => { try { w3.ctx._lbTrialLogT(); return false; } catch (e) { return /TRIAL_BAD_HEAD/.test(e.message); } })());
+}
+
 console.log('=== 検討中・確かめ直す日（§8-3） ===');
 {
   const w = world({ now: jst(2026, 12, 7, 12, 0) });
