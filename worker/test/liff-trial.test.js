@@ -162,7 +162,7 @@ console.log('=== 結果の入力（最大3タップ） ===');
   card.querySelector('[data-reason="other"]').click();
   note().value = '架空のひとこと';
   saveBtn().click(); await settle();
-  ok('R2 ★来た→見送り→理由（複数）→［保存］で1回送る・送る鍵は GAS が読む鍵（reasons・reasonNote）', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reasons === 'price,other' && saves[0].reasonNote === '架空のひとこと' && !saves[0].reason, JSON.stringify(saves));
+  ok('R2 ★来た→見送り→理由（複数）→［保存］で1回送る・送る鍵は GAS が読む鍵（reasons・reasonNote）', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reasons === 'price,other' && saves[0].reasonNote === '架空のひとこと' && saves[0].reason === 'price', JSON.stringify(saves));
   ok('R3 保存後に［元に戻す］', /元に戻す/.test(doc.getElementById('triUndo').textContent));
   btns('[data-tri="outcome"]')[1].click(); await settle();
   ok('R4 検討中は押した時点で1週間後で保存', saves.length === 2 && saves[1].outcome === 'considering' && Number(saves[1].recheckDays) === 7);
@@ -191,6 +191,10 @@ console.log('=== 結果の入力（最大3タップ） ===');
   card.querySelector('[data-reason="price"]').click();
   card.querySelector('[data-tri="reason-save"]').click(); await settle();
   ok('RM6 ［その他］を外したらひとことは送らない', saves.length === 1 && saves[0].reasons === 'price' && saves[0].reasonNote === '', JSON.stringify(saves));
+  //   ★反映の順の両立：古い GAS（main 7380f50 の trialResultSave の受け方の身代わり＝reason だけを読み、許す鍵1つでなければ BAD_REQUEST）
+  const OLD_KEYS = ['price', 'access', 'schedule', 'effect', 'other_gym', 'family', 'other'];
+  const oldGas = (p) => { const reason = String(p.reason || ''); if (p.outcome === 'declined' && !OLD_KEYS.includes(reason)) return { success: false, code: 'BAD_REQUEST' }; return { success: true, saved: reason }; };
+  ok('RM8 ★古い GAS でも見送りを断られず、選んだうちの1つ目が保存される', oldGas(saves[0]).success === true && oldGas(saves[0]).saved === 'price', JSON.stringify(saves[0]));
   ok('RM7 上限を超えたと断られたら字数を案内し、［保存］をまた押せる', alerts.length === 1 && /100字まで/.test(alerts[0]) && card.querySelector('[data-tri="reason-save"]').disabled === false, JSON.stringify(alerts));
 }
 

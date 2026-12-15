@@ -85,6 +85,9 @@ console.log('=== 見送りの理由を複数・［その他］のときだけひ
   const e = seed(w);
   w.ctx.trialResultSave(TR.A, { trialId: e.id, attended: 'yes', outcome: 'declined', reason: 'schedule' });
   ok('MR14 古い画面の reason（1つ）も受ける', w.log().find((r) => r.trial_id === e.id).decline_reason === 'schedule');
+  const g = seed(w);
+  w.ctx.trialResultSave(TR.A, { trialId: g.id, attended: 'yes', outcome: 'declined', reasons: 'price,schedule,other', reason: 'price', reasonNote: 'x' });
+  ok('MR19 ★新しい画面は reasons と reason（1つ目）を両方送る→新しい GAS は reasons を正にして全部保存', w.log().find((r) => r.trial_id === g.id).decline_reason === 'price,schedule,other');
   //   元に戻す・rev
   const f = seed(w);
   const s1 = w.ctx.trialResultSave(TR.A, { trialId: f.id, attended: 'yes', outcome: 'declined', reasons: 'price,other', reasonNote: NOTE });

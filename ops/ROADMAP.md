@@ -96,13 +96,14 @@ GAS の反映（数値タブと1回）・Worker のマージ ⬜ オーナー
 本番の D1 に同名の表が無いか（作業依頼）     ⬜（無くても trialSchemaOk が受け口を止める）
 相乗りするトリガーの所要時間（作業依頼）     ⬜
 段1 LB_TRIAL_LOG を on → 2週間「予定の数＝行の数」 ⬜
-段2 LB_TRIAL_RESULT（文案の確認の後）        ⬜
+段2 LB_TRIAL_RESULT（文案の確認の後）        ✅ 12/8 on（オーナーの実行ログで確認）
 お客様の文面の直し（場所＝店名・地図のリンク）    ✅ 12/8 オーナー確認済み・枝 claude/trial-messages-ok（未 push）→ GAS の反映は段3（招待）を入れる前の反映にまとめる ⬜
 段3 の前の画面の直し：招待の画面と Web の体験予約の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名に（決定0258/0259）  🔄 12/8 実装・検査（枝 claude/trial-stage3-prep・未 push）→ 関門② ⬜ CEO
   ★LP のポリシーの改定（会社 repo の枝 claude/privacy-trial・publish.sh）を先に公開してから、この枝をマージ
 段3 GAS エディタで lbTrialInviteSetOwner（list:A＝オーナーが自分で URL を確かめる）→ lbTrialInviteSetOwnerOki（list:A,C＝沖さんも）→ 関門③ → lbTrialInviteSetOn（全員） ⬜
   （12/15 オーナー指示で順を直した・関数は枝 claude/trial-reasons-multi。lbTrialInviteSetOki＝list:C は main に入っている。LINE Developers で shareTargetPicker を有効に＝無くてもコピーで進む）
 見送りの理由を複数・［その他］のときだけひとこと（12/15 オーナー決定・設計90 §24・I-TRI22）  🔄 12/15 実装・検査（枝 claude/trial-reasons-multi・未 push）→ 関門② ⬜ CEO → GAS の反映（段3 の前の反映にまとめる）⬜ オーナー
+  ★LB_TRIAL_RESULT は on。画面は reasons と reason（1つ目）を両方送る＝LIFF が先に出ても古い GAS は1つ目を保存（断らない）。新しい GAS は reasons を正にする
   ★ひとことはシートだけ（D1 に送らない）。D1 の列は変えない（decline_reason にカンマ区切り）＝Worker のマージは数値の数え方だけ
 段4 HPB の取り込み                            ⬜ 別に関門①（HPB の同期にシートの権限＝CEO の §10）
 ```

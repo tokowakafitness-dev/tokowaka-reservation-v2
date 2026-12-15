@@ -296,14 +296,15 @@
       ok.onclick = function () {
         var ks = keys(); if (!ks.length) return;
         ok.disabled = true;
-        save(c, st, { attended: 'yes', outcome: 'declined', reasons: ks.join(','), reasonNote: picked[REASON_OTHER] ? note.value : '' }, null, function () { ok.disabled = !keys().length; });
+        //   reason（1つ目）も送る：GAS の反映が LIFF より遅れる間、古い GAS は reason だけを読んで1つ目を保存する。新しい GAS は reasons を正にする
+        save(c, st, { attended: 'yes', outcome: 'declined', reasons: ks.join(','), reason: ks[0], reasonNote: picked[REASON_OTHER] ? note.value : '' }, null, function () { ok.disabled = !keys().length; });
       };
       rtail.appendChild(note); rtail.appendChild(ok);
     };
     return c;
   }
   function save(card, st, v, after, failed) {
-    var p = { action: 'line_trialResultSave', trialId: card.getAttribute('data-tri-item'), attended: v.attended, outcome: v.outcome || '', reasons: v.reasons || '', reasonNote: v.reasonNote || '', recheckDays: v.recheckDays || '', rev: st.rev };
+    var p = { action: 'line_trialResultSave', trialId: card.getAttribute('data-tri-item'), attended: v.attended, outcome: v.outcome || '', reasons: v.reasons || '', reason: v.reason || '', reasonNote: v.reasonNote || '', recheckDays: v.recheckDays || '', rev: st.rev };
     call(p).then(function (r) {
       if (!r.success) {
         window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : (r.code === 'NOTE_TOO_LONG' ? 'ひとことは' + NOTE_MAX + '字までにしてください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')));
