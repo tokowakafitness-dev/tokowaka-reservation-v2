@@ -536,7 +536,7 @@ const PREV = Object.assign({}, KARTE, { notes: [
     const tt = $(w, 'mkBody').textContent;
     ok('9-1 ★会員のトレーニング：重量0は「' + word + '」（前回・混ざるときも）・0kg と出さない（' + lang + '）', tt.includes(word + ' × 12・10') && tt.includes(word + '×8・5kg×6') && !/(^|[^0-9.])0kg/.test(tt), tt.slice(0, 300));   // 0kg の前が数字なら総挙上量（30kg 等・2026-12-08）
     const dip = $(w, 'mkBody').querySelector('.mk-eh .mk-bhrow[data-ex="ディップス"]');
-    ok('9-2 自重だけの種目の推移は回数（×12・' + (lang === 'en' ? 'reps (bodyweight)' : '回・自重') + '）・0kg と出さない（設計91）（' + lang + '）', !!dip && dip.textContent.includes('×12') && dip.textContent.includes(lang === 'en' ? 'reps (bodyweight)' : '回・自重') && !dip.textContent.includes('0kg'), dip && dip.textContent);
+    ok('9-2 自重だけの種目の推移は回数（×12・' + (lang === 'en' ? 'reps (bodyweight)' : '回・自重') + '）・0kg と出さない（設計91）（' + lang + '）', !!dip && dip.textContent.includes('×12') && dip.textContent.includes(lang === 'en' ? 'reps (bodyweight)' : '回・自重') && !/(^|[^0-9.])0kg/.test(dip.textContent), dip && dip.textContent);
   }
 }
 
