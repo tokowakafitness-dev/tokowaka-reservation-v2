@@ -1923,12 +1923,15 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   会員本人の操作だけ（代行・トレーナーの画面は対象外）
   function _fgNeed(){ return _fgOn() && !state.proxyMode && !state._fromTrainerAdmin && !document.body.classList.contains('staff'); }
   //   'friend' | 'not_friend' | 'unknown'（例外を外へ出さない）
+  var FG_TIMEOUT_MS = 8000;   // 答えが返らないまま待ち続けない（関門②：押せないままになる）
   function _fgCheck(){
     try {
       if (!window.liff || typeof liff.getFriendship !== 'function') return Promise.resolve('unknown');
-      return Promise.resolve(liff.getFriendship()).then(function(r){
+      var p = Promise.resolve(liff.getFriendship()).then(function(r){
         return (r && r.friendFlag === true) ? 'friend' : ((r && r.friendFlag === false) ? 'not_friend' : 'unknown');
       }, function(){ return 'unknown'; });
+      var to = new Promise(function(res){ setTimeout(function(){ res('unknown'); }, FG_TIMEOUT_MS); });
+      return Promise.race([p, to]);
     } catch (e) { return Promise.resolve('unknown'); }
   }
   //   追加の画面を出す。opts.onOk＝友だちと確かめられたら呼ぶ・opts.boot＝起動の関門（確かめられないが3回で通す）
@@ -1948,7 +1951,13 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _fgPaint(st){
     var u = document.getElementById('fgUnknown'); if (u) u.hidden = (st !== 'unknown');
     var b = document.getElementById('fgRecheckBtn'); if (b) { b.disabled = false; b.textContent = t(st === 'unknown' ? 'fg_retry' : 'fg_done'); }
-    state._repaint = function(){ _fgPaint(st); };
+    var rp = function(){ _fgPaint(st); }; rp._fg = true;
+    state._repaint = rp;
+  }
+  //   元の画面へ戻す。追加の画面に入る前の言語切替の描き直し（state._repaint）も戻す（関門②）
+  function _fgBackTo(back){
+    var prev = (state._repaint && state._repaint._fg) ? null : state._repaint;
+    return function(){ state._repaint = prev; show(back); };
   }
   function _fgRecheck(){
     if (_fg.busy) return;
@@ -1968,12 +1977,12 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     _fg.preBusy = true;
     _fgCheck().then(function(st){
       _fg.preBusy = false;
-      if (st === 'not_friend') { _fgOpen('not_friend', { onOk: function(){ show(back); } }); return; }
+      if (st === 'not_friend') { _fgOpen('not_friend', { onOk: _fgBackTo(back) }); return; }
       go();
     });
   }
   //   サーバーが NOT_FRIEND で断った（何も作られていない）。照合へ流さず追加の画面へ
-  function _fgServerSaid(back){ _fgOpen('not_friend', { onOk: function(){ show(back); } }); }
+  function _fgServerSaid(back){ _fgOpen('not_friend', { onOk: _fgBackTo(back) }); }
   on('fgRecheckBtn', function(){ _fgRecheck(); });
   try {
     document.addEventListener('visibilitychange', function(){

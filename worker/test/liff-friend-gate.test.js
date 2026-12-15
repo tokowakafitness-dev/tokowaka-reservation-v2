@@ -166,6 +166,19 @@ function toConfirm(w) {
   click(w, 'confirmBtn'); click(w, 'confirmBtn'); resolve({ friendFlag: true }); await settle();
   ok('5-5 確かめている間の押し直しで二重に送らない', sentOf(w, 'line_makeReservationLine').length === 1, String(sentOf(w, 'line_makeReservationLine').length));
 }
+{
+  const w = boot({ url: FG, fs: YES }); await settle();
+  toConfirm(w); w.fs = () => new Promise(() => {});   // 答えが返らない
+  click(w, 'confirmBtn'); await settle(); await settle();
+  ok('5-6 getFriendship が答えないままでも、時間切れで先へ進む（押せないままにしない）', sentOf(w, 'line_makeReservationLine').length === 1);
+}
+{
+  const w = boot({ url: FG, fs: YES }); await settle();
+  toConfirm(w); let painted = 0; w.__g.state._repaint = function () { painted++; };
+  w.fs = NOT; click(w, 'confirmBtn'); await settle();
+  w.fs = YES; click(w, 'fgRecheckBtn'); await settle();
+  ok('5-7 確定の画面へ戻ると、言語切替の描き直しも元の画面のものに戻る', vis(w, 's-confirm') && (w.__g.state._repaint && (w.__g.state._repaint(), painted === 1)));
+}
 // 6 サーバーの NOT_FRIEND
 {
   const w = boot({ url: FG, fs: YES, handlers: { line_makeReservationLine: NF } }); await settle();
