@@ -46,11 +46,16 @@ export async function attachMemberSetNotes(db, env, refs) {
        JOIN karte_tr_sets t ON t.set_id = e.set_id AND t.session_id = a.session_id AND t.set_no = a.set_no
       WHERE a.session_id IN (${ph}) AND a.set_no >= 1 AND a.written_at >= ? AND t.note IS NOT NULL
      UNION ALL
+     SELECT a.session_id, a.ord, a.set_no, f.note AS txt
+       FROM karte_tr_note_at a
+       JOIN karte_tr_fails f ON f.session_id = a.session_id AND f.ord = a.ord AND f.set_no = a.set_no
+      WHERE a.session_id IN (${ph}) AND a.set_no >= 1 AND a.written_at >= ? AND f.note IS NOT NULL
+     UNION ALL
      SELECT a.session_id, a.ord, a.set_no, n.note AS txt
        FROM karte_tr_note_at a
        JOIN karte_tr_ex_notes n ON n.session_id = a.session_id AND n.ord = a.ord
       WHERE a.session_id IN (${ph}) AND a.set_no = 0 AND a.written_at >= ?`
-  ).bind(...ids, since, ...ids, since).all();
+  ).bind(...ids, since, ...ids, since, ...ids, since).all();   // 設計105：挙がらなかったセットの文（karte_tr_fails）も本セットと同じ扱い
   const by = {};
   for (const x of ((r && r.results) || [])) {
     const t = x.txt == null ? '' : String(x.txt).trim();

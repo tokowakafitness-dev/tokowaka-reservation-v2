@@ -223,6 +223,10 @@ const CHECKS = {
   N10: () => { const a = flat(run('前鋸筋', false)), b = run('腹筋', false); return a.names.includes('コンディショニング') && a.props.some((p) => p.k === 'exnote' && p.t === '前鋸筋') && !flat(b).names.includes('コンディショニング'); },
   N11: () => { const a = flat(run('ブックオープニング 胸が伸びる', false)), b = one('ランジ 股関節を折り曲げる');
     return a.names.includes('ブックオープニング') && a.props.some((p) => p.k === 'exnote' && p.t === '胸が伸びる') && b.props.some((p) => p.k === 'exnote' && p.t === '股関節を折り曲げる'); },
+  //   設計105：×0＝挙がらず（回数0）。+1 は補助・→ の前後の ×0 はドロップにしない・×0 にドロップ（+重さ×回数）は読まない
+  M16: () => { const a = one('ベンチプレス\n100×0'), b = one('ベンチプレス\n100×0+1'), c = one('ベンチプレス\n100×1→105×0\n100×5→80×0\n100×0→90×1'), d = run('ベンチプレス\n100×0+90×1', false);
+    return a.ex['ベンチプレス'][0] === '100×0' && b.ex['ベンチプレス'][0] === '100×0+1' && c.ex['ベンチプレス'].join(' ') === '100×1 105×0 100×5 80×0 100×0 90×1'
+      && !(d.items[0] && d.items[0].sets.length); },
 };
 const t2ok = [];
 RULES.MEMO_RULES.forEach((x) => {
@@ -272,7 +276,7 @@ ok('T2-M13b ▽ の下でも健康の言葉の行は社内メモを提案しな�
   ok('T3-1 ★指示文の 8. に規則の表の全部の行（書き方と読み方）が在る', RULES.MEMO_RULES.every((x) => l8.includes(`「${x.write}」＝${x.ai}`)), l8.slice(0, 200));
   ok('T3-2 ★▽ から下はお客様の欄（member_message・member_todo）に書かない', /▽.*member_message・member_todo には書かない/.test(l8));
   const { AI_BUILD } = await import('../src/routes/karte-ai.js');
-  ok('T3-3 版の印 AI_BUILD が 2026-12-12b 設計102 第2弾', AI_BUILD.startsWith('2026-12-12b 設計102'));
+  ok('T3-3 版の印 AI_BUILD が 2026-12-15a 設計105（M16）', AI_BUILD.startsWith('2026-12-15a 設計105'));
 }
 
 // ================= T5 入口から通す（記録の画面 → 音声・メモから取り込む → 保存） =================
