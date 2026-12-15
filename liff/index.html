@@ -243,6 +243,8 @@
   body.staff .mhead, body.staff .mtop, body.staff .mfix { margin-left:-14px; margin-right:-14px; padding-left:14px; padding-right:14px; }   /* トレーナーの画面の余白は14px */
 .btn.btn-karte{background:#243b66;border-color:#243b66;color:#fff;}
 .btn.btn-karte:active{background:#1a2d50;border-color:#1a2d50;}
+/* 設計107：未登録客の枠の週の表の下の「空き枠に無い時刻で作る」（小さく・押す場所は44px） */
+.whold{display:block;width:100%;min-height:44px;margin:4px 0 0;padding:0;border:0;background:none;color:#556;font-size:13px;text-decoration:underline;}
 /* ★トレーナーで開いたときだけ（body.staff）：カルテと同じ配色・文字・大きさ・見分け方（2026-11-06 オーナー承認のモック P1〜P6）。会員の画面には効かない */
 body.staff{background:#fafbfc;color:#1c2321;font-size:14px;}
 body.staff header{background:#243b66;color:#fff;border-bottom:0;font-family:'Noto Sans JP',sans-serif;font-size:12px;font-weight:500;letter-spacing:.08em;padding:12px 14px;}
@@ -396,6 +398,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       <button id="batchClear" class="btn btn-outline" style="margin:6px 0 0;background:transparent;color:#fff;border-color:#fff;" data-i18n="batch_clear">選択をクリア</button>
     </div>
     <div id="gridWrap"></div>
+    <button id="weekHoldManual" type="button" class="whold" hidden>空き枠に無い時刻で作る</button>
     <p class="muted" style="margin-top:8px;" id="weekHint" data-i18n="week_hint">○ をタップすると予約確認へ進みます。</p>
     <div id="weekLineBox" class="lock-line" hidden>
       <p id="weekNoSlots" class="lock-noslots" data-i18n="lock_noslots" hidden></p>
@@ -474,7 +477,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-15a カルテの読み込みを karte.js 2026-12-15a に（回数0＝挙がらなかったセット・設計105）・会員カルテのセットの回数0を「100kg × 0（挙がらず）」（4言語 mk_fail・まとめ書きに混ぜない）＋2026-12-14a カルテの読み込みを karte.js 2026-12-14a に（取り込みの2つのボタン・［ルールで振り分ける］）＋2026-12-13b カルテの読み込みを karte.js 2026-12-13b に（読み取り・AI で確かめのカードを出さず記録の画面へ・名前はタップで書き換え・設計104 改訂1）＋2026-12-13a カルテの読み込みを karte.js 2026-12-13a に（読み取り・AI の結果を記録の画面に札で入れる・数字のある種目にも種目のメモ・設計104。会員の画面は種目の remark を今どおり種目の下に出す）＋2026-12-12o カルテの読み込みを karte.js 2026-12-12d に（読み取る・AI の文は ✎ を開くまでお客様に出さない・設計103）・会員カルテの推移の重さを小数第2位まで（_mkEhNum）＋2026-12-12n トレーナーのメモの読み方 第2弾（karte.js 2026-12-12c・設計102 N1〜N11）＋2026-12-12m 会員カルテのトレーニング：無理やりを外した後の「nセット目」を見えている順の番号に・中身の無い回（無理やりだけ）を出さない（公開前の点検）＋2026-12-12b カルテの読み込みを karte.js 2026-12-12b に（トレーナーのメモの読み方・設計102）＋2026-12-12a カルテの読み込みを karte.js 2026-12-12a に（記入中もセットの行を左へ滑らせて消せる・設計101）＋2026-12-10c main（PR #100 まで・karte.js 2026-12-10b）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-10b カルテの読み込みを karte.js 2026-12-10b に（録音・AI の同意を店頭で口頭で記録・設計98）＋2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋（枝の合流 2026-12-09b）main（PR #94/#95 まで・karte.js 2026-12-09a）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋（枝の合流 2026-12-08f）main（PR #90 カルテのキーパッド karte.js 2026-12-08e）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋（枝 claude/trial-stage3-prep の 2026-12-08d）体験の招待の画面の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名［この内容で予約枠を作る］に（trial.js 2026-12-08a・決定0258/0259）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-15b 未登録客の予約枠の日時を担当の週の空き枠の表から選ぶ・体験は90分取れる枠だけ・表の下に「空き枠に無い時刻で作る」（設計107）＋2026-12-15a カルテの読み込みを karte.js 2026-12-15a に（回数0＝挙がらなかったセット・設計105）・会員カルテのセットの回数0を「100kg × 0（挙がらず）」（4言語 mk_fail・まとめ書きに混ぜない）＋2026-12-14a カルテの読み込みを karte.js 2026-12-14a に（取り込みの2つのボタン・［ルールで振り分ける］）＋2026-12-13b カルテの読み込みを karte.js 2026-12-13b に（読み取り・AI で確かめのカードを出さず記録の画面へ・名前はタップで書き換え・設計104 改訂1）＋2026-12-13a カルテの読み込みを karte.js 2026-12-13a に（読み取り・AI の結果を記録の画面に札で入れる・数字のある種目にも種目のメモ・設計104。会員の画面は種目の remark を今どおり種目の下に出す）＋2026-12-12o カルテの読み込みを karte.js 2026-12-12d に（読み取る・AI の文は ✎ を開くまでお客様に出さない・設計103）・会員カルテの推移の重さを小数第2位まで（_mkEhNum）＋2026-12-12n トレーナーのメモの読み方 第2弾（karte.js 2026-12-12c・設計102 N1〜N11）＋2026-12-12m 会員カルテのトレーニング：無理やりを外した後の「nセット目」を見えている順の番号に・中身の無い回（無理やりだけ）を出さない（公開前の点検）＋2026-12-12b カルテの読み込みを karte.js 2026-12-12b に（トレーナーのメモの読み方・設計102）＋2026-12-12a カルテの読み込みを karte.js 2026-12-12a に（記入中もセットの行を左へ滑らせて消せる・設計101）＋2026-12-10c main（PR #100 まで・karte.js 2026-12-10b）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-10b カルテの読み込みを karte.js 2026-12-10b に（録音・AI の同意を店頭で口頭で記録・設計98）＋2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋（枝の合流 2026-12-09b）main（PR #94/#95 まで・karte.js 2026-12-09a）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋（枝の合流 2026-12-08f）main（PR #90 カルテのキーパッド karte.js 2026-12-08e）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋（枝 claude/trial-stage3-prep の 2026-12-08d）体験の招待の画面の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名［この内容で予約枠を作る］に（trial.js 2026-12-08a・決定0258/0259）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -2035,7 +2038,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     sect('枠を作る');
     var mk = document.createElement('div'); mk.className = 'sgrid2'; box.appendChild(mk);
     var hold = document.createElement('button'); hold.className = 'btn'; hold.textContent = '＋ 未登録客の予約枠';
-    hold.onclick = function(){ _ensureAdminTrainers(renderAdminHoldForm); };
+    hold.onclick = function(){ state._holdDraft = null; state._holdPick = null; _ensureAdminTrainers(renderAdminHoldForm); };
     mk.appendChild(hold);
     var block = document.createElement('button'); block.className = 'btn btn-outline'; block.textContent = '＋ ブロック（枠を塞ぐ）';
     block.onclick = function(){ _ensureAdminTrainers(renderBlockForm); };
@@ -2177,6 +2180,68 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     var opts = trs.map(function(t){ return '<option value="'+_sEsc(t.id)+'"'+(String(t.id)===String(state.trainerId)?' selected':'')+'>'+_sEsc(t.name)+'</option>'; }).join('');   // ★名前は文字として（関門②）
     return '<label style="font-weight:700;">担当</label><select id="'+elId+'" style="width:100%;padding:9px;margin:6px 0 12px;box-sizing:border-box;">'+opts+'</select>';
   }
+  // 設計107：日時は担当の週の空き枠の表（代行と同じ loadSlots・renderWeek）から選ぶ。表の下の「空き枠に無い時刻で作る」で今の日付・時刻の入力へ。
+  //   ★選んだ枠は今の日付・時刻の欄（ahDate・ahTime）に入れる＝作る・招待の送る処理（_adminBuildISO）は変えない。サーバーは今までどおり空きを確かめて断る
+  //   記入中の中身（種別・名前・担当・日時）は state._holdDraft に控え、表から戻ったら描き直す
+  function _holdDraftRead(){
+    var g = function(id){ var e = document.getElementById(id); return e ? String(e.value || '') : ''; };
+    var mEl = document.getElementById('ahManual');
+    return { kind: g('ahKind'), name: g('ahName'), trainerId: g('ahTrainer'), date: g('ahDate'), time: g('ahTime'), manual: !!(mEl && !mEl.hidden) };
+  }
+  //   枠の開始（UTC の ISO）を端末の日付・時刻の欄の値に。_adminBuildISO で同じ時刻に戻る
+  function _holdLocalOf(iso){
+    var dt = new Date(iso); if (isNaN(dt.getTime())) return null;
+    var p2 = function(n){ return (n < 10 ? '0' : '') + n; };
+    return { date: dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()), time: p2(dt.getHours()) + ':' + p2(dt.getMinutes()) };
+  }
+  //   担当の週の空き枠の表を開く（代行・変更と同じ入口 loadSlots。_weekFrom='hold' が目印）
+  function _holdOpenGrid(){
+    var dr = state._holdDraft = _holdDraftRead();
+    var sel = document.getElementById('ahTrainer');
+    var opt = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex] : null;
+    state.trainerId = dr.trainerId || state.trainerId;
+    state.trainerName = opt ? String(opt.textContent || '') : state.trainerName;
+    state.proxyMode = false; state.proxyCustomerId = ''; state.proxyCustomerName = '';
+    state.changeMode=false; state._ownerFreeResId=''; state.changeCustomerId=''; state.changeReservationId=''; state.transferMode=false;
+    state.excludeStartISO = ''; state.batchMode = false; state.batchSel = {};
+    state._fromTrainerAdmin = true; state.weekOffset = 0; state._weekFrom = 'hold';
+    loadSlots();
+  }
+  //   表から記入の画面へ戻る（担当は管理画面の本人へ戻す＝loadTrainerReservations と同じ）
+  //   未登録客の枠の状態を全部消す（関門②）：表の目印・記入の控え・選んだ枠。担当は管理画面の本人へ戻す。
+  //     作った後・ホーム／閉じる（goHome）・枠が読めなかったとき（loadSlots の失敗）に呼ぶ。表の目印が残ったまま代行・変更へ進ませない
+  function _holdReset(){
+    if (state._weekFrom === 'hold') state._weekFrom = '';
+    state._holdDraft = null; state._holdPick = null;
+    if (state._adminTrainerId) { state.trainerId = state._adminTrainerId; state.trainerName = state._adminTrainerName || ''; }
+  }
+  //   送る直前の照らし合わせ（関門②）：表から選んだ道では、欄の日時と担当が選んだ枠（_holdPick）と同じときだけ送る。手入力の道は照らさない
+  function _holdPickOk(){
+    var m = document.getElementById('ahManual'); if (!m || !m.hidden) return true;
+    var p = state._holdPick; if (!p) return false;
+    var iso = _adminBuildISO((document.getElementById('ahDate') || {}).value, (document.getElementById('ahTime') || {}).value);
+    var tid = (document.getElementById('ahTrainer') || {}).value || '';
+    return !!iso && new Date(iso).getTime() === new Date(p.startISO).getTime() && String(tid) === String(p.trainerId);   // 時刻の値で比べる（ISO の書き方の違いで止めない）
+  }
+  function _holdBack(){
+    state._fromTrainerAdmin = false; state._weekFrom = '';
+    if (state._adminTrainerId) { state.trainerId = state._adminTrainerId; state.trainerName = state._adminTrainerName || ''; }
+    renderAdminHoldForm();
+  }
+  //   表の ○ を押した：日時を決めて記入の画面へ戻る。体験で押さえられるか（trialOk）も控える
+  function _holdPicked(s){
+    var lc = _holdLocalOf(s && s.startISO); if (!lc) return;
+    var dr = state._holdDraft || {};
+    dr.date = lc.date; dr.time = lc.time; dr.manual = false;
+    state._holdDraft = dr;
+    state._holdPick = { startISO: String(s.startISO), trainerId: String(dr.trainerId || ''), trialOk: s.trialOk === true };
+    _holdBack();
+  }
+  //   体験は90分押さえる（_lbAdminSlotGuard）。表には90分取れる枠（trialOk が真）だけを出す。分からない（真偽値でない）は出さない
+  function _holdSlots(a){
+    if (state._weekFrom !== 'hold' || !state._holdDraft || state._holdDraft.kind !== '体験') return a;
+    return (a || []).filter(function(s){ return !!s && s.trialOk === true; });
+  }
   function renderAdminHoldForm(){
     var box = document.getElementById('tadminList'); box.innerHTML = '';
     document.getElementById('tadminName').textContent = (state.trainerName||'トレーナー') + ' 様｜未登録客の予約枠を作る';
@@ -2192,34 +2257,67 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       '<label style="font-weight:700;">お名前（フルネーム）</label>'+
       '<input id="ahName" type="text" placeholder="例：山田 太郎" style="width:100%;padding:9px;margin:6px 0 12px;box-sizing:border-box;">'+
       _adminTrainerSelect('ahTrainer')+
+      '<label style="font-weight:700;">日時</label>'+
+      '<button type="button" id="ahPick" class="btn btn-outline" style="margin:6px 0 4px;">空き枠から選ぶ</button>'+
+      '<div id="ahManual" hidden>'+
       '<label style="font-weight:700;">日付</label>'+
       '<input id="ahDate" type="date" style="width:100%;padding:9px;margin:6px 0 12px;box-sizing:border-box;">'+
       '<label style="font-weight:700;">開始時刻</label>'+
       '<input id="ahTime" type="time" step="900" style="width:100%;padding:9px;margin:6px 0 4px;box-sizing:border-box;">'+
+      '</div>'+
       '<div id="ahWhen" style="margin-top:8px;font-weight:700;font-size:15px;"></div>';
     box.appendChild(d);
+    //   設計107：表から戻ったときは記入の中身を戻す（担当の選択欄は名前を文字として入れたまま値だけ選ぶ）
+    var _dr = state._holdDraft;
+    if (_dr) {
+      if (_dr.kind) document.getElementById('ahKind').value = _dr.kind;
+      document.getElementById('ahName').value = _dr.name || '';
+      var _ts = document.getElementById('ahTrainer');
+      if (_ts && _dr.trainerId && [].some.call(_ts.options, function(o){ return o.value === _dr.trainerId; })) _ts.value = _dr.trainerId;
+      document.getElementById('ahDate').value = _dr.date || '';
+      document.getElementById('ahTime').value = _dr.time || '';
+      document.getElementById('ahManual').hidden = !_dr.manual;
+      var _k0 = document.getElementById('ahKind').value;
+      Array.prototype.forEach.call(d.querySelectorAll('#ahKindSeg button'), function(x){ var on = x.getAttribute('data-kind') === _k0; x.className = on ? 'on' : ''; x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    }
+    //   表で選んだ日時を外す（担当を替えた・体験に替えて90分取れない枠だった）。手で入れた日時は外さない
+    function _holdClearPick(){
+      if (!state._holdPick || !document.getElementById('ahManual').hidden) return;
+      state._holdPick = null;
+      document.getElementById('ahDate').value = ''; document.getElementById('ahTime').value = '';
+      document.getElementById('ahWhen').textContent = '';
+    }
+    document.getElementById('ahPick').onclick = _holdOpenGrid;
+    document.getElementById('ahTrainer').addEventListener('change', _holdClearPick);
     //   種別はボタンで選ぶ（モック P3）。値は今までの選択欄に入れる＝送る処理は変えない
     Array.prototype.forEach.call(d.querySelectorAll('#ahKindSeg button'), function(b){ b.onclick = function(){
       document.getElementById('ahKind').value = b.getAttribute('data-kind');
       Array.prototype.forEach.call(d.querySelectorAll('#ahKindSeg button'), function(x){ var on = x === b; x.className = on ? 'on' : ''; x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      if (b.getAttribute('data-kind') === '体験' && state._holdPick && !state._holdPick.trialOk) _holdClearPick();
     }; });
     _adminBindWhen('ahDate', 'ahTime', 'ahWhen');
+    ['ahDate', 'ahTime'].forEach(function(id){ document.getElementById(id).addEventListener('input', function(){ state._holdPick = null; }); });
     var submit = document.createElement('button'); submit.className='btn'; submit.textContent='この内容で予約枠を作る';
     var holdBar = document.createElement('div'); holdBar.className = 'ssave';
     submit.onclick = function(){
       var name = (document.getElementById('ahName').value||'').trim();
       var iso = _adminBuildISO(document.getElementById('ahDate').value, document.getElementById('ahTime').value);
       if (!name) { window.alert('お名前をご入力ください。'); return; }
-      if (!iso) { window.alert('日付・時刻をご入力ください。'); return; }
+      if (!iso || !_holdPickOk()) { window.alert(document.getElementById('ahManual').hidden ? '空き枠から日時を選んでください。' : '日付・時刻をご入力ください。'); return; }
       var _when = _adminWhenText(document.getElementById('ahDate').value, document.getElementById('ahTime').value);
       if (!window.confirm('この内容で予約枠を作成します。\n\n' + _when + '\n' + name + ' 様（' + document.getElementById('ahKind').value + '）\n\nよろしいですか？')) return;
       submit.disabled = true; submit.textContent = '作成中…';
       api({ action:'line_makeAdminBooking', trainerId: ((document.getElementById('ahTrainer')||{}).value || state.trainerId), startISO: iso, customerName: name, kind: document.getElementById('ahKind').value }).then(function(res){
-        if (res && res.success) { window.alert('予約枠を作成しました（'+res.start+'）。\n会員登録後に自動で残数へ反映されます。'); renderCustomerList(); }
+        if (res && res.success) { _holdReset(); window.alert('予約枠を作成しました（'+res.start+'）。\n会員登録後に自動で残数へ反映されます。'); renderCustomerList(); }
         else { submit.disabled=false; submit.textContent='この内容で予約枠を作る'; window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
       }).catch(function(e){ submit.disabled=false; submit.textContent='この内容で予約枠を作る'; showError('通信に失敗しました：'+e); });
     };
     holdBar.appendChild(submit);
+    //   ［招待URLを作る］（trial.js）も送る前に照らす：外側で先に受けて、合わなければボタンまで届かせない（trial.js は変えない）
+    holdBar.addEventListener('click', function(e){
+      var t0 = e.target && e.target.closest ? e.target.closest('[data-tri="invite-make"]') : null;
+      if (t0 && !_holdPickOk()) { e.stopPropagation(); e.preventDefault(); window.alert('空き枠から日時を選んでください。'); }
+    }, true);
     if (window.TrialUI) TrialUI.holdAddon(d, holdBar);   // 設計90：種別が体験のとき［招待URLを作る］（招待が開いているトレーナーだけ）
     var note = document.createElement('p'); note.className='muted'; note.style.marginTop='10px';
     note.textContent='※施設が空いていれば作成できます（出勤シフト外・翌月分も可）。会員登録＆同期で残数に反映されます。体験・カウンセリングは残数計上されません（枠確保のみ）。';
@@ -4363,13 +4461,13 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state._repaint = null;   // 読み込み中の言語切替で前の画面（予約の一覧等）を描き直さない（設計59 §3-4b）
     show('s-loading'); dbg(t('loading'));
     api(slotsReq(state.trainerId, state.excludeStartISO || '')).then(function(res){
-      if (!res.success) { showError(t('err_slots')); return; }
-      state.slots = res.slots || [];
+      if (!res.success) { if (state._weekFrom === 'hold' && typeof _holdReset === 'function') _holdReset(); showError(t('err_slots')); return; }
+      state.slots = (typeof _holdSlots === 'function') ? _holdSlots(res.slots || []) : (res.slots || []);   // 設計107：未登録客の体験は90分取れる枠だけ
       state.batchMode = false; state.batchSel = {};   // 週画面に入るたびにバッチ選択をリセット（変更/振替モードでは出さない）
       renderWeek(); renderBatchBar();
       state._repaint = function(){ renderWeek(); renderBatchBar(); };   // 言語切替で週グリッド＋バッチバーを再描画
       show('s-week');
-    }).catch(function(e){ showError(t('comm_fail',{msg:e})); });
+    }).catch(function(e){ if (state._weekFrom === 'hold' && typeof _holdReset === 'function') _holdReset(); showError(t('comm_fail',{msg:e})); });
   }
 
   // 枠を取る要求（設計92：代行のときだけ会員の ID を添える＝サーバーがその会員の予約日ごとの長さで30分／60分の枠を選ぶ。長さは画面で決めない）
@@ -4390,7 +4488,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       if (!res || !res.success) return;
       if (state.slotsGen !== gen || state.trainerId !== tid || (state.excludeStartISO || '') !== ex) return;
       if ((state.proxyMode && state.proxyCustomerId ? String(state.proxyCustomerId) : '') !== fc) return;   // 設計92：代行の会員が替わったら古い結果を使わない
-      state.slots = res.slots || [];
+      state.slots = (typeof _holdSlots === 'function') ? _holdSlots(res.slots || []) : (res.slots || []);
       try { renderWeek(); renderBatchBar(); } catch (e) {}
     }).catch(function(){});
   }
@@ -4441,6 +4539,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     var wrap = document.getElementById('gridWrap'); wrap.innerHTML = html;
     state._index = index;
     if (typeof _weekMemberParts === 'function') _weekMemberParts();   // 設計59（週の表だけを取り出す検査では無い）
+    var _hm = document.getElementById('weekHoldManual'); if (_hm) _hm.hidden = state._weekFrom !== 'hold';   // 設計107：未登録客の枠を作るときだけ
     Array.prototype.forEach.call(wrap.querySelectorAll('.cell-open'), function(td){
       var slots0 = state._index[td.getAttribute('data-key')];
       if (state.batchMode && slots0 && slots0.length && state.batchSel[slots0[0].startISO]) td.className = 'cell-sel';   // 選択済みをハイライト（週送り後も維持）
@@ -4448,7 +4547,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
         var slots = state._index[td.getAttribute('data-key')];
         if (!slots || !slots.length) return;
         if (state.batchMode) { _toggleBatch(slots[0], td); return; }   // まとめて予約モード＝選択のトグル（毎時＝1枠。複数枠日は先頭を選択）
-        if (slots.length === 1) { openConfirm(slots[0]); return; }   // 毎時（9月〜）＝1枠→即確認
+        if (slots.length === 1) { _slotChosen(slots[0]); return; }   // 毎時（9月〜）＝1枠→即確認
         chooseStartTime(slots);   // 15分刻み（8月）＝複数枠→開始時刻を選ばせる
       };
     });
@@ -4470,7 +4569,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function renderBatchBar(){
     var bar = document.getElementById('batchBar'), tog = document.getElementById('batchToggle'), hint = document.getElementById('weekHint');
     // 変更/振替モードは単一枠の選び直し＝まとめて予約は出さない
-    var disable = state.changeMode || state.transferMode;
+    var disable = state.changeMode || state.transferMode || state._weekFrom === 'hold';   // 設計107：未登録客の枠は1枠ずつ
     if (tog) tog.style.display = disable ? 'none' : '';
     if (disable) { state.batchMode=false; state.batchSel={}; if (bar) bar.style.display='none'; if (hint) hint.textContent=t('week_hint'); return; }
     if (!state.batchMode) { if (bar) bar.style.display='none'; if (tog){ tog.textContent=t('batch_start'); tog.className='btn btn-outline'; } if (hint) hint.textContent=t('week_hint'); return; }
@@ -4593,6 +4692,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //     （変更・振替・担当への直行で s-trainer を出すと、空の画面か、前に描いた一覧から担当以外を選べてしまう）
   on('backToTrainer', function(){
     var from = state._weekFrom || '';
+    if (from === 'hold' && typeof _holdBack === 'function') { _holdBack(); return; }   // 設計107：記入の画面へ（記入の中身は控えたまま）
     state.changeMode=false; state._ownerFreeResId=''; state.changeCustomerId=''; state.changeReservationId=''; state.transferMode=false; state.proxyMode=false;
     if (state._fromTrainerAdmin){ state._fromTrainerAdmin=false; loadTrainerReservations(); return; }
     if (from === 'list') { show('s-trainer'); return; }
@@ -4600,6 +4700,12 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     loadHome();
   });
 
+  //   設計107：表の下の「空き枠に無い時刻で作る」＝今の日付・時刻の入力へ（出勤シフト外・翌月分も可）
+  on('weekHoldManual', function(){
+    if (state._weekFrom !== 'hold') return;
+    var dr = state._holdDraft || {}; dr.manual = true; state._holdDraft = dr;
+    _holdBack();
+  });
   // 15分刻みの日：同じ時間帯に複数の開始時刻がある→選ばせる
   function chooseStartTime(slots){
     var old = document.getElementById('startPicker'); if (old) old.remove();
@@ -4611,13 +4717,18 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var b = document.createElement('button'); b.className = 'btn btn-outline';
       b.style.cssText = 'margin:4px;display:inline-block;width:auto;padding:8px 14px;';
       b.textContent = s.startTime + '〜' + shownEnd(s.endTime);
-      b.onclick = function(){ box.remove(); openConfirm(s); };
+      b.onclick = function(){ box.remove(); _slotChosen(s); };
       box.appendChild(b);
     });
     wrap.parentNode.insertBefore(box, wrap);
     if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
+  //   週の表で枠を選んだ：未登録客の枠を作るとき（設計107・_weekFrom='hold'）は記入の画面へ日時を返す。ほかは今までどおり確認へ
+  function _slotChosen(s){
+    if (state._weekFrom === 'hold' && typeof _holdPicked === 'function') { _holdPicked(s); return; }
+    openConfirm(s);
+  }
   function openConfirm(slot, keep){
     //   ★keep＝言語切替の描き直しだけ。同じ枠・同じお客様・同じモードのときだけ、選択と取得結果と送信中を保つ（既存の不具合：選択が初期化され送る中身が変わった）
     var _tgt = { startISO: slot.startISO, customerId: state.proxyMode ? String(state.proxyCustomerId || '') : '', proxyMode: !!state.proxyMode, changeMode: !!state.changeMode, transferMode: !!state.transferMode };
@@ -4777,6 +4888,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // 全体に戻る＝どの画面/モードからでも最初（会員ホーム／トレーナーは管理一覧）へ抜ける。詰まった時の脱出口。
   function goHome(){
     var wasTrainer = state._fromTrainerAdmin || state.proxyMode;
+    if (typeof _holdReset === 'function') _holdReset();   // 設計107：未登録客の枠の表から閉じても状態を残さない
     state.changeMode=false; state._ownerFreeResId=''; state.changeCustomerId=''; state.changeReservationId=''; state.transferMode=false; state.proxyMode=false;
     state.proxyCustomerId=''; state.proxyCustomerName=''; state.batchMode=false; state.batchSel={};
     state.excludeStartISO=''; state.useTransfer=false; state.repeatCount=1; state._fromTrainerAdmin=false;
