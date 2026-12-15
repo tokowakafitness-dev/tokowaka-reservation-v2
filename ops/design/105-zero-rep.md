@@ -56,6 +56,7 @@ set_no は同じ種目（ord）の本セットと**同じ番号の並び**（1�
 - メモの時刻（設計78/103）：`noteAtStmt` の前の版の文を探す所と、会員に出す文（`attachMemberSetNotes`）に `karte_tr_fails` を足す（本セットのメモと同じ扱い）
 - 読む：`loadSessions`（トレーナーの k_training）と `buildMemberKarte`（会員・お客様の見え方）が `karte_tr_fails` を読み、`reps: 0` のセットとして同じ ord の並びに set_no の順で入れる（`e1rm: null`・ドロップなし）。スイッチに関係なく読む（行が在れば出す）
 - 頭（k_training）に `zeroRep: true|false`（受けるか）
+- **受ける・返すのは要求に `zeroRep: true` があるときだけ**（`zeroClient`・loadSessions の opts.fails）。画面は k_training・k_addTraining・k_editTraining に常に付け、k_importDay は `zeroOk()` のときだけ付ける（古い Worker の取り込みは知らない鍵を 400 にするため）。古い画面の直しは元の回に回数0があれば 409 ZERO_CLIENT
 
 ### 4-3. 画面（`liff/karte.js`）
 - キーパッド：回数の欄で 0 を打てる（今もできる）・［−］は回数1から0へ（`zeroOk()` のときだけ。でなければ今どおり1まで）
@@ -73,7 +74,9 @@ set_no は同じ種目（ord）の本セットと**同じ番号の並び**（1�
 
 ## 6. 判定できないときに何が出るか
 - 古い Worker（表が無い・スイッチ off）：画面は 0 を送らない（知らせる）。表を読む失敗は k_training ごと失敗＝今の「読めません」（数字を出さない側）
-- 古い画面（キャッシュ）＋新しい Worker：0 のセットは k_training に載る。古い画面の自己ベストが「100kg × 0」を選ぶ恐れ → Pages を先に出す（§5-3）
+- 古い画面（キャッシュ）＋新しい Worker（関門② 重大1・2 で直した）：Worker は要求に `zeroRep: true` がある画面にだけ回数0を**受け**（k_addTraining・k_editTraining・k_importDay）、**返す**（k_training）。古い画面は鍵を送らない＝回数0を作れない・見えない（古い自己ベストに入らない）。古い画面が回数0のある回を直すと 409 `ZERO_CLIENT`（置き換えで消さない）。古い画面には回数0だけの種目が「実施のみ」に見える（トレーナーだけ・キャッシュが替わるまで）
+- 新しい画面＋古い Worker：起きるのは Worker を戻したときだけ。**戻すのはスイッチ off で行い、コードを戻さない**（古い Worker は karte_tr_fails を読まず、直しで消す）
+- 会員の画面（c_myKarte・お客様の見え方）は常に回数0を返す（古い index.html には「（挙がらず）」が付かず「100kg×0」と出る。数字は Worker が作る＝誤らない。会員のトレーニングは本番で off）
 
 ## 7. 不変条件（MODEL.md に足す）
 | 番号 | 規則 | 守る検査 |
@@ -87,5 +90,12 @@ set_no は同じ種目（ord）の本セットと**同じ番号の並び**（1�
 `KARTE_ZERO_REP` を外す（新しく 0 は保存できない・保存済みは表示し続ける）。表は消さない。
 
 ## 9. 関門
-- ② 差分：下の記録
-- ③ 「何が起きたら顧客に害が出るか」：下の記録
+### 関門②③ 1周目（Codex・8984d05）
+| 重さ | 指摘 | 対処 |
+|---|---|---|
+| 重大1 | 古い画面（キャッシュ）＋新しい Worker：k_training の reps 0 を古い exerciseStats が自己ベストに選ぶ | **直した**：回数0を返すのは要求に zeroRep:true がある k_training だけ（Z9-2・LZ2-3） |
+| 重大2 | 古い Worker を向いた画面で回数0が見えず、直しで消える | **直した（古い画面＋新しい Worker の向き）**：zeroRep の無い直しは 409 ZERO_CLIENT（Z9-3）。**新しい画面＋古い Worker は Worker をコードで戻したときだけ**＝戻し方をスイッチ off に固定（§8・§6） |
+| 重大3 | 古い index.html に「（挙がらず）」が無い | **残した**：会員のトレーニングは本番で off・数字（自己ベスト・推移）は Worker が作るので誤らない・index.html の版を上げた（LIFF_BUILD）。表示が「100kg×0」になるだけ |
+| 中4 | 古い Worker では回数0が無かったことになる | 重大2 と同じ（戻し方をスイッチに固定） |
+| 中5 | 古い画面の今日の保存に回数0の守りが無い | **直した**：zeroRep の無い要求の回数0は Worker が 400（Z9-1）＝古い画面は作れない |
+問題なし（Codex 確認）：受付の制御・karte_tr_fails への分離・trShape・loadSessions のマージ・会員側の並べ替え・bind の数・memoSet の規則・今日の合計・_mkSetLine・AI の回数不明を 0 と誤認する経路は無い（verifySet は根拠に 0 が要る）

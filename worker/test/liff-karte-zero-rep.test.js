@@ -236,6 +236,7 @@ const readSets = (w, text) => { const r = T(w).parseMemo(text, TODAY, AUTO(w), [
   const a = lastAdd(sent);
   const got = a ? JSON.stringify(a.items) : 'no save';
   ok('LZ2-1 ★保存の中身：100×1・105×0・100×0+補助1（社内メモにしない）', !!a && JSON.stringify(a.items[0].sets.map((x) => [x.weight, x.reps, x.assist == null ? null : x.assist, !!x.forced, !!x.drops])) === JSON.stringify([[100, 1, null, false, false], [105, 0, null, false, false], [100, 0, 1, false, false]]), got + ' / ' + w.alerts.join('|'));
+  ok('LZ2-3 ★k_training・回数0のある k_addTraining の要求に zeroRep:true（Worker は鍵のある画面にだけ回数0を返す・受ける）', !!a && a.zeroRep === true && sent.filter((b) => b.action === 'k_training').every((b) => b.zeroRep === true));
   ok('LZ2-2 社内メモに ×0 を入れない', !!a && !/×0/.test(JSON.stringify(sent.filter((b) => b.action === 'k_addNote')) + (a.memo || '')));
 }
 

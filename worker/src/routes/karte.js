@@ -70,6 +70,9 @@ export function trainingExtOn(env, who) {
 }
 /** 設計105：回数0（挙がらなかったセット・「100×0」）を受け付けるか。KARTE_ZERO_REP が厳密に 'on' のときだけ（判定はこの1か所） */
 export function zeroRepOn(env) { return String((env && env.KARTE_ZERO_REP) || '') === 'on'; }
+/** 設計105 関門②：回数0を受ける・返すのは、スイッチが on で、かつ要求が zeroRep:true（回数0を読める新しい画面）のときだけ。
+ *   古い画面（キャッシュ）は鍵を送らない＝回数0を作れない・k_training に回数0が載らない（古い自己ベストの計算に入らない） */
+function zeroClient(c) { return zeroRepOn(c.env) && !!c.body && c.body.zeroRep === true; }
 /**
  * 保存したトレーニングの記録を直す（設計58・k_editTraining）を受け付けるか。判定はこの1か所だけ（trainingExtOn と同じ形）
  *   KARTE_TRAINING_EDIT が厳密に 'on'＝全員／厳密に 'allow'＝KARTE_TRAINING_EDIT_TRAINERS に trainer_id が完全一致の人だけ。それ以外は偽
@@ -1050,7 +1053,7 @@ async function addTraining(c) {
   let tr;
   try {
     if (!isPastOrToday(b.sessionDate)) throw new RangeError('BAD_DATE');
-    tr = normalizeTraining(b.items, { zero: zeroRepOn(c.env) });
+    tr = normalizeTraining(b.items, { zero: zeroClient(c) });
   } catch (e) { return err('BAD_REQUEST', 400, e.message); }
   //   ★合計の上限は正規化の後に数える。専用のコードで返す（画面が「合計60セットまで」と出せるように・関門①）。設計38 からドロップの段も数える
   if (tr.total > L.TOTAL_SETS) return err('TOTAL_SETS', 400);
@@ -1123,7 +1126,7 @@ async function deleteTraining(c) {
 }
 
 // ================================================================ 過去分の取り込み（設計62 段3・I97・I99）
-const IMPORT_KEYS = ['action', 'idToken', 'clientReqId', 'customerId', 'sessionDate', 'items', 'note', 'health'];
+const IMPORT_KEYS = ['action', 'idToken', 'clientReqId', 'customerId', 'sessionDate', 'items', 'note', 'health', 'zeroRep'];   // 設計105：zeroRep
 const HEALTH_CHARS = 2000;
 /** { body } だけの形。前後の空白を落として 1〜max 字。null・鍵なしは null。それ以外の形は RangeError */
 function bodyObj(v, max, name) {
@@ -1147,7 +1150,7 @@ async function importDay(c) {
   try {
     for (const k of Object.keys(b)) if (IMPORT_KEYS.indexOf(k) < 0) throw new RangeError('KEY');
     if (!isPastOrToday(b.sessionDate)) throw new RangeError('BAD_DATE');
-    if (b.items != null && !(Array.isArray(b.items) && b.items.length === 0)) tr = normalizeTraining(b.items, { zero: zeroRepOn(c.env) });
+    if (b.items != null && !(Array.isArray(b.items) && b.items.length === 0)) tr = normalizeTraining(b.items, { zero: zeroClient(c) });
     note = bodyObj(b.note, L.NOTE_CHARS, 'NOTE');
     health = bodyObj(b.health, HEALTH_CHARS, 'HEALTH');
     if (!tr && !note && !health) throw new RangeError('EMPTY');
@@ -1288,7 +1291,7 @@ async function editTraining(c) {
   let tr;
   try {
     if (!isPastOrToday(b.sessionDate)) throw new RangeError('BAD_DATE');
-    tr = normalizeTraining(b.items, { zero: zeroRepOn(c.env) });
+    tr = normalizeTraining(b.items, { zero: zeroClient(c) });
   } catch (e) { return err('BAD_REQUEST', 400, e.message); }
   if (tr.total > L.TOTAL_SETS) return err('TOTAL_SETS', 400);
   const tid = String(c.who.trainerId || '');
@@ -1298,6 +1301,11 @@ async function editTraining(c) {
   const nm = b.noteMember === true;   // 設計78
   //   設計104 関門① 重大1：数字のある種目の種目のメモを戻せない古い画面（要求に exNoteAll:true が無い）からの直しは、
   //     直す元の回にそのメモがあれば書かない（置き換えでメモが消えるため）。新しい画面は必ず送る
+  //   設計105 関門② 重大2：回数0を読めない古い画面からの直しは、直す元の回に回数0のセットがあれば書かない（置き換えで消えるため）
+  if (b.zeroRep !== true) {
+    const zl = await c.env.DB.prepare(`SELECT 1 AS x FROM karte_tr_fails WHERE session_id = ? LIMIT 1`).bind(old).first();
+    if (zl) return err('ZERO_CLIENT', 409);
+  }
   if (b.exNoteAll !== true) {
     const lost = await c.env.DB.prepare(
       `SELECT 1 AS x FROM karte_tr_ex_notes n JOIN karte_tr_exercises e ON e.session_id = n.session_id AND e.ord = n.ord
@@ -1965,7 +1973,8 @@ export async function historyRead(env, cid, boundary, L = PAST_LIMITS) {
 }
 
 /** session の行（id・日付・作者・rev・作成時刻）→ セット・種目の並び・ドロップを付けた形（今までの k_training の1回と同じ形） */
-async function loadSessions(env, sessions) {
+async function loadSessions(env, sessions, opts) {
+  const withFails = !!(opts && opts.fails === true);   // 設計105：回数0を読める画面（要求に zeroRep:true）にだけ返す
   if (!sessions.length) return [];
   //   ★3つの表（種目の並び・付加・ドロップ）は生きた session の id を通してだけ読む（設計38 I70）
   const ids = sessions.map((x) => x.session_id);
@@ -1988,7 +1997,7 @@ async function loadSessions(env, sessions) {
     //   設計67：数字の無い種目のメモ（生きた session の id を通してだけ・会員のカルテは読まない＝I-M3）
     env.DB.prepare(`SELECT session_id, ord, note FROM karte_tr_ex_notes WHERE session_id IN (${ph})`).bind(...ids).all(),
     //   設計105：挙がらなかったセット（回数0）。生きた session の id を通してだけ
-    env.DB.prepare(`SELECT session_id, ord, set_no, exercise, weight_kg, assist_reps, note FROM karte_tr_fails WHERE session_id IN (${ph})`).bind(...ids).all(),
+    withFails ? env.DB.prepare(`SELECT session_id, ord, set_no, exercise, weight_kg, assist_reps, note FROM karte_tr_fails WHERE session_id IN (${ph})`).bind(...ids).all() : { results: [] },
   ]);
   //   新しい形の回か古い回かは「種目の並びの行があるか」だけで決める（設計38 §3-5）
   const exBy = {};
@@ -2181,7 +2190,7 @@ async function training(c) {
           WHERE session_id = ? AND customer_id = ? AND deleted_at IS NULL`
       ).bind(t.sid, cid).first();
       if (!one) return { ...head, extra: null, trace: 'broken' };   // たどった直後に消えた
-      const [x] = await loadSessions(c.env, [one]);
+      const [x] = await loadSessions(c.env, [one], { fails: c.body.zeroRep === true });
       //   設計103：直す画面は、出ていない文に「未確認」の印を戻す（読めなければ鍵を付けない＝画面は印を出さず今までの規則）
       try { if (x) x.noteAt = await shownNoteKeys(c.env.DB, c.env, x.session_id); } catch (_) {}
       return { ...head, extra: x, trace: t.trace, ...(t.replacedFrom ? { replacedFrom: t.replacedFrom } : {}) };
@@ -2199,7 +2208,7 @@ async function training(c) {
     const page = rows.slice(0, n);
     const last = page[page.length - 1];
     const nextCursor = more && last && w.kind ? cursorOf(w.kind, boundary, last.session_date, last.created_at, last.session_id) : null;
-    const sessions = await loadSessions(c.env, page);
+    const sessions = await loadSessions(c.env, page, { fails: c.body.zeroRep === true });
     const out = { ...head, sessions, best: pageBest(sessions), boundary, more, nextCursor };   // ★空でも版を返す
     if (f.form === 'first') out.older = await olderExists(c.env, 'karte_tr_sessions', cid, boundary);
     return out;

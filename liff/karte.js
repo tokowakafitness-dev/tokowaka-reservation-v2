@@ -786,6 +786,7 @@
   function kRead(action, params) {
     var body = { action: action, idToken: idToken };
     for (var k in params) body[k] = params[k];
+    if (action === 'k_training') body.zeroRep = true;   // 設計105：回数0（挙がらず）を読める画面（Worker は鍵のある要求にだけ回数0のセットを返す）
     return post(body).then(function (r) {
       if (r && r.code === 'UNAUTHORIZED') {
         var fresh = (window.liff && liff.getIDToken) ? (liff.getIDToken() || '') : '';
@@ -801,6 +802,8 @@
     if (tokenNeedsRefresh()) return reauth(draft);
     var body = { action: action, idToken: idToken, clientReqId: reqId };
     for (var k in params) body[k] = params[k];
+    //   設計105：直しは常に（回数0のある回を消さない画面）・今日の保存は回数0のセットを送るときだけ（それ以外の中身は今までと1字も変えない）
+    if (action === 'k_editTraining' || (action === 'k_addTraining' && (body.items || []).some(function (it) { return (it.sets || []).some(function (st) { return st.reps === 0; }); }))) body.zeroRep = true;
     return post(body).then(function (r) {
       if (r && r.code === 'UNAUTHORIZED') {
         var fresh = (window.liff && liff.getIDToken) ? (liff.getIDToken() || '') : '';
@@ -6423,6 +6426,7 @@
           p = reqIdFrom('imp-', snap).then(function (rid) {
             if (!rid) return { success: false, code: 'NO_CRYPTO' };
             var body = { action: 'k_importDay', clientReqId: rid };
+            if (zeroOk()) body.zeroRep = true;   // 設計105：古い Worker は知らない鍵を 400 にする＝受けると分かったときだけ
             for (var k in snap) body[k] = snap[k];
             return impPost(body);
           });

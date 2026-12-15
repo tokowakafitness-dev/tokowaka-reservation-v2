@@ -109,8 +109,8 @@ const clearRate = () => d.exec('DELETE FROM karte_rate');
 
 import { TR_SHAPE_CONDS } from '../src/routes/karte.js';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const add = (date, items, extra = {}) => { clearRate(); return call('U_T1', 'k_addTraining', { customerId: 'C1', sessionDate: date, items, clientReqId: crid(), ...extra }); };
-const trn = async () => { clearRate(); return call('U_T1', 'k_training', { customerId: 'C1' }); };
+const add = (date, items, extra = {}) => { clearRate(); return call('U_T1', 'k_addTraining', { customerId: 'C1', sessionDate: date, items, clientReqId: crid(), zeroRep: true, ...extra }); };
+const trn = async (old) => { clearRate(); return call('U_T1', 'k_training', old ? { customerId: 'C1' } : { customerId: 'C1', zeroRep: true }); };
 const sessOf = (r, sid) => (r.sessions || []).filter((s) => s.session_id === sid)[0] || null;
 const preview = async () => { clearRate(); return call('U_T1', 'k_memberPreview', { customerId: 'C1' }); };
 const mine = async () => { clearRate(); return call('U_C1', 'c_myKarte', {}); };
@@ -179,13 +179,13 @@ let sid1;
 {
   const s = sessOf(await trn(), sid1);
   clearRate();
-  const e = await call('U_T1', 'k_editTraining', { sessionId: sid1, rev: s.rev, sessionDate: dayOffset(-3), items: BENCH, clientReqId: crid(), exNoteAll: true });
+  const e = await call('U_T1', 'k_editTraining', { sessionId: sid1, rev: s.rev, sessionDate: dayOffset(-3), items: BENCH, clientReqId: crid(), exNoteAll: true, zeroRep: true });
   const s2 = sessOf(await trn(), e.sessionId);
   const pick = (x) => x && x.sets.map((y) => [y.set_no, y.weight_kg, y.reps, y.assist_reps, y.note]);
   ok('Z5-1 ★直すで往復：回数0のセットが同じ値・同じ並びで残る（古い回は読まれない）', e.status === 200 && same(pick(s2), pick(s)) && !sessOf(await trn(), sid1), JSON.stringify(e));
   sid1 = e.sessionId;
   clearRate();
-  const im = await call('U_T1', 'k_importDay', { customerId: 'C1', sessionDate: dayOffset(-20), items: [{ exercise: 'スクワット', sets: [{ weight: 120, reps: 0 }] }], clientReqId: crid() });
+  const im = await call('U_T1', 'k_importDay', { customerId: 'C1', sessionDate: dayOffset(-20), items: [{ exercise: 'スクワット', sets: [{ weight: 120, reps: 0 }] }], clientReqId: crid(), zeroRep: true });
   ok('Z5-2 取り込み（k_importDay）の回数0も karte_tr_fails へ', im.status === 200 && qn(env, `SELECT COUNT(*) n FROM karte_tr_fails WHERE exercise = 'スクワット' AND weight_kg = 120`) === 1
      && qn(env, `SELECT COUNT(*) n FROM karte_tr_sets WHERE exercise = 'スクワット'`) === 0, JSON.stringify(im));
   const onlyFail = await add(dayOffset(-2), [{ exercise: 'デッドリフト', sets: [{ weight: 200, reps: 0 }] }]);
@@ -227,6 +227,17 @@ let sid1;
   const s = (k.training.sessions || []).find((x) => x.date === dayOffset(0));
   const st = s && s.items[0].sets[0];
   ok('Z7-1 回数0のセットのメモも確かめた文なら remark で会員に出る（本セットと同じ決まり）', a.status === 200 && !!st && st.reps === 0 && st.remark === '架空の試技のメモ', JSON.stringify([a, s]));
+}
+
+// ---- Z9 古い画面（要求に zeroRep が無い）：作れない・見えない・直しで消せない（関門② 重大1・2） ----
+{
+  const a = await add(dayOffset(-4), [{ exercise: 'ベンチプレス', sets: [{ weight: 100, reps: 0 }] }], { zeroRep: undefined });
+  ok('Z9-1 ★スイッチ on でも zeroRep の無い要求の回数0は 400（古い画面は作れない）', a.status === 400 && a.detail === 'SET_VALUE', JSON.stringify(a));
+  const o = sessOf(await trn(true), sid1), n = sessOf(await trn(), sid1);
+  ok('Z9-2 ★zeroRep の無い k_training には回数0のセットを載せない（古い画面の自己ベストに入らない）', !!o && o.sets.every((x) => x.reps >= 1) && o.sets.length === 2 && n.sets.length === 4, JSON.stringify(o && o.sets));
+  clearRate();
+  const e = await call('U_T1', 'k_editTraining', { sessionId: sid1, rev: n.rev, sessionDate: dayOffset(-3), items: [{ exercise: 'ベンチプレス', sets: [{ weight: 90, reps: 3 }] }], clientReqId: crid(), exNoteAll: true });
+  ok('Z9-3 ★古い画面の直しは、元の回に回数0があれば 409 ZERO_CLIENT（消さない）', e.status === 409 && e.code === 'ZERO_CLIENT' && !!sessOf(await trn(), sid1), JSON.stringify(e));
 }
 
 // ---- Z8 AI の回数0（根拠に「0」があるときだけ match） ----
