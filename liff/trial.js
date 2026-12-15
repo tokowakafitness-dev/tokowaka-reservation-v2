@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-08a';
+  var TRIAL_UI_BUILD = '2026-12-15a';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -32,6 +32,7 @@
     '.tri-seg button.on{background:#243b66;color:#fff;border-color:#243b66}',
     '.tri-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tri-chips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid #8692a6;background:#fff;font-size:14px}',
     '.tri-chips button.on{background:#243b66;color:#fff;border-color:#243b66}',
+    '.tri-reason-tail{margin-top:10px}.tri-reason-tail .tri-in{margin:0 0 8px}',
     '.tri-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#eef1f6}',
     '.tri-warn{color:#8a1c1c}',
     '.tri-undo{position:fixed;left:12px;right:12px;bottom:16px;z-index:62;display:flex;align-items:center;gap:10px;background:#1c2321;color:#fff;border-radius:12px;padding:8px 8px 8px 14px}',
@@ -237,7 +238,7 @@
   }
 
   // ================================================================ トレーナー：体験の結果（1件＝1枚・最大3タップ・保存後5秒の元に戻す）
-  var R = { reasons: [] };
+  var R = { reasons: [] }, NOTE_MAX = 100, REASON_OTHER = 'other';   // GAS の LB_TRIAL.NOTE_MAX・REASON_OTHER と同じ（liff-trial.test.js が一致を見る）
   function openResults() {
     var w = root('体験の結果', function () { closeRoot(); });
     var list = el('div', '', '…'); w.appendChild(list);
@@ -254,7 +255,7 @@
     c.appendChild(el('div', 'tri-when', it.name ? it.name + ' 様' : '—'));
     c.appendChild(el('div', 'tri-sub', it.startLabel));
     var st = { attended: it.attended === 'yes' ? 'yes' : '', rev: it.rev };
-    var seg1 = el('div', 'tri-seg'), seg2 = el('div', 'tri-seg'), chips = el('div', 'tri-chips'), rech = el('div', 'tri-chips');
+    var seg1 = el('div', 'tri-seg'), seg2 = el('div', 'tri-seg'), chips = el('div', 'tri-chips'), rtail = el('div', 'tri-reason-tail'), rech = el('div', 'tri-chips');
     seg1.setAttribute('data-tri', 'attend'); seg2.setAttribute('data-tri', 'outcome'); chips.setAttribute('data-tri', 'reasons'); rech.setAttribute('data-tri', 'recheck');
     var yes = btn('', '来た'), no = btn('', '来なかった');
     seg1.appendChild(yes); seg1.appendChild(no);
@@ -262,12 +263,14 @@
     seg2.appendChild(j); seg2.appendChild(k); seg2.appendChild(d);
     seg2.style.display = st.attended === 'yes' ? '' : 'none';
     if (st.attended === 'yes') yes.className = 'on';
-    chips.style.display = 'none'; rech.style.display = 'none';
-    c.appendChild(seg1); c.appendChild(seg2); c.appendChild(chips); c.appendChild(rech);
+    chips.style.display = 'none'; rtail.style.display = 'none'; rech.style.display = 'none';
+    c.appendChild(seg1); c.appendChild(seg2); c.appendChild(chips); c.appendChild(rtail); c.appendChild(rech);
+    function hideReasons() { chips.style.display = 'none'; rtail.style.display = 'none'; chips.textContent = ''; rtail.textContent = ''; }
     yes.onclick = function () { st.attended = 'yes'; yes.className = 'on'; no.className = ''; seg2.style.display = ''; };
     no.onclick = function () { no.className = 'on'; yes.className = ''; save(c, st, { attended: 'no' }); };
-    j.onclick = function () { save(c, st, { attended: 'yes', outcome: 'joined' }); };
+    j.onclick = function () { hideReasons(); save(c, st, { attended: 'yes', outcome: 'joined' }); };
     k.onclick = function () {
+      hideReasons();
       save(c, st, { attended: 'yes', outcome: 'considering', recheckDays: 7 }, function () {
         rech.textContent = ''; rech.style.display = '';
         (it.choices || []).forEach(function (ch) {
@@ -278,16 +281,36 @@
         });
       });
     };
+    //   見送り：理由は複数選べる（もう一度押すと外れる）→［保存］。［その他］を選んだときだけひとこと（2026-12-15 オーナー決定）
     d.onclick = function () {
-      chips.textContent = ''; chips.style.display = '';
-      R.reasons.forEach(function (rs) { var b = btn('', rs.label, function () { save(c, st, { attended: 'yes', outcome: 'declined', reason: rs.key }); }); b.setAttribute('data-reason', rs.key); chips.appendChild(b); });
+      chips.textContent = ''; chips.style.display = ''; rtail.textContent = ''; rtail.style.display = '';
+      var picked = {};
+      var note = el('input', 'tri-in'); note.type = 'text'; note.maxLength = NOTE_MAX; note.placeholder = 'ひとこと（任意）'; note.setAttribute('data-tri', 'note'); note.style.display = 'none';
+      var ok = btn('tri-main', '保存'); ok.setAttribute('data-tri', 'reason-save'); ok.disabled = true;
+      function keys() { return R.reasons.filter(function (rs) { return picked[rs.key]; }).map(function (rs) { return rs.key; }); }
+      function sync() { ok.disabled = !keys().length; note.style.display = picked[REASON_OTHER] ? '' : 'none'; }
+      R.reasons.forEach(function (rs) {
+        var b = btn('', rs.label, function () { picked[rs.key] = !picked[rs.key]; b.className = picked[rs.key] ? 'on' : ''; b.setAttribute('aria-pressed', picked[rs.key] ? 'true' : 'false'); sync(); });
+        b.setAttribute('data-reason', rs.key); b.setAttribute('aria-pressed', 'false'); chips.appendChild(b);
+      });
+      ok.onclick = function () {
+        var ks = keys(); if (!ks.length) return;
+        ok.disabled = true;
+        //   reason（1つ目）も送る：GAS の反映が LIFF より遅れる間、古い GAS は reason だけを読んで1つ目を保存する。新しい GAS は reasons を正にする
+        save(c, st, { attended: 'yes', outcome: 'declined', reasons: ks.join(','), reason: ks[0], reasonNote: picked[REASON_OTHER] ? note.value : '' }, null, function () { ok.disabled = !keys().length; });
+      };
+      rtail.appendChild(note); rtail.appendChild(ok);
     };
     return c;
   }
-  function save(card, st, v, after) {
-    var p = { action: 'line_trialResultSave', trialId: card.getAttribute('data-tri-item'), attended: v.attended, outcome: v.outcome || '', reason: v.reason || '', recheckDays: v.recheckDays || '', rev: st.rev };
+  function save(card, st, v, after, failed) {
+    var p = { action: 'line_trialResultSave', trialId: card.getAttribute('data-tri-item'), attended: v.attended, outcome: v.outcome || '', reasons: v.reasons || '', reason: v.reason || '', reasonNote: v.reasonNote || '', recheckDays: v.recheckDays || '', rev: st.rev };
     call(p).then(function (r) {
-      if (!r.success) { window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
+      if (!r.success) {
+        window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : (r.code === 'NOTE_TOO_LONG' ? 'ひとことは' + NOTE_MAX + '字までにしてください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')));
+        if (failed) failed();
+        return;
+      }
       st.rev = r.rev;
       card.setAttribute('data-saved', v.outcome || v.attended);
       if (after) after();

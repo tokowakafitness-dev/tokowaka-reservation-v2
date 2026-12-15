@@ -16,6 +16,7 @@ const { JSDOM } = require('jsdom');
 const SRC = readFileSync(join(ROOT, 'liff/trial.js'), 'utf8');
 const NUM = readFileSync(join(ROOT, 'liff/numbers.js'), 'utf8');
 const HTML = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
+const GAS = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
 let pass = 0, fail = 0;
 function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -147,8 +148,21 @@ console.log('=== 結果の入力（最大3タップ） ===');
   ok('R1 1件＝1枚・［来た］［来なかった］', card && btns('[data-tri="attend"]').map((b) => b.textContent).join('|') === '来た|来なかった');
   btns('[data-tri="attend"]')[0].click();
   btns('[data-tri="outcome"]')[2].click();
-  card.querySelector('[data-reason="price"]').click(); await settle();
-  ok('R2 ★来た→見送り→理由＝3タップで保存', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reason === 'price', JSON.stringify(saves));
+  const saveBtn = () => card.querySelector('[data-tri="reason-save"]');
+  const note = () => card.querySelector('[data-tri="note"]');
+  ok('RM1 ★理由を選ぶ前は［保存］を押せない（0個は保存できない）・ひとことの欄は出ない', saveBtn() && saveBtn().disabled === true && note().style.display === 'none');
+  saveBtn().click(); await settle();
+  ok('RM2 0個で押しても送らない', saves.length === 0);
+  card.querySelector('[data-reason="price"]').click();
+  ok('RM3 理由を押しただけでは保存しない・［保存］が押せる', saves.length === 0 && saveBtn().disabled === false && card.querySelector('[data-reason="price"]').className === 'on');
+  card.querySelector('[data-reason="other"]').click();
+  ok('RM4 ★［その他］を選んだときだけひとことの欄（最大100字）', note().style.display === '' && note().maxLength === 100);
+  card.querySelector('[data-reason="other"]').click();
+  ok('RM5 もう一度押すと外れる・ひとことの欄も消える', card.querySelector('[data-reason="other"]').className === '' && note().style.display === 'none');
+  card.querySelector('[data-reason="other"]').click();
+  note().value = '架空のひとこと';
+  saveBtn().click(); await settle();
+  ok('R2 ★来た→見送り→理由（複数）→［保存］で1回送る・送る鍵は GAS が読む鍵（reasons・reasonNote）', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reasons === 'price,other' && saves[0].reasonNote === '架空のひとこと' && saves[0].reason === 'price', JSON.stringify(saves));
   ok('R3 保存後に［元に戻す］', /元に戻す/.test(doc.getElementById('triUndo').textContent));
   btns('[data-tri="outcome"]')[1].click(); await settle();
   ok('R4 検討中は押した時点で1週間後で保存', saves.length === 2 && saves[1].outcome === 'considering' && Number(saves[1].recheckDays) === 7);
@@ -156,10 +170,37 @@ console.log('=== 結果の入力（最大3タップ） ===');
   ok('R5 ★チップは渡された選択肢だけ（30日を超える2週間後は出ない）・1週間後が選ばれた状態', chips.map((b) => b.textContent).join('|') === '3日後|1週間後' && chips[1].className === 'on');
   chips[0].click(); await settle();
   ok('R6 チップで選び直して保存', saves.length === 3 && Number(saves[2].recheckDays) === 3);
+  ok('R7 検討中を押すと見送りの理由と［保存］は隠れる', card.querySelector('[data-tri="reasons"]').style.display === 'none' && !saveBtn());
+}
+{
+  //   ［その他］を外したらひとことは送らない
+  const saves = [];
+  const items = [{ trialId: 'EV2', name: '', startLabel: 'x', attended: 'yes', outcome: '', rev: 1, choices: [] }];
+  const { w, doc } = win({ reply: (p) => {
+    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [{ key: 'price', label: '料金' }, { key: 'other', label: 'その他' }] };
+    if (p.action === 'line_trialResultSave') { saves.push(p); return { success: false, code: 'NOTE_TOO_LONG' }; }
+    return { success: true };
+  } });
+  const alerts = []; w.alert = (m) => alerts.push(m);
+  w.TrialUI.openResults(); await settle();
+  const card = doc.querySelector('[data-tri-item="EV2"]');
+  card.querySelectorAll('[data-tri="outcome"] button')[2].click();
+  card.querySelector('[data-reason="other"]').click();
+  card.querySelector('[data-tri="note"]').value = '残っている文';
+  card.querySelector('[data-reason="other"]').click();
+  card.querySelector('[data-reason="price"]').click();
+  card.querySelector('[data-tri="reason-save"]').click(); await settle();
+  ok('RM6 ［その他］を外したらひとことは送らない', saves.length === 1 && saves[0].reasons === 'price' && saves[0].reasonNote === '', JSON.stringify(saves));
+  //   ★反映の順の両立：古い GAS（main 7380f50 の trialResultSave の受け方の身代わり＝reason だけを読み、許す鍵1つでなければ BAD_REQUEST）
+  const OLD_KEYS = ['price', 'access', 'schedule', 'effect', 'other_gym', 'family', 'other'];
+  const oldGas = (p) => { const reason = String(p.reason || ''); if (p.outcome === 'declined' && !OLD_KEYS.includes(reason)) return { success: false, code: 'BAD_REQUEST' }; return { success: true, saved: reason }; };
+  ok('RM8 ★古い GAS でも見送りを断られず、選んだうちの1つ目が保存される', oldGas(saves[0]).success === true && oldGas(saves[0]).saved === 'price', JSON.stringify(saves[0]));
+  ok('RM7 上限を超えたと断られたら字数を案内し、［保存］をまた押せる', alerts.length === 1 && /100字まで/.test(alerts[0]) && card.querySelector('[data-tri="reason-save"]').disabled === false, JSON.stringify(alerts));
 }
 
 console.log('=== 押す場所・配線 ===');
 {
+  ok('P0 画面の上限・［その他］の鍵が GAS と同じ', (SRC.match(/NOTE_MAX = (\d+)/) || [])[1] === (GAS.match(/NOTE_MAX: (\d+)/) || [])[1] && (SRC.match(/REASON_OTHER = '(\w+)'/) || [])[1] === (GAS.match(/REASON_OTHER: '(\w+)'/) || [])[1]);
   ok('P1 押す場所は 44px 以上', /\.tri-main\{[^}]*min-height:52px/.test(SRC) && /\.tri-seg button\{[^}]*min-height:48px/.test(SRC) && /\.tri-chips button\{[^}]*min-height:44px/.test(SRC) && /\.tri-back\{[^}]*min-height:44px/.test(SRC));
   ok('P2 名前は textContent で入れる（innerHTML に値を入れない）', !/innerHTML\s*=\s*[^'"]/.test(SRC.replace(/innerHTML = ''/g, '')));
   ok('P3 index.html：trial.js を読む', /<script src="trial\.js\?v=[^"]+"><\/script>/.test(HTML));
@@ -183,7 +224,7 @@ console.log('=== 数値の「体験」のタブ（numbers.js） ===');
   reply.n_trial = { success: true, state: 'ok', now: 1, months: [{ month: '2026-12', total: t, by: { source: { tr_nakano: t }, trainer: {}, referrer: {} } }] };
   w.NumbersUI.close(); w.NumbersUI.open('trial'); await settle();
   const card = w.document.querySelector('[data-num="trial"]');
-  ok('N2 体験・来店・入会と内訳・HPB は含まないの注記', card && /12月の体験（HPB は含まない）/.test(card.textContent) && /4体験3来店1入会/.test(card.textContent.replace(/\s+/g, '')) && /見送りの理由 料金 1/.test(card.textContent) && /未結合 1/.test(card.textContent) && /流入元 tr_nakano/.test(card.textContent), card && card.textContent);
+  ok('N2 体験・来店・入会と内訳・HPB は含まないの注記', card && /12月の体験（HPB は含まない）/.test(card.textContent) && /4体験3来店1入会/.test(card.textContent.replace(/\s+/g, '')) && /見送りの理由（見送り 1 件・重ねて数える） 料金 1/.test(card.textContent) && /未結合 1/.test(card.textContent) && /流入元 tr_nakano/.test(card.textContent), card && card.textContent);
 }
 
 console.log(`${fail ? '❌' : '✅'} 設計90 画面: ${pass} passed / ${fail} failed`);

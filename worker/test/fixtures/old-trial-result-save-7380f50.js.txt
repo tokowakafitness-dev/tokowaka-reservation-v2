@@ -1,0 +1,48 @@
+// main 7380f50 の gas/LineBooking.js から抜き出した実物（古い GAS の受け方の互換の検査用・gas-trial-result.test.js が git の実物と一致を見る）
+    case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, recheckDays: params.recheckDays, rev: params.rev });
+
+function _lbTrialReasonOk(k) { for (var i = 0; i < LB_TRIAL.REASONS.length; i++) if (LB_TRIAL.REASONS[i][0] === k) return true; return false; }
+
+function trialResultSave(trainer, body) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  if (!_lbTrialResultOn()) return { success: false, code: 'NOT_OPEN' };
+  var att = String(body.attended || ''), oc = String(body.outcome || ''), reason = String(body.reason || ''), days = Number(body.recheckDays || 0);
+  if (att !== 'yes' && att !== 'no') return { success: false, code: 'BAD_REQUEST' };
+  if (att === 'no' && oc) return { success: false, code: 'BAD_REQUEST' };
+  if (oc && !({ joined: 1, considering: 1, declined: 1 })[oc]) return { success: false, code: 'BAD_REQUEST' };
+  if (oc === 'declined' && !_lbTrialReasonOk(reason)) return { success: false, code: 'BAD_REQUEST' };
+  if (oc !== 'declined' && reason) return { success: false, code: 'BAD_REQUEST' };
+  var monthState = null;
+  var r = _lbTrialWithLock(function () {
+    var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
+    if (!row) return { success: false, code: 'NOT_FOUND' };
+    if (!_lbTrialMayResult(trainer, row)) return { success: false, code: 'FORBIDDEN' };
+    if (body.rev != null && body.rev !== '' && Number(body.rev) !== Number(row.rev)) return { success: false, code: 'OUTCOME_CHANGED' };
+    var now = _lbTrialNow();
+    if (Number(row.start_at) > now) return { success: false, code: 'NOT_YET' };
+    var prev = {}; ['attended', 'outcome', 'decline_reason', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
+    var f = { trial_id: row.trial_id, attended: att, outcome: oc, decline_reason: oc === 'declined' ? reason : '', outcome_by: oc ? 'trainer' : '', result_at: now, recheck_on: '' };
+    if (oc === 'considering') {
+      var ch = _lbTrialRecheckChoices(Number(row.start_at), now), pick = null;
+      for (var i = 0; i < ch.length; i++) if (ch[i].days === (days || LB_TRIAL.RECHECK_DEFAULT)) pick = ch[i];
+      f.recheck_on = pick ? pick.day : '';   // 30日を超えるなら空＝30日の自動の見送りに任せる
+    }
+    var deleted = false;
+    if (att === 'no' && String(row.attended) !== 'no') {
+      //   来なかった：その月を billing がまだ締めていなければ予定を消す（OPEN だけ・I-TRI9・I-TRI18）
+      monthState = _lbTrialMonthState(_lbTrialYm(Number(row.start_at)), now);
+      if (monthState.state === 'OPEN') {
+        var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), row.trial_id);
+        if (ev) { try { ev.deleteEvent(); deleted = true; } catch (eD) { deleted = false; } }
+        if (!deleted) f.noshow_kept = 'DELETE_FAILED|' + _lbTrialYm(Number(row.start_at));
+      } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
+    }
+    _lbTrialRowPut(lt, f);
+    var undoable = !deleted;
+    if (undoable) { try { CacheService.getScriptCache().put('trundo_' + _lbTrialSha(String(row.trial_id) + '|' + row.rev).slice(0, 40), JSON.stringify(prev), 60); } catch (eC) { undoable = false; } }
+    return { success: true, rev: Number(row.rev), undoable: undoable, recheckOn: f.recheck_on || '', kept: !!f.noshow_kept };
+  });
+  if (r.busy) return _lbWlBusy();
+  if (r.value && r.value.success && monthState && monthState.state === 'OPEN') { try { _lbScheduleCalSync(); } catch (e) {} }
+  return _lbTrialPick(r.value, ['success', 'code', 'rev', 'undoable', 'recheckOn', 'kept']);
+}

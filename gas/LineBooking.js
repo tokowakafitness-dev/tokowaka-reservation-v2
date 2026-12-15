@@ -773,7 +773,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_trialInviteConfirm': return trialInviteConfirm(lineUserId, { inv: params.inv, lastName: params.lastName, firstName: params.firstName, phone: params.phone });
     case 'line_trialInviteWeb':     return trialInviteWeb(lineUserId, params.inv);
     case 'line_trialResultList':    return trialResultList(requireTrainer(lineUserId));
-    case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, recheckDays: params.recheckDays, rev: params.rev });
+    case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, reasons: params.reasons, reasonNote: params.reasonNote, recheckDays: params.recheckDays, rev: params.rev });
     case 'line_trialResultUndo':    return trialResultUndo(requireTrainer(lineUserId), { trialId: params.trialId, rev: params.rev });
     case 'line_whoami':             return { success: true, lineUserId: lineUserId, name: auth.name || '' };
     default: return { success: false, code: 'UNKNOWN_ACTION' };
@@ -2540,7 +2540,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -12981,8 +12981,10 @@ var LB_TRIAL = {
   LOG_HEAD: ['trial_id', 'route', 'basis', 'hpb_id', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
     'name', 'phone', 'line_user_id', 'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
     'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'sent_rev',
-    'created_at', 'line_ng', 'noshow_kept'],
-  //   ★D1 へ送る列（許可リスト）。name・phone・line_user_id・hpb_id・sent_rev・line_ng・noshow_kept は送らない（I-TRI7）
+    'created_at', 'line_ng', 'noshow_kept', 'reason_note'],
+  //   ★後から足した列（末尾だけ）。今のシートの見出しに無くても読める・最初に書くときに見出しを足す（_lbTrialTable）
+  LOG_LATE: ['reason_note'],
+  //   ★D1 へ送る列（許可リスト）。name・phone・line_user_id・hpb_id・sent_rev・line_ng・noshow_kept・reason_note は送らない（I-TRI7・I-TRI22）
   D1_COLS: ['trial_id', 'route', 'basis', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
     'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
     'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at'],
@@ -12993,7 +12995,10 @@ var LB_TRIAL = {
   BASIS: { coupon: 1, amount_only: 1, none: 1 },
   KINDS: { '体験': 1, 'カウンセリング': 1 },
   //   見送りの理由（決定0253）。鍵は変えない・表示名と並びだけ変えられる。鍵を消すときも古い行の表示のため残す
+  //   ★複数選べる（2026-12-15 オーナー決定）。decline_reason に鍵をこの並びでカンマ区切り（例 'price,other'）。1つだけの古い行はそのまま読める
+  //   ★［その他］を選んだときだけ、ひとこと（reason_note・NOTE_MAX 字まで・シートだけ＝D1・Logger・応答に出さない＝I-TRI22）
   REASONS: [['price', '料金'], ['access', '時間・距離'], ['schedule', '日程'], ['effect', '効果に不安'], ['other_gym', '他を検討'], ['family', '家族と相談'], ['other', 'その他']],
+  REASON_OTHER: 'other', NOTE_MAX: 100,
   RECHECK_DAYS: [3, 7, 14], RECHECK_DEFAULT: 7, AUTO_DAYS: 30, MORNING_HOUR: 9,
   //   紹介 URL の slug（唯一の定義は worker/test/utm-referral.test.js・ここはその写し＝gas-trial-log.test.js が一致を見る）
   SLUGS: { A: 'tr_nakano', B: 'tr_suzuki', C: 'tr_oki' },
@@ -13051,6 +13056,10 @@ function lbTrialInviteSetList(ids) {
 }
 /** 段3：招待を沖さんだけに開く（エディタから引数なしで押せる版。C＝沖さん＝LB_TRIAL.SLUGS の C: 'tr_oki'）。スクリプト プロパティの画面が50個超で読み取り専用のため（2026-12-15） */
 function lbTrialInviteSetOki() { lbTrialInviteSetList('C'); }
+/** 段3：招待をオーナーだけに開く（A＝中野＝オーナー＝LB_TRIAL.SLUGS の A: 'tr_nakano'）。オーナーが先に自分で URL を発行して中身を確かめる（2026-12-15） */
+function lbTrialInviteSetOwner() { lbTrialInviteSetList('A'); }
+/** 段3：オーナーが確かめた後に沖さんも開く（A＝中野・C＝沖さん＝LB_TRIAL.SLUGS の A: 'tr_nakano'・C: 'tr_oki'） */
+function lbTrialInviteSetOwnerOki() { lbTrialInviteSetList('A,C'); }
 function lbTrialInviteSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_INVITE, 'on'); Logger.log('LB_TRIAL_INVITE=on'); }
 function lbTrialInviteSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_INVITE); Logger.log('LB_TRIAL_INVITE=off'); }
 
@@ -13104,23 +13113,39 @@ function _lbTrialWithLock(fn) {
 
 // ------------------------------------------------------------ シート（見出しが決めた形と違えば読まない＝例外）
 //   ★無ければ作らない（読むだけの処理・日次点検・掃除が本番のブックにシートを足さない）。最初に書くときに見出しを書いて作る
-function _lbTrialTable(name, head) {
+//   ★late＝後から末尾に足した列の数。今のシートにその見出しが無ければ（空・列そのものが無い）空として読み、最初に書くときに見出しを足す
+//     途中の列が違う・後の列だけ在って前が無い、は今までどおり読まない（例外）
+function _lbTrialTable(name, head, late) {
   var ss = _lbSs(), sh = ss.getSheetByName(name);
   if (!sh) return { sh: null, name: name, head: head, rows: [] };
-  var h = sh.getRange(1, 1, 1, head.length).getValues()[0];
-  for (var i = 0; i < head.length; i++) if (String(h[i]) !== head[i]) throw new Error('TRIAL_BAD_HEAD');
-  var rows = [], last = sh.getLastRow();
-  if (last >= 2) {
-    var v = sh.getRange(2, 1, last - 1, head.length).getValues();
-    for (var r = 0; r < v.length; r++) { var o = { _r: r + 2 }; for (var c = 0; c < head.length; c++) o[head[c]] = v[r][c]; rows.push(o); }
+  var nc = head.length;
+  if (typeof sh.getMaxColumns === 'function') nc = Math.min(nc, Number(sh.getMaxColumns()) || 0);
+  var h = nc > 0 ? sh.getRange(1, 1, 1, nc).getValues()[0] : [];
+  var base = head.length - (late || 0), short = false;
+  for (var i = 0; i < head.length; i++) {
+    var hv = i < nc ? String(h[i]) : '';
+    if (hv === head[i]) { if (short) throw new Error('TRIAL_BAD_HEAD'); continue; }
+    if (i >= base && hv === '') { short = true; continue; }
+    throw new Error('TRIAL_BAD_HEAD');
   }
-  return { sh: sh, name: name, head: head, rows: rows };
+  var rows = [], last = sh.getLastRow();
+  if (last >= 2 && nc > 0) {
+    var v = sh.getRange(2, 1, last - 1, nc).getValues();
+    for (var r = 0; r < v.length; r++) { var o = { _r: r + 2 }; for (var c = 0; c < head.length; c++) o[head[c]] = c < nc ? v[r][c] : ''; rows.push(o); }
+  }
+  return { sh: sh, name: name, head: head, rows: rows, headShort: short };
 }
 function _lbTrialSave(t, o) {
   if (!t.sh) {
     var ss = _lbSs();
     t.sh = ss.getSheetByName(t.name) || ss.insertSheet(t.name);
     if (t.sh.getLastRow() < 1) t.sh.getRange(1, 1, 1, t.head.length).setValues([t.head]);
+  }
+  if (t.headShort) {
+    //   後から足した列の見出しを書く（列が足りなければ足す）。前の列の見出しは読んだときに一致を確かめてある
+    if (typeof t.sh.getMaxColumns === 'function') { var mc = Number(t.sh.getMaxColumns()) || 0; if (mc < t.head.length) t.sh.insertColumnsAfter(Math.max(mc, 1), t.head.length - mc); }
+    t.sh.getRange(1, 1, 1, t.head.length).setValues([t.head]);
+    t.headShort = false;
   }
   var arr = [];
   for (var c = 0; c < t.head.length; c++) arr.push(o.hasOwnProperty(t.head[c]) && o[t.head[c]] != null ? o[t.head[c]] : '');
@@ -13134,7 +13159,7 @@ function _lbTrialFind(t, col, val) {
   for (var i = 0; i < t.rows.length; i++) if (String(t.rows[i][col]) === String(val) && String(val) !== '') return t.rows[i];
   return null;
 }
-function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD); }
+function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD, LB_TRIAL.LOG_LATE.length); }
 function _lbTrialTicketT() { return _lbTrialTable(LB_TRIAL.TICKET_SHEET, LB_TRIAL.TICKET_HEAD); }
 function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD); }
 
@@ -13848,15 +13873,44 @@ function trialResultList(trainer) {
   return { success: true, items: out, reasons: LB_TRIAL.REASONS.map(function (x) { return { key: x[0], label: x[1] }; }) };
 }
 function _lbTrialReasonOk(k) { for (var i = 0; i < LB_TRIAL.REASONS.length; i++) if (LB_TRIAL.REASONS[i][0] === k) return true; return false; }
+/** 見送りの理由（複数）を許す鍵だけの並びにする。配列でもカンマ区切りの文字でも受ける（JSONP は配列を 'a,b' で送る）。
+ *   古い画面の reason（1つ）も受ける。重なりは1つに・並びは REASONS の順。許さない鍵が1つでもあれば null（保存しない） */
+function _lbTrialReasonList(reasons, reason) {
+  var src = reasons != null && reasons !== '' ? reasons : reason;
+  var a = Array.isArray(src) ? src : String(src == null ? '' : src).split(',');
+  var seen = {};
+  for (var i = 0; i < a.length; i++) {
+    var k = String(a[i] == null ? '' : a[i]).replace(/^\s+|\s+$/g, '');
+    if (!k) continue;
+    if (!_lbTrialReasonOk(k)) return null;
+    seen[k] = 1;
+  }
+  var out = [];
+  for (var j = 0; j < LB_TRIAL.REASONS.length; j++) if (seen[LB_TRIAL.REASONS[j][0]]) out.push(LB_TRIAL.REASONS[j][0]);
+  return out;
+}
+/** ひとこと：前後の空白（全角も）を落とす・改行などは空白に・空白だけは空。長さは文字（サロゲートを1字）で数え、超えたら null。
+ *   ★シートの式にならないよう sanitizeCell を通す。値は Logger・応答・D1 に出さない（I-TRI22） */
+function _lbTrialNote(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+  if (!s) return '';
+  if (Array.from(s).length > LB_TRIAL.NOTE_MAX) return null;
+  return sanitizeCell(s);
+}
 function trialResultSave(trainer, body) {
   if (!trainer) return { success: false, code: 'FORBIDDEN' };
   if (!_lbTrialResultOn()) return { success: false, code: 'NOT_OPEN' };
-  var att = String(body.attended || ''), oc = String(body.outcome || ''), reason = String(body.reason || ''), days = Number(body.recheckDays || 0);
+  var att = String(body.attended || ''), oc = String(body.outcome || ''), days = Number(body.recheckDays || 0);
+  var rs = _lbTrialReasonList(body.reasons, body.reason), note = _lbTrialNote(body.reasonNote);
   if (att !== 'yes' && att !== 'no') return { success: false, code: 'BAD_REQUEST' };
   if (att === 'no' && oc) return { success: false, code: 'BAD_REQUEST' };
   if (oc && !({ joined: 1, considering: 1, declined: 1 })[oc]) return { success: false, code: 'BAD_REQUEST' };
-  if (oc === 'declined' && !_lbTrialReasonOk(reason)) return { success: false, code: 'BAD_REQUEST' };
-  if (oc !== 'declined' && reason) return { success: false, code: 'BAD_REQUEST' };
+  if (rs === null) return { success: false, code: 'BAD_REQUEST' };                                    // 許さない理由
+  if (oc === 'declined' && !rs.length) return { success: false, code: 'BAD_REQUEST' };               // 見送りは1つ以上
+  if (oc !== 'declined' && rs.length) return { success: false, code: 'BAD_REQUEST' };
+  if (note === null) return { success: false, code: 'NOTE_TOO_LONG' };
+  if (note && rs.indexOf(LB_TRIAL.REASON_OTHER) < 0) return { success: false, code: 'BAD_REQUEST' }; // ひとことは［その他］のときだけ
+  var reason = rs.join(',');
   var monthState = null;
   var r = _lbTrialWithLock(function () {
     var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
@@ -13865,8 +13919,8 @@ function trialResultSave(trainer, body) {
     if (body.rev != null && body.rev !== '' && Number(body.rev) !== Number(row.rev)) return { success: false, code: 'OUTCOME_CHANGED' };
     var now = _lbTrialNow();
     if (Number(row.start_at) > now) return { success: false, code: 'NOT_YET' };
-    var prev = {}; ['attended', 'outcome', 'decline_reason', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
-    var f = { trial_id: row.trial_id, attended: att, outcome: oc, decline_reason: oc === 'declined' ? reason : '', outcome_by: oc ? 'trainer' : '', result_at: now, recheck_on: '' };
+    var prev = {}; ['attended', 'outcome', 'decline_reason', 'reason_note', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
+    var f = { trial_id: row.trial_id, attended: att, outcome: oc, decline_reason: oc === 'declined' ? reason : '', reason_note: oc === 'declined' ? note : '', outcome_by: oc ? 'trainer' : '', result_at: now, recheck_on: '' };
     if (oc === 'considering') {
       var ch = _lbTrialRecheckChoices(Number(row.start_at), now), pick = null;
       for (var i = 0; i < ch.length; i++) if (ch[i].days === (days || LB_TRIAL.RECHECK_DEFAULT)) pick = ch[i];

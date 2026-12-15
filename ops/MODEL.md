@@ -140,7 +140,7 @@ D1                      その写し ＋ D1で作った枠・引当
 | Script Property `SELF_HEAL_MODE`／`LB_SELFHEAL_LAST`／`LB_SELFHEAL_DONE` ほか | — | 人（モード・既定 practice）／`lbSelfHeal`（lbNudgeDaily の最後から） | 点検（selfheal_stale） | — |
 | CacheService `lb_squad_beat`／`lb_squad_fail`（保全部隊・設計68） | — | `lbSquadBeat`（心拍を送れたら55分）／`_lbSquadCount`（送れなかった理由ごとの数・6時間で消える） | 心拍の間引き・次の要約の `send_fail` | ★Script Property を増やさない。消えても困らない（止まったかの正は Worker の受け取り時刻） |
 
-| シート `trial_log`（設計90・体験の記録の正本） | trial_id＝B1 の予定 ID（1回の体験＝1行） | `_lbTrialRowPut` だけ（作る：`_lbTrialOnAdmin`〔makeAdminBooking の体験・LB_TRIAL_LOG〕／`_lbTrialOnWeb`〔コード.js makeReservation〕／`trialInviteConfirm`〔招待・LB_TRIAL_LOG が off でも〕／`_lbTrialReconcile`〔lbCalSyncTick の最後・route=sweep〕・直す：結果の入力・知らせの写し・日次）。全部 `_lbTrialWithLock` の中 | トレーナー画面（結果の入力・招待の一覧＝担当と紹介者の分だけ氏名）・`lbTrialPushRows`（D1 へ・許可した列だけ） | 消さない（入会しなかった方も＝決定0253）。氏名・電話・LINE ID はここだけ |
+| シート `trial_log`（設計90・体験の記録の正本） | trial_id＝B1 の予定 ID（1回の体験＝1行） | `_lbTrialRowPut` だけ（作る：`_lbTrialOnAdmin`〔makeAdminBooking の体験・LB_TRIAL_LOG〕／`_lbTrialOnWeb`〔コード.js makeReservation〕／`trialInviteConfirm`〔招待・LB_TRIAL_LOG が off でも〕／`_lbTrialReconcile`〔lbCalSyncTick の最後・route=sweep〕・直す：結果の入力・知らせの写し・日次）。全部 `_lbTrialWithLock` の中 | トレーナー画面（結果の入力・招待の一覧＝担当と紹介者の分だけ氏名）・`lbTrialPushRows`（D1 へ・許可した列だけ） | 消さない（入会しなかった方も＝決定0253）。氏名・電話・LINE ID・見送りのひとこと（reason_note・末尾に後から足した列＝I-TRI22）はここだけ |
 | シート `entry_tickets`（設計90・入口の券） | ticket_id | `trialInviteCreate`／`trialInviteConfirm`／`trialInviteRevoke`／`trialInviteWeb`／`lbTrialSweepTick`（warmupCache の末尾・スイッチに関係なく） | 同じ処理・日次点検（数だけ） | 消さない。鍵は持たない（SHA-256 だけ）・D1 へ写さない |
 | シート `trial_notices`（設計90・結果の知らせの正本） | notice_key＝`trial_id｜r1/r2/recheck｜対象の日`（同じ鍵は1行） | `lbTrialNoticeStage`（lbCalSyncTick のいちばん最後・LB_TRIAL_RESULT）／`lbTrialNoticeClose`／`lbTrialNoticeResendStuck`（手で） | 同じ処理・日次点検 | 消さない。本文・氏名を持たない |
 | D1 `trial_log`（設計90・写し・migration 0049） | trial_id | `/trial/rows`（GAS・合言葉・rev が大きい行だけ UPSERT・表の形が違えば 503） | `n_trial`（数値タブの体験）・`/quota/status?trial=1` | 消さない。氏名・電話・LINE ID・HPB の予約番号の列は無い |
@@ -458,6 +458,7 @@ trg_alloc_return_pack       同
 | I-TRI19 | **知らせは1つの体験に結果の知らせ2回（終わりの時刻・翌朝 9:00）まで＋確かめ直しの日ごとに1回。1回目が送れていなければ2回目も送らない。知らせの段は tick の開始から3分30秒を過ぎたら入らず、独自の予算30秒・1回20件、続きは作業の状態で決める** | `gas-trial-sweep.test.js`（N5〜N7・N14・K1〜K5・Q1〜Q4） |
 | I-TRI20 | **知らせの正本は trial_notices（同じ鍵は1行）。sending のまま10分を過ぎたら stuck（自動でも手でも pending に戻さない）。failed は3回で dead。30日の期限の判定は知らせを作る前に同じロックの中。手で送り直すのは鍵 <元>\|resend の1件だけ** | `gas-trial-sweep.test.js`（N10〜N13・T1〜T10・K6） |
 | I-TRI21 | **D1 の trial_log の形は trialSchemaOk（列の名前・型・NOT NULL・既定値・主キー・CHECK）で、受け口・数値タブ・日次点検の3か所が同じように確かめる。合わなければ受け口 503（何も書かない）・数値タブ checking・日次点検 warn。basis は NOT NULL・3つの CHECK・受け口も3つ以外の行を書かずに数える。GAS の _lbTrialRowPut は段1〜3 で basis を引数に取らず常に none** | `trial-rows.test.js`（T3〜T6・U10・G1〜G5）・`gas-trial-log.test.js`（Q1〜Q3） |
+| I-TRI22 | **見送りの理由は複数で、`decline_reason` に許す鍵（LB_TRIAL.REASONS）だけを REASONS の順のカンマ区切りで持つ（1つの古い行もそのまま読める）。許さない鍵が1つでも混じる・見送りで0個は保存しない。［その他］のときだけのひとこと `reason_note`（100字まで・空白だけは空・式にしない）はシートの trial_log だけに置き、D1・Logger・応答・一覧に出さない。数値は1件が2つ選べば各理由に1ずつ（母数＝見送りの件数を並べる）** | `gas-trial-result.test.js`（MR1〜MR18・H0〜H5）・`liff-trial.test.js`（RM1〜RM7・R2・P0・N2）・`trial-numbers.test.js`（N4b） |
 | I-RA1 | **担当の付け替え（設計82・line_reassignTrainer）は台帳の E・F列、2人の担当のカレンダー、B1 の題の担当の姓と説明欄だけを変える。日時・status・予約ID・session_id・種別・来店人数・残数・名簿の契約上の担当は変えない** | `gas-reassign.test.js` 1-1・1-2・1-4 |
 | I-RA2 | **新しい担当の空き（シフト内かつ埋まりなし・1F が on なら 1F も・時間は元の予定の開始〜終了＝体験は90分）は書き込みのロック（reassign）の中で確かめ、同じロックの中で作る。ロックが取れなければ BUSY・読めなければ SLOT_CHECK_UNAVAILABLE で何も書かない** | `gas-reassign.test.js` 2-1〜2-6・7-14 |
 | I-RA3 | **書く順番は 新しい担当に作る → 台帳 → B1 の題 → 元の担当から消す。B1 を書けなければ台帳を戻し、戻せたときだけ新しい予定を消す＝「台帳は新しい担当・新しい担当のカレンダーに予定なし」をどの途中でも作らない** | `gas-reassign.test.js` 3-1〜3-7 |
@@ -539,6 +540,7 @@ trg_alloc_return_pack       同
 | trainer_id／referrer_id | 担当（枠の持ち主）／紹介したトレーナー。★混ぜない（流入元の表と同じ考え方） | reservations の5・6列目／utm_source の tr_<slug> |
 | attended | 空＝未入力／yes／no／cancelled（体験の前に予定が消えた・取り消した） | — |
 | outcome | 空／joined（入会）／considering（検討中）／declined（見送り） | — |
+| decline_reason | 見送りの理由の鍵。複数は REASONS の順のカンマ区切り（`price,other`）。空は自動の見送り（auto_30d）など（数値では `?`） | 画面の［料金］…［その他］＝LB_TRIAL.REASONS |
 | 仮押さえ／確定済み／直し中 | 説明欄の channel：invite_hold／channel：trial_invite／券が repair_required | 未登録客の枠は channel：admin_hold（別のもの） |
 | 締めの状態 | OPEN／CLOSED／UNKNOWN（billing の numbers_closed の1行目から） | 設計84 の source=close |
 

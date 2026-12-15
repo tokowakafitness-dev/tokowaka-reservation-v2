@@ -32,6 +32,14 @@ console.log('=== 純粋関数 ===');
   ok('N2 来た・来なかった・未入力・まだ先を分ける', t.came === 5 && t.noshow === 1 && t.unentered === 2 && t.upcoming === 1);
   ok('N3 ★来たけれど結果が空は「結果の未入力」（推定しない）', t.outcomeUnentered === 1 && t.joined === 2 && t.considering === 1 && t.declined === 1);
   ok('N4 見送りの理由別', t.reasons.price === 1);
+  //   2026-12-15 オーナー決定：理由は複数。1件が2つ選べば両方に1ずつ（重ねて数える）・母数（見送りの件数）は1件のまま
+  const m = trialNumbers([
+    R({ trial_id: 'm1', attended: 'yes', outcome: 'declined', decline_reason: 'price,other' }),
+    R({ trial_id: 'm2', attended: 'yes', outcome: 'declined', decline_reason: 'price' }),
+    R({ trial_id: 'm3', attended: 'yes', outcome: 'declined', decline_reason: '' }),
+    R({ trial_id: 'm4', attended: 'yes', outcome: 'declined', decline_reason: 'schedule,schedule' }),
+  ], '2026-12', NOW).total;
+  ok('N4b ★複数の理由は各理由に1ずつ・見送りの件数は行の数', m.declined === 4 && m.reasons.price === 2 && m.reasons.other === 1 && m.reasons['?'] === 1 && m.reasons.schedule === 1, JSON.stringify(m.reasons));
   ok('N5 ★未結合（候補が2つ以上）を数える', t.unlinked === 1);
   ok('N6 人で数える（person_key）', t.persons === 8);
   ok('N7 basis の内訳（段1〜3 は none だけ）', t.basis.none === 9 && Object.keys(t.basis).length === 1);
