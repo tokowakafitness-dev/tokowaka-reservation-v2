@@ -100,6 +100,40 @@ console.log('=== 見送りの理由を複数・［その他］のときだけひ
   ok('MR18 元に戻す・保存の応答の鍵は許可リストだけ', Object.keys(u).every((k) => ['success', 'code', 'rev'].includes(k)));
 }
 
+console.log('=== 反映の順の両立：古い GAS（main 7380f50 の実物）が新しい画面の送る形を受ける ===');
+{
+  const { readFileSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const { join, dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const OLD = readFileSync(join(HERE, 'fixtures/old-trial-result-save-7380f50.js.txt'), 'utf8');
+  //   写しが実物と同じか（git に 7380f50 が在るときだけ見る＝浅い取得の環境では飛ばす）
+  let real = null; try { real = execFileSync('git', ['show', '7380f50:gas/LineBooking.js'], { cwd: HERE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }); } catch (e) { real = null; }
+  const fn = (src) => src.match(/\nfunction trialResultSave\([^)]*\) \{[\s\S]*?\n\}/)[0];
+  const cs = (src) => src.match(/\n *case 'line_trialResultSave':.*\n/)[0];
+  if (real) ok('OG0 写しは main 7380f50 の実物と同じ（trialResultSave・振り分け）', fn(real) === fn(OLD) && cs(real) === cs(OLD));
+  //   新しい画面が送る値（liff/trial.js の save の形）
+  const params = { action: 'line_trialResultSave', attended: 'yes', outcome: 'declined', reasons: 'price,schedule,other', reason: 'price', reasonNote: '架空のひとこと', recheckDays: '', rev: '' };
+  //   古い振り分けの行が渡す鍵だけで body を作る（実物の行から読む）
+  const oldBody = (p) => { const b = {}; for (const m of cs(OLD).matchAll(/(\w+): params\.(\w+)/g)) b[m[1]] = p[m[2]]; return b; };
+  const w = world({ now: jst(2026, 12, 7, 12, 0) });
+  const a = seed(w);
+  w.run(fn(OLD).replace('function trialResultSave(', 'function oldTrialResultSave('));
+  const r = w.ctx.oldTrialResultSave(TR.A, Object.assign(oldBody(params), { trialId: a.id }));
+  const x = w.log().find((q) => q.trial_id === a.id);
+  ok('OG1 ★古い GAS の実物：新しい画面の送る形でも断らず、1つ目（price）を保存', r.success === true && x.outcome === 'declined' && x.decline_reason === 'price', JSON.stringify({ r, d: x.decline_reason }));
+  const b = seed(w);
+  const r2 = w.ctx.trialResultSave(TR.A, Object.assign({}, params, { trialId: b.id }));
+  const y = w.log().find((q) => q.trial_id === b.id);
+  ok('OG2 新しい GAS：同じ形で全部（reasons を正）とひとことを保存', r2.success === true && y.decline_reason === 'price,schedule,other' && y.reason_note === '架空のひとこと');
+  //   画面が実際に reason（1つ目）を送っているか（送らなければ古い GAS は BAD_REQUEST）
+  const UI = readFileSync(join(HERE, '../../liff/trial.js'), 'utf8');
+  ok('OG3 画面は reasons と一緒に reason＝1つ目を送る', /reasons: ks\.join\(','\), reason: ks\[0\]/.test(UI) && /reason: v\.reason \|\| ''/.test(UI));
+  const r3 = w.ctx.oldTrialResultSave(TR.A, Object.assign(oldBody(Object.assign({}, params, { reason: '' })), { trialId: seed(w).id }));
+  ok('OG4 reason を送らないと古い GAS は断る（この検査が両立を見ている証拠）', r3.code === 'BAD_REQUEST');
+}
+
 console.log('=== 後から足した列 reason_note（今のシートは35列の見出し） ===');
 {
   const w = world({ now: jst(2026, 12, 7, 12, 0) });
