@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-15a';
+  var TRIAL_UI_BUILD = '2026-12-15b';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -38,7 +38,10 @@
     '.tri-undo{position:fixed;left:12px;right:12px;bottom:16px;z-index:62;display:flex;align-items:center;gap:10px;background:#1c2321;color:#fff;border-radius:12px;padding:8px 8px 8px 14px}',
     '.tri-undo span{flex:1}.tri-undo button{min-height:44px;padding:0 14px;border-radius:10px;border:0;background:#fff;color:#1c2321;font-weight:700}',
     '.tri-note{font-size:12px;color:#556;text-align:center;margin:4px 0 6px}.tri-note a{display:inline-block;min-height:44px;line-height:44px;color:#243b66}',
-    '.tri-url{word-break:break-all;font-size:13px;background:#f2f4f7;border-radius:8px;padding:10px;margin:8px 0}',
+    '.tri-url{word-break:break-all;font-size:13px;background:#f2f4f7;border-radius:8px;padding:10px;margin:8px 0;-webkit-user-select:all;user-select:all}',
+    '.tri-url.sel{outline:2px solid #243b66}',
+    'button.tri-copied{background:#1f7a4d;border-color:#1f7a4d;color:#fff;font-weight:700}',
+    '.tri-toast{position:fixed;left:12px;right:12px;bottom:16px;z-index:62;background:#1c2321;color:#fff;border-radius:12px;padding:12px 14px;text-align:center;font-size:15px}',
   ].join('');
   function ensureCss() { if (document.getElementById('triCss')) return; var s = el('style'); s.id = 'triCss'; s.textContent = css; document.head.appendChild(s); }
   function root(title, onBack) {
@@ -202,9 +205,55 @@
     if (canShare) w.appendChild(btn('tri-main', 'LINEで送る', function () {
       try { liff.shareTargetPicker([{ type: 'text', text: '体験のご予約はこちらから（' + r.expiresLabel + ' まで）\n' + r.url }]); } catch (e) {}
     }));
-    w.appendChild(btn(canShare ? 'tri-ghost' : 'tri-main', 'コピー', function () {
-      try { navigator.clipboard.writeText(r.url); } catch (e) {}
-    }));
+    var cb = btn(canShare ? 'tri-ghost' : 'tri-main', 'コピー'); cb.setAttribute('data-tri', 'copy');
+    var timer = 0;
+    cb.onclick = function () {
+      copyText(r.url).then(function (ok) {
+        clearTimeout(timer);
+        if (ok) {
+          var f = c.querySelector('[data-tri="copy-fail"]'); if (f) f.parentNode.removeChild(f);
+          u.className = 'tri-url';
+          cb.textContent = '✓ コピーしました'; cb.classList.add('tri-copied');
+          toast('URLをコピーしました');
+          timer = setTimeout(function () { cb.textContent = 'コピー'; cb.classList.remove('tri-copied'); }, COPY_MS);
+          return;
+        }
+        // コピーできない（clipboard が無い・断られた）：URL を全部選んだ状態にして長押しを案内する
+        selectAll(u); u.className = 'tri-url sel';
+        if (!c.querySelector('[data-tri="copy-fail"]')) { var m = el('div', 'tri-sub tri-warn', '長押しでコピーしてください'); m.setAttribute('data-tri', 'copy-fail'); c.appendChild(m); }
+      });
+    };
+    w.appendChild(cb);
+  }
+  var COPY_MS = 2000;
+  // コピーの結果を true/false で返す。clipboard（LINE の中・外のブラウザ）→ 無い・断られたら execCommand('copy')
+  function copyText(text) {
+    function legacy() {
+      var ok = false, t = null;
+      try {
+        t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', '');
+        t.style.position = 'fixed'; t.style.top = '0'; t.style.left = '-9999px'; t.style.fontSize = '16px';
+        document.body.appendChild(t); t.select(); try { t.setSelectionRange(0, text.length); } catch (e) {}
+        ok = !!(document.execCommand && document.execCommand('copy'));
+      } catch (e) { ok = false; }
+      if (t && t.parentNode) t.parentNode.removeChild(t);
+      return ok;
+    }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return Promise.resolve(navigator.clipboard.writeText(text)).then(function () { return true; }, function () { return legacy(); });
+      }
+    } catch (e) {}
+    return Promise.resolve(legacy());
+  }
+  function selectAll(node) {
+    try { var g = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(node); g.removeAllRanges(); g.addRange(rg); } catch (e) {}
+  }
+  function toast(text) {
+    var old = document.getElementById('triToast'); if (old && old.parentNode) old.parentNode.removeChild(old);
+    var t = el('div', 'tri-toast', text); t.id = 'triToast'; t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, COPY_MS);
   }
 
   // ================================================================ トレーナー：招待の一覧（取り消し）

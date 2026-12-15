@@ -133,6 +133,60 @@ console.log('=== 招待URLを作る（枠を作るの画面） ===');
   ok('H6 無いボタン名［お名前で押さえる］を出さない', !/お名前で押さえる/.test(SRC));
 }
 
+console.log('=== 招待URLの［コピー］の反応（2026-12-15 オーナー指示） ===');
+async function urlScreen() {
+  const URL1 = 'https://liff.line.me/x?inv=' + INV;
+  const { w, doc } = win({ reply: (p) => (p.action === 'line_trialHome' ? { success: true, invite: true, result: false, inviting: 0, results: 0 } : { success: true, url: URL1, expiresLabel: '12/9（水）11:00', startLabel: '12/9（水）14:00〜15:15' }) });
+  w.TrialUI.entry(doc.getElementById('box')); await settle();
+  doc.body.insertAdjacentHTML('beforeend', '<div id="card"><select id="ahKind"><option value="体験">体験</option></select><input id="ahDate" value="2026-12-09"><input id="ahTime" value="14:00"><select id="ahTrainer"><option value="A">A</option></select></div><div id="bar"></div>');
+  w.TrialUI.holdAddon(doc.getElementById('card'), doc.getElementById('bar'));
+  doc.querySelector('[data-tri="invite-make"]').click(); await settle();
+  // 画面の中の setTimeout を手で進める（2秒を待たない）
+  const timers = []; w.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; w.clearTimeout = () => {};
+  return { w, doc, URL1, timers, copy: () => doc.querySelector('[data-tri="copy"]') };
+}
+function setClipboard(w, impl) { Object.defineProperty(w.navigator, 'clipboard', { value: impl, configurable: true }); }
+{
+  const { w, doc, URL1, timers, copy } = await urlScreen();
+  const wrote = []; setClipboard(w, { writeText: (t) => { wrote.push(t); return Promise.resolve(); } });
+  ok('C0 ［コピー］がある・押す前は「コピー」', copy() && copy().textContent === 'コピー');
+  copy().click(); await settle();
+  ok('C1 ★押すと URL を書き込み、文字が「✓ コピーしました」・色が変わる', wrote[0] === URL1 && copy().textContent === '✓ コピーしました' && copy().classList.contains('tri-copied'), JSON.stringify({ wrote, t: copy().textContent, c: copy().className }));
+  const t = doc.getElementById('triToast');
+  ok('C2 ★画面の下に知らせ「URLをコピーしました」', t && t.textContent === 'URLをコピーしました' && /\.tri-toast\{position:fixed;[^}]*bottom:16px/.test(SRC));
+  ok('C3 色は CSS に在る（緑の地・白い字）', /button\.tri-copied\{background:#1f7a4d/.test(SRC));
+  const back = timers.filter((x) => x.ms === 2000);
+  ok('C4 戻すのは2秒後', back.length === 2, JSON.stringify(timers.map((x) => x.ms)));
+  back.forEach((x) => x.fn());
+  ok('C5 ★2秒で「コピー」に戻り・色も戻り・知らせも消える', copy().textContent === 'コピー' && !copy().classList.contains('tri-copied') && !doc.getElementById('triToast'));
+  ok('C6 成功では長押しの案内を出さない', !doc.querySelector('[data-tri="copy-fail"]'));
+}
+{
+  // clipboard が断られた → execCommand('copy') で成功
+  const { w, doc, copy } = await urlScreen();
+  setClipboard(w, { writeText: () => Promise.reject(new Error('NotAllowed')) });
+  const ex = []; doc.execCommand = (c) => { ex.push(c); return true; };
+  copy().click(); await settle();
+  ok('C7 ★clipboard が断られたら execCommand で写して成功の反応', ex[0] === 'copy' && copy().textContent === '✓ コピーしました' && !doc.querySelector('textarea'), JSON.stringify(ex));
+}
+{
+  // clipboard が無い・execCommand も失敗 → URL を全部選んで「長押しでコピーしてください」
+  const { w, doc, URL1, copy } = await urlScreen();
+  setClipboard(w, undefined);
+  doc.execCommand = () => false;
+  copy().click(); await settle();
+  const f = doc.querySelector('[data-tri="copy-fail"]');
+  ok('C8 ★コピーできないときは「長押しでコピーしてください」', f && f.textContent === '長押しでコピーしてください');
+  ok('C9 ★URL の文字が全部選ばれている', String(w.getSelection()) === URL1, String(w.getSelection()));
+  ok('C10 失敗で「✓ コピーしました」を出さない・知らせも出さない', copy().textContent === 'コピー' && !doc.getElementById('triToast'));
+  copy().click(); await settle();
+  ok('C11 続けて押しても案内は1つ', doc.querySelectorAll('[data-tri="copy-fail"]').length === 1);
+  setClipboard(w, { writeText: () => Promise.resolve() });
+  copy().click(); await settle();
+  ok('C12 後で写せたら案内を消して成功の反応', !doc.querySelector('[data-tri="copy-fail"]') && copy().textContent === '✓ コピーしました');
+  ok('C13 URL は長押しで全部選べる（user-select:all）', /\.tri-url\{[^}]*user-select:all/.test(SRC));
+}
+
 console.log('=== 結果の入力（最大3タップ） ===');
 {
   const saves = [];
