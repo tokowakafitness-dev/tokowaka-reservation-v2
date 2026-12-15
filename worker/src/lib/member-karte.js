@@ -308,7 +308,7 @@ async function readTraining(env, db, cid) {
   }
   const ids = sessions.map((x) => x.session_id);
   const ph = ids.map(() => '?').join(',');
-  const [st, xs, ds, tg, bs, history] = await Promise.all([
+  const [st, xs, ds, tg, bs, history, fs] = await Promise.all([
     //   ★セットは種目・番号・重さ・回数・補助だけ（セットに付けた文は読まない）。
     //     新しい回（付加あり）は ord の順、古い回は ord が NULL＝今までどおり入力の順（set_id の順）
     db.prepare(
@@ -335,11 +335,17 @@ async function readTraining(env, db, cid) {
     ).bind(cid, ...ids).all(),
     bestQ,
     readExerciseHistory(db, cid).catch(() => { histWarn('build'); return null; }),   // 設計91：種目ごとの推移（トレーナーと同じ関数）。思わぬ失敗でも日別の回を巻き込まない（history:null・関門②）
+    //   設計105：挙がらなかったセット（回数0）。種目・番号・重さ・補助だけ（文は読まない＝本セットと同じ）。自己ベスト・推移は karte_tr_sets だけから作る＝入らない
+    db.prepare(
+      `SELECT session_id, ord, set_no, weight_kg, assist_reps FROM karte_tr_fails WHERE session_id IN (${ph}) ORDER BY session_id, ord, set_no`
+    ).bind(...ids).all(),
   ]);
   const setsBy = {};
   for (const s of ((st && st.results) || [])) (setsBy[s.session_id] = setsBy[s.session_id] || []).push(s);
   const exBy = {};
   for (const x of ((xs && xs.results) || [])) (exBy[x.session_id] = exBy[x.session_id] || []).push(x);
+  const failsBy = {};
+  for (const f of ((fs && fs.results) || [])) (failsBy[f.session_id] = failsBy[f.session_id] || []).push(f);
   const dropBy = {};
   for (const d of ((ds && ds.results) || [])) {
     (dropBy[d.set_id] = dropBy[d.set_id] || []).push({ weight: numOrNull(d.weight_kg), reps: numOrNull(d.reps), assist: numOrNull(d.assist_reps) });
@@ -362,6 +368,12 @@ async function readTraining(env, db, cid) {
       //   ★本セットが全部出せない種目（全部無理やり）は、数字の無い種目でなければ種目ごと出さない（名前だけの空の行を出さない）
       const byOrd = {};
       for (const s of (setsBy[se.session_id] || [])) (byOrd[s.ord] = byOrd[s.ord] || []).push(s);
+      //   設計105：回数0のセットを同じ ord に set_no の順で入れる（set_id は無い＝ドロップを引かない）
+      const fl = failsBy[se.session_id];
+      if (fl) {
+        for (const f of fl) (byOrd[f.ord] = byOrd[f.ord] || []).push({ set_id: null, session_id: f.session_id, set_no: f.set_no, weight_kg: f.weight_kg, reps: 0, ord: f.ord, assist_reps: f.assist_reps });
+        for (const k of Object.keys(byOrd)) byOrd[k].sort((a, b) => (Number(a.set_no) || 0) - (Number(b.set_no) || 0));
+      }
       for (const x of xl) {
         if (x.done_only === 1) {
           const it = { exercise: String(x.exercise), sets: [], done: true };

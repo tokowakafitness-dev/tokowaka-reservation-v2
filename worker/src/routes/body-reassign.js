@@ -12,6 +12,7 @@
 import { requireSecret } from './quota.js';
 import { CUSTOMER_ID_RE } from '../lib/write-covers.js';
 import { lineMac } from '../lib/line-mac.js';
+import { lineBodyStatusSql } from '../lib/line-body-status.js';
 
 const S = (sql, ...args) => ({ sql, args });
 const rowsOf = (r) => (r && Array.isArray(r.results) ? r.results : []);
@@ -151,7 +152,7 @@ async function moveOne(env, r, now) {
   const own = `EXISTS (SELECT 1 FROM body_reassign_queue WHERE id = ? AND token = ?)`;
   const stmts = [
     //   ① from に有効な LINE の紐付けが残っていれば巻き戻す（この後は書く瞬間の見張りで from に LINE の書き込みは着地しない・I-LW11）
-    S(`INSERT INTO line_guard (line) SELECT 1 WHERE EXISTS (SELECT 1 FROM customers WHERE customer_id = ? AND COALESCE(line_user_id, '') <> '' AND contract_status = 'active')`, from),
+    S(`INSERT INTO line_guard (line) SELECT 1 WHERE EXISTS (SELECT 1 FROM customers WHERE customer_id = ? AND COALESCE(line_user_id, '') <> '' AND ${lineBodyStatusSql('contract_status')})`, from),
     //   ② 辿った終わりが別の統合で先へ移っていれば巻き戻す（次の見回りで辿り直す）
     S(`INSERT INTO line_guard (line) SELECT 1 WHERE EXISTS (SELECT 1 FROM body_reassign_queue WHERE from_cid = ? AND mode = 'all' AND state = 'done')`, term),
     evidence,

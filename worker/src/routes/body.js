@@ -10,6 +10,7 @@
 import { requireSecret } from './quota.js';
 import { guardOf, isRealDate, readMeasureValues, MEASURE_RANGES } from './karte.js';
 import { synthesizeBody, pickGoalLine } from '../lib/body-series.js';
+import { lineBodyStatusSql } from '../lib/line-body-status.js';
 
 const MAX_BYTES = 256 * 1024;   // 写しの1回分（行の束）。画面の入口とは別
 const S = (sql, ...args) => ({ sql, args });
@@ -71,11 +72,11 @@ export async function bodyWrite(env, b) {
   if (!cid || !isRealDate(date)) return out({ ok: false, code: 'BAD_REQUEST' }, 400);
   const enteredBy = String(b.enteredBy || '').slice(0, 50) || null;
   const now = Date.now();
-  //   設計72 段C（I-LW11）：LINE の書き込みは「書く瞬間に、その LINE ID がこの customer_id で active か」を同じ batch で見張る
+  //   設計72 段C（I-LW11）：LINE の書き込みは「書く瞬間に、その LINE ID がこの customer_id で受け付ける状態（退会・統合済みでない・2026-12-15）か」を同じ batch で見張る
   //     lineGuard { u: LINE ID, any: true＝contract_status を問わない（ONLY のオーナーだけ） }。渡されないとき（GAS からの /body/write）は今どおり
   const lg = b.lineGuard && typeof b.lineGuard === 'object' && typeof b.lineGuard.u === 'string' && b.lineGuard.u ? b.lineGuard : null;
   const LINE_GUARD = lg ? [S(`INSERT INTO line_guard (line) SELECT 1 WHERE (SELECT COUNT(*) FROM customers WHERE line_user_id = ? AND customer_id = ?
-                                 AND (contract_status = 'active' OR ? = 1)) <> 1`, lg.u, cid, lg.any === true ? 1 : 0)] : [];
+                                 AND (${lineBodyStatusSql('contract_status')} OR ? = 1)) <> 1`, lg.u, cid, lg.any === true ? 1 : 0)] : [];
   //   処理落ちの知らせの印（ev:<event_id>・§30）は書けたのと同じ batch で消す＝記録できたら必ず消えている
   const evKey = typeof b.evKey === 'string' && /^ev:[A-Za-z0-9_-]{1,128}$/.test(b.evKey) ? b.evKey : '';
   const EV_DEL = evKey ? [S(`DELETE FROM line_body_state WHERE k = ?`, evKey)] : [];

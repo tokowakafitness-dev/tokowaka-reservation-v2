@@ -3,7 +3,7 @@
 //
 //   入口（worker.fetch の /line/webhook・runLineCron）から通す。D1 は本物の SQLite（全 migration）。LINE と GAS は fetch の身代わり
 //   M1 振り分けの表（§23-2）／M2 待ちの規則（決定0230・§23-4）／M3 混ざった要求（§23-3）／M4 書く瞬間の見張り（I-LW11）／
-//   M5 処理落ちの知らせ（§28〜§30）／M6 スイッチ（SCOPE が無ければ段A のまま・edge を付けない）／M7 機密の目印
+//   M5 処理落ちの知らせ（§28〜§30）／M6 スイッチ（SCOPE が無ければ段A のまま・edge を付けない）／M7 機密の目印／M8 契約の状態ごと（2026-12-15）
 //   ★会員・LINE ID・鍵はすべて架空の値
 import worker from '../src/index.js';
 import { _deps, runLineCron, LOST_NOTIFY_TEXT, looksIntentional } from '../src/routes/line-webhook.js';
@@ -50,11 +50,14 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   r = await send(env, [msg(M, '30')]);
   ok('M1-3 ★待ちなしの「30」は記録せず GAS へ edge=members 付きで（Worker は返事をしない）', r.status === 200 && rows(env, 'C2').length === 2 && net.reply.length === 0 && net.gas.length === 1 && edgeFwd(), JSON.stringify(net.gasUrls));
   net.gas.length = 0; net.gasUrls.length = 0;
-  for (const [uid, cid, label] of [[EXP, 'C3', 'expired（退会・失効）'], [BLANK, 'C4', '契約の状態が空']]) {
+  //   2026-12-15 オーナー決定：会員登録が済んでいれば契約の状態を問わない（退会・統合済みだけ断る＝M8）
+  for (const [uid, cid, label] of [[EXP, 'C3', 'expired（契約終了）'], [BLANK, 'C4', '契約の状態が空']]) {
+    net.reply.length = 0;
     r = await send(env, [msg(uid, '68.5')]);
-    ok(`M1-4 ★${label} の会員は対象外（記録しない・返事しない・GAS へ edge 付き）`, rows(env, cid).length === 0 && net.reply.length === 0 && edgeFwd());
+    ok(`M1-4 ★${label} の会員も Worker が記録して reply（GAS へ送らない）`, JSON.stringify(rows(env, cid)) === '[{"w":68.5,"f":null}]' && net.reply.length === 1 && net.gas.length === 0, JSON.stringify([rows(env, cid), net.reply.length, net.gas.length]));
     net.gas.length = 0; net.gasUrls.length = 0;
   }
+  net.reply.length = 0;
   r = await send(env, [msg('U_NOBODY_9999', '68.5')]);
   ok('M1-5 名簿に無い人は対象外', net.reply.length === 0 && net.gas.length === 1 && edgeFwd());
   net.gas.length = 0; net.gasUrls.length = 0;
@@ -324,13 +327,22 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   net.reply.length = 0;
   await send(env, [msg(M, '68.5')]);
   ok('M4-2 送り直せば新しい customer_id に記録', JSON.stringify(rows(env, 'C5')) === '[{"w":68.5,"f":null}]');
-  env._db.exec(`UPDATE customers SET contract_status = 'expired' WHERE customer_id = 'C5'`);
-  env._blockRe = /INSERT INTO body_requests/;
-  const r2 = await postWebhook(worker, env, { destination: 'x', events: [msg(M, '69.5')] });
-  for (let i = 0; i < 50 && !env._blocked.length; i++) await new Promise((x) => setImmediate(x));
-  env._unblock();
-  await r2.done;
-  ok('M4-3 解決の後に退会（expired）になったら書かない（見張りは contract_status も見る）', rows(env, 'C5').length === 1, JSON.stringify(rows(env, 'C5')));
+  //   ★解決（応答の前）の後・書く直前に状態が変わった：退会・統合済みは書かない／expired（契約終了）は書く（2026-12-15）
+  for (const [cs, want, label] of [['退会', 1, 'M4-3 ★解決の後に「退会」になったら書かない（見張りは contract_status も見る）'],
+                                   ['退会（12月）', 1, 'M4-3b ★解決の後に「退会」を含む値になっても書かない'],
+                                   ['休会', 2, 'M4-5b 解決の後に休会になっても書く'],
+                                   ['統合済み', 1, 'M4-4 ★解決の後に「統合済み」になったら書かない'],
+                                   ['expired', 2, 'M4-5 解決の後に expired（契約終了）になっても書く']]) {
+    env._db.exec(`UPDATE customers SET contract_status = 'active' WHERE customer_id = 'C5'`);
+    env._db.exec(`DELETE FROM body_measurements WHERE customer_id = 'C5' AND weight_kg <> 68.5`);
+    env._blockRe = /INSERT INTO body_requests/;
+    const r2 = await postWebhook(worker, env, { destination: 'x', events: [msg(M, '69.5')] });
+    for (let i = 0; i < 50 && !env._blocked.length; i++) await new Promise((x) => setImmediate(x));
+    env._db.exec(`UPDATE customers SET contract_status = '${cs}' WHERE customer_id = 'C5'`);
+    env._unblock();
+    await r2.done;
+    ok(label, rows(env, 'C5').length === want, JSON.stringify(rows(env, 'C5')));
+  }
 }
 
 // ---------------- M5 処理落ちの知らせ（§28〜§30）
@@ -367,6 +379,18 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   const st = env._db.prepare(`SELECT SUM(n) AS n FROM line_wh_stat WHERE key = 'lost_notify_skip'`).get();
   ok('M5-4 ★紐付けが別の LINE に変わっていたら知らせない（別人へ送らない）・数える', net.push.filter((p) => p.to === NEW || p.to === M).length === 0 && Number(st.n) === 1, JSON.stringify(net.push));
 }
+for (const [cs, want, label] of [['退会', 0, 'M5-4b ★処理が落ちた後に退会になったら知らせない・数える（2026-12-15）'], ['統合済み', 0, 'M5-4c 統合済みになっても知らせない'], ['休会', 1, 'M5-4d 休会になっても知らせる（受け付ける会員）']]) {
+  const env = fresh();
+  net.push.length = 0;
+  env._blockRe = /SET state = 'processing'/;
+  await postWebhook(worker, env, { destination: 'x', events: [msg(M, '68.5')] });
+  ok('止めた所まで届いた', (await dropBlocked(env)) === 1);
+  env._db.exec(`UPDATE customers SET contract_status = '${cs}' WHERE customer_id = 'C2'`);
+  clock.t += 3 * 60 * 1000;
+  await runLineCron(env, clock.t);
+  const st = env._db.prepare(`SELECT SUM(n) AS n FROM line_wh_stat WHERE key = 'lost_notify_skip'`).get();
+  ok(label, net.push.filter((p) => p.to === M).length === want && (want === 1 || Number(st.n) === 1), JSON.stringify([net.push.length, st.n]));
+}
 {
   const env = fresh();
   env._blockRe = /SET state = 'processing'/;
@@ -401,6 +425,47 @@ const edgeFwd = () => net.gasUrls.length > 0 && net.gasUrls.every((u) => /&edge=
   const env = fresh({ LINE_BODY_WORKER_ONLY: '' });
   await send(env, [msg(M, '68.5')]);
   ok('M6-2 ONLY が無ければ誰も処理しない（今と同じ）', rows(env, 'C2').length === 0 && net.reply.length === 0);
+}
+
+// ---------------- M8 契約の状態ごと（2026-12-15 オーナー決定：会員登録が済んでいれば記録・退会と統合済みだけ断る）
+{
+  const env = fresh();
+  const cases = [['U_PAUSE_0006', 'C6', '休会', true], ['U_SUSP_0007', 'C7', 'suspended', true], ['U_NULL_0008', 'C8', null, true],
+                 ['U_WD_0009', 'C9', '退会', false], ['U_MRG_0010', 'C10', '統合済み', false], ['U_WD2_0011', 'C11', '退会（12月）', false]];
+  for (const [u, c, cs] of cases) env._db.prepare(`INSERT INTO customers (customer_id, name, line_user_id, contract_status, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)`).run(c, '見本' + c, u, cs);
+  for (const [u, c, cs, want] of cases) {
+    net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+    await send(env, [msg(u, '68.5')]);
+    if (want) ok(`M8-1 ★契約の状態「${cs}」の会員の「68.5」は記録して reply`, JSON.stringify(rows(env, c)) === '[{"w":68.5,"f":null}]' && net.reply.length === 1 && net.gas.length === 0, JSON.stringify([rows(env, c), net.reply.length, net.gas.length]));
+    else ok(`M8-2 ★契約の状態「${cs}」の会員は記録しない・返事しない・GAS へ edge 付き（今まで通り）`, rows(env, c).length === 0 && net.reply.length === 0 && edgeFwd(), JSON.stringify([rows(env, c), net.reply.length, net.gasUrls]));
+  }
+  //   「体重」の待ち・タップも同じ（退会は Worker が受けない）
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg('U_WD_0009', '体重')]);
+  ok('M8-3 退会の会員の「体重」は Worker が受けない（GAS へ edge 付き・待ちを立てない）', net.reply.length === 0 && edgeFwd() && awaitOf(env, 'C9') === null);
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg('U_PAUSE_0006', '体重')]);
+  ok('M8-4 休会の会員の「体重」は Worker が受ける（待ち w）', net.reply.length === 1 && net.gas.length === 0 && awaitOf(env, 'C6') === 'w');
+  //   オーナーは「退会」でも今どおり記録（ONLY のオーナーは状態を問わない）
+  env._db.exec(`UPDATE customers SET contract_status = '退会' WHERE customer_id = 'C1'`);
+  net.reply.length = 0;
+  await send(env, [msg(OWN, '72.4')]);
+  ok('M8-5 オーナーは契約の状態が「退会」でも記録（今どおり）', JSON.stringify(rows(env, 'C1')) === '[{"w":72.4,"f":null}]' && net.reply.length === 1);
+}
+{
+  //   LINE ID が2行に当たる：本番の D1 は UNIQUE だが、解決は「ちょうど1行」を自分でも確かめる（今どおり断る）。検査のために UNIQUE を外した表で通す
+  const env = fresh();
+  const d = env._db;
+  const sql = d.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'customers'`).get().sql;
+  const noUnique = sql.replace(/line_user_id(\s+)TEXT UNIQUE/, 'line_user_id$1TEXT');
+  ok('M8-6 前提：UNIQUE を外せた', noUnique !== sql, sql.slice(0, 200));
+  d.exec(`PRAGMA foreign_keys = OFF; ALTER TABLE customers RENAME TO customers_old;`);
+  d.exec(noUnique);
+  d.exec(`INSERT INTO customers SELECT * FROM customers_old; DROP TABLE customers_old;`);
+  d.prepare(`INSERT INTO customers (customer_id, name, line_user_id, contract_status, created_at, updated_at) VALUES ('C12', '見本C12', ?, 'expired', 1, 1)`).run(EXP);
+  net.reply.length = 0; net.gas.length = 0; net.gasUrls.length = 0;
+  await send(env, [msg(EXP, '68.5')]);
+  ok('M8-7 ★LINE ID が2行に当たれば（契約終了どうしでも）記録しない・返事しない・GAS へ', rows(env, 'C3').length === 0 && rows(env, 'C12').length === 0 && net.reply.length === 0 && edgeFwd(), JSON.stringify([rows(env, 'C3'), rows(env, 'C12'), net.reply.length]));
 }
 
 // ---------------- M7 機密の目印

@@ -143,6 +143,10 @@ KARTE_TRAINING_EXT_TRAINERS = "A"
 KARTE_TRAINING_EDIT = "on"
 #   allow のときに受け付けるトレーナーの trainer_id（カンマ区切り）。★trainer_id だけ。氏名・メールを書かない
 KARTE_TRAINING_EDIT_TRAINERS = "A"
+#   設計105 KARTE_ZERO_REP … 回数0（挙がらなかったセット・「100×0」）を保存として受けるか（2026-12-15 オーナー要望）
+#     "on"＝受ける（karte_tr_fails へ・自己ベスト・推移・推定1RM・総挙上量には入らない）／それ以外＝今どおり 400（画面は送らずに知らせる）
+#     ★保存済みの回数0のセットは値に関係なく表示する。既定 off・on にするのは単独の PR（Pages の画面を先に出してから）
+KARTE_ZERO_REP = "off"
 
 # ---- 過去メモの【体の注意】を取り込む（設計62 改訂8 §16-1・I99）--------------------
 #   未設定（既定）… k_importDay の health つきは何も書かずに 409 HEALTH_IMPORT_OFF。画面は体の注意を「いまは止めています」で入れない

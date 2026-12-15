@@ -31,6 +31,7 @@
   🔄 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（設計101・2026-12-12 オーナー要望・版 2026-12-12a）：実装・検査・関門②（2周・重0）済み（claude/set-delete-typing・未 push）→ 実機（iPhone・Android・iPad）⬜ ★オーナー → マージ ⬜ ★オーナー
   🔄 トレーナーのメモの読み方を全トレーナー共通に（設計102・2026-12-12 オーナー決定・版 karte 2026-12-12b／AI 2026-12-12a）：規則の表 M1〜M15 の正本 worker/src/lib/memo-rules.js・AI の指示文と parseMemo が同じ表・架空のメモ 13/63→63/63・関門①②（重2→直した）③（重0）済み（claude/memo-rules・未 push）→ push・PR ⬜ → 元のメモ3回分で AI を実機で試す ⬜ ★オーナー → マージ ⬜ ★オーナー
   🔄 読んで確かめた文だけをお客様に（設計103・2026-12-12 オーナー決定・公開前の点検 4 の中）：読み取る・AI の文は「未確認」（✎ に橙の点）・✎ を開くと外れ noteOk:true・未確認は時刻を作らない・直す画面は noteAt で印を戻す・重さを小数第2位まで受ける・関門②（重1 は該当行と検査 C4b で裏取りし却下）・run-all 249 本合格（claude/member-note-confirm・束 claude/bundle-1212 の上・未 push）→ 公開の1行（MEMBER_KARTE_TRAINING=on・MEMBER_SET_NOTE_SINCE=2026-12-13T00:00+09:00）は同じ枝の最後の別コミット → push・PR ⬜ → マージ ⬜ ★オーナー
+  🔄 「100×0」（挙がらなかったセット）をセットとして記録（設計105・2026-12-15 オーナー要望・版 karte 2026-12-15a／Worker 2026-12-15c）：読み取り M16・新しい表 karte_tr_fails（0053・自己ベスト・推移・推定1RM・総挙上量に入らない）・「100kg × 0（挙がらず）」・今日の合計のセットに数える・実装・検査（karte-zero-rep Z1〜Z8・liff-karte-zero-rep LZ1〜LZ7）（claude/zero-rep・未 push）→ オーナーの決定（セットに数えるか・会員に出すか）⬜ ★オーナー → マージ（Pages・Worker）⬜ → KARTE_ZERO_REP="on" の単独 PR ⬜
   🔄 読み取り・AI の結果を記録の画面に「札」で（設計104・2026-12-13 オーナー決定・見本3）＋数字のある種目にも種目のメモ：実装・検査（liff-karte-memo-fuda F1〜F15・karte-exnote-all X1〜X6・run-all 251 本合格）・関門①②③済み（③ 穴なし）（claude/memo-drag・設計103 a1a8558 の上・公開の1行とは別の枝・未 push）→ 実機 ⬜ ★オーナー → 反映（Worker が先・Pages）⬜
   🔄 録音・AI の同意を店頭で口頭で記録（設計98・2026-12-10 オーナー決定）：12/10 実装・検査・関門②③済み（claude/consent-verbal・未 push）→ マージ ⬜ ★オーナー → KARTE_CONSENT_VERBAL="on" の push ⬜
   🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
@@ -226,6 +227,7 @@ PAY を on に戻す                   ⬜ §16-7 の4段（単独 PR → 次の
   └ 作業依頼 {body:'testers'}（CEO）→ claude/line-body-worker-on のマージ（テスター＝オーナーだけ） ✅ 11/29
   └ オーナーが体重を送って速さを見る／?linewh=1 の中央値                               ⬜
   └ 日次点検 line_webhook（見回りの停止・テスター数の不一致）                         ⬜ 後続
+  会員登録済みの全員へ（休会・契約終了・空も記録／退会・統合済みだけ断る・オーナー決定 12/15） 🔄 12/15 claude/body-any-member（Worker 2026-12-15c・GAS の反映は要らない）→ オーナーのマージ ⬜
   戻し方：LINE Developers の Webhook URL を GAS の URL（GAS_WEBHOOK_URL の値）へ戻す（1分・GAS は何も変えていない）
 ```
 

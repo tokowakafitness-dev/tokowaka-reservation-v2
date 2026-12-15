@@ -123,8 +123,10 @@ one('P19', 'ベンチプレス40×10', 'ベンチプレス:40×10');
 one('P21', 'スクワット\n130×10', 'スクワット:130×10');
 { const r = one('P22', 'スクワット\n12.5×10', 'スクワット:12.5×10'); ok('P22 w は "12.5"', r.items[0]?.sets[0]?.w === '12.5'); }
 {
-  const r = run('スクワット\n50×0 50×101 501×10');
-  ok('P23 50×0・50×101・501×10：3つとも決定待ち（items に入らない）', r.items[0]?.sets.length === 0 && /^(line|tail)$/.test(kinds(r)) && kept(r, '50×0') && kept(r, '50×101') && kept(r, '501×10'), show(r));
+  const r = run('スクワット\n50×101 501×10');
+  ok('P23 50×101・501×10：2つとも決定待ち（items に入らない）', r.items[0]?.sets.length === 0 && /^(line|tail)$/.test(kinds(r)) && kept(r, '50×101') && kept(r, '501×10'), show(r));
+  const z = run('スクワット\n50×0');
+  ok('P23b 設計105：50×0 は回数0（挙がらず）のセット', z.items[0]?.sets.length === 1 && z.items[0].sets[0].r === '0' && z.items[0].sets[0].w === '50', show(z));
 }
 {
   const r = run('スクワット\n50×10×3');

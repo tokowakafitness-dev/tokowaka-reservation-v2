@@ -19,9 +19,10 @@ import { CUSTOMER_ID_RE } from '../lib/write-covers.js';
 import * as LB from '../lib/line-body.js';
 import { readTargetWeight } from '../lib/member-karte.js';
 import { lineMac } from '../lib/line-mac.js';
+import { lineBodyStatusOk } from '../lib/line-body-status.js';
 import { runReassignCron } from './body-reassign.js';
 
-export const LINE_WH_BUILD = '2026-12-02b 体脂肪率のカード・問いの間の数字を体重にしない（askfat で待ち f・体重の記録の後は待ち a）／2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
+export const LINE_WH_BUILD = '2026-12-15c 体重を会員登録済みの全員へ（退会・統合済みだけ断る）／2026-12-02b 体脂肪率のカード・問いの間の数字を体重にしない（askfat で待ち f・体重の記録の後は待ち a）／2026-12-01a 設計72 段C 会員全員（LINE_BODY_WORKER_SCOPE=members・書く瞬間の見張り・待ちの規則・edge=members・処理落ちの知らせ・統合の付け替え）／2026-11-29b 段A オーナーだけ';
 
 const MAX_BYTES = 1024 * 1024;
 const LINE_API = 'https://api.line.me/v2/bot/message';
@@ -59,7 +60,7 @@ function warn(word) { try { console.warn('line_wh ' + word); } catch (_) {} }
 function err(word) { try { console.error('line_wh ' + word); } catch (_) {} }
 
 export function bodyWorkerOn(env) { return String((env && env.LINE_BODY_WORKER) || '') === 'on'; }
-//   設計72 段C：会員全員（customers の LINE ID が1行に当たり contract_status が 'active'）。★厳密に "members" のときだけ。それ以外は段A（オーナーだけ）
+//   設計72 段C：会員全員（customers の LINE ID が1行に当たり contract_status が「退会」「統合済み」でない・2026-12-15）。★厳密に "members" のときだけ。それ以外は段A（オーナーだけ）
 export function scopeMembers(env) { return String((env && env.LINE_BODY_WORKER_SCOPE) || '') === 'members'; }
 function hasToken(env) { return !!(env && env.LINE_CHANNEL_ACCESS_TOKEN); }
 //   ★Worker が処理してよい1人（オーナー）：SHA-256(ONLY_SALT + customer_id) の小文字16進64桁。形が違えば ''（＝誰も処理しない）
@@ -239,7 +240,7 @@ function needsResolve(ev) {
   return false;
 }
 
-//   段C：会員全員の解決（§23-1）。LINE ID がちょうど1行に当たり、contract_status が 'active'（ONLY のオーナーは問わない）
+//   段C：会員全員の解決（§23-1）。LINE ID がちょうど1行に当たり、contract_status が「退会」「統合済み」でない（2026-12-15 オーナー決定・ONLY のオーナーは問わない）
 async function resolveMembers(env, events, now, only) {
   const map = new Map();
   if (!only) return map;
@@ -255,7 +256,7 @@ async function resolveMembers(env, events, now, only) {
   for (const x of rows) {
     if (n.get(x.u) !== 1 || !CUSTOMER_ID_RE.test(String(x.cid))) continue;
     const owner = (await cidHash(x.cid)) === only;
-    if (String(x.cs || '') !== 'active' && !owner) continue;
+    if (!lineBodyStatusOk(x.cs) && !owner) continue;
     map.set(x.u, { cid: String(x.cid), aw: x.aw || null, owner });
   }
   return map;
@@ -775,7 +776,7 @@ export async function runLineCron(env, nowArg) {
 }
 
 //   処理落ちの知らせ：ev:<event_id> が残り、受付が lost のもの。条件つきで取ってから push・送れたら消す
-//   ★送る直前に、その customer_id のいまの LINE ID の印が受けたときの印と同じか確かめる（違えば送らない・§29）
+//   ★送る直前に、その customer_id のいまの LINE ID の印が受けたときの印と同じか確かめる（違えば送らない・§29）。退会・統合済みになっていても送らない
 async function notifyLost(env, now, st) {
   if (!hasToken(env)) return;
   const rows = rowsOf(await env.DB.prepare(`SELECT b.k AS k, b.v AS v FROM line_body_state b JOIN line_wh_seen s ON s.event_id = substr(b.k, 4)
@@ -789,9 +790,11 @@ async function notifyLost(env, now, st) {
     const nv = JSON.stringify({ ...v, s: 'sending', t: token, ts: now });
     const got = changesOf(await env.DB.prepare(`UPDATE line_body_state SET v = ? WHERE k = ? AND v = ?`).bind(nv, row.k, String(row.v)).run()) === 1;
     if (!got) continue;
-    const cust = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u FROM customers WHERE customer_id = ?`).bind(String(v.c || '')).first();
+    const cust = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u, contract_status AS cs FROM customers WHERE customer_id = ?`).bind(String(v.c || '')).first();
     const to = cust ? String(cust.u || '') : '';
-    if (!to || !v.u || (await lineMac(env, to)) !== String(v.u)) {
+    //   ★その間に退会・統合済みになった会員へは送らない（受け付けない会員と同じ判定・2026-12-15 関門② Codex。ONLY のオーナーは問わない）
+    const refused = !!cust && !lineBodyStatusOk(cust.cs) && (await cidHash(String(v.c || ''))) !== onlyHash(env);
+    if (!to || !v.u || refused || (await lineMac(env, to)) !== String(v.u)) {
       await env.DB.prepare(`DELETE FROM line_body_state WHERE k = ? AND v = ?`).bind(row.k, nv).run();
       st.add('lost_notify_skip');
       continue;
