@@ -13000,7 +13000,9 @@ var LB_TRIAL = {
   TICKET_HEAD: ['ticket_id', 'kind', 'token_hash', 'created_by', 'trainer_id', 'start_at', 'end_at', 'expires_at', 'hold_b1_id', 'hold_tr_id',
     'status', 'used_line_hash', 'used_at', 'closed_at', 'notified_at', 'trial_id', 'repair_at', 'alerted_at', 'created_at'],
   NOTICE_HEAD: ['notice_key', 'trial_id', 'kind', 'target_day', 'trainer_id', 'status', 'attempts', 'created_at', 'sending_at', 'sent_at', 'last_code',
-    'resend_at', 'resend_by', 'resend_key', 'closed_by', 'closed_at'],
+    'resend_at', 'resend_by', 'resend_key', 'closed_by', 'closed_at', 'alerted_at'],
+  //   ★後から足した列（末尾だけ）。alerted_at＝担当宛ての確定の知らせが dead／stuck になってオーナーへ知らせた時刻（1行に1回・I-TRI23）
+  NOTICE_LATE: ['alerted_at'],
   BASIS: { coupon: 1, amount_only: 1, none: 1 },
   KINDS: { '体験': 1, 'カウンセリング': 1 },
   //   見送りの理由（決定0253）。鍵は変えない・表示名と並びだけ変えられる。鍵を消すときも古い行の表示のため残す
@@ -13031,6 +13033,7 @@ var LB_TRIAL_TEXT = {
   expired: '【招待の期限が切れました】\n{when} の仮押さえを外しました。',
   resultNudge: '【体験の結果を入れてください】\n{list}\n{link}',
   recheckNudge: '【検討中の方の確かめ直し】\n{list}\n{link}',
+  confirmStaffFail: '【招待の確定の知らせが担当に{state}】\n日時：{when}\n宛先：{to}\n担当へ直接お伝えください。',
   repairAlert: '【招待の予定の直しが必要です】\n券 …{tail}：{what}\nカレンダーを確かめてください。',
   overlapAlert: '【招待の体験の枠が重なっている恐れ】\n券 …{tail}：置き直す時間に別の予定があります。どちらかを動かしてください。'
 };
@@ -13170,7 +13173,7 @@ function _lbTrialFind(t, col, val) {
 }
 function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD, LB_TRIAL.LOG_LATE.length); }
 function _lbTrialTicketT() { return _lbTrialTable(LB_TRIAL.TICKET_SHEET, LB_TRIAL.TICKET_HEAD); }
-function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD); }
+function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD, LB_TRIAL.NOTICE_LATE.length); }
 
 // ------------------------------------------------------------ 数の記録（LB_TRIAL_SWEEP・数と時刻だけ）
 function _lbTrialStat(section, o) {
@@ -13495,7 +13498,7 @@ function _lbTrialConfirmVerdict(pr) {
 function _lbTrialConfirmDeliver(picked, t0) {
   var order = { c_cust: 0, c_staff: 1, c_group: 2 };
   picked = picked.slice().sort(function (a, b) { return order[a.kind] - order[b.kind]; });
-  var res = { results: {}, ng: [] };
+  var res = { results: {}, ng: [], meta: {} };
   for (var i = 0; i < picked.length; i++) {
     var p = picked[i], f = p.info, pr;
     if (t0 && _lbTrialNow() - t0 > LB_TRIAL.NOTICE_BUDGET_MS) { res.results[p.key] = 'unsent'; continue; }
@@ -13517,12 +13520,13 @@ function _lbTrialConfirmDeliver(picked, t0) {
       }
     } catch (e) { pr = { ok: false, code: 'EXCEPTION', uncertain: true }; }
     res.results[p.key] = pr.code === 'NO_TO' ? 'skip:no_to' : _lbTrialConfirmVerdict(pr);
+    res.meta[p.key] = { kind: p.kind, rid: p.rid, at: f.start_at };
   }
   return res;
 }
 /** ロックの中で結果を書く（sending の行だけ）。失敗は3回で dead（I-TRI20 と同じ）。印を書けなければ sending のまま＝stuck */
 function _lbTrialConfirmFinish(res) {
-  var r;
+  var r, owner = [];
   try {
     r = _lbTrialWithLock(function () {
       var nt = _lbTrialNoticeT(), now = _lbTrialNow();
@@ -13536,6 +13540,8 @@ function _lbTrialConfirmFinish(res) {
         else if (/^stuck:/.test(v)) { n.status = 'stuck'; n.last_code = code; }
         else if (/^dead:/.test(v)) { n.attempts = Number(n.attempts || 0) + 1; n.status = 'dead'; n.last_code = code; }
         else { n.attempts = Number(n.attempts || 0) + 1; n.last_code = code; n.status = n.attempts >= LB_TRIAL.FAIL_MAX ? 'dead' : 'failed'; }
+        var m = res.meta[key];
+        _lbTrialConfirmStaffAlert(n, m ? m.at : null, now, owner);
         _lbTrialSave(nt, n);
       }
       if (res.ng.length) { var lt = _lbTrialLogT(); for (var i = 0; i < res.ng.length; i++) { var row = _lbTrialFind(lt, 'trial_id', res.ng[i]); if (row && !row.line_ng) { row.line_ng = 'line_ng'; _lbTrialSave(lt, row); } } }
@@ -13544,12 +13550,29 @@ function _lbTrialConfirmFinish(res) {
   } catch (e) { r = { busy: true }; }
   for (var k = 0; k < res.ng.length; k++) _lbTrialStatAdd('notify', 'lineNg');
   if (r.busy) _lbTrialStatAdd('confirm', 'markLockMiss');
+  _lbTrialConfirmOwnerSend(owner);
+}
+/** 担当宛て（c_staff）が dead／stuck になったら、印（alerted_at）を書いてオーナーへの知らせを1件積む。印が在れば積まない（同じ行で2回知らせない）。ロックの中で呼び、行の保存は呼び手 */
+function _lbTrialConfirmStaffAlert(n, startAt, now, owner) {
+  if (String(n.kind) !== 'c_staff' || n.alerted_at) return;
+  var st = String(n.status);
+  if (st !== 'dead' && st !== 'stuck') return;
+  n.alerted_at = now;
+  owner.push({ state: st === 'dead' ? '届きませんでした' : '届いたか分かりません', at: startAt, to: String(n.trainer_id) });
+}
+/** ロックの外でオーナーへ（既存の _lbTrialOwnerPush＝届かなければ通知の待ち行列へ） */
+function _lbTrialConfirmOwnerSend(owner) {
+  for (var i = 0; i < owner.length; i++) {
+    var o = owner[i];
+    _lbTrialOwnerPush(_lbTrialFill(LB_TRIAL_TEXT.confirmStaffFail, { state: o.state, when: o.at ? _lbTrialWhenRange(Number(o.at)) : '不明', to: _lbTrialTrainerName(o.to) || o.to }));
+    _lbTrialStatAdd('confirm', 'staffAlert');
+  }
 }
 /** 確定の知らせの送り直し（lbTrialSweepTick の末尾・スイッチが off でも動く）。結果の知らせ（lbTrialNoticeStage）と同じ規則：
  *   sending のまま10分で stuck（送り直さない）・failed は3回で dead・pending（手の送り直し <元>|resend）を送る。
  *   確定済みで知らせの作業を置けなかった券（notified_at が空・確定から30分以内）はここで置く。体験の開始を過ぎた・取り消した分は送らない（skipped） */
 function lbTrialConfirmRetry(t0) {
-  var picked = [];
+  var picked = [], owner = [];
   var r;
   try {
     r = _lbTrialWithLock(function () {
@@ -13561,7 +13584,15 @@ function lbTrialConfirmRetry(t0) {
       }
       if (!nt.sh) return { add: 0 };
       var lt = _lbTrialLogT();
-      for (var s0 = 0; s0 < nt.rows.length; s0++) { var x0 = nt.rows[s0]; if (/^c_/.test(String(x0.kind)) && String(x0.status) === 'sending' && now - Number(x0.sending_at || 0) > LB_TRIAL.STUCK_MS) { x0.status = 'stuck'; _lbTrialSave(nt, x0); } }
+      for (var s0 = 0; s0 < nt.rows.length; s0++) {
+        var x0 = nt.rows[s0];
+        if (/^c_/.test(String(x0.kind)) && String(x0.status) === 'sending' && now - Number(x0.sending_at || 0) > LB_TRIAL.STUCK_MS) {
+          x0.status = 'stuck';
+          var lr0 = _lbTrialFind(lt, 'trial_id', x0.trial_id);
+          _lbTrialConfirmStaffAlert(x0, lr0 ? lr0.start_at : null, now, owner);
+          _lbTrialSave(nt, x0);
+        }
+      }
       var q = nt.rows.filter(function (x) { return /^c_/.test(String(x.kind)) && (String(x.status) === 'pending' || (String(x.status) === 'failed' && Number(x.attempts) < LB_TRIAL.FAIL_MAX)); })
         .sort(function (a, b) { return Number(a.created_at) - Number(b.created_at); }).slice(0, LB_TRIAL.NOTICE_MAX);
       for (var k = 0; k < q.length; k++) {
@@ -13575,6 +13606,7 @@ function lbTrialConfirmRetry(t0) {
     });
   } catch (e) { _lbTrialStatAdd('confirm', 'readFail'); return 'read_fail'; }
   if (r.busy) { _lbTrialStatAdd('confirm', 'lockMiss'); return 'lock_miss'; }
+  _lbTrialConfirmOwnerSend(owner);
   if (r.value && r.value.add) _lbTrialStatAdd('confirm', 'recovered', r.value.add);
   if (picked.length) _lbTrialConfirmFinish(_lbTrialConfirmDeliver(picked, t0 || _lbTrialNow()));
   return 'done';

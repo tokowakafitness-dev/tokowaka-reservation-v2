@@ -123,6 +123,68 @@ console.log('=== 送れなかった（failed→3回で dead・400番台は dead�
   ok('F12 取り消した体験の failed は送らず skipped（not_target）', byKind(w, 'c_cust')[0].status === 'skipped' && byKind(w, 'c_cust')[0].last_code === 'not_target' && cnt(w, USER) === before);
 }
 
+console.log('=== ★送る部品（UrlFetchApp.fetch）が例外を投げた：宛先ごとに stuck・2通目なし・日次点検・担当ならオーナーへ1回（関門②） ===');
+const OWNER = 'U00000000000000000000000000000own';
+const daily = (w) => w.ctx.lbTrialDailyCheck(w.now, (k) => (w.props.has(k) ? w.props.get(k) : null), null, { tickets: w.tickets(), notices: w.notices(), log: w.log() });
+for (const [label, to, kind] of [['本人', USER, 'c_cust'], ['担当', LINE_OF.A, 'c_staff'], ['グループ', GROUP, 'c_group']]) {
+  const w = world();
+  const { inv } = makeInvite(w);
+  w.pushCode = (t) => { if (t === to) throw new Error('fetch threw'); return 200; };
+  const c = w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  w.pushCode = () => 200;
+  ok('X1 ' + label + '：fetch の例外でも確定は成功・その宛先は stuck・他は sent', c.success === true && byKind(w, kind)[0].status === 'stuck' && conf(w).filter((n) => n.kind !== kind).every((n) => n.status === 'sent'), JSON.stringify(conf(w).map((n) => [n.kind, n.status])));
+  sweep(w); w.now += 11 * MIN; sweep(w); sweep(w);
+  ok('X2 ' + label + '：★見回りを重ねても2通目を出さない', cnt(w, to) === 1, String(cnt(w, to)));
+  const it = daily(w).find((x) => x.key === 'trial_confirm_stuck');
+  ok('X3 ' + label + '：日次点検 trial_confirm_stuck に1件', it && it.count === 1);
+  const own = w.fetches.filter((f) => f.to === OWNER);
+  if (kind === 'c_staff') ok('X4 担当：★その時点でオーナーへ1回だけ（届いたか分からない・宛先の名前・お客様の名前は出さない）', own.length === 1 && /担当に届いたか分かりません/.test(own[0].text) && /テスト 一郎/.test(own[0].text) && !/甲野|太郎/.test(own[0].text) && !!byKind(w, 'c_staff')[0].alerted_at, JSON.stringify(own.map((f) => f.text)));
+  else ok('X4 ' + label + '：オーナーへは知らせない（担当宛てだけ）', own.length === 0);
+}
+{
+  const w = world();
+  const { inv } = makeInvite(w);
+  w.pushCode = (t) => (t === LINE_OF.A ? 403 : 200);
+  w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  w.pushCode = () => 200;
+  sweep(w); w.now += 11 * MIN; sweep(w);
+  const own = w.fetches.filter((f) => f.to === OWNER);
+  ok('X5 担当が 403＝dead：オーナーへ1回だけ（届きませんでした）・見回りで増えない', byKind(w, 'c_staff')[0].status === 'dead' && own.length === 1 && /担当に届きませんでした/.test(own[0].text) && cnt(w, LINE_OF.A) === 1, JSON.stringify(own.map((f) => f.text)));
+}
+{
+  const w = world();
+  const { inv } = makeInvite(w);
+  w.pushCode = (t) => (t === LINE_OF.A ? 500 : 200);
+  w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  const own1 = w.fetches.filter((f) => f.to === OWNER).length;
+  sweep(w); sweep(w); sweep(w); sweep(w);
+  const own = w.fetches.filter((f) => f.to === OWNER);
+  ok('X6 担当が 500 を3回＝dead になった時点でオーナーへ1回（failed の間は知らせない）', own1 === 0 && byKind(w, 'c_staff')[0].status === 'dead' && cnt(w, LINE_OF.A) === 3 && own.length === 1, own1 + ' ' + own.length);
+}
+{
+  //   結果を書く保存が本当に失敗した（シートへの書き込みが例外）
+  const w = world();
+  const { inv } = makeInvite(w);
+  w.pushCode = (t) => { if (t === GROUP) w.fail.sheetWrite = true; return 200; };
+  const c = w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  w.fail.sheetWrite = false; w.pushCode = () => 200;
+  ok('X7 ★結果の保存が失敗：確定は成功・3行とも sending のまま', c.success === true && conf(w).length === 3 && conf(w).every((n) => n.status === 'sending'), JSON.stringify(conf(w).map((n) => n.status)));
+  sweep(w);
+  ok('X8 10分前の見回りは送らない', cnt(w, USER) === 1 && cnt(w, LINE_OF.A) === 1 && cnt(w, GROUP) === 1);
+  w.now += 11 * MIN; sweep(w); sweep(w);
+  const own = w.fetches.filter((f) => f.to === OWNER);
+  ok('X9 ★10分後に stuck・2通目なし・担当の行だけオーナーへ1回・日次点検3件', conf(w).every((n) => n.status === 'stuck') && cnt(w, USER) === 1 && cnt(w, LINE_OF.A) === 1 && cnt(w, GROUP) === 1 && own.length === 1 && (daily(w).find((x) => x.key === 'trial_confirm_stuck') || {}).count === 3, JSON.stringify({ st: conf(w).map((n) => n.status), own: own.length }));
+}
+{
+  //   見出しに alerted_at の列が無い今の本番のシート（16列）でも読める・最初に書くときに見出しを足す
+  const w = world();
+  const sh = w.ss.insertSheet('trial_notices');
+  sh.data.push(w.ctx.LB_TRIAL.NOTICE_HEAD.slice(0, -1));
+  const { inv } = makeInvite(w);
+  w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+  ok('X10 16列の見出しのシートでも送れる・見出しに alerted_at が足される', conf(w).length === 3 && conf(w).every((n) => n.status === 'sent') && sh.data[0][16] === 'alerted_at', JSON.stringify(sh.data[0]));
+}
+
 console.log('=== 確定の後に知らせの作業を置けなかった→見回りが置いて1回だけ送る ===');
 {
   const w = world();
