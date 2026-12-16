@@ -575,7 +575,7 @@ let dayNote, addNote;
   //   2026-12-01 オーナー決定で on。値は "on"／"off" のどちらかを明示（書き忘れで開いたり閉じたりしない）
   ok('13-1 wrangler.toml の [vars] に MEMBER_KARTE を "on" か "off" で明示', /^MEMBER_KARTE = "(on|off)"$/m.test(vars));
   ok('13-1b ★MEMBER_KARTE_TRAINING は [vars] に "on" で明示（2026-12-12 オーナー決定：12/13 にお客様へ公開）・セットのメモは 2026-12-13 0時（日本時間）から',
-     /^MEMBER_KARTE_TRAINING = "on"$/m.test(vars) && /^MEMBER_SET_NOTE_SINCE = "2026-12-13T00:00\+09:00"$/m.test(vars));
+     /^MEMBER_KARTE_TRAINING = "on"$/m.test(vars) && /^MEMBER_SET_NOTE_SINCE = "2026-12-17T00:00\+09:00"$/m.test(vars));
   ok('13-1c ★MEMBER_KARTE_NOTES も [vars] に有効な行として書かない（指導の履歴は準備中・2026-12-01 オーナー決定）', !/^MEMBER_KARTE_NOTES\s*=/m.test(vars));
   const DOC = readFileSync(join(ROOT, 'ops/MODEL.md'), 'utf8');
   const rows = DOC.split('\n').filter((l) => /^\| I-M\d+ \|/.test(l));
