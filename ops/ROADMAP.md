@@ -4,6 +4,7 @@
 > オーナーから「いまどこ？」と聞かれたら、まずこれを見せる。
 > 最終更新：2026-12-10（設計98 口頭の同意の実装・claude/consent-verbal・未 push）
 
+> 2026-12-15：公式LINEの友だちでない会員は登録・予約を終えられないように（設計108・claude/friend-gate・画面＋GAS・どちらも既定 off）🔄 関門②待ち → 反映（Pages＋GAS 1回）→ Developers の設定（リンク・Aggressive）★オーナー → ?fg=1 で実機 → lbFriendGateSetLog で数える → 関門③ → FRIEND_GATE_ON=true＋lbFriendGateSetOn
 > 2026-12-15：未登録客の予約枠の日時を担当の週の空き枠の表から（設計107・claude/admin-hold-week-grid・画面だけ・GAS 反映なし）🔄 関門②待ち
 
 ## ■ 全体像（2026-11-24・まずここを見る）

@@ -184,6 +184,9 @@ function doPost(e) {
     //   `edgeAfterWrite` を通らないため予約してもD1に伝わらなかった。
     //   case ごとに return せず、1つの出口にまとめる。
     var _res;
+    //   設計108：友だちの関門（旧経路にも置く・止めるときだけ答えがある）
+    var _fgP = (typeof _lbFriendGate === 'function') ? _lbFriendGate('line_' + action, lineUserId) : null;
+    if (_fgP) return _lbJson(_fgP);
     switch (action) {
       case 'verifyMembership':   _res = verifyMembership(lineUserId, body.code); break;
       case 'getMemberStatus':    _res = getMemberStatus(lineUserId); break;
@@ -226,6 +229,9 @@ function liffApi(payloadJson) {
     if (!auth.ok) return JSON.stringify({ success: false, code: 'UNAUTHORIZED' });
     var lineUserId = auth.lineUserId;
     var res;
+    //   設計108：友だちの関門（旧経路にも置く）
+    var _fgL = (typeof _lbFriendGate === 'function') ? _lbFriendGate('line_' + action, lineUserId) : null;
+    if (_fgL) return JSON.stringify(_fgL);
     switch (action) {
       case 'getMemberStatus':    res = getMemberStatus(lineUserId); break;
       case 'verifyMembership':   res = verifyMembership(lineUserId, body.code); break;
@@ -325,7 +331,7 @@ var LB_WP = {
   //   ★設計82 の付け替え（line_reassignTrainer）は入れない（EDGE_SLOTS_ONLY_LAG と同じ9つ＝write-perf ⑤-9）。所要 ms は booking_metrics の REASSIGN_* に残す
 };
 //   予約・取消・変更が返すコード（このファイルの return 文から集めた）。ここに無いものは OTHER
-var LB_WP_CODES = { UNAUTHORIZED: 1, UNKNOWN_ACTION: 1, BAD_REQUEST: 1, NOT_VERIFIED: 1, NO_SHEET: 1, NOT_FOUND: 1, BAD_EXPECTATION: 1,
+var LB_WP_CODES = { NOT_FRIEND: 1, UNAUTHORIZED: 1, UNKNOWN_ACTION: 1, BAD_REQUEST: 1, NOT_VERIFIED: 1, NO_SHEET: 1, NOT_FOUND: 1, BAD_EXPECTATION: 1,
   AMBIGUOUS_RESERVATION_ID: 1, FORBIDDEN: 1, ALREADY: 1, SERVER_ERROR: 1, PAST: 1, OUTCOME_CHANGED: 1, NO_TRANSFER_CHANGE: 1, SAME_DAY: 1,
   CONTRACT_INACTIVE: 1, SLOT_TAKEN: 1, SLOT_CHECK_UNAVAILABLE: 1, TOO_SOON: 1, NO_REMAINING: 1, REVIEW_REQUIRED: 1, INVALID_ATTENDEE_COUNT: 1,
   BALANCE_NOT_APPROVED: 1, BOOKING_FROZEN: 1, NOT_LIVE: 1, RESERVATION_SOURCE_UNAVAILABLE: 1, NOT_OPEN_YET: 1, BUSY: 1,
@@ -688,6 +694,9 @@ function writePerfText() {
 }
 
 function _lbDispatch(params, action, lineUserId, auth) {
+  //   設計108：友だちの関門。会員本人の登録・新しい予約だけ（LB_FRIEND_OPS）。止めるときだけ答えがある（ロックの前・書く前）
+  var _fg = (typeof _lbFriendGate === 'function') ? _lbFriendGate(action, lineUserId) : null;
+  if (_fg) return _fg;
   switch (action) {
     // ★まとめ取得。起動時の複数回を1回にする（LbBatch.js）。
     //   中身は下の個別の case と同じ関数を呼ぶ。答えの形も変えていない。
@@ -2540,7 +2549,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -14401,3 +14410,92 @@ function _lbLightLenOfFn(cust) {
   };
 }
 // ==== 設計92 ライトコース（GAS の入口） 終わり ====
+
+// ============================================================
+// ▼設計108 友だちの関門（2026-12-15）★新しいファイルにしない（反映の許可一覧＝.github/workflows の gas-deploy に無いと反映が止まる）
+//   会員本人の登録・新しい予約の前に、顧客向けの公式LINE（Messaging API）の友だちかを確かめる。
+//   ★友だちでないと確定したとき（profile が 404）だけ止める。確かめられないときは通して数える（MODEL §0 の例外 E-FRIEND1）
+//   ★スイッチ LB_FRIEND_GATE：厳密に 'log'＝数えるだけ／厳密に 'on'＝止める／それ以外＝何もしない（LINE へ問い合わせない）
+//   ★LINE のユーザーID は検証済みの ID トークンからのものだけ。数・ログ・応答に書かない
+// ============================================================
+var LB_FRIEND_OPS = {
+  line_selfRegister: 1, line_verifyMembership: 1, line_makeReservationLine: 1,
+  line_makeRecurringReservation: 1, line_makeBatchReservation: 1, line_makeTransferReservation: 1
+};
+var LB_FRIEND = { PROP: 'LB_FRIEND_GATE', STAT: 'LB_FRIEND_STAT', CACHE_SEC: 3600, DAYS: 7,
+  MESSAGE: '公式LINEの友だち追加（ブロック中の方はブロック解除）をしてから、もう一度お試しください。' };
+
+function _lbFriendMode() {
+  var v = '';
+  try { v = String(PropertiesService.getScriptProperties().getProperty(LB_FRIEND.PROP) || ''); } catch (e) { return 'off'; }
+  return (v === 'on' || v === 'log') ? v : 'off';
+}
+
+// 'friend' | 'not_friend' | 'unknown'
+function _lbFriendState(lineUserId) {
+  var uid = String(lineUserId || '');
+  if (!/^U[0-9a-f]{32}$/.test(uid)) return 'unknown';
+  var token = '';
+  try { token = PropertiesService.getScriptProperties().getProperty('LINE_MESSAGING_TOKEN') || ''; } catch (e) { return 'unknown'; }
+  if (!token) return 'unknown';
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); if (cache.get('lbfg:' + uid) === '1') return 'friend'; } catch (e) { cache = null; }
+  var code = 0;
+  try {
+    var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/' + uid, {
+      method: 'get', headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    code = Number(res.getResponseCode());
+  } catch (e) { return 'unknown'; }
+  if (code === 200) {
+    //   ★友だちである答えだけ控える（友だちでない答えは控えない＝追加した直後に通る）
+    try { if (cache) cache.put('lbfg:' + uid, '1', LB_FRIEND.CACHE_SEC); } catch (e) {}
+    return 'friend';
+  }
+  if (code === 404) return 'not_friend';
+  return 'unknown';
+}
+
+// 数（JST の日ごと・直近7日・ID は持たない）。ロックを取らない＝同時の回が落ちることがある（下限）。失敗しても結果を変えない
+function _lbFriendTally(st, blocked) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var all = {};
+    try { all = JSON.parse(props.getProperty(LB_FRIEND.STAT) || '{}') || {}; } catch (e) { all = {}; }
+    var day = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    var d = all[day] || { friend: 0, not_friend: 0, unknown: 0, blocked: 0 };
+    if (st === 'friend' || st === 'not_friend' || st === 'unknown') d[st] = (Number(d[st]) || 0) + 1;
+    if (blocked) d.blocked = (Number(d.blocked) || 0) + 1;
+    all[day] = d;
+    var keys = Object.keys(all).sort();
+    while (keys.length > LB_FRIEND.DAYS) delete all[keys.shift()];
+    props.setProperty(LB_FRIEND.STAT, JSON.stringify(all));
+  } catch (e) {}
+}
+
+// 対象の操作で、止めるときだけ答えを返す。それ以外は null（今までどおり進む）
+function _lbFriendGate(action, lineUserId) {
+  try {
+    if (!LB_FRIEND_OPS[String(action || '')]) return null;
+    var mode = _lbFriendMode();
+    if (mode === 'off') return null;
+    var st = _lbFriendState(lineUserId);
+    var block = (mode === 'on' && st === 'not_friend');
+    _lbFriendTally(st, block);
+    if (!block) return null;
+    return { success: false, code: 'NOT_FRIEND', message: LB_FRIEND.MESSAGE };
+  } catch (e) {
+    return null;   // 関門の中の例外で登録・予約を止めない（E-FRIEND1）
+  }
+}
+
+// ── エディタから押す（引数なし） ──
+function lbFriendGateSetLog() { PropertiesService.getScriptProperties().setProperty(LB_FRIEND.PROP, 'log'); return 'LB_FRIEND_GATE=log（数えるだけ）'; }
+function lbFriendGateSetOn()  { PropertiesService.getScriptProperties().setProperty(LB_FRIEND.PROP, 'on');  return 'LB_FRIEND_GATE=on（友だちでない登録・予約を止める）'; }
+function lbFriendGateSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_FRIEND.PROP);      return 'LB_FRIEND_GATE を外した（何もしない）'; }
+function lbFriendGateReport() {
+  var p = PropertiesService.getScriptProperties();
+  var out = 'LB_FRIEND_GATE=' + _lbFriendMode() + '\n' + (p.getProperty(LB_FRIEND.STAT) || '{}');
+  Logger.log(out);
+  return out;
+}
+// ▲設計108 友だちの関門ここまで
