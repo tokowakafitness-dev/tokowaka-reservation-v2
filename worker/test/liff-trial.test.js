@@ -46,7 +46,11 @@ console.log('=== 招待の1画面（お客様） ===');
   w.TrialUI.openInvite(INV); await settle();
   ok('F1 日時・担当・入力欄・ボタン', /12\/9（水）14:00〜15:00/.test(doc.body.textContent) && doc.getElementById('triLast') && doc.getElementById('triFirst') && doc.getElementById('triPhone') && doc.querySelector('[data-tri="confirm"]'));
   ok('F2 友だちでなければ友だち追加を出す', /友だち追加/.test(doc.querySelector('[data-tri="friend"]').textContent));
-  ok('F3 料金を書かない', !/円|無料|料金/.test(doc.body.textContent));
+  ok('F3 金額を書かない', !/円|無料|[0-9０-９]+\s*(円|yen)/.test(doc.body.textContent));
+  // 2026-12-16 オーナー決定：［この日時で予約する］の近くに料金は担当へ確認の1行（金額は書かない）
+  const fee = doc.querySelector('[data-tri="fee"]');
+  ok('FE1 ★料金は担当へ確認の1行が在る（文はオーナー決定のとおり）', fee && fee.textContent === '体験の料金は、担当トレーナーにご確認ください。', fee && fee.textContent);
+  ok('FE2 ★その1行は［この日時で予約する］の近く（プライバシーの1行の直前＝ボタンの2つ上）', fee && fee.nextElementSibling === doc.querySelector('[data-tri="privacy"]') && fee.nextElementSibling.nextElementSibling === doc.querySelector('[data-tri="confirm"]'));
   // 決定0258/0259：確定のボタンのすぐ上に1行とリンク（同意のチェックは付けない）
   const pp = doc.querySelector('[data-tri="privacy"]');
   ok('PP1 ★プライバシーポリシーの1行が［この日時で予約する］のすぐ上にある', pp && pp.nextElementSibling === doc.querySelector('[data-tri="confirm"]'), pp ? String(pp.nextElementSibling && pp.nextElementSibling.outerHTML).slice(0, 80) : '1行が無い');
@@ -250,6 +254,31 @@ console.log('=== 結果の入力（最大3タップ） ===');
   const oldGas = (p) => { const reason = String(p.reason || ''); if (p.outcome === 'declined' && !OLD_KEYS.includes(reason)) return { success: false, code: 'BAD_REQUEST' }; return { success: true, saved: reason }; };
   ok('RM8 ★古い GAS でも見送りを断られず、選んだうちの1つ目が保存される', oldGas(saves[0]).success === true && oldGas(saves[0]).saved === 'price', JSON.stringify(saves[0]));
   ok('RM7 上限を超えたと断られたら字数を案内し、［保存］をまた押せる', alerts.length === 1 && /100字まで/.test(alerts[0]) && card.querySelector('[data-tri="reason-save"]').disabled === false, JSON.stringify(alerts));
+}
+
+console.log('=== 招待の一覧の［取り消す］：確定済みだけ押す前に確かめる（2026-12-16 オーナー決定） ===');
+async function inviteList(answer) {
+  const asks = [];
+  const { w, doc, calls } = win({ reply: (p) => (p.action === 'line_trialInviteList' ? { success: true, invites: [
+    { ticketId: 'T-open', status: 'open', startLabel: '12/17（木）10:00〜11:30', expiresLabel: '12/16（水）17:00', trainerName: 'テスト 一郎' },
+    { ticketId: 'T-used', status: 'used', startLabel: '12/16（水）16:45〜18:15', name: '甲野 太郎', trainerName: 'テスト 一郎' }] } : (p.action === 'line_trialInviteRevoke' ? { success: true, status: 'cancelled' } : {})) });
+  w.confirm = (m) => { asks.push(m); return answer; };
+  w.TrialUI.openInviteList(); await settle();
+  const del = (id) => [...doc.querySelector('[data-tri-ticket="' + id + '"]').querySelectorAll('button')].find((b) => b.textContent === '取り消す');
+  return { w, doc, calls, asks, del };
+}
+{
+  const { doc, calls, asks, del } = await inviteList(false);
+  del('T-used').click(); await settle();
+  ok('RV1 ★確定済みは押す前に確かめる（名前・開始の日時・LINE が届く）', asks.length === 1 && asks[0] === '甲野 太郎様 12/16（水）16:45 の体験を取り消します。お客様に取り消しの LINE が届きます。', JSON.stringify(asks));
+  ok('RV2 ★確かめでやめたら何も送らない・カードは残る', !calls.some((c) => c.action === 'line_trialInviteRevoke') && !!doc.querySelector('[data-tri-ticket="T-used"]') && del('T-used').disabled === false);
+  del('T-open').click(); await settle();
+  ok('RV3 ★確定前の招待は今どおり確かめない（そのまま取り消す）', asks.length === 1 && calls.filter((c) => c.action === 'line_trialInviteRevoke').length === 1 && calls.find((c) => c.action === 'line_trialInviteRevoke').ticketId === 'T-open');
+}
+{
+  const { calls, asks, del } = await inviteList(true);
+  del('T-used').click(); await settle();
+  ok('RV4 確かめで［OK］なら取り消しを送る', asks.length === 1 && calls.filter((c) => c.action === 'line_trialInviteRevoke').length === 1 && calls.find((c) => c.action === 'line_trialInviteRevoke').ticketId === 'T-used');
 }
 
 console.log('=== 押す場所・配線 ===');

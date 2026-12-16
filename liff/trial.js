@@ -1,12 +1,12 @@
 /* 設計90 段1〜3 の画面：招待 URL（トレーナーが作る・お客様が開く）と体験の結果の入力
  *   予約 LIFF（index.html）の全体の変数を使う：api・show・state・liff
  *   ★GAS がスイッチ off なら NOT_OPEN＝トレーナーの行もボタンも出さない（既定で誰にも出ない）。お客様の招待の画面は券の状態だけで出し分ける
- *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない・名前は textContent で入れる
- *   ★料金は書かない（決定0253）
+ *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない（例外は確定済みの招待の［取り消す］だけ＝2026-12-16 オーナー決定）・名前は textContent で入れる
+ *   ★金額は書かない（決定0253）。招待の画面に「料金は担当に確認」の1行だけ（2026-12-16 オーナー決定・確定の LINE には足さない）
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-15b';
+  var TRIAL_UI_BUILD = '2026-12-16a';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -115,6 +115,7 @@
         err.textContent = x.code === 'MEMBER' ? '会員の方は通常のご予約からお申し込みください' : (x.code === 'BUSY' ? '混み合っています。もう一度お試しください' : (x.code === 'BAD_PHONE' ? '電話番号をご確認ください' : (x.code === 'BAD_NAME' ? 'お名前をご確認ください' : 'この招待は使えません')));
       });
     };
+    var fee = el('div', 'tri-note', '体験の料金は、担当トレーナーにご確認ください。'); fee.setAttribute('data-tri', 'fee'); w.appendChild(fee);
     w.appendChild(privacyNote());
     w.appendChild(go);
     w.appendChild(btn('tri-link', 'LINE を使わずに申し込む', function () {
@@ -257,6 +258,11 @@
   }
 
   // ================================================================ トレーナー：招待の一覧（取り消し）
+  //   確定済みの取り消しの確かめの文（名前はトレーナーの画面だけ・日時は開始の時刻まで）
+  function revokeAsk(x) {
+    var when = String(x.startLabel || '').split('〜')[0];
+    return (x.name ? x.name + '様 ' : '') + when + ' の体験を取り消します。お客様に取り消しの LINE が届きます。';
+  }
   function openInviteList() {
     var w = root('招待中', function () { closeRoot(); });
     var list = el('div', '', '…'); w.appendChild(list);
@@ -273,6 +279,8 @@
         c.appendChild(sub);
         if (x.status !== 'repair_required') {
           var del = btn('tri-ghost', '取り消す', function () {
+            //   ★確定済みだけ、押す前に確かめる（お客様に取り消しの LINE が届くため・2026-12-16 オーナー決定）。確定前の招待は今どおり確かめない
+            if (x.status === 'used' && !window.confirm(revokeAsk(x))) return;
             del.disabled = true;
             call({ action: 'line_trialInviteRevoke', ticketId: x.ticketId }).then(function (y) {
               if (y.success) { c.parentNode.removeChild(c); return; }
