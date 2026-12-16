@@ -340,7 +340,7 @@ async function pickT2(w) { setKind(w, '通常'); $(w, 'ahName').value = 'テス�
 }
 
 // ================= 11. 版の印 =================
-ok('11-1 版の印を上げた（設計107）', /var LIFF_BUILD = '2026-12-(1[5-9]|[23]\d)[b-z] /.test(HTML));
+ok('11-1 版の印を上げた（設計107）', /var LIFF_BUILD = '2026-12-(15[b-z]|1[6-9][a-z]|[23]\d[a-z]) /.test(HTML));
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} 設計107 未登録客の枠を空き枠の表から: ${pass} passed / ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

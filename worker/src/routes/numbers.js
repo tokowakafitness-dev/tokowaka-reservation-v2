@@ -14,7 +14,8 @@
 //   ★I-NUM12 取り込めない予定・計上対象の食い違い・鍵の無い行が1件でもある月は、Worker の金額を確定に使わず、トレーナーに見込みの金額を出さない
 //   ★I-NUM14 numbers_* の書き込みは1日 10,000 行まで。超えたら書かずに日次点検で知らせる
 import { safeEqual } from '../lib/safe-equal.js';
-import { calcInputs } from '../lib/calc-inputs.js';
+import { calcInputs, targetInputs } from '../lib/calc-inputs.js';
+import { sumTargets } from '../lib/target.js';
 import { rewardForMonth } from '../lib/reward.js';
 import { salesForMonth } from '../lib/sales.js';
 import { countable, reconcileCountable, COUNT_TYPES } from '../lib/countable.js';
@@ -202,6 +203,29 @@ async function membersFor(env, mk, trainerId) {
   return { state: 'ok', count: now.size, plus, minus, baseDay: first };
 }
 
+// ================================================================ あるべきセッション（設計84 §23・決定0299・スイッチ NUMBERS_TARGET 既定オフ）
+//   ★I-NUM18 判定できない会員は合計に入れない（target.js）。★I-NUM19 回数は n_store で全担当分・金額は n_mine（本人）と n_all（オーナー）だけ
+function targetOn(env) { return String((env && env.NUMBERS_TARGET) || '') === 'on'; }
+const TARGET_COUNT_KEYS = ['members', 'monthly', 'ticket', 'paused', 'freqMissing', 'checking', 'noContract', 'target', 'booked', 'done', 'upcoming', 'unbooked', 'over', 'transfer'];
+/** 担当ごとの合計を、見せる範囲に合わせて組み直す（withYen が偽なら金額の鍵を作らない） */
+function publicTarget(month, s, withYen) {
+  const o = { state: 'ok', month };
+  for (const k of TARGET_COUNT_KEYS) o[k] = s[k];
+  if (withYen) { o.yen = { ...s.yen }; o.yenExcluded = s.yenExcluded; }
+  return o;
+}
+function groupTargets(T) {
+  const by = new Map();
+  for (const r of T.rows) { if (!by.has(r.trainerKey)) by.set(r.trainerKey, []); by.get(r.trainerKey).push(r); }
+  return by;
+}
+/** 本人の担当会員の行（customer_id と数と単価だけ・氏名は返さない＝画面が名簿から引く）。未予約の多い順 */
+function memberRows(T) {
+  return T.rows.filter((r) => r.state !== 'excluded')
+    .map((r) => ({ customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer, unit: r.unit }))
+    .sort((a, b) => (b.unbooked - a.unbooked) || String(a.customerId).localeCompare(String(b.customerId)));
+}
+
 // ================================================================ 窓口
 async function nMine({ env, ctx, who }) {
   const nowMs = Date.now(), mk = monthKeyJst(nowMs);
@@ -221,6 +245,11 @@ async function nMine({ env, ctx, who }) {
   const trainerMay = I.truth === 'd1' && !(R.store.unresolved.type_unknown > 0) && await prevReconcileOk(env, mk, tid);
   if (estimate.state === 'ok' && !trainerMay) estimate = isOwner ? { ...estimate, ownerOnly: true, partial: I.truth !== 'd1' } : { state: 'hidden' };
   const res = { month: mk, now: nowMs, sessions: publicSessions(sessions, isOwner), estimate, closed, members };
+  if (targetOn(env)) {
+    //   ★SQL で本人の担当会員に絞る（targetInputs の trainerId・I-NUM1）
+    const T = await targetInputs(env, mk, nowMs, { trainerId: tid }, I.contracts);
+    res.target = T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), true), rows: memberRows(T) } : { state: 'none', month: mk };
+  }
   deferStat(ctx, env, 'n_mine:' + sessions.state + (sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
   return res;
 }
@@ -230,6 +259,18 @@ async function nStore({ env, ctx, who }) {
   const [sessions, members] = await Promise.all([sessionCounts(env, mk, nowMs, null), membersFor(env, mk, null)]);
   //   ★店舗は件数だけ（金額の欄は無い）。担当の当たらない行も合計に入る（I-NUM4）
   const res = { month: mk, now: nowMs, sessions: publicSessions(sessions, who.role === 'owner'), members };
+  if (targetOn(env)) {
+    //   ★回数だけ（金額の鍵を作らない・契約の写しも読まない＝単価を計算しない・I-NUM19）。担当なし（'?'）はオーナーにだけ（I-NUM4）
+    const T = await targetInputs(env, mk, nowMs, {}, null);
+    if (T.state !== 'ok') res.target = { state: 'none', month: mk };
+    else {
+      const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
+      const by = groupTargets(T);
+      const keys = [...trs.map((t) => t.trainer_id), ...(who.role === 'owner' ? ['?'] : [])];
+      const rows = keys.filter((k) => by.has(k)).map((k) => ({ trainerId: k, name: k === '?' ? '?' : String((trs.find((t) => t.trainer_id === k) || {}).name || ''), ...publicTarget(mk, sumTargets(by.get(k)), false) }));
+      res.target = { ...publicTarget(mk, sumTargets(T.rows), false), trainers: rows };
+    }
+  }
   deferStat(ctx, env, 'n_store:' + sessions.state + (sessions.fellBack ? '+fb' : ''), nowMs);
   return res;
 }
@@ -256,6 +297,18 @@ async function nAll({ env, ctx }) {
   }
   const res = { month: mk, now: nowMs, truth: I.truth, trainers: rows, reconcile: recon.map((r) => ({ ...r, blocked: safeJson(r.blocked_json) })),
     store: { sessions: publicSessions(await sessionCounts(env, mk, nowMs, null), true), members: await membersFor(env, mk, null) } };
+  if (targetOn(env)) {
+    //   ★全員タブの一番上の店舗の合計（設計84 §23-3・オーナーだけ）：見込み・確定（'?' を含む）・あるべき
+    res.store.estimate = { ...estimateOf(R, I), partial: I.truth !== 'd1' };
+    res.store.closed = closed.state === 'ok' ? { state: 'ok', month: closed.month, closedAt: closed.closedAt, amount: Object.values(closed.byTrainer || {}).reduce((a, b) => a + Number(b || 0), 0) } : closed;
+    const T = await targetInputs(env, mk, nowMs, {}, I.contracts);
+    if (T.state !== 'ok') res.store.target = { state: 'none', month: mk };
+    else {
+      const by = groupTargets(T);
+      res.store.target = publicTarget(mk, sumTargets(T.rows), true);
+      for (const r of res.trainers) r.target = by.has(r.trainerId) ? publicTarget(mk, sumTargets(by.get(r.trainerId)), true) : publicTarget(mk, sumTargets([]), true);
+    }
+  }
   for (const r of res.reconcile) delete r.blocked_json;
   deferStat(ctx, env, 'n_all', nowMs);
   return res;

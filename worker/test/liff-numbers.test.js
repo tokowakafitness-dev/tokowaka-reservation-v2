@@ -57,7 +57,7 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   const amt = est.querySelector('[data-num="amount"]');
   ok('確認中があるときは金額と同じ行に「確認中 2件は含まず」', amt && /〜¥412,000/.test(amt.textContent) && /確認中 2件は含まず/.test(amt.textContent), amt && amt.textContent);
   ok('暫定の振替の数を見込みの金額の行に（関門② 2周目 4）', /暫定の振替 1件/.test(amt.textContent));
-  ok('確認中があるときは見込みの札が確認中の色（num-chk）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff1cc/.test(SRC));
+  ok('確認中があるときは見込みの札が確認中の色（num-chk）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff0ea;color:#bb4630/.test(SRC));
   ok('トレーナーには「全員」のタブを出さない', !root.querySelector('[data-num-tab="all"]') && !!root.querySelector('[data-num-tab="store"]'));
   root.querySelector('[data-num-tab="store"]').click(); await settle();
   ok('店舗のタブ：件数と会員だけ（金額の部品なし）', !doc.querySelector('[data-num="estimate"]') && !doc.querySelector('[data-num="closed"]') && /90/.test(doc.getElementById('numRoot').textContent));
