@@ -341,12 +341,20 @@ export function quotaStatements(cid, cb, range, ex, srcVer, now, changed) {
 export async function voidRoute(env, body, now) {
   const opId = String(body.opId || '');
   if (!OP_ID_RE.test(opId)) return bad('BAD_OP_ID');
+  return voidCore(env, opId, now, null);
+}
+/**
+ * void の本体。resolved＝null（GAS・拾い役の void：confirmed のときだけ）か
+ *   { reason, at }（オーナーの解決 /resv/resolve {to:'void'}：needs_owner のときだけ・result_json に resolved を足す）
+ */
+export async function voidCore(env, opId, now, resolved) {
+  const fromPhase = resolved ? 'needs_owner' : 'confirmed';
   for (let attempt = 0; attempt < 2; attempt++) {
     const row = await readOp(env, opId);
     if (!row) return refuse('NO_OP');
     const ph = phaseOf(row.result_json);
-    if (ph === 'voided') return json({ success: true, code: 'VOIDED', replay: true });
-    if (ph !== 'confirmed') return refuse('STATE_CONFLICT', { phase: ph });
+    if (ph === 'voided' && !resolved) return json({ success: true, code: 'VOIDED', replay: true });
+    if (ph !== fromPhase) return refuse(resolved ? 'NOT_NEEDS_OWNER' : 'STATE_CONFLICT', { phase: ph });
     let res;
     try { res = JSON.parse(row.result_json); } catch (_) { return refuse('INTERNAL_MISMATCH', { why: 'result' }); }
     //   op ごとの「戻すもの」（resv-ops.js voidPlanOf・控え prev から作る）。void を受けない op は NOT_VOIDABLE
@@ -378,7 +386,7 @@ export async function voidRoute(env, body, now) {
       stmts.push([guard('rev', `(SELECT rev FROM booking_member_rev WHERE customer_id = ?1) IS NOT ?2`), [cid, rev]]);
       stmts.push(['UPDATE booking_member_rev SET rev = rev + 1, updated_at = ?2 WHERE customer_id = ?1 AND rev = ?3', [cid, now, rev]]);
     }
-    stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed')`), [opId]]);
+    stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = ?2)`), [opId, fromPhase]]);
     //   全部か無か：控えの全部の行が今も op の書いたまま（作った行＝booked・状態を変えた行＝changed・担当を替えた行＝新しい担当）
     if (vp.created.length) {
       const inList = vp.created.map((_, i) => '?' + (i + 3)).join(',');
@@ -407,7 +415,11 @@ export async function voidRoute(env, body, now) {
     if (rb) stmts.push(...quotaStatements(cid, rb.cb, rb.range, rb.ex, srcVer, now, vp.created.concat(vp.restore.map((x) => x.rid))));
     stmts.push(["UPDATE booking_outbox SET status = 'done', last_code = 'voided', done_at = ?2, lease_until = NULL WHERE op_id = ?1 AND status IN ('pending','running')", [opId, now]]);
     stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.phase', 'voided', '$.voided', json_object('at', ?2))
-      WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed'`, [opId, now]]);
+      WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = ?3`, [opId, now, fromPhase]]);
+    if (resolved) {
+      stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.resolved', json_object('to', 'void', 'by', 'owner', 'reason', ?2, 'at', ?3))
+        WHERE op_id = ?1`, [opId, resolved.reason, now]]);
+    }
     try {
       await env.DB.batch(stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));
     } catch (e) {
@@ -450,13 +462,15 @@ export async function ackRoute(env, body, now) {
   const done = pairList(body.done), rel = pairList(body.release);
   if (!done || !rel) return bad('BAD_JOBS');
   const commit = body.commit === true;
+  const needsOwner = body.needsOwner === true;   // 拾い役が回数の上限（RESV_RETRY.DECIDE_MAX）で決められなかった op（confirmed → needs_owner）
+  if (commit && needsOwner) return bad('BAD_PHASE');
   const events = Array.isArray(body.events) ? body.events : [];
   if (events.length > ACK_MAX) return bad('BAD_EVENTS');
   for (const e of events) {
     if (!e || !/^[A-Za-z0-9_-]{1,80}$/.test(String(e.reservationId || ''))) return bad('BAD_EVENTS');
     for (const k of ['b1EventId', 'trainerEventId']) if (e[k] != null && e[k] !== '' && !EV_ID_RE.test(String(e[k]))) return bad('BAD_EVENTS');
   }
-  if (!done.length && !rel.length && !commit && !events.length) return bad('EMPTY');
+  if (!done.length && !rel.length && !commit && !needsOwner && !events.length) return bad('EMPTY');
 
   const stmts = [];
   for (const j of done) {
@@ -467,6 +481,11 @@ export async function ackRoute(env, body, now) {
     stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.phase', 'committed', '$.committed', json_object('at', ?2))
       WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed'`, [opId, now]]);
     stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'committed')`), [opId]]);
+  }
+  if (needsOwner) {
+    stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.phase', 'needs_owner', '$.needsOwner', json_object('at', ?2))
+      WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed'`, [opId, now]]);
+    stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'needs_owner')`), [opId]]);
   }
   for (const e of events) {
     stmts.push([`UPDATE bookings SET b1_event_id = COALESCE(?3, b1_event_id), trainer_event_id = COALESCE(?4, trainer_event_id), updated_at = ?5
@@ -485,7 +504,7 @@ export async function ackRoute(env, body, now) {
     console.error('resv-ack', 'WRITE_FAILED', constraintNameOf(e));
     return refuse('INTERNAL_MISMATCH', { why: 'write' });
   }
-  return json({ success: true, code: 'OK', done: done.length, released: rel.length, committed: commit });
+  return json({ success: true, code: 'OK', done: done.length, released: rel.length, committed: commit, needsOwner });
 }
 
 // ============================================================

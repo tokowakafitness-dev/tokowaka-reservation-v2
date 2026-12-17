@@ -15,10 +15,12 @@
 //   POST /resv/op       {opId, settle?}（設計105）
 //   POST /resv/confirm  {op:'reserve'|'reserve_many', opId, actor, customerId, rulesVer, …}（設計105 S3・resv-confirm.js）
 //   POST /resv/void     {opId}（設計105 §4-1・confirmed の op だけ）
-//   POST /resv/ack      {opId, done, release, commit, events}（設計105 §4-1・全部か無か）
+//   POST /resv/ack      {opId, done, release, commit, needsOwner, events}（設計105 §4-1・全部か無か）
+//   POST /resv/outbox・/resv/member-lag・/resv/op-detail・/resv/resolve・/resv/outbox-retry（設計105 §4-3・resv-outbox.js）
 
 import { OP_ID_RE, opStateOf, settleStatement, readOp } from '../lib/resv-op.js';
 import { confirmRoute, voidRoute, ackRoute } from './resv-confirm.js';
+import { outboxRoute, memberLagRoute, opDetailRoute, resolveRoute, outboxRetryRoute, truthLedgerRoute, outboxStatus } from './resv-outbox.js';
 import { safeEqual } from '../lib/safe-equal.js';
 import {
   ledgerToBooking, calendarToBooking, tcreditToRow, cnoteToRow, findFutureOverlaps, OVERLAP_FROM_MS,
@@ -81,6 +83,11 @@ export async function handleResv(request, env, path) {
       case '/resv/confirm': return await confirmRoute(env, body, now);
       case '/resv/void': return await voidRoute(env, body, now);
       case '/resv/ack': return await ackRoute(env, body, now);
+      case '/resv/outbox': return await outboxRoute(env, body, now);
+      case '/resv/member-lag': return await memberLagRoute(env, body, now);
+      case '/resv/op-detail': return await opDetailRoute(env, body);
+      case '/resv/resolve': return await resolveRoute(env, body, now);
+      case '/resv/outbox-retry': return await outboxRetryRoute(env, now);
       default: return fail('NOT_FOUND', 404);
     }
   } catch (e) {
@@ -558,7 +565,7 @@ async function checkRoute(env, body, now) {
 // ============================================================
 async function truthRoute(env, body, now) {
   const to = String(body.to || '');
-  if (to === 'ledger') return fail('NOT_IMPLEMENTED_S3', 501);   // 戻す手順（D1→台帳の反映と双方向の一致）は S3 で作る
+  if (to === 'ledger') return truthLedgerRoute(env, now);   // 戻し（設計105 §5-3 ⑥・resv-outbox.js）
   if (to !== 'd1') return fail('BAD_TO');
   try {
     await runBatch(env, [
@@ -587,7 +594,7 @@ async function statusRoute(env, now) {
   return json({ success: true, build: RESV_BUILD, truth: m && m.truth, busy: !!(m && m.active_run && Number(m.active_until) >= now),
     dataRev: Number(m && m.data_rev), latest: latest ? { started_at: Number(latest.started_at), finished: latest.finished_at != null,
       ledgerRows: latest.ledger_rows == null ? null : Number(latest.ledger_rows), counts } : null,
-    checks, bookings: ((n && n.results) || []).map((x) => ({ origin: x.origin, status: x.status, n: Number(x.n) })) });
+    checks, bookings: ((n && n.results) || []).map((x) => ({ origin: x.origin, status: x.status, n: Number(x.n) })), s3: await outboxStatus(env, now) });
 }
 
 // ============================================================
