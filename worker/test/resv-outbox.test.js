@@ -16,11 +16,10 @@ const expire = (env, op) => env._db.prepare('UPDATE booking_outbox SET lease_unt
   const body = reserve({ startAt: at(5, 10) });
   const r = await post(env, '/resv/confirm', body);
   const rid = r.reservations[0].reservationId;
-  ok('O-0 token の形が違えば 400', (await post(env, '/resv/outbox', { token: 'x' }))._status === 400);
   ok('O-1 ★同期の経路が持っている（リースの有効な running）は借りない', (await post(env, '/resv/outbox', { token: 'PICK0001' })).jobs.length === 0);
   expire(env, body.opId);
   const o = await post(env, '/resv/outbox', { token: 'PICK0001' });
-  ok('O-2 ★リースの切れた running を新しい token で借りる・confirmed の op は決めるリース（10分）・行を添える', o.jobs.length === 3 && o.jobs.every((j) => j.leaseToken === 'PICK0001' && j.attempts === 1)
+  ok('O-2 ★リースの切れた running を新しい token で借りる・confirmed の op は決めるリース（10分）・行を添える', o.jobs.length === 3 && o.jobs.every((j) => j.leaseToken === o.jobs[0].leaseToken && /^P[0-9a-f-]{36}$/.test(j.leaseToken) && j.leaseToken !== 'PICK0001' && j.attempts === 1)
      && o.ops[0].phase === 'confirmed' && o.rows[rid] && o.rows[rid].customer_id === 'M001' && o.rows[rid].guest_name === null
      && q(env, 'SELECT lease_until FROM booking_outbox WHERE op_id = ?', body.opId).every((x) => x.lease_until >= NOW + RESV_RETRY.DECIDE_LEASE_MS - 60000), JSON.stringify(o).slice(0, 400));
   ok('O-3 借りている間は他の拾い役は借りない', (await post(env, '/resv/outbox', { token: 'PICK0002' })).jobs.length === 0);
@@ -31,6 +30,11 @@ const expire = (env, op) => env._db.prepare('UPDATE booking_outbox SET lease_unt
   // 拾い役が決められない → needs_owner
   const na = await post(env, '/resv/ack', { opId: body.opId, needsOwner: true });
   ok('O-5 ★ack {needsOwner}：confirmed → needs_owner', na.success && phase(env, body.opId) === 'needs_owner', JSON.stringify(na));
+  const s5 = snap(env), jobs5 = q(env, 'SELECT job_id, status, lease_token FROM booking_outbox WHERE op_id = ?', body.opId);
+  const ck = await post(env, '/resv/ack', { opId: body.opId, done: jobs5.map((j) => ({ jobId: j.job_id, leaseToken: j.lease_token })), commit: true });
+  ok('O-5c ★needs_owner の op への ack {commit, done} は STATE_CONFLICT・job も段も変えない（全部か無か）', ck.code === 'STATE_CONFLICT' && snap(env) === s5
+     && phase(env, body.opId) === 'needs_owner' && n1(env, "SELECT COUNT(*) FROM booking_outbox WHERE op_id = ? AND status = 'running'", body.opId) === 3, JSON.stringify(ck));
+  ok('O-5d needs_owner の op への2回目の needsOwner は STATE_CONFLICT にならず成功（同じ段）', (await post(env, '/resv/ack', { opId: body.opId, needsOwner: true })).success === true);
   ok('O-5b needs_owner の会員の次の確定は PREVIOUS_PENDING', (await post(env, '/resv/confirm', reserve({ startAt: at(6, 10) }))).code === 'PREVIOUS_PENDING');
   expire(env, body.opId);
   ok('O-6 needs_owner の op の job は借りない', (await post(env, '/resv/outbox', { token: 'PICK0003' })).jobs.length === 0);
@@ -80,6 +84,7 @@ const expire = (env, op) => env._db.prepare('UPDATE booking_outbox SET lease_unt
   const rt = await post(env, '/resv/outbox-retry', {});
   ok('O-15 ★outbox-retry：dead を全部 pending に・attempts 0・retries 1', rt.success && rt.retried === 2 && rt.longTerm === 0
      && n1(env, "SELECT COUNT(*) FROM booking_outbox WHERE op_id = ? AND status = 'pending' AND attempts = 0 AND json_extract(payload_json, '$.retries') = 1", b2.opId) === 2, JSON.stringify(rt));
+  ok('O-15b ★2回目の retry は、さっき戻した行を数えない（dead が無ければ0）', (await post(env, '/resv/outbox-retry', {})).retried === 0);
   // status
   const st = await post(env, '/resv/status', {});
   ok('O-16 status の s3：outbox の数と op の段の数（件数だけ）', st.s3 && st.s3.outbox.pending === 3 && st.s3.ops.some((x) => x.kind === 'reserve' && x.phase === 'voided' && x.n === 1)
@@ -94,6 +99,15 @@ const expire = (env, op) => env._db.prepare('UPDATE booking_outbox SET lease_unt
   commitAll(env);
   ok('O-17c ★照合が D1 の予約の最後の変更より前なら NOT_READY', (await post(env, '/resv/truth', { to: 'ledger' })).code === 'NOT_READY');
   addCheck('reconcile:x', NOW + 60000);
+  env._db.prepare(`INSERT INTO booking_checks (check_id, run_id, kind, ok, data_rev, src_seq_start, src_seq_end, src_fp_start, src_fp_end, cal_gen, n_total, counts_json, at)
+    VALUES ('reconcile:bad', 'x', 'reconcile', 0, 0, 1, 1, 'f', 'f', NULL, 3, '{}', ?)`).run(NOW + 60000);
+  ok('O-17d ★同じ時刻に ok=0 の照合があれば NOT_READY', (await post(env, '/resv/truth', { to: 'ledger' })).code === 'NOT_READY');
+  env._db.exec("DELETE FROM booking_checks WHERE check_id = 'reconcile:bad'");
+  env._db.prepare("UPDATE booking_cancel_notes SET cancelled_at = ?").run(NOW + 120000);
+  env._db.prepare(`INSERT INTO booking_cancel_notes (res_id, cancelled_at, start_at, trainer_id, customer_id, actor, outcome, transfer, reason_key, trainer_reason, note, note_purged_at, notified, ids_purged_at, origin)
+    VALUES ('Wcn', ?, 1, 'B', 'M001', 'customer', 'free', 'false', '', '', NULL, '-', 'none', '', 'worker')`).run(NOW + 120000);
+  ok('O-17e ★キャンセルの記録が照合より後に書かれていれば NOT_READY', (await post(env, '/resv/truth', { to: 'ledger' })).code === 'NOT_READY');
+  env._db.exec("DELETE FROM booking_cancel_notes WHERE res_id = 'Wcn'");
   commitAll(env);
   const tl = await post(env, '/resv/truth', { to: 'ledger' });
   ok('O-18 ★outbox が空・確認中が無い・照合が最後の変更より後なら ledger に戻る', tl.success && q(env, 'SELECT truth FROM booking_meta')[0].truth === 'ledger', JSON.stringify(tl));

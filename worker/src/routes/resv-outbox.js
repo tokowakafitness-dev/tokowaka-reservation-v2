@@ -52,9 +52,9 @@ function rowOut(b) {
 //   ★committed の job で attempts が上限に届いたものは借りずに dead（last_code 'max_attempts'）
 //   ★voided の op の job は void が done にしている。needs_owner の op の job は借りない（オーナーが決める）
 // ============================================================
-export async function outboxRoute(env, body, now) {
-  const token = String(body.token || '');
-  if (!/^[A-Za-z0-9:_-]{8,80}$/.test(token)) return bad('BAD_TOKEN');
+export async function outboxRoute(env, body, now, deps) {
+  //   ★token は Worker が毎回作る（呼び手の値を使わない＝同じ token の使い回しで古い ack が今のリースに当たらない・関門② 指摘4）
+  const token = 'P' + ((deps && deps.uuid) || (() => crypto.randomUUID()))();
   const limit = Math.min(OUTBOX_MAX, Math.max(1, Number(body.limit) || OUTBOX_MAX));
   const due = `(status = 'pending' AND next_at <= ?1) OR (status = 'running' AND lease_until < ?1)`;
   //   ① 上限に届いた committed の job を dead に
@@ -204,22 +204,27 @@ export async function resolveRoute(env, body, now) {
 //   返す：戻した数・長期化（retries が7以上）の数
 // ============================================================
 export async function outboxRetryRoute(env, now) {
+  //   ★数えるのはこの回の印（payload の rtok＝毎回作る値）が付いた行だけ（同じ時刻の別の更新と混ざらない・関門② 指摘5）
+  const rtok = 'R' + crypto.randomUUID();
   try {
     await run(env, [[`UPDATE booking_outbox SET status = 'pending', attempts = 0, next_at = ?1, lease_until = NULL, lease_token = NULL,
-        payload_json = json_set(payload_json, '$.retries', IFNULL(json_extract(payload_json, '$.retries'), 0) + 1),
+        payload_json = json_set(payload_json, '$.retries', IFNULL(json_extract(payload_json, '$.retries'), 0) + 1, '$.rtok', ?2),
         last_code = 'retry:' || (IFNULL(json_extract(payload_json, '$.retries'), 0) + 1)
-        WHERE status = 'dead'`, [now]]]);
+        WHERE status = 'dead'`, [now, rtok]]]);
   } catch (e) { return guardRefuse(e, 'resv-outbox-retry'); }
-  const r = await env.DB.prepare(`SELECT COUNT(*) AS n, SUM(IFNULL(json_extract(payload_json, '$.retries'), 0) >= ${RESV_RETRY.LONG_RETRIES}) AS longn
-      FROM booking_outbox WHERE last_code LIKE 'retry:%' AND next_at = ?`).bind(now).first();
-  return json({ success: true, retried: Number((r && r.n) || 0), longTerm: Number((r && r.longn) || 0) });
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n, IFNULL(SUM(json_extract(payload_json, '$.retries') >= ${RESV_RETRY.LONG_RETRIES}), 0) AS longn
+      FROM booking_outbox WHERE json_extract(payload_json, '$.rtok') = ?`).bind(rtok).first() || {};
+  return json({ success: true, retried: Number(r.n || 0), longTerm: Number(r.longn || 0) });
 }
 
 // ============================================================
 // 戻し（/resv/truth {to:'ledger'}・設計105 §5-3 ⑥）：1つの batch で、次が全部そろうときだけ truth を ledger に
 //   ・outbox に pending・running・dead が無い（外が D1 に追いついている）
 //   ・確認中（confirmed・needs_owner）の op が無い
-//   ・最新の照合（reconcile）が ok で、その時刻が D1 の予約・振替権の最後の変更と truth を d1 にした時刻より後
+//   ・最新の照合（reconcile）が ok（同じ時刻に ok=0 が無い）で、その時刻が D1 の予約の最後の変更・キャンセルの記録・op の最後の確定と
+//     truth を d1 にした時刻より後。★振替権の表には時刻の列が無いが、d1 の間に振替権を書くのは op（cancel・undo_sdc・move_customer・reserve）だけで、
+//     どれも同じ batch で予約の行を書く（updated_at と booking_ops.created_at が同じ時刻）＝予約と op の時刻で覆う（関門② 指摘6）。
+//     data_rev は取り込み（S2）の数で d1 の間は進まない＝ここでは見ない（関門② 指摘8 の却下理由）
 // ============================================================
 export const SQL_LEDGER_BACK_READY = guard('ready', `
   EXISTS (SELECT 1 FROM booking_outbox WHERE status IN ('pending','running','dead'))
@@ -227,7 +232,11 @@ export const SQL_LEDGER_BACK_READY = guard('ready', `
   OR NOT EXISTS (SELECT 1 FROM booking_checks c WHERE c.kind = 'reconcile' AND c.ok = 1
        AND c.at = (SELECT MAX(at) FROM booking_checks WHERE kind = 'reconcile')
        AND c.at > IFNULL((SELECT MAX(updated_at) FROM bookings), 0)
+       AND c.at > IFNULL((SELECT MAX(cancelled_at) FROM booking_cancel_notes), 0)
+       AND c.at > IFNULL((SELECT MAX(created_at) FROM booking_ops), 0)
        AND c.at > (SELECT changed_at FROM booking_meta WHERE id = 1))
+  OR EXISTS (SELECT 1 FROM booking_checks WHERE kind = 'reconcile' AND ok = 0
+       AND at = (SELECT MAX(at) FROM booking_checks WHERE kind = 'reconcile'))
   OR (SELECT truth FROM booking_meta WHERE id = 1) IS NOT 'd1'`);
 export async function truthLedgerRoute(env, now) {
   try {

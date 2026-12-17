@@ -83,7 +83,7 @@ export async function handleResv(request, env, path) {
       case '/resv/confirm': return await confirmRoute(env, body, now);
       case '/resv/void': return await voidRoute(env, body, now);
       case '/resv/ack': return await ackRoute(env, body, now);
-      case '/resv/outbox': return await outboxRoute(env, body, now);
+      case '/resv/outbox': return await outboxRoute(env, body, now, null);
       case '/resv/member-lag': return await memberLagRoute(env, body, now);
       case '/resv/op-detail': return await opDetailRoute(env, body);
       case '/resv/resolve': return await resolveRoute(env, body, now);
