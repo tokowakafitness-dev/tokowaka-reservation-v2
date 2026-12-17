@@ -33,6 +33,7 @@ SRC = SRC.replace(API_HEAD, '  function api(params){ return window.__api(params)
          .replace(BOOT_HEAD, '  function fetchBoot(){ return window.__boot(); }\n  function __realBoot(){\n');
 
 const HOME = { success: true, verified: true, name: '会員 見本', defaultTrainerId: 'T1', isPair: false, hasNormalRoute: true, home: { type: null } };
+const JWT = (sub) => 'h.' + Buffer.from(JSON.stringify({ sub })).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') + '.s';
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const UNREG = { success: true, verified: false };
 const TRAINER = { success: true, role: 'trainer', trainerId: 'T1', trainerName: '一郎', isOwner: false };
@@ -57,7 +58,7 @@ function boot(opts) {
     return Promise.resolve(JSON.parse(JSON.stringify(typeof h === 'function' ? h(p) : h)));
   };
   w.__boot = () => Promise.resolve(JSON.parse(JSON.stringify(o.bootRes || HOME)));
-  w.liff = { init: () => Promise.resolve(), isLoggedIn: () => true, getIDToken: () => 'a'.repeat(40), getAppLanguage: () => o.lang || 'ja', getLanguage: () => o.lang || 'ja',
+  w.liff = { init: () => Promise.resolve(), isLoggedIn: () => true, getIDToken: () => (o.idToken || JWT('Uaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')), getAppLanguage: () => o.lang || 'ja', getLanguage: () => o.lang || 'ja',
     closeWindow() {}, isInClient: () => true, getFriendship: () => { w.fsCalls++; return w.fs(); } };
   if (o.noFriendship) delete w.liff.getFriendship;
   w.eval(SRC + '\n;window.__g = { state: state, I18N: I18N, show: show };');
@@ -108,7 +109,8 @@ const J = (w) => w.__g.I18N.ja;
   ok('L4-1 ★18回で決まらない → 確認できない文・押せないまま', q.length === 18 && $(w, 'confirmErr').textContent === J(w).op_unknown && $(w, 'confirmBtn').disabled, String(q.length));
   ok('L4-2 ★12回目までは settle なし・13回目から settle', q.slice(0, 12).every((x) => x.settle === '') && q.slice(12).every((x) => x.settle === '1'));
   const kept = JSON.parse(w.localStorage.getItem('tkw_op_pending') || 'null');
-  ok('L4-3 ★op_id を覚える（15分）', kept && kept.opId === q[0].opId && kept.when === '12/20(日) 10:00', JSON.stringify(kept));
+  ok('L4-3 ★op_id・時刻・会員の印（指紋）だけを覚える（予約の日時・LINE の ID を置かない）', kept && kept.opId === q[0].opId && /^[0-9a-f]{8}$/.test(kept.who)
+     && JSON.stringify(Object.keys(kept).sort()) === '["at","opId","who"]' && w.localStorage.getItem('tkw_op_pending').indexOf('Uaaaa') < 0, JSON.stringify(kept));
   //   次に開いた（同じ端末）：ホームに「前回のご予約を確認しています」・新しい予約は押させない → done で「取れていました」
   const w2 = boot({ handlers: { line_resvOp: (p) => ({ success: true, d1: true, state: w2.st }) } }); w2.st = 'pending';
   w2.localStorage.setItem('tkw_op_pending', JSON.stringify(kept));
@@ -118,11 +120,43 @@ const J = (w) => w.__g.I18N.ja;
   toConfirm(w2); click(w2, 'confirmBtn'); await settle();
   ok('L5-2 ★決まるまで新しい予約を送らない', sentOf(w2, 'line_makeReservationLine').length === 0 && $(w2, 'confirmErr').textContent === J(w2).op_prev_checking);
   w2.st = 'done'; w2.__g.show('s-home'); await settleLong();
-  ok('L5-3 ★done → 「取れていました（日時）」・覚えを消す・押せる', $(w2, 'opPrevBar').textContent === J(w2).op_prev_done.replace('{when}', '12/20(日) 10:00')
+  ok('L5-3 ★done → 「取れていました」・覚えを消す・押せる', $(w2, 'opPrevBar').textContent === J(w2).op_prev_done
      && w2.localStorage.getItem('tkw_op_pending') === null && w2.__g.state.opPrevBlocked === false, $(w2, 'opPrevBar').textContent);
   const w3 = boot({}); w3.localStorage.setItem('tkw_op_pending', JSON.stringify(Object.assign({}, kept, { at: Date.now() - 16 * 60000 }))); await settle();
   w3.__g.show('s-home'); await settle();
   ok('L5-4 15分を過ぎた → 店舗の LINE への案内だけ残して覚えを消す', $(w3, 'opPrevBar').textContent === J(w3).op_prev_contact && w3.localStorage.getItem('tkw_op_pending') === null);
+  const w4 = boot({ idToken: JWT('Ubbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb') }); w4.localStorage.setItem('tkw_op_pending', JSON.stringify(kept)); await settle();
+  w4.__g.show('s-home'); await settle();
+  ok('L5-5 ★同じ端末の別のアカウント → 照会も止めもしない（覚えを捨てる）', sentOf(w4, 'line_resvOp').length === 0 && $(w4, 'opPrevBar').hidden && !w4.__g.state.opPrevBlocked && w4.localStorage.getItem('tkw_op_pending') === null);
+}
+// L11 照会の間に別の画面へ移った → 完了の画面へ勝手に移さない
+{
+  const w = boot({ handlers: { line_makeReservationLine: PEND, line_resvOp: (p) => { if (w.n++ === 1) w.__g.show('s-home'); return { success: true, d1: true, state: w.n > 2 ? 'done' : 'pending' }; } } }); w.n = 0; await settle();
+  toConfirm(w); click(w, 'confirmBtn'); await settleLong();
+  ok('L11-1 ★別の画面へ移った後の done → 画面は移さず知らせるだけ', !vis(w, 's-done') && w.alerts.indexOf(J(w).op_prev_done) >= 0, JSON.stringify(w.alerts));
+}
+// L12 代行は覚えない
+{
+  const w = boot({ handlers: { line_makeReservationLineProxy: PEND, line_resvOp: { success: true, d1: true, state: 'pending' } } }); await settle();
+  toConfirm(w); w.__g.state.proxyMode = true; w.__g.state.proxyCustomerId = 'C1'; click(w, 'confirmBtn'); await settleLong();
+  ok('L12-1 ★代行（トレーナーの端末）は決まらなくても覚えない', $(w, 'confirmErr').textContent === J(w).op_unknown && w.localStorage.getItem('tkw_op_pending') === null);
+}
+// L13 言語を切り替えても照会中・確認できないの文は今の言語
+{
+  const w = boot({ handlers: { line_makeReservationLine: PEND, line_resvOp: { success: true, d1: true, state: 'pending' } } }); await settle();
+  toConfirm(w); w.eval("state._repaint = function(){ _paintConfirm(state.selected); };"); click(w, 'confirmBtn'); await settleLong();
+  w.eval("setLang('en')"); await settle();
+  ok('L13-1 ★確認できないの文が英語に・押せないまま', $(w, 'confirmErr').textContent === w.__g.I18N.en.op_unknown && $(w, 'confirmBtn').disabled, $(w, 'confirmErr').textContent);
+}
+// L14 取消の通信の失敗 → 同じ op_id で照会
+{
+  const w = boot({ handlers: { line_resvOp: { success: true, d1: true, state: 'not_done' }, line_getMyReservations: { success: true, reservations: [] } } }); await settle();
+  w.__api0 = w.__api; w.__api = (p) => (p.action === 'line_cancelReservation' ? (w.sent.push(p), Promise.reject(new Error('net'))) : w.__api0(p));
+  w.__g.state.cxlInflight = {}; w.__g.state.cxlDone = {};
+  w.eval("window.__cx = []; _cxlErr = function(m){ window.__cx.push(m); };");   // 取消の文の出口（画面の欄は取消の画面を描いたときだけある）
+  w.eval("_cxlSend({ reservationId: 'R2', startISO: '2026-12-20T01:00:00.000Z', freeCancel: true }, { key: '', note: '' });"); await settleLong();
+  const c = sentOf(w, 'line_cancelReservation')[0], q = sentOf(w, 'line_resvOp');
+  ok('L14-1 ★取消の通信の失敗 → 同じ opId で照会 → not_done で「キャンセルはされていません」', q.length === 1 && q[0].opId === c.opId && w.__cx[w.__cx.length - 1] === J(w).op_cxl_not_done, JSON.stringify([q.length, w.__cx]));
 }
 // L6
 {
