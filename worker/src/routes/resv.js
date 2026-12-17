@@ -13,6 +13,7 @@
 //   POST /resv/truth    {to:'d1'}
 //   POST /resv/status   {}
 
+import { OP_ID_RE, opStateOf, settleStatement, readOp } from '../lib/resv-op.js';
 import { safeEqual } from '../lib/safe-equal.js';
 import {
   ledgerToBooking, calendarToBooking, tcreditToRow, cnoteToRow, findFutureOverlaps, OVERLAP_FROM_MS,
@@ -71,6 +72,7 @@ export async function handleResv(request, env, path) {
       case '/resv/check': return await checkRoute(env, body, now);
       case '/resv/truth': return await truthRoute(env, body, now);
       case '/resv/status': return await statusRoute(env, now);
+      case '/resv/op': return await opRoute(env, body, now);
       default: return fail('NOT_FOUND', 404);
     }
   } catch (e) {
@@ -578,6 +580,22 @@ async function statusRoute(env, now) {
     dataRev: Number(m && m.data_rev), latest: latest ? { started_at: Number(latest.started_at), finished: latest.finished_at != null,
       ledgerRows: latest.ledger_rows == null ? null : Number(latest.ledger_rows), counts } : null,
     checks, bookings: ((n && n.results) || []).map((x) => ({ origin: x.origin, status: x.status, n: Number(x.n) })) });
+}
+
+// ============================================================
+// /resv/op（設計105 §2-3）：操作ID の照会と墓標。★いまは合言葉（GAS・作業依頼）だけ。画面から直接（LINE の ID トークン）は次の段で足す
+//   返すのは状態だけ（done／not_done／pending／none／unknown）。予約ID・顧客ID・中身は返さない
+// ============================================================
+async function opRoute(env, body, now) {
+  const opId = String(body.opId || '');
+  if (!OP_ID_RE.test(opId)) return fail('BAD_OP_ID');
+  let row = await readOp(env, opId);
+  if (!row && body.settle === true) {
+    const [q, a] = settleStatement(opId, now);
+    await env.DB.prepare(q).bind(...a).run();
+    row = await readOp(env, opId);   // 置いた墓標か、すれ違って先に入った確定の行
+  }
+  return json({ success: true, state: opStateOf(row) });
 }
 
 export const _forTest = { NEUTRAL, MAX_ROWS };
