@@ -323,7 +323,7 @@ ok('⑥-b★古い作り直しで built_at が動かない',
     ok('⑨読むときも範囲を返す', /fromMonth: r\.built_from_month == null \? null : String\(r\.built_from_month\)/.test(SV));
   }
   ok('⑨枠と同じ batch に入れる', /stmts\.push\(\{ sql: mk\.sql, args: mk\.args \}\)/.test(Q));
-  ok('⑨書けてから数える', /summary\.wrote \+= stmts\.length;\n[\s\S]{0,260}if \(withAlloc\) summary\.marked/.test(Q));
+  ok('⑨書けてから数える', /summary\.wrote \+= stmts\.length - 1;[^\n]*\n[\s\S]{0,260}if \(withAlloc\) summary\.marked/.test(Q));
   ok('⑨確かめ用に遅れを出す', /source_version > built_version/.test(Q) && /syncVersion,/.test(Q));
   ok('⑨★あってはならない向き（built > source）も数える', /built_version > source_version THEN 1/.test(Q),
      '巻き戻しやバグの印。0でなければ何かが壊れている');
