@@ -786,7 +786,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_trialResultList':    return trialResultList(requireTrainer(lineUserId));
     case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, reasons: params.reasons, reasonNote: params.reasonNote, recheckDays: params.recheckDays, rev: params.rev });
     case 'line_trialResultUndo':    return trialResultUndo(requireTrainer(lineUserId), { trialId: params.trialId, rev: params.rev });
-    case 'line_resvOp':             return lbResvOpState(_lbScreenOpId(params.opId), params.settle === '1');   // 設計105 §4-5：押した op の結果の照会（状態だけ・UUID v4 だけ）
+    case 'line_resvOp':             return lbResvOpState(_lbScreenOpRef(params.opId), params.settle === '1');   // 設計105 §4-5：押した op の結果の照会（状態だけ・UUID v4 だけ）
     case 'line_whoami':             return { success: true, lineUserId: lineUserId, name: auth.name || '' };
     default: return { success: false, code: 'UNKNOWN_ACTION' };
   }
@@ -797,6 +797,11 @@ function _lbDispatch(params, action, lineUserId, auth) {
 function _lbScreenOpId(v) {
   var s = v == null ? '' : String(v);
   return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s) ? s : undefined;
+}
+//   照会だけ：まとめて予約の2つ目以降の op（画面の UUID＋'#'+n、1件ずつに戻した回は＋'s'+k・改訂3 M-2）も引ける。書く関数へは渡さない
+function _lbScreenOpRef(v) {
+  var s = v == null ? '' : String(v);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(#[0-9]{1,2}(s[0-9]{1,2})?)?$/.test(s) ? s : undefined;
 }
 
 // 管理トークン照合（オーナー限定の最上位操作用・decisions/0033-5）

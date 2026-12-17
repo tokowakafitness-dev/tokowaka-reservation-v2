@@ -4751,6 +4751,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   on('batchClear', function(){ state.batchSel = {}; renderWeek(); renderBatchBar(); });
   on('batchGo', function(){ _fgBefore('s-week', _batchSend); });   // 設計108（代行は _fgNeed で対象外）
   function _batchSend(){
+    if (!state.proxyMode && state.opPrevBlocked) { window.alert(t('op_prev_checking')); return; }   // 設計105 §4-5：前回の押下が決まるまで本人の新しい予約を送らない（送る前・画面を移す前）
     var keys = _batchKeys(); if (!keys.length) return;
     var items = keys.map(function(k){ return { trainerId: state.batchSel[k].trainerId, startISO: k }; });
     if (!window.confirm(t('batch_confirm', { n: items.length }))) return;
@@ -4758,14 +4759,16 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     var req = state.proxyMode
       ? { action:'line_makeBatchReservationProxy', customerId: state.proxyCustomerId, items: JSON.stringify(items), opId: _opNew() }
       : { action:'line_makeBatchReservation', items: JSON.stringify(items), opId: _opNew() };
-    if (!state.proxyMode && state.opPrevBlocked) { showError(t('op_prev_checking')); return; }   // 設計105 §4-5：前回の押下が決まるまで本人の新しい予約を送らない
     api(req).then(function(res){
       if (res && res.code === 'NOT_FRIEND' && !state.proxyMode) { _fgServerSaid('s-week'); return; }   // 設計108：選んだ枠は残す
       if (!res || (!res.success && !res.skippedCount && res.code !== 'OUTCOME_PENDING')) { showError(_resvCodeText(res) || t('batch_fail', { code: (res && res.code) || '?' })); return; }
       state.batchMode = false; state.batchSel = {};
       var msg = res.createdCount ? t('batch_done', { n: res.createdCount }) : '';   // 全スキップ時は「0件承りました」を出さない
       if (res.skippedCount) msg += (msg ? '\n' : '') + t('batch_done_skip', { m: res.skippedCount });
-      if (res.code === 'OUTCOME_PENDING') msg += (msg ? '\n' : '') + t('op_pending_check');   // 設計105：取れたかが分からない件がある（一覧で確かめる）
+      if (res.code === 'OUTCOME_PENDING') {   // 設計105：取れたかが分からない件がある。本人は同じ op を覚え、ホームの帯で照会し続ける（その間は新しい予約を送らない）・代行は一覧で確かめる
+        if (!state.proxyMode && res.opId) { _opRemember(String(res.opId)); msg += (msg ? '\n' : '') + t('op_prev_checking'); }
+        else msg += (msg ? '\n' : '') + t('op_pending_check');
+      }
       if (!msg) msg = t('batch_done', { n: 0 });
       window.alert(msg);
       if (state._fromTrainerAdmin){ state._fromTrainerAdmin=false; loadTrainerReservations(); }
@@ -5143,7 +5146,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   function _opPrev(){
     try {
       var o = JSON.parse(localStorage.getItem(OP_POLL.KEY) || 'null');
-      if (!o || !/^[0-9a-f-]{36}$/.test(String(o.opId || ''))) return null;
+      if (!o || !/^[0-9a-f-]{36}(#[0-9]{1,2}(s[0-9]{1,2})?)?$/.test(String(o.opId || ''))) return null;
       if (!o.who || o.who !== _opWho()) { _opForget(); return null; }   // 別のアカウント（同じ端末）には効かせない
       if (!(Date.now() - Number(o.at) < OP_POLL.keepMs)) return { opId: o.opId, expired: true };
       return o;

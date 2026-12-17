@@ -201,5 +201,18 @@ const J = (w) => w.__g.I18N.ja;
   for (const lg of ['en', 'zh', 'zh-Hant']) for (const k of keys) if (!w.__g.I18N[lg][k]) miss.push(lg + ':' + k);
   ok('L10-1 新しい文は4言語にある', keys.length === 16 && miss.length === 0, miss.join(','));
 }
+// L15 まとめて予約（本人）の分からない件 → 返った op（UUID#n）を覚えてホームの帯で照会・前回が決まるまでまとめて予約も送らない
+{
+  const w = boot({ handlers: { line_makeBatchReservation: (p) => ({ success: true, code: 'OUTCOME_PENDING', createdCount: 1, opId: p.opId + '#2', pending: [{}], pendingCount: 1 }),
+    line_resvOp: { success: true, d1: true, state: 'pending' } } }); await settle();
+  w.__g.state.batchSel = { '2026-12-21T01:00:00.000Z': { trainerId: 'T1' }, '2026-12-22T01:00:00.000Z': { trainerId: 'T1' } };
+  w.eval('_batchSend();'); await settleLong();
+  const b = sentOf(w, 'line_makeBatchReservation')[0], kept = JSON.parse(w.localStorage.getItem('tkw_op_pending') || 'null');
+  ok('L15-1 ★まとめて予約の分からない op（UUID#2）を覚える・ホームの帯で同じ op を照会', b && UUID4.test(b.opId) && kept && kept.opId === b.opId + '#2'
+     && sentOf(w, 'line_resvOp').length >= 1 && sentOf(w, 'line_resvOp').every((x) => x.opId === b.opId + '#2'), JSON.stringify([b && b.opId, kept, sentOf(w, 'line_resvOp').length]));
+  w.__g.state.batchSel = { '2026-12-23T01:00:00.000Z': { trainerId: 'T1' } };
+  w.eval('_batchSend();'); await settle();
+  ok('L15-2 ★前回が決まるまで次のまとめて予約は送らない', sentOf(w, 'line_makeBatchReservation').length === 1 && w.alerts.indexOf(J(w).op_prev_checking) >= 0);
+}
 console.log(`\n${fail ? '❌' : '✅'} 設計105 §4-5 画面の op_id と照会 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

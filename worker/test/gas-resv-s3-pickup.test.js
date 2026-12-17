@@ -274,7 +274,11 @@ const bkStatus = (rid) => (d1.q('SELECT status FROM bookings WHERE reservation_i
   const r4 = wl.ctx.lbResvOpState('0f8fad5b-d9cb-469f-a165-70867728950e', true);
   ok('K17-4 ★ledger → d1:false（Worker を呼ばない＝画面は今の照合へ）', r4.success === true && r4.d1 === false && wl.st.fetched.length === 0, JSON.stringify(r4));
   const LBs = (await import('node:fs')).readFileSync(new URL('../../gas/LineBooking.js', import.meta.url), 'utf8');
-  ok('K17-5 ★入口の case は opId を _lbScreenOpId に通す', /case 'line_resvOp':\s*return lbResvOpState\(_lbScreenOpId\(params\.opId\), params\.settle === '1'\);/.test(LBs));
+  ok('K17-5 ★入口の case は opId を _lbScreenOpRef に通す（UUID v4＋まとめて予約の #n・sk だけ）', /case 'line_resvOp':\s*return lbResvOpState\(_lbScreenOpRef\(params\.opId\), params\.settle === '1'\);/.test(LBs));
+  const ref = new Function(LBs.match(/function _lbScreenOpRef\(v\) \{[\s\S]*?\n\}/)[0] + '; return _lbScreenOpRef;')();
+  const U = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  ok('K17-6 ★照会の形：UUID・UUID#2・UUID#2s1 は通す・短い値・別の形は通さない', ref(U) === U && ref(U + '#2') === U + '#2' && ref(U + '#2s1') === U + '#2s1'
+     && ref('Gpick-k1-000000001') === undefined && ref(U + '#x') === undefined && ref(U + '#123') === undefined);
 }
 
 // K0 配線：lbCalSyncTick の最後（体験の知らせの後・return の前）で呼ぶ・例外を外へ出さない
