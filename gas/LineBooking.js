@@ -11581,7 +11581,7 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
 //   ★お客様へは送らない。新しい担当と元の担当の両方へ（決定0254 Q1）。残数の文は付けない（I47）。送るのはロックを放した後（I19）
 //   ★記録（booking_metrics）は REASSIGN_<結果> と所要 ms・warn・操作者の種類だけ（氏名・LINE ID・予約ID を書かない）
 // ============================================================
-var LB_REASSIGN = { PROP: 'LB_REASSIGN', LOG_CH: 'reassign', TAG: 'lbResId', ID_RE: /^L\d{14}_/ };
+var LB_REASSIGN = { PROP: 'LB_REASSIGN', LOG_CH: 'reassign', TAG: 'lbResId', ID_RE: /^[LW]\d{14}_/ };   // W＝設計105 S3 の Worker が作った予約（同じくシステムが作った行）
 function _lbReassignMode() {
   try { var v = String(PropertiesService.getScriptProperties().getProperty(LB_REASSIGN.PROP) || ''); return (v === 'owner' || v === 'on') ? v : 'off'; }
   catch (e) { return 'off'; }
@@ -11630,10 +11630,10 @@ function _lbRaSetTanto(desc, newName) {
 }
 function _lbRaNg(code, message, extra) { var o = { success: false, code: code, message: message }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
 
-function reassignReservationTrainer(lineUserId, reservationId, newTrainerId, expectTrainerId) {
+function reassignReservationTrainer(lineUserId, reservationId, newTrainerId, expectTrainerId, opts) {
   var t0 = Date.now();
   var res = _lbReassignCore(lineUserId, String(reservationId == null ? '' : reservationId).trim(),
-    String(newTrainerId == null ? '' : newTrainerId).trim(), String(expectTrainerId == null ? '' : expectTrainerId).trim());
+    String(newTrainerId == null ? '' : newTrainerId).trim(), String(expectTrainerId == null ? '' : expectTrainerId).trim(), opts);
   var by = res._by || ''; delete res._by;
   try {
     _lbLogOutcome('REASSIGN_' + (res.success ? 'OK' : String(res.code || 'OTHER')), LB_REASSIGN.LOG_CH,
@@ -11642,7 +11642,7 @@ function reassignReservationTrainer(lineUserId, reservationId, newTrainerId, exp
   return res;
 }
 
-function _lbReassignCore(lineUserId, rid, newId, expectId) {
+function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
   if (!rid || !newId || !expectId) return _lbRaNg('BAD_REQUEST', '担当の変更に必要な情報が不足しています。');
   var actor0 = getTrainerByLine(lineUserId);
   _lbWpMark('preTrainer');
@@ -11688,6 +11688,8 @@ function _lbReassignCore(lineUserId, rid, newId, expectId) {
   _lbWpMark('lock');
   var warn = [], label = '';
   try {
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     //   ロックの中で台帳の行を読み直す（TOCTOU：取消・変更・当日消化・別の端末の付け替え）
     var cur = sh.getRange(row, 1, 1, 15).getValues()[0];
     if (String(cur[8]) !== rid) return _lbRaNg('CHANGED', '予約が変わっています。一覧を読み直してください。', { _by: by });
@@ -11728,6 +11730,14 @@ function _lbReassignCore(lineUserId, rid, newId, expectId) {
     if (!b1) return _lbRaNg('B1_EVENT_UNCLEAR', '施設の予定を特定できないため、担当を替えられません。', { _by: by });
     if (b1Kind === 'レンタル') return _lbRaNg('NOT_SUPPORTED', 'この予約は担当を替えられません。', { _by: by });
     _lbWpMark('calread');
+
+    //   ★設計105 §4-1：d1 は Worker で担当を替えてから、新しい担当の空きを読む（NG は void）・書く（_lbS3Reassign）
+    if (_rg.mode === 'd1') {
+      var _ra = _lbS3Reassign({ opId: opts && opts.opId, actor: by, cid: cid, rid: rid, start: start, end: end, oldTr: oldTr, newTr: newTr,
+        oldEv: oldEv, b1: b1, b1Kind: b1Kind, oldLast: oldLast, newLast: newLast, sh: sh, row: row, actorName: String(actor.name || '') });
+      if (!_ra.ok) { _ra.res._by = by; return _ra.res; }
+      warn = _ra.warn;
+    } else {   // ▼ledger（今のまま）
 
     //   新しい担当の空き（シフト内かつ埋まりなし・1F が on なら 1F も）。読めなければ「空いている」と言わない
     var newCal = null;
@@ -11782,6 +11792,7 @@ function _lbReassignCore(lineUserId, rid, newId, expectId) {
     //   ④ 元の担当の予定を消す。消せなくても元の担当が余分に埋まるだけ（安全側）
     try { oldEv.deleteEvent(); } catch (eDo) { warn.push('old_event_left'); }
     _lbWpMark('cal');
+    }   // ▲ledger
     label = _lbFmtResvLabel(r[0]);
   } finally {
     if (_wl.owned) lock.releaseLock();   // 設計47：自分で取ったときだけ放す
@@ -15083,11 +15094,12 @@ function _lbS3Cals(trainer) {
 }
 // 2回目の読み（§4-1）：自分の予定以外の埋まりが重なるか。返す true／false／null（読めない）
 //   B1：[消化] は席を空ける・exStart（変更の旧の予定）は除く。担当：埋まりの題（予約・休憩・ブロック）だけ・シフトは見ない
-function _lbS3OthersOverlap(rid, trainer, startMs, endMs, exStart) {
+//   trainerOnly：担当だけを読む（担当替え＝B1 の予定はその予約自身で、席は変わらない）
+function _lbS3OthersOverlap(rid, trainer, startMs, endMs, exStart, trainerOnly) {
   try {
-    var b1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
-    if (!b1) return null;
-    var evs = b1.getEvents(new Date(startMs), new Date(endMs));
+    var b1 = trainerOnly ? null : CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+    if (!b1 && !trainerOnly) return null;
+    var evs = trainerOnly ? [] : b1.getEvents(new Date(startMs), new Date(endMs));
     for (var i = 0; i < evs.length; i++) {
       var ev = evs[i];
       if (String(ev.getTitle()).indexOf('[消化]') === 0) continue;
@@ -15394,5 +15406,92 @@ function _lbS3UndoSdc(o) {
   if (rel.length) _lbResvCount('apply_fail');
   if (!_lbS3Commit(opId, { done: done, release: rel })) return _lbS3Ng('OUTCOME_PENDING');
   return { success: true, customerId: o.cid, creditsRevoked: revoked, calendarDeleted: calendarDeleted };
+}
+// ---- reassign（§4-1 の表）：Worker で担当を替える → 新しい担当の空き（確定の後に読む・NG は void）→ 新しい担当に予定（lbrid・印）
+//   → 2回目の読み（新しい担当だけ）→ commit の形（新しい担当にちょうど1つ）→ B1 の題の姓と説明（lbrid を残す・書けなければ新しい予定を消して void）
+//   → 台帳 E・F → 元の担当の予定を消す → ack commit（events に新しい担当の予定 ID）
+//   ★台帳の順番は ledger と違う（B1 を台帳より先に）：B1 の題が書けないまま台帳だけ新しい担当にしない（I-RA3）・void できる段で止める
+//   o = { opId, actor, cid, rid, start, end, oldTr, newTr, oldEv, b1, b1Kind, oldLast, newLast, sh, row, actorName }。返す {ok:true, warn}／{ok:false, res}
+function _lbS3Reassign(o) {
+  var s = o.start.getTime(), e = o.end.getTime(), warn = [], rid = o.rid;
+  var ngUnav = _lbRaNg('SLOT_CHECK_UNAVAILABLE', '空き状況を確認できませんでした。時間をおいて再度お試しください。');
+  var ngTaken = _lbRaNg('SLOT_TAKEN', o.newTr.name + 'さんはこの時間に入れません（シフト外か別の予約）。');
+  var ngNothing = _lbRaNg('SERVER_ERROR', '担当を替えられませんでした。何も変えていません。');
+  var oldEvId = ''; try { oldEvId = String(o.oldEv.getId()); } catch (x0) { oldEvId = ''; }
+  var opId = _lbS3OpId(o.opId, 'G');
+  var c = _lbResvConfirm({ op: 'reassign', opId: opId, actor: o.actor, customerId: o.cid, rulesVer: LB_RESV_RULES_VER, reservationId: rid,
+    expectStart: s, expectTrainerId: String(o.oldTr.id), newTrainerId: String(o.newTr.id), oldTrainerEventId: oldEvId });
+  if (!c.ok) {
+    if (c.code === 'STATE_CONFLICT') return { ok: false, res: _lbRaNg('CHANGED', '予約が変わっています。一覧を読み直してください。') };
+    if (c.code === 'SLOT_TAKEN') return { ok: false, res: ngTaken };
+    return { ok: false, res: _lbS3Ng(c.code) };
+  }
+  var b = c.body || {}, cf = { opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync') };
+  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  var replayDone = b.replay === true;   // committed の再送＝判定は済み・当てるだけ（冪等）
+  function pend() { _lbResvCount('apply_fail'); _lbS3ReleaseAll(cf); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  var newCal = null;
+  try { newCal = CalendarApp.getCalendarById(o.newTr.email); } catch (eN) { newCal = null; }
+  if (!newCal) return { ok: false, res: replayDone ? _lbS3Ng('OUTCOME_PENDING') : _lbS3VoidThen(opId, ngUnav) };
+  var mineCals = [{ k: 'tr', cal: newCal }];
+  //   ① 確定の後に読む：新しい担当の空き（シフト内かつ埋まりなし・1F が on なら 1F も）
+  if (!replayDone) {
+    var avail;
+    try { avail = _lbCheckTrainerAvailable(o.newTr, o.start, o.end, null); } catch (eA) { return { ok: false, res: _lbS3VoidThen(opId, ngUnav) }; }
+    if (!avail) return { ok: false, res: _lbS3VoidThen(opId, ngTaken) };
+    if (_lb1FBlockEnabled()) {
+      var f1 = _lb1FTrainerBusy(o.start, o.end);
+      if (!f1.ok) return { ok: false, res: _lbS3VoidThen(opId, ngUnav) };
+      if (_lbOverlapsBusy(f1.trainerBusy[o.newTr.id] || [], s, e, null, '') || _lbOverlapsBusy(f1.blockAll, s, e, null, '')) return { ok: false, res: _lbS3VoidThen(opId, ngTaken) };
+    }
+  }
+  //   ② 新しい担当に作る（題・時間は元の予定のまま・説明欄の担当だけ替え、lbrid の行を残す）
+  var newEv;
+  try {
+    var rawTitle = ''; try { rawTitle = String(o.oldEv.getTitle()); } catch (eT) { rawTitle = ''; }
+    newEv = _lbS3EnsureEvent(newCal, rid, rawTitle, s, e, _lbRaSetTanto(_lbRaDesc(o.oldEv), o.newTr.name));
+  } catch (eC) {
+    if (!replayDone && _lbS3DeleteMine(mineCals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, ngNothing) };
+    return pend();
+  }
+  //   ③ 2回目の読み（新しい担当だけ）。重なれば自分の予定を消し、消えたことを確かめてから void
+  var ov = _lbS3OthersOverlap(rid, o.newTr, s, e, null, true);
+  if (ov === true && !replayDone) {
+    _lbResvCount('recheck_conflict');
+    if (_lbS3DeleteMine(mineCals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, ngTaken) };
+    return pend();
+  }
+  if (ov !== false && !replayDone) return pend();
+  if (!_lbS3CommitShape(mineCals, rid, s, e)) return pend();
+  //   ④ B1 の題の担当の姓（請求が読む）。書けなければ新しい予定を消して void（何も変えていない）
+  var headOld = '[RESERVED] ' + o.b1Kind + '_' + o.oldLast + '_', headNew = '[RESERVED] ' + o.b1Kind + '_' + o.newLast + '_', b1Changed = false;
+  try {
+    var b1Raw = String(o.b1.getTitle());
+    if (b1Raw.indexOf(headOld) >= 0) { o.b1.setTitle(b1Raw.replace(headOld, headNew)); b1Changed = true; }
+    else if (b1Raw.indexOf(headNew) < 0) throw new Error('b1 title shape');
+  } catch (eB) {
+    if (!replayDone && _lbS3DeleteMine(mineCals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, ngNothing) };
+    return pend();
+  }
+  try {
+    var desc = _lbRaSetTanto(_lbRaDesc(o.b1), o.newTr.name);
+    if (b1Changed) desc += '\n担当変更：' + o.oldTr.name + '→' + o.newTr.name + '（' + Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm') + '・' + o.actorName + '）';
+    o.b1.setDescription(_lbDescWithRid(desc, rid));
+  } catch (eDs) { warn.push('b1_desc_not_updated'); }
+  try { if (_lbRaTag(o.b1) !== rid) o.b1.setTag(LB_REASSIGN.TAG, rid); } catch (eTg) { warn.push('b1_tag_not_set'); }
+  //   ⑤ 台帳の E・F列（他の列は触らない＝I-RA1）。書けなければ ledger の job を拾い役へ
+  var ok = { cal_b1: true, cal_trainer: true, ledger: true };
+  try { o.sh.getRange(o.row, 5, 1, 2).setValues([[o.newTr.id, o.newTr.name]]); SpreadsheetApp.flush(); } catch (eS) { ok.ledger = false; }
+  //   ⑥ 元の担当の予定を消す。消せなければ cal_trainer の job を拾い役へ（元の担当が余分に埋まるだけ＝安全側）
+  try { o.oldEv.deleteEvent(); } catch (eDo) { ok.cal_trainer = false; warn.push('old_event_left'); }
+  var done = [], rel = [];
+  for (var j = 0; j < cf.jobs.length; j++) {
+    var jb = { jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken };
+    if (ok[cf.jobs[j].kind] === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  var trId = ''; try { trId = String(newEv.getId()); } catch (eI) { trId = ''; }
+  if (!_lbS3Commit(opId, { done: done, release: rel, events: [{ reservationId: rid, b1EventId: null, trainerEventId: trId || null }] })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  return { ok: true, warn: warn, opId: opId };
 }
 // ▲設計105 S3 の W ここまで
