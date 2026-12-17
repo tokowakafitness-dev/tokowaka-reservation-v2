@@ -3,6 +3,7 @@
 //   SS1 Worker が sessionSummary を返すときだけ出る・既定 on・保存に notifyMember:true・完了の画面に1行
 //   SS2 押すと off → notifyMember:false　SS3 鍵が無い（古い Worker）なら出さず鍵も送らない　SS4 日付が今日でなければ出さない・送らない
 //   SS5 直す画面には出さない　SS6 端末に覚えない（開き直すと on）　SS7 版の印
+//   SS8 改訂4：まとめが送られる保存で「お客様へ」が空なら、送る前に1回だけ「お客様への一言を書きますか？」（［書く］／［書かずに保存］）
 //   ★身代わりは fetch（Worker）・LINE の SDK だけ。名前・文は架空（liff-karte-zero-rep.test.js の身代わりを写した）
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -87,7 +88,7 @@ function boot(o = {}) {
     }
     else r = { success: true };
     if (body.action === 'k_training' && r && r.success && c.exNote !== undefined) r.exNote = c.exNote;   // 設計67
-    if (body.action === 'k_training' && r && r.success) { if (c.snm) r.setNoteMember = true; if (c.nok) r.noteOk = true; if (c.xall) r.exNoteAll = true; if (c.zero) r.zeroRep = true; if (c.sum) r.sessionSummary = true; }   // 設計78・設計103
+    if (body.action === 'k_training' && r && r.success) { if (c.snm) r.setNoteMember = true; if (c.nok) r.noteOk = true; if (c.xall) r.exNoteAll = true; if (c.zero) r.zeroRep = true; if (c.sum) r.sessionSummary = true; if (c.note) r.summaryNote = true; }   // 設計78・設計103
     return { json: async () => JSON.parse(JSON.stringify(r)) };
   };
   w.__KARTE_MEMO_FUDA = o.fuda || 'on';
@@ -99,7 +100,7 @@ const R = (w) => w.document.getElementById('karteRoot');
 const btn = (root, t) => [...root.querySelectorAll('button')].find((x) => x.textContent.indexOf(t) === 0);
 const DKEY = 'karte_tr_draft_v1:T1:C1';
 const TODAY = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-function seed(w, date) { w.localStorage.setItem(DKEY, JSON.stringify({ v: 1, tid: 'T1', cid: 'C1', sessionDate: date || TODAY, items: [{ exercise: 'ベンチプレス', sets: [{ w: '50', r: '8' }] }], reqId: 'kreq1', pending: null, at: Date.now(), openEi: 0 })); }
+function seed(w, date, member) { w.localStorage.setItem(DKEY, JSON.stringify(Object.assign({ v: 1, tid: 'T1', cid: 'C1', sessionDate: date || TODAY, items: [{ exercise: 'ベンチプレス', sets: [{ w: '50', r: '8' }] }], reqId: 'kreq1', pending: null, at: Date.now(), openEi: 0 }, member ? { member } : {}))); }
 async function openRecord(w) {
   w.KarteUI.open('C1', NAME, 'training'); await settle();
   const b0 = btn(R(w), '記録の入力（途中）を開く') || btn(R(w), '＋ 今日の記録');
@@ -168,10 +169,100 @@ const lastAdd = (sent) => sent.filter((b) => b.action === 'k_addTraining').pop()
   const eb = R(w).querySelector('button.k-dayedit'); if (eb) { eb.click(); await settle(); }
   ok('SS5-1 ★直す画面には出さない', !!R(w).querySelector('.k-entryhead') && !!eb && !sumBtn(w), R(w).querySelector('.k-entryhead') ? R(w).querySelector('.k-entryhead').textContent : 'no head');
 }
+
+// ---- SS8 改訂4：保存の前の一言 ----
+const askSheet = (w) => R(w).querySelector('.k-sumasksheet');
+const adds = (sent) => sent.filter((b) => b.action === 'k_addTraining');
+{
+  //   SS8-1〜3 空のまま保存 → 問う → ［書かずに保存］
+  const { w, sent } = boot({ sessions: [], sum: true, note: true, hv: true });
+  seed(w); await openRecord(w);
+  saveB(w).click(); await settle();
+  const sh = askSheet(w);
+  ok('SS8-1 ★「お客様へ」が空なら保存の前に問う（まだ送らない）', !!sh && /お客様への一言を書きますか？/.test(sh.textContent) && adds(sent).length === 0, sh ? sh.textContent : 'no sheet');
+  ok('SS8-2 ボタンは［書く］［書かずに保存］の2つ（説明の文を足さない）', !!sh && [...sh.querySelectorAll('button')].map((b) => b.textContent).join('|') === '書く|書かずに保存' && sh.querySelectorAll('.k-sheetbox > div').length === 1, sh ? sh.innerHTML.slice(0, 300) : '');
+  btn(sh, '書かずに保存').click(); await settle();
+  const a = adds(sent);
+  ok('SS8-3 ★［書かずに保存］はそのまま送る（notifyMember:true・お客様への欄なし）・面は閉じる', a.length === 1 && a[0].notifyMember === true && !a[0].member && !askSheet(w), JSON.stringify(a));
+}
+{
+  //   SS8-4〜6 ［書く］→ お客様へのタブの欄へ → 書いて保存＝問わずに送る
+  const { w, sent } = boot({ sessions: [], sum: true, note: true, hv: true });
+  seed(w); await openRecord(w);
+  saveB(w).click(); await settle();
+  btn(askSheet(w), '書く').click(); await settle();
+  const mTab = R(w).querySelector('.k-mtab.mem');
+  const ta = R(w).querySelector('textarea[aria-label="お客様へ"]');
+  ok('SS8-4 ★［書く］は送らない・面を閉じる・お客様へのタブを開き欄に focus', adds(sent).length === 0 && !askSheet(w) && mTab.getAttribute('aria-selected') === 'true' && w.document.activeElement === ta, String(w.document.activeElement && w.document.activeElement.getAttribute('aria-label')));
+  ta.value = '見本のひとこと'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  saveB(w).click(); await settle();
+  const a = adds(sent);
+  ok('SS8-5 ★書いた後の保存は問わずに送り、お客様へが載る', !askSheet(w) && a.length === 1 && a[0].notifyMember === true && a[0].member && a[0].member.message === '見本のひとこと', JSON.stringify(a));
+}
+{
+  //   SS8-6 ［書く］の後、書かずにもう一度保存＝2回目は問わない（1つの画面で1回）
+  const { w, sent } = boot({ sessions: [], sum: true, note: true, hv: true });
+  seed(w); await openRecord(w);
+  saveB(w).click(); await settle();
+  btn(askSheet(w), '書く').click(); await settle();
+  saveB(w).click(); await settle();
+  ok('SS8-6 ［書く］の後に書かずに保存したら2回目は問わずに送る', !askSheet(w) && adds(sent).length === 1);
+}
+{
+  //   SS8-7 外を押す＝やめる（送らない）・次の保存でまた問う
+  const { w, sent } = boot({ sessions: [], sum: true, note: true, hv: true });
+  seed(w); await openRecord(w);
+  saveB(w).click(); await settle();
+  const sh = askSheet(w); sh.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  await settle();
+  const gone = !askSheet(w) && adds(sent).length === 0;
+  saveB(w).click(); await settle();
+  ok('SS8-7 外を押すと送らずに閉じ、次の保存でまた問う', gone && !!askSheet(w) && adds(sent).length === 0);
+}
+{
+  //   SS8-7b 関門②：外を押す以外の経路（種目のメニューを開く＝closeSheet）で面が閉じても、次の保存でまた問う
+  const { w, sent } = boot({ sessions: [], sum: true, note: true, hv: true });
+  seed(w); await openRecord(w);
+  saveB(w).click(); await settle();
+  const mb = R(w).querySelector('button.k-hvmore'); if (mb) { mb.click(); await settle(); }
+  const closed = !askSheet(w);
+  const ms = R(w).querySelector('.k-hvmenusheet'); if (ms) ms.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  saveB(w).click(); await settle();
+  ok('SS8-7b ★ほかの経路で面が閉じても次の保存でまた問う（送らない）', !!mb && closed && !!askSheet(w) && adds(sent).length === 0);
+}
+{
+  //   SS8-8〜11 問わない条件
+  const cases = [
+    ['SS8-8 ★「お客様へ」が書いてある', { sum: true, note: true }, (w) => seed(w, null, { message: '見本の文', todo: ['', '', ''], tags: [] }), null],
+    ['SS8-9 ★［お客様に送る］が off', { sum: true, note: true }, (w) => seed(w), (w) => sumBtn(w).click()],
+    ['SS8-10 ★Worker の summaryNote が無い（お客様へがまとめに載らない・古い Worker）', { sum: true }, (w) => seed(w), null],
+    ['SS8-11 ★日付が今日でない', { sum: true, note: true }, (w) => seed(w, new Date(Date.now() + 9 * 3600000 - 86400000).toISOString().slice(0, 10)), null],
+    ['SS8-12 ★Worker が sessionSummary を返さない（切り替えが無い）', { note: true }, (w) => seed(w), null],
+  ];
+  for (const [name, o, pre, act] of cases) {
+    const { w, sent } = boot(Object.assign({ sessions: [], hv: true }, o));
+    pre(w); await openRecord(w);
+    if (act) act(w);
+    saveB(w).click(); await settle();
+    ok(name + '：問わずに送る', !askSheet(w) && adds(sent).length === 1, JSON.stringify(adds(sent)).slice(0, 200));
+  }
+}
+{
+  //   SS8-13 ページの形（TR_LAYOUT=pages・iPad で種目のページを開いたまま保存）でも［書く］で一覧へ戻りお客様へのタブの欄へ
+  const { w, sent } = boot({ sessions: [], sum: true, note: true, wide: true });
+  seed(w); await openRecord(w);
+  const cd = R(w).querySelector('.k-trform button.k-excard'); if (cd) { cd.click(); await settle(); }
+  const onPg = !!R(w).querySelector('.k-trform.k-pgmode');
+  saveB(w).click(); await settle();
+  const sh = askSheet(w);
+  if (sh) { btn(sh, '書く').click(); await new Promise((r) => setTimeout(r, 40)); await settle(); }
+  const ta = R(w).querySelector('textarea[aria-label="お客様へ"]');
+  ok('SS8-13 ページの形でも問い、［書く］で一覧へ戻りお客様へのタブの欄へ', onPg && !R(w).querySelector('.k-trform.k-pgmode') && !!sh && adds(sent).length === 0 && R(w).querySelector('.k-mtab.mem').getAttribute('aria-selected') === 'true' && w.document.activeElement === ta);
+}
 // ---- SS7 ----
 {
   const v = (readFileSync(join(ROOT, 'liff/index.html'), 'utf8').match(/karte\.js\?v=([^"]+)"/) || [])[1];
-  ok('SS7-1 版の印：KARTE_BUILD 2026-12-17a（設計111）と index.html の ?v=', /var KARTE_BUILD = '2026-12-17a [^']*設計111/.test(SRC) && v === '2026-12-17a', v);
+  ok('SS7-1 版の印：KARTE_BUILD 2026-12-18a（設計111 改訂4）と index.html の ?v=', /var KARTE_BUILD = '2026-12-18a [^']*設計111 改訂4/.test(SRC) && v === '2026-12-18a', v);
 }
 console.log(`${fail ? '❌' : '✅'} 記録の画面の［お客様に送る］（設計111・liff） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

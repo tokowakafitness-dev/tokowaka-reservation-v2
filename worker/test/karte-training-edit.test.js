@@ -39,7 +39,8 @@ function makeDb(upto) {
 //   env._hook(q, args) → null（そのまま）／[[q, args], …]（その文の代わりに流す。空配列＝落とす）
 function makeEnv() {
   const db = makeDb();
-  const env = { LINE_CHANNEL_ID: CHANNEL, MEMBER_KARTE_TRAINING: 'on', MEMBER_KARTE_NOTES: 'on', _db: db, _kv: {}, _hook: null };
+  //   I-M10（2026-12-17）：「お客様へ」は SINCE 以後に書いた枚だけ出る＝会員の画面を見る検査は SINCE を過去に置く
+  const env = { LINE_CHANNEL_ID: CHANNEL, MEMBER_KARTE_TRAINING: 'on', MEMBER_KARTE_NOTES: 'on', MEMBER_SET_NOTE_SINCE: '2026-01-01T00:00+09:00', _db: db, _kv: {}, _hook: null };
   const run1 = (q, args, how) => {
     const st = db.prepare(q);
     if (how === 'first') { const r = st.get(...args); return r === undefined ? null : Object.assign({}, r); }
