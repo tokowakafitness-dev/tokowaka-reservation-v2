@@ -38,7 +38,7 @@ function makeEnv() {
     }
   }
   db.exec('PRAGMA foreign_keys = ON');   // 0001 が切るので戻す（D1 は既定で有効）
-  const env = { LINE_CHANNEL_ID: CHANNEL, MEMBER_KARTE_TRAINING: 'on', MEMBER_KARTE_NOTES: 'on', _db: db, _kv: {}, _log: [], _hook: null };
+  const env = { LINE_CHANNEL_ID: CHANNEL, MEMBER_KARTE_TRAINING: 'on', MEMBER_KARTE_NOTES: 'on', MEMBER_SET_NOTE_SINCE: '2026-01-01T00:00+09:00', _db: db, _kv: {}, _log: [], _hook: null };
   const exec = (q, args0, how) => {
     let args = args0;
     if (env._hook) { const r = env._hook(q, args); if (r) args = r; }
@@ -686,6 +686,41 @@ function same38(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   env.MEMBER_KARTE_NOTES = 'on';
   const on = await call('U_C1', 'c_myKarte', {});
   ok('17-4 厳密に "on" のときだけ notes が載る', on.status === 200 && Array.isArray(on.notes) && on.notes.length >= 1);
+}
+
+// ================= 17b. 「お客様へ」は書いた時刻が MEMBER_SET_NOTE_SINCE 以後の枚だけ（I-M10・2026-12-17 オーナー了承） =================
+{
+  env.MEMBER_KARTE = 'on'; env.MEMBER_KARTE_NOTES = 'on';
+  const saveSince = env.MEMBER_SET_NOTE_SINCE;
+  //   見えている枚（文あり）から選ぶ（消した回に付いた枚は元から出ない＝前提を混ぜない）
+  env.MEMBER_SET_NOTE_SINCE = '2026-01-01T00:00+09:00';
+  const vis = ((await call('U_T1', 'k_memberPreview', { customerId: 'C1' })).notes || []).filter((n) => n.message).map((n) => n.mnoteId);
+  const rows0 = d.prepare(`SELECT mnote_id, created_at, updated_at, message FROM karte_member_notes WHERE customer_id = 'C1' AND deleted_at IS NULL ORDER BY mnote_id`).all().map((r) => Object.assign({}, r)).filter((r) => vis.includes(r.mnote_id));
+  const S = Date.UTC(2026, 11, 16, 15, 0, 0);   // 2026-12-17T00:00+09:00
+  env.MEMBER_SET_NOTE_SINCE = '2026-12-17T00:00+09:00';
+  const [nA, nB, nC] = rows0;
+  //   A＝SINCE ちょうどに書いた・B＝1ms 前に書いた・C＝前に書いて後で直した（updated_at は後）
+  const setT = d.prepare(`UPDATE karte_member_notes SET created_at = ?, updated_at = ? WHERE mnote_id = ?`);
+  for (const r of rows0) setT.run(S - 86400000, S - 86400000, r.mnote_id);
+  if (nA) setT.run(S, S, nA.mnote_id);
+  if (nB) setT.run(S - 1, S - 1, nB.mnote_id);
+  if (nC) setT.run(S - 5000, S + 5000, nC.mnote_id);
+  const me = await call('U_C1', 'c_myKarte', {});
+  const pv = await call('U_T1', 'k_memberPreview', { customerId: 'C1' });
+  const ids = (pv.notes || []).map((n) => n.mnoteId);
+  ok('17b-0 前提：C1 に文のある枚が3枚以上', rows0.length >= 3, String(rows0.length));
+  ok('17b-1 ★SINCE 以後に書いた枚は出る・前に書いた枚は出ない（会員本人）', me.status === 200 && Array.isArray(me.notes) && me.notes.length === 1 && me.notes[0].message === nA.message.trim(), JSON.stringify(me.notes));
+  ok('17b-2 ★お客様の見え方も同じ枚だけ（I-M7）', pv.status === 200 && ids.length === 1 && ids[0] === nA.mnote_id, JSON.stringify(ids));
+  ok('17b-3 ★前に書いて後で直した枚（updated_at が後）は出ない', !ids.includes(nC.mnote_id) && !ids.includes(nB.mnote_id));
+  for (const [nm, v] of [['未設定', undefined], ['空', ''], ['形が違う', '2026-12-17 00:00'], ['実在しない日', '2026-02-30T00:00+09:00']]) {
+    if (v === undefined) delete env.MEMBER_SET_NOTE_SINCE; else env.MEMBER_SET_NOTE_SINCE = v;
+    env._log = [];
+    const m2 = await call('U_C1', 'c_myKarte', {});
+    const p2 = await call('U_T1', 'k_memberPreview', { customerId: 'C1' });
+    ok(`17b-4 ★SINCE が${nm}なら1枚も出さない（会員・見え方とも・本文を読む SQL を出さない）`, m2.status === 200 && Array.isArray(m2.notes) && m2.notes.length === 0 && p2.status === 200 && Array.isArray(p2.notes) && p2.notes.length === 0 && !env._log.some((q) => /\bmessage\b|todo_json/.test(q) && /karte_member_notes/.test(q)), JSON.stringify({ m: m2.notes, p: p2.notes }));   // 関門② 軽：本文（message・todo_json）を読む文を出さない
+  }
+  for (const r of rows0) setT.run(r.created_at, r.updated_at, r.mnote_id);
+  env.MEMBER_SET_NOTE_SINCE = saveSince;
 }
 
 // ================= 18. 体重の出所：店舗／ご自身（2026-12-01 オーナー決定・線を2本に） =================

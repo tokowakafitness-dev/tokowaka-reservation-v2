@@ -15,7 +15,7 @@
 
 import { synthesizeBody, compareRows, sourceTag } from './body-series.js';
 import { readCalcInputStatus } from './remain-read-on.js';
-import { attachMemberSetNotes } from './member-set-remark.js';
+import { attachMemberSetNotes, memberSetNoteSince } from './member-set-remark.js';
 
 export const MEMBER_LIMITS = {
   SERIES: 500,      // 推移（古い→新しい）。会員の画面の期間の切替（1か月／3か月／全期間）に全期間を渡す（2026-12-01 オーナー決定・1日1点）
@@ -411,6 +411,10 @@ async function readTraining(env, db, cid) {
 
 // ---------------------------------------------------------------- 「お客様へ」
 async function readMemberNotes(db, cid, opts) {
+  //   ★書いた時刻（created_at）が MEMBER_SET_NOTE_SINCE 以後の枚だけ（2026-12-17 オーナー了承「載るのは 12/17 以後に書いた文だけ」・I-M10）。
+  //     SINCE が未設定・形が違う＝1枚も返さない（SQL も出さない・答えない側）。直した時刻（updated_at）では開かない＝前に書いた枚を後から直しても出ない
+  const since = opts ? opts.sinceMs : null;
+  if (since == null || !Number.isFinite(since)) return [];
   //   ★session のある枚は、生きた session（同じ顧客）があるときだけ（改訂2-1＝消し忘れがあっても会員に出ない）
   //   ★担当は名簿の表示名に直す。ID は返さない
   const r = await db.prepare(
@@ -419,10 +423,10 @@ async function readMemberNotes(db, cid, opts) {
        FROM karte_member_notes m
        LEFT JOIN karte_tr_sessions s ON s.session_id = m.session_id AND s.deleted_at IS NULL AND s.customer_id = m.customer_id
        LEFT JOIN trainers tr ON tr.trainer_id = m.author_trainer_id
-      WHERE m.customer_id = ? AND m.deleted_at IS NULL
+      WHERE m.customer_id = ? AND m.deleted_at IS NULL AND m.created_at >= ?
         AND (m.session_id IS NULL OR s.session_id IS NOT NULL)
       ORDER BY m.session_date DESC, m.created_at DESC LIMIT ${MEMBER_LIMITS.NOTES}`
-  ).bind(cid).all();
+  ).bind(cid, since).all();
   const me = String((opts && opts.viewerTrainerId) || '');
   return ((r && r.results) || []).map((n) => {
     const o = { date: n.session_date, message: strOrNull(n.message), todo: strArray(n.todo_json), trainerName: strOrNull(n.trainer_name) };
@@ -515,7 +519,7 @@ export async function buildMemberKarte(env, customerId, opts) {
     readGoal(db, cid),
     readBody(db, cid),
     memberTrainingOn(env) ? readTraining(env, db, cid) : Promise.resolve(null),
-    memberNotesOn(env) ? readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId }) : Promise.resolve(null),
+    memberNotesOn(env) ? readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId, sinceMs: memberSetNoteSince(env) }) : Promise.resolve(null),   // I-M10：SINCE 以後に書いた枚だけ（会員本人とお客様の見え方が同じ線＝I-M7）
     o.includeContract === true ? readContract(env, cid, now) : Promise.resolve(null),
   ]);
   return { goal, body, training, notes, contract };

@@ -4,7 +4,7 @@
 //   ★会員・トレーナーの名前・ID・やることの本文は架空の値だけ
 import worker from '../src/index.js';
 import { setup, ORIGIN } from './karte-sqlite-env.mjs';
-import { _setPayAllowForTest, monthKeyJst, addMonths, monthStartMs } from '../src/lib/pay-due.js';
+import { _setPayAllowForTest, monthKeyJst, addMonths, monthStartMs, DUE_DAY } from '../src/lib/pay-due.js';
 import { HEADERS, COLS, row } from './_pay-fixture.mjs';
 
 let pass = 0, fail = 0;
@@ -105,7 +105,10 @@ ok('C3 支払い方を判定できない → check（method_unknown）', lineOf(
 ok('見出しの数（未払い・確認が要る・支払い方が分からない）', L.header.unpaid === 4 && L.header.check === 1 && L.header.methodUnknown === 1, JSON.stringify(L.header));
 {
   const N = await owner({ monthKey: NEXT });
-  ok('翌月の月額は open（締めの日の前）', lineOf(N, 'C1').state === 'open');
+  //   先払い（決定0226）：翌月の月額の締めは今月の DUE_DAY.auto（17日）。検査の日付で期待が変わる（2026-12-18 に main で落ちた）
+  const dom = new Date(NOW + 9 * 3600 * 1000).getUTCDate();
+  if (dom < DUE_DAY.auto) ok('翌月の月額は open（締めの日の前）', lineOf(N, 'C1').state === 'open', JSON.stringify(lineOf(N, 'C1')));
+  else ok('翌月の月額は締めの日を過ぎたら open でない（先払い）', lineOf(N, 'C1').state !== 'open', JSON.stringify(lineOf(N, 'C1')));
 }
 _setPayAllowForTest({ auto: [], manual: [] });
 ok('許可の一覧が空なら全部 check（今の本番）', (await owner()).header.unpaid === 0);
