@@ -55,7 +55,7 @@ function boot(o) {
     function trainerCancel(){} function startTrainerChange(){} function ownerFreeCancel(){}
     function loadTrainers(){} function loadHome(){} function loadSlots(){}
   ` + SHOW + REGION + `
-    window.__t = { renderCustomerList: renderCustomerList };
+    window.__t = { renderCustomerList: renderCustomerList, renderCustomerDetail: renderCustomerDetail };
   `);
   if (o.numbers !== false) w.eval(SRC);
   w.document.body.classList.add('staff');
@@ -76,127 +76,130 @@ const listHtml = (doc) => doc.getElementById('tadminList').innerHTML;
   const n503 = boot({ reply: () => ({ success: false, code: 'NUMBERS_OFF' }) });
   n503.w.__t.renderCustomerList(); await settle();
   ok('NUMBERS off（503）：一覧は数値の部品が無いときと同じ', listHtml(n503.doc) === listHtml(none.doc));
+  off.w.NumbersUI.sync(); n503.w.NumbersUI.sync(); await settle();
+  ok('off（target が無い）・503：下のタブを出さない', !(off.doc.getElementById('numTabs') && !off.doc.getElementById('numTabs').hidden) && !n503.doc.getElementById('numTabs') && !off.doc.body.classList.contains('num-tabs-on'));
 }
 
-// ================================================================ on：最初のページに合体（モック⑨・⑩の並び）
+const navTabs = (doc) => [...doc.querySelectorAll('#numTabs [data-num-tab]')];
+const navOn = (doc) => { const n = doc.getElementById('numTabs'); return !!n && !n.hidden; };
+const cur = (doc) => { const b = doc.querySelector('#numTabs .mk-tab.on'); return b && b.getAttribute('data-num-tab'); };
+const cardsOf = (doc) => [...doc.querySelector('#numRoot .num-wrap').children].map((x) => x.getAttribute('data-num')).filter(Boolean);
+
+// ================================================================ on：お客様（最初のページ）・下のタブ
 {
   const on = boot({ reply: (b) => (b.action === 'n_mine' ? { ...BASE, target: TG } : { success: false }) });
   on.w.__t.renderCustomerList(); await settle();
   const box = on.doc.getElementById('tadminList');
   const card = box.querySelector('[data-num="month"]');
-  ok('on：一番上に「12月の合計（担当会員）」のカード', card && box.firstChild === card && /12月の合計（担当会員）/.test(card.textContent));
-  ok('見出し「担当会員の契約の枠」・セッションの総数（契約の枠）', /担当会員の契約の枠/.test(card.textContent) && card.querySelector('[data-num="target-total"] .v').textContent === '12回');
-  const seq = ['target-total', 'booked', 'done', 'upcoming', 'unbooked-band'].map((k) => card.querySelector('[data-num="' + k + '"]'));
-  ok('並び：総数 → 予約済み → 実施済み・予約（これから）（字下げ）→ 未予約の帯', seq.every(Boolean) && seq.every((x, i) => i === 0 || (seq[i - 1].compareDocumentPosition(x) & on.w.Node.DOCUMENT_POSITION_FOLLOWING))
-    && card.querySelector('[data-num="done"]').classList.contains('ind') && card.querySelector('[data-num="upcoming"]').classList.contains('ind'));
-  const band = card.querySelector('[data-num="unbooked-band"]');
-  ok('未予約は注意の色の帯・5回', band.classList.contains('ub') && band.querySelector('[data-num="unbooked"]').textContent === '5回');
-  ok('最初のページに報酬（¥）を出さない', !/¥/.test(card.textContent));
-  ok('頻度の未記入の人数（ゴールドの札）', /頻度の未記入 1人/.test(card.querySelector('.num-gold').textContent));
-  ok('「数値を詳しく ›」（44px）', !!card.querySelector('[data-num-more]') && /\.num-more\{[^}]*min-height:44px/.test(SRC));
+  ok('一番上に「12月の未予約（担当会員）」の1枚', card && box.firstChild === card && card.querySelector('.num-h').textContent === '12月の未予約（担当会員）');
+  ok('未予約の帯（注意の色・5回）と「予約済み ／ あるべき 7 ／ 12」', card.querySelector('[data-num="unbooked-band"]').classList.contains('ub') && card.querySelector('[data-num="unbooked"]').textContent === '5回' && card.querySelector('[data-num="month-ratio"]').textContent.replace(/\s+/g, '') === '予約済み／あるべき7／12');
+  ok('最初のページに棒・実施済み／予約の行・報酬が無い', !card.querySelector('.num-bar') && !card.querySelector('[data-num="done"]') && !card.querySelector('[data-num="upcoming"]') && !/報酬|¥/.test(card.textContent));
+  ok('「数字 ›」（44px）', card.querySelector('[data-num-more]').textContent === '数字 ›' && /\.num-more\{[^}]*min-height:44px/.test(SRC));
   const names = [...box.querySelectorAll('.slist .srow .nm')].map((x) => x.textContent);
   ok('担当のお客様は未予約の多い順（C2 → C1 → C3）', names.slice(0, 3).join('|') === '会員B 様|会員A 様|会員C 様', names.join('|'));
-  const info1 = box.querySelector('[data-num-member="C1"]'), nx1 = box.querySelector('[data-num-next="C1"]'), nx2 = box.querySelector('[data-num-next="C2"]');
-  ok('行は2行：未予約・契約・済・これから／次回', info1 && info1.textContent === '未予約 1 ・ 月額 ・ 済 2 ・ これから 1' && nx1 && nx1.textContent === '次回 12/20(日) 10:00' && info1.classList.contains('num-rowinfo') && nx1.classList.contains('num-rowinfo'), info1 && info1.textContent);
-  ok('次回の予約が無い会員は「次回 なし」（注意の色は未予約だけ）', nx2 && nx2.textContent === '次回 なし' && !nx2.querySelector('.num-ub') && !nx2.classList.contains('num-ub'));
-  ok('検索は今どおり効く（並べ替えた行も）', (() => { const s = box.querySelector('input'); s.value = 'B'; s.oninput.call(s); const vis = [...box.querySelector('.slist').querySelectorAll('.srow')].filter((x) => x.style.display !== 'none'); return vis.length === 1 && /会員B/.test(vis[0].textContent); })());
-  [...box.querySelectorAll('.slist .srow')][0].click();
-  ok('押すと今と同じ顧客の詳細', /会員B 様/.test(on.doc.getElementById('tadminList').textContent) && !on.doc.querySelector('[data-num="month"]'));
-  ok('一覧の描画は数値を待たない（n_mine を1回だけ読む）', on.calls.filter((c) => c.action === 'n_mine').length === 1);
-  const z = boot({ reply: () => ({ ...BASE, target: { ...TG, unbooked: 0 } }) });
-  z.w.__t.renderCustomerList(); await settle();
-  const zb = z.doc.querySelector('[data-num="unbooked-band"]');
-  ok('未予約 0 は注意の色をやめて紺の帯「0回 取り切り」', zb && zb.classList.contains('zero') && !zb.classList.contains('ub') && zb.textContent.replace(/\s+/g, '') === '未予約0回取り切り');
+  ok('下のタブ（トレーナー）：お客様｜自分｜店舗｜体験・経営は無い', navOn(on.doc) && navTabs(on.doc).map((x) => x.getAttribute('data-num-tab') + ':' + x.textContent).join(',') === 'cust:お客様,mine:自分,store:店舗,trial:体験', navTabs(on.doc).map((x) => x.textContent).join(','));
+  ok('下のタブは会員カルテと同じ部品（.mk-tabs／.mk-tab・線のアイコン 24px・56px）', on.doc.getElementById('numTabs').classList.contains('mk-tabs') && navTabs(on.doc).every((x) => x.classList.contains('mk-tab') && x.querySelector('svg[width="24"]') && x.querySelector('.mk-tab-l')) && /\.mk-tab \{ min-height:56px;/.test(HTML));
+  ok('一覧ではお客様が選ばれている', cur(on.doc) === 'cust');
+  const hl = on.w.history.length;
+  on.doc.querySelector('#numTabs [data-num-tab="mine"]').click(); await settle();
+  ok('自分を押すと数字の画面・見出し「12月の数字」・上のタブ（.num-tabs）は無い', !!on.doc.getElementById('numRoot') && on.doc.querySelector('.num-head b').textContent === '12月の数字' && !on.doc.querySelector('.num-tabs') && cur(on.doc) === 'mine' && navOn(on.doc));
+  on.doc.querySelector('#numTabs [data-num-tab="store"]').click(); await settle();
+  on.doc.querySelector('#numTabs [data-num-tab="cust"]').click(); await settle();
+  ok('お客様を押すと一覧に戻る・切り替えは履歴に積まない', !on.doc.getElementById('numRoot') && cur(on.doc) === 'cust' && navOn(on.doc) && on.w.history.length === hl);
+  [...box.querySelectorAll('.slist .srow')][0].click(); await settle();
+  ok('お客様の詳細に入ると下のタブを隠す', /会員B 様/.test(on.doc.getElementById('tadminList').textContent) && !navOn(on.doc) && !on.doc.body.classList.contains('num-tabs-on'));
+  on.w.__t.renderCustomerList(); await settle();
+  ok('一覧に戻ると下のタブを出す', navOn(on.doc));
+  const kr = on.doc.createElement('div'); kr.id = 'karteRoot'; on.doc.body.appendChild(kr); await settle();
+  ok('カルテを開くと隠す', !navOn(on.doc));
+  kr.remove(); await settle();
+  ok('カルテを閉じると出す', navOn(on.doc));
 }
 
-// ================================================================ 自分のタブ（モック⑩）・担当会員の画面（モック⑧）
+// ================================================================ 自分のタブ：自分の数字の全部（担当会員ごとの今月を統合）
 {
-  const on = boot({ reply: (b) => (b.action === 'n_mine' ? { ...BASE, target: TG, estimate: { state: 'ok', amount: 50000, doneAmount: 30000, unresolved: 0 }, closed: { state: 'ok', month: '2026-11', amount: 380000, closedAt: Date.UTC(2026, 11, 3, 1, 0) } } : { success: false }) });
+  const R = { ...BASE, target: TG, closed: { state: 'ok', month: '2026-11', amount: 380000, closedAt: Date.UTC(2026, 11, 3, 1, 0) } };
+  const on = boot({ reply: (b) => (b.action === 'n_mine' ? R : { success: false }) });
   on.w.__t.renderCustomerList(); await settle();
   on.doc.querySelector('[data-num-more]').click(); await settle();
   const root = on.doc.getElementById('numRoot');
-  const cards = [...root.querySelector('.num-wrap').children].map((x) => x.getAttribute('data-num')).filter(Boolean);
-  ok('並び：今月の合計（担当会員）→ 11月の報酬（確定）→ 担当したセッション（全種別）→ 担当会員 ›', cards.join(',') === 'target,closed,sessions,members-go', cards.join(','));
+  ok('並び：担当会員の契約の枠 → 担当会員ごとの今月 → 報酬 → 担当したセッション', cardsOf(on.doc).join(',') === 'target,members-list,reward,sessions', cardsOf(on.doc).join(','));
   const tc = root.querySelector('[data-num="target"]');
-  const yb = tc.querySelector('[data-num="target-yen"]');
-  ok('報酬：報酬の見込み（実施済み＋予約）・実施済み・予約・未予約の分の報酬・あるべき報酬', yb && yb.textContent.replace(/\s+/g, '') === '報酬の見込み（実施済み＋予約）¥14,000実施済みの報酬¥10,000予約（これから）の報酬¥4,000未予約の分の報酬¥10,000あるべき報酬¥24,000', yb && yb.textContent);
-  ok('自分のタブに売上を出さない', !/売上/.test(root.textContent));
-  ok('「見込み」単独の表記が無い（報酬の見込み・売上の見込みだけ）', !/(^|[^のる報酬売上])見込み/.test(root.textContent.replace(/報酬の見込み|売上の見込み/g, '')), root.textContent);
-  ok('¥ の数字には必ず「報酬」か「売上」（同じ行に）', [...root.querySelectorAll('.num-kv, .num-amt, .num-row > span')].filter((x) => /¥/.test(x.textContent)).every((x) => /報酬|売上/.test(x.textContent)));
-  ok('報酬（確定）の欄', /11月の報酬/.test(root.querySelector('[data-num="closed"]').textContent) && /報酬 ¥380,000/.test(root.querySelector('[data-num="closed"]').textContent));
-  ok('担当したセッション（全種別）：実施済み・これから・前月の同じ日まで（実施）', /担当したセッション（全種別）/.test(root.querySelector('[data-num="sessions"]').textContent) && root.querySelector('[data-num="ss-done"] .v').textContent === '32回' && root.querySelector('[data-num="ss-prev"] .v').textContent === '29回（+3）');
-  root.querySelector('[data-num="members-go"]').click(); await settle();
-  const sum = on.doc.querySelector('[data-num="members-summary"]'), st = on.doc.querySelector('[data-num="members-stats"]');
-  ok('担当会員の概要：会員・入会・退会・休会・月額・回数券（1行に1つ）・頻度の未記入', sum && sum.querySelectorAll('.num-kv').length >= 6 && /会員3人/.test(sum.textContent.replace(/\s+/g, '')) && /頻度の未記入 1人/.test(sum.textContent), sum && sum.textContent);
-  ok('消化率・平均単価（1回あたりの報酬）・1人あたりの実施', st && st.textContent.replace(/\s+/g, '') === '消化率（予約済み÷あるべき）58%平均単価（1回あたりの報酬）¥2,0001人あたりの実施2.5回', st && st.textContent);
-  const list = [...on.doc.querySelectorAll('[data-num="members-list"] .num-mrow')];
-  ok('会員ごとの今月は未予約の多い順・名前は名簿から・契約と報酬の単価', list.length === 3 && /会員B 様/.test(list[0].textContent) && /契約月額 ・ 報酬 ¥2,000\/回/.test(list[0].textContent.replace(/\s+(?=月額)/, '')), list.map((x) => x.textContent).join(' / '));
-  ok('推移の段は出さない（後半）', !/推移/.test(on.doc.getElementById('numRoot').textContent));
-  on.doc.querySelector('.num-back').click(); await settle();
-  ok('戻るは自分のタブへ', !!on.doc.querySelector('[data-num="target"]') && !on.doc.querySelector('[data-num="members-list"]'));
+  ok('担当会員の契約の枠（12月）：総数 24px → 棒 → 予約済み（実施済み・これから）→ 未予約の帯 → 札', tc.querySelector('.num-h').textContent === '担当会員の契約の枠（12月）' && tc.querySelector('[data-num="target-total"]').classList.contains('top') && !!tc.querySelector('.num-bar') && !!tc.querySelector('[data-num="unbooked-band"]') && /頻度の未記入 1人/.test(tc.textContent));
+  const ml = root.querySelector('[data-num="members-list"]');
+  const rows = [...ml.querySelectorAll('[data-num-cust]')];
+  ok('担当会員ごとの今月（3人）：未予約の多い順・あるべき・済・これから・次回', ml.querySelector('.num-h').textContent === '担当会員ごとの今月（3人）' && rows.map((x) => x.getAttribute('data-num-cust')).join(',') === 'C2,C1,C3'
+    && /未予約 1 ・ あるべき 4 ・ 済 2 ・ これから 1/.test(rows[1].textContent) && /次回 12\/20\(日\) 10:00/.test(rows[1].textContent), rows.map((x) => x.textContent).join(' / '));
+  ok('会員の行は押せる（44px）', rows.every((x) => x.tagName === 'BUTTON') && /button\.num-mrow\{[^}]*min-height:44px/.test(SRC));
+  ok('担当会員の別の画面は無い（タブにも無い）', !/id: 'members'/.test(SRC) && !/show\('members'\)/.test(SRC) && !root.querySelector('[data-num="members-go"]'));
+  const rw = root.querySelector('[data-num="reward"]');
+  ok('報酬（12月）：報酬の見込み 24px・実施済み・予約・未予約の分・11月の報酬（確定）', rw.querySelector('.num-h').textContent === '報酬（12月）' && rw.querySelector('[data-num="reward-est"]').classList.contains('top')
+    && rw.textContent.replace(/\s+/g, '') === '報酬（12月）報酬の見込み¥14,000実施済みの報酬¥10,000予約（これから）の報酬¥4,000未予約の分の報酬¥10,00011月の報酬（確定）✓¥380,000', rw.textContent);
+  ok('¥ の数字には必ず「報酬」か「売上」（同じ行に）', [...root.querySelectorAll('.num-kv, .num-amt, .num-row > span, .num-sub')].filter((x) => /¥/.test(x.textContent)).every((x) => /報酬|売上/.test(x.textContent)));
+  ok('自分のタブに売上が無い', !/売上/.test(root.textContent));
+  rows[0].click(); await settle();
+  ok('会員を押すと今と同じお客様の詳細（数字の画面を閉じ、下のタブを隠す）', !on.doc.getElementById('numRoot') && /会員B 様/.test(on.doc.getElementById('tadminList').textContent) && on.doc.getElementById('s-tadmin').classList.contains('sub') && !navOn(on.doc));
 }
 
-// ================================================================ 店舗タブ（トレーナー全員・モック⑫）・全員タブ（オーナー・モック⑪）
+// ================================================================ 店舗タブ（トレーナー全員）：回数と売上（金額は売上の店舗の合計だけ）
 const TRS = [{ trainerId: 't1', name: '<b>甲</b>', ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, members: 3, unbooked: 5 },
   { trainerId: 't2', name: '乙', ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, target: 4, booked: 4, done: 3, upcoming: 1, unbooked: 0, members: 1, freqMissing: 0 },
-  { trainerId: 't3', name: '丙', ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, target: 20, booked: 10, done: 6, upcoming: 4, unbooked: 10, members: 5 }];
+  { trainerId: 't3', name: '丙', ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, target: 20, booked: 10, done: 6, upcoming: 4, unbooked: 10, members: 5 },
+  { trainerId: '?', name: '?', ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, target: 30, unbooked: 30, members: 6 }];
 const SALES = { state: 'ok', total: 1200000, monthly: 1000000, ticket: 150000, other: 50000, unresolved: 3 };
+const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'ok', done: 90, upcoming: 40, byType: { '通常': 80, '招待': 2 }, unknown: 24, prevSameDay: 85 }, members: { state: 'ok', count: 60, plus: 0, minus: 0 },
+  sales: SALES, target: { ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, target: 36, booked: 21, unbooked: 15, trainers: TRS } };
 {
-  const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'ok', done: 90, upcoming: 40, byType: { '通常': 80, '招待': 2 }, unknown: 24, prevSameDay: 85 }, members: { state: 'ok', count: 60, plus: 0, minus: 0 },
-    sales: SALES, target: { ...TG, rows: undefined, yen: undefined, yenExcluded: undefined, target: 36, booked: 21, unbooked: 15, trainers: TRS } };
-  const { w, doc } = boot({ reply: (b) => (b.action === 'n_store' ? STORE : { ...BASE, target: TG }) });
-  w.NumbersUI.open('store'); await settle();
-  const root = doc.getElementById('numRoot');
-  const tot = doc.querySelector('[data-num="store-total"]');
-  ok('店舗タブ：一番上に「12月の合計（店舗）」（総数・予約済み・未予約）', tot && /12月の合計（店舗）/.test(tot.textContent) && tot.querySelector('[data-num="target-total"] .v').textContent === '36回' && tot.querySelector('[data-num="unbooked"]').textContent === '15回');
-  const sa = tot.querySelector('[data-num="sales"]');
-  ok('店舗の売上の見込み（月額／回数券／その他）・確認中 N件は淡い紺の札', sa && sa.textContent.replace(/\s+/g, '') === '売上の見込み（店舗）¥1,200,000月額の売上¥1,000,000回数券の売上¥150,000その他の売上¥50,000' && [...tot.querySelectorAll('.num-chip')].some((x) => x.textContent === '確認中 3件は売上に含まない'), sa && sa.textContent);
-  ok('店舗タブに報酬の行・担当ごとの金額を出さない', !/報酬/.test(root.textContent) && !/¥/.test(doc.querySelector('[data-num="trainer-unbooked"]').textContent));
-  const rows = [...doc.querySelectorAll('[data-num="trainer-unbooked"] .num-trow')];
-  ok('担当ごとの未予約は多い順（丙 10 → 甲 5 → 乙 0）・名前は文字として', rows.map((x) => x.getAttribute('data-tid')).join(',') === 't3,t1,t2' && rows[1].textContent.includes('<b>') && !rows[1].querySelector('b'));
-  ok('未予約は 24px・注意の色、0 は紺で「取り切り」', rows[0].querySelector('.n').textContent === '未予約 10' && !rows[0].querySelector('.n').classList.contains('zero') && rows[2].querySelector('.n').classList.contains('zero') && /取り切り/.test(rows[2].querySelector('.n').textContent)
-    && /\.num-trow \.n\{[^}]*font-size:24px[^}]*color:#bb4630/.test(SRC) && /\.num-trow \.n\.zero\{color:#243b66/.test(SRC));
-  ok('各行に棒と「あるべき・実施済み・予約・会員 N人」', !!rows[0].querySelector('.num-bar') && rows[0].querySelector('.meta').textContent === 'あるべき 20実施済み 6予約 4会員 5人頻度の未記入 1', rows[0].querySelector('.meta').textContent);
-  ok('トレーナーの店舗タブの担当の行は押せない', rows.every((x) => x.tagName !== 'BUTTON'));
-  const unk = doc.querySelector('[data-num="ss-unknown"]');
-  ok('種別の分からない予定 N（注意の色）・招待はその他', unk && unk.textContent.replace(/\s+/g, '') === '種別の分からない予定24件' && unk.querySelector('.v').classList.contains('num-ub') && /その他2回/.test(doc.querySelector('[data-num="sessions"]').textContent.replace(/\s+/g, '')));
-  const H = { ...STORE, sales: { state: 'hidden' } };
-  const h = boot({ reply: (b) => (b.action === 'n_store' ? H : BASE) });
-  h.w.NumbersUI.open('store'); await settle();
-  ok('売上を隠す回（hidden）は売上の行を出さない', !h.doc.querySelector('[data-num="sales"]'));
-  const S2 = { ...STORE, sales: { state: 'stale' } };
-  const s2 = boot({ reply: (b) => (b.action === 'n_store' ? S2 : BASE) });
-  s2.w.NumbersUI.open('store'); await settle();
-  ok('売上が出せないときは「—」（I-NUM2）', s2.doc.querySelector('[data-num="sales"]').textContent.replace(/\s+/g, '') === '売上の見込み（店舗）—');
+  const on = boot({ reply: (b) => (b.action === 'n_store' ? STORE : { ...BASE, target: TG }) });
+  on.w.__t.renderCustomerList(); await settle();
+  on.doc.querySelector('#numTabs [data-num-tab="store"]').click(); await settle();
+  const root = on.doc.getElementById('numRoot');
+  ok('並び：店舗の契約の枠 → 担当ごとの未予約 → 店舗の売上 → 店舗のセッション → 店舗の会員', cardsOf(on.doc).join(',') === 'store-total,trainer-unbooked,store-sales,sessions,members', cardsOf(on.doc).join(','));
+  ok('店舗の契約の枠（12月）：総数 36・未予約 15', root.querySelector('[data-num="store-total"] .num-h').textContent === '店舗の契約の枠（12月）' && root.querySelector('[data-num="target-total"] .v').textContent === '36回' && root.querySelector('[data-num="unbooked"]').textContent === '15回');
+  const rows = [...root.querySelectorAll('[data-num="trainer-unbooked"] .num-trow')];
+  ok('担当ごとの未予約（回数だけ）：多い順・担当なしの会員の行は出さない・名前は文字として', rows.map((x) => x.getAttribute('data-tid')).join(',') === 't3,t1,t2' && rows[1].textContent.includes('<b>') && !rows[1].querySelector('b'));
+  ok('未予約 0 は紺の「取り切り」・行は押せない', rows[2].querySelector('.n').classList.contains('zero') && rows.every((x) => x.tagName !== 'BUTTON'));
+  const sa = root.querySelector('[data-num="store-sales"]');
+  ok('店舗の売上（12月）：店舗の合計と月額／回数券／その他・確認中 N件', sa.querySelector('.num-h').textContent === '店舗の売上（12月）' && sa.querySelector('[data-num="sales"]').textContent.replace(/\s+/g, '') === '売上の見込み（店舗）¥1,200,000月額の売上¥1,000,000回数券の売上¥150,000その他の売上¥50,000' && /確認中 3件は売上に含まない/.test(sa.textContent));
+  ok('店舗タブの金額は売上の店舗の合計だけ（報酬・個人の金額が無い）', !/報酬/.test(root.textContent) && [...root.querySelectorAll('*')].filter((x) => !x.children.length && /¥/.test(x.textContent)).every((x) => !!x.closest('[data-num="store-sales"]')));
+  const unk = root.querySelector('[data-num="ss-unknown"]');
+  ok('種別の分からない予定 24件（注意の色）', unk && unk.querySelector('.v').classList.contains('num-ub') && /店舗のセッション（全種別）/.test(root.querySelector('[data-num="sessions"]').textContent));
+  const h = boot({ reply: (b) => (b.action === 'n_store' ? { ...STORE, sales: { state: 'hidden' } } : { ...BASE, target: TG }) });
+  h.w.__t.renderCustomerList(); await settle();
+  h.doc.querySelector('#numTabs [data-num-tab="store"]').click(); await settle();
+  ok('売上を隠す回（門）は店舗の売上のカードを出さない', !h.doc.querySelector('[data-num="store-sales"]'));
 }
+
+// ================================================================ 経営タブ（オーナーだけ）：お金と管理
 {
   const t1 = { trainerId: 't1', name: '甲', sessions: { state: 'ok', done: 1, upcoming: 2 }, members: { state: 'ok', count: 3, plus: 1, minus: 0 },
-    target: { ...TG }, estimate: { state: 'ok', amount: 1000, unresolved: 0 } };
+    target: { ...TG }, estimate: { state: 'ok', amount: 1000, unresolved: 0 }, closed: { state: 'ok', month: '2026-11', amount: 900 } };
+  const t2 = { trainerId: 't2', name: '乙', sessions: { state: 'ok', done: 1, upcoming: 0 }, target: { ...TG, rows: [], yen: { ...TG.yen, unbooked: 3000 } }, estimate: { state: 'ok', amount: 5000, unresolved: 3 } };
   const q = { trainerId: '?', name: '?', sessions: { state: 'ok', done: 2, upcoming: 0 }, target: { ...TG, target: 4, unbooked: 4, rows: [] } };
-  const ALL = { success: true, month: '2026-12', now: NOW, trainers: [t1, q], reconcile: [],
-    store: { sessions: { state: 'ok', done: 90, upcoming: 40 }, members: { state: 'ok', count: 60 }, estimate: { state: 'ok', amount: 900000, unresolved: 2 }, closed: { state: 'ok', month: '2026-11', amount: 800000 }, sales: SALES, target: { ...TG, rows: undefined } } };
+  const ALL = { success: true, month: '2026-12', now: NOW, trainers: [t1, t2, q], reconcile: [{ month_key: '2026-11', kind: 'reward', trainer_key: 't1', state: 'blocked', diff_yen: -500, amount_diff_n: 1, worker_only_n: 0, billing_only_n: 0, no_key_n: 0 }],
+    store: { sessions: { state: 'ok', done: 90, upcoming: 40 }, members: { state: 'ok', count: 60 }, estimate: { state: 'ok', amount: 900000, unresolved: 2 }, closed: { state: 'ok', month: '2026-11', amount: 800000 }, sales: { ...SALES, partial: true }, target: { ...TG, rows: undefined, yenExcluded: 2 } } };
   const o = boot({ owner: true, reply: (b) => (b.action === 'n_all' ? ALL : { ...BASE, target: TG }) });
   o.w.__t.renderCustomerList(); await settle();
-  o.w.NumbersUI.open('all'); await settle();
+  ok('下のタブ（オーナー）：お客様｜自分｜店舗｜体験｜経営（経営は右端）', navTabs(o.doc).map((x) => x.textContent).join(',') === 'お客様,自分,店舗,体験,経営');
+  o.doc.querySelector('#numTabs [data-num-tab="all"]').click(); await settle();
   const root = o.doc.getElementById('numRoot');
-  const cards = [...root.querySelector('.num-wrap').children].map((x) => x.getAttribute('data-num')).filter(Boolean);
-  ok('全員タブの並び：今月の合計（店舗）→ 担当ごとの未予約 → 担当ごとの報酬', cards.join(',') === 'store-total,trainer-unbooked,all', cards.join(','));
-  const st = root.querySelector('[data-num="store-total"]');
-  const parts = ['target-total', 'booked', 'unbooked-band', 'sales', 'store-reward'].map((k) => st.querySelector('[data-num="' + k + '"]'));
-  ok('並び：総数 → 予約済み → 未予約 → 売上の見込み（店舗）→ 報酬', parts.every(Boolean) && parts.every((x, i) => i === 0 || (parts[i - 1].compareDocumentPosition(x) & o.w.Node.DOCUMENT_POSITION_FOLLOWING)));
-  ok('報酬：報酬の見込み（支払い）・未予約の分の報酬・11月の報酬（確定）・確認中 N件は含まない', st.querySelector('[data-num="store-reward"]').textContent.replace(/\s+/g, '') === '報酬の見込み（支払い）¥900,000未予約の分の報酬¥10,00011月の報酬（確定）✓¥800,000' && /確認中 2件は含まない/.test(st.textContent), st.querySelector('[data-num="store-reward"]').textContent);
-  ok('全員タブ：¥ の数字には必ず「報酬」か「売上」（同じ行に）', [...root.querySelectorAll('.num-kv, .num-amt, .num-row > span')].filter((x) => /¥/.test(x.textContent)).every((x) => /報酬|売上/.test(x.textContent)), [...root.querySelectorAll('.num-kv, .num-amt, .num-row > span')].filter((x) => /¥/.test(x.textContent) && !/報酬|売上/.test(x.textContent)).map((x) => x.textContent).join(' / '));
-  const tr = [...root.querySelectorAll('[data-num="trainer-unbooked"] .num-trow')];
-  ok('担当なしの行（オーナーだけ）・多い順', tr.map((x) => x.getAttribute('data-tid')).join(',') === 't1,?' && /担当なし/.test(tr[1].textContent));
-  tr[0].click(); await settle();
-  const ml = [...o.doc.querySelectorAll('[data-num="members-list"] .num-mrow')];
-  ok('担当の行を押すとその担当の会員ごと（名前は名簿から）', ml.length === 3 && /会員B 様/.test(ml[0].textContent) && /甲/.test(o.doc.querySelector('[data-num="members-summary"]').textContent));
+  ok('並び：店舗の報酬の合計 → 担当ごとの報酬 → 管理（→ 答え合わせの差）', cardsOf(o.doc).join(',') === 'store-reward,all,admin,reconcile', cardsOf(o.doc).join(','));
+  const sr = root.querySelector('[data-num="store-reward"]');
+  ok('店舗の報酬の合計（12月・支払い）：報酬の見込み 24px・確認中・あるべき報酬・未予約の分の報酬・11月の報酬（確定）', sr.querySelector('.num-h').textContent === '店舗の報酬の合計（12月・支払い）' && sr.querySelector('[data-num="store-reward-est"]').classList.contains('top')
+    && sr.textContent.replace(/\s+/g, '') === '店舗の報酬の合計（12月・支払い）報酬の見込み¥900,000確認中2件は含まないあるべき報酬¥24,000未予約の分の報酬¥10,00011月の報酬（確定）✓¥800,000', sr.textContent);
+  ok('店舗タブと同じ回数の数字を出さない（契約の枠・担当ごとの未予約・セッション）', !root.querySelector('[data-num="store-total"]') && !root.querySelector('[data-num="trainer-unbooked"]') && !root.querySelector('[data-num="sessions"]'));
+  const tr = [...root.querySelectorAll('[data-num="all"] .num-trow')];
+  ok('担当ごとの報酬：金額の多い順（乙 5,000 → 甲 1,000）・担当なしは出さない・各行に未予約の分・確認中・確定', tr.map((x) => x.getAttribute('data-tid')).join(',') === 't2,t1' && /未予約の分の報酬 ¥3,000/.test(tr[0].textContent) && /確認中 3件は含まず/.test(tr[0].textContent) && /確定の報酬 ✓¥900/.test(tr[1].textContent));
+  const ad = root.querySelector('[data-num="admin"]');
+  ok('管理：担当なしの会員（未予約 4回・注意の色）・金額の確認中 2人・頻度の未記入 1人・答え合わせの差 1件・売上の見込み（途中の値）', ad.textContent.replace(/\s+/g, '') === '管理担当なしの会員（未予約）4回金額の確認中の会員2人頻度の未記入1人答え合わせの差1件売上の見込み（途中の値）¥1,200,000' && ad.querySelector('[data-num="admin-unassigned"] .v').classList.contains('num-ub'), ad.textContent);
+  tr[1].click(); await settle();
+  ok('担当を押すとその人の自分タブと同じ中身（経営のタブのまま）', cardsOf(o.doc).join(',') === 'target,members-list,reward,sessions' && /甲/.test(o.doc.querySelector('[data-num="target"] .num-h').textContent) && cur(o.doc) === 'all');
   o.doc.querySelector('.num-back').click(); await settle();
-  ok('戻るは全員タブへ', !!o.doc.querySelector('[data-num="store-total"]') && !o.doc.querySelector('[data-num="members-list"]'));
-  const ALL0 = { ...ALL, store: { sessions: ALL.store.sessions, members: ALL.store.members } };
-  const o0 = boot({ owner: true, reply: (b) => (b.action === 'n_all' ? ALL0 : BASE) });
-  o0.w.NumbersUI.open('all'); await settle();
-  ok('target が無い（off）なら店舗の合計・担当ごとの未予約を出さない', !o0.doc.querySelector('[data-num="store-total"]') && !o0.doc.querySelector('[data-num="trainer-unbooked"]'));
+  ok('戻ると経営タブ', cardsOf(o.doc)[0] === 'store-reward');
+  const t = boot({ reply: (b) => (b.action === 'n_all' ? ALL : { ...BASE, target: TG }) });
+  t.w.__t.renderCustomerList(); await settle();
+  t.w.NumbersUI.go('all'); await settle();
+  ok('トレーナーには経営が出ない（下のタブにも無く、開こうとしても描かない）', !t.doc.querySelector('#numTabs [data-num-tab="all"]') && !t.calls.some((c) => c.action === 'n_all'));
 }
 
 // ================================================================ PT の確定配色と大きさ・改行
@@ -211,10 +214,12 @@ const SALES = { state: 'ok', total: 1200000, monthly: 1000000, ticket: 150000, o
   const PT = ['#fafbfc', '#fff', '#dde3ea', '#e7ebf0', '#1c2321', '#5b6661', '#243b66', '#3f5b8f', '#edf2fb', '#f3ecdc', '#6b5427', '#fff0ea', '#bb4630', '#8692a6'];
   ok('色は PT の確定の値だけ', colors.every((c) => PT.includes(c)), colors.filter((c) => !PT.includes(c)).join(','));
   const coral = [...css.matchAll(/([^'{}]+)\{[^}]*(?:color|background):#(?:bb4630|fff0ea)/g)].map((m) => m[1].trim());
-  ok('注意の色は未予約と種別の分からない予定だけ（num-ub・未予約の帯・担当ごとの未予約・num-warn＝読めない）', coral.every((s) => /num-ub|num-band\.ub|num-trow \.n|num-warn/.test(s)), coral.join(' | '));
-  ok('「項目名 … 数字」の行は折り返さない（言葉は nowrap・名前の側だけ縮む）', /\.num-kv \.k\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/.test(css) && /\.num-kv \.v\{[^}]*white-space:nowrap/.test(css) && /\.num-band \.k\{[^}]*white-space:nowrap/.test(css));
-  ok('押す場所は 44px 以上（入口・戻る・タブ・詳しく・担当の行・担当会員 ›・?）', /\.num-entry\{[^}]*min-height:48px/.test(css) && /\.num-back\{[^}]*min-height:44px/.test(css) && /\.num-tab\{[^}]*min-height:44px/.test(css) && /\.num-trow\{[^}]*min-height:44px/.test(css) && /\.num-go\{[^}]*min-height:44px/.test(css) && /\.num-q\{[^}]*min-height:44px/.test(css));
+  ok('注意の色は未予約と種別の分からない予定だけ', coral.every((s) => /num-ub|num-band\.ub|num-trow \.n|num-warn/.test(s)), coral.join(' | '));
+  ok('「項目名 … 数字」の行は折り返さない', /\.num-kv \.k\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/.test(css) && /\.num-kv \.v\{[^}]*white-space:nowrap/.test(css));
+  ok('押す場所は 44px 以上（戻る・詳しく・担当の行・会員の行・?）', /\.num-back\{[^}]*min-height:44px/.test(css) && /\.num-trow\{[^}]*min-height:44px/.test(css) && /button\.num-mrow\{[^}]*min-height:44px/.test(css) && /\.num-q\{[^}]*min-height:44px/.test(css));
+  ok('下のタブは数字の画面より上（z-index）・一覧の下に余白', /#numTabs\{z-index:65\}/.test(css) && /body\.num-tabs-on #app\{padding-bottom:/.test(css));
+  ok('下のタブの切り替えに pushState を使わない', !/\.pushState\(|history\.(push|replace|back|go)/.test(SRC));
 }
-ok('index.html：一覧の後に NumbersUI.rows を呼ぶ・numbers.js の版を上げた', /if \(window\.NumbersUI && NumbersUI\.rows\) NumbersUI\.rows\(_cards, custList,/.test(HTML) && /numbers\.js\?v=2026-12-18a/.test(HTML) && /NUMBERS_BUILD = '2026-12-18a'/.test(SRC));
+ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-18c/.test(HTML) && /NUMBERS_BUILD = '2026-12-18c'/.test(SRC) && /var LIFF_BUILD = '2026-12-18c /.test(HTML));
 console.log(`liff-numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
