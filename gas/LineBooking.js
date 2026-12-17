@@ -12655,7 +12655,12 @@ function _lbS3BatchMany(ci, items, channel, opId, created, skipped) {
       else unresolved.push(refOf[k]);
     }
     var rest = unresolved.concat(deferred);
-    if (fr.stop && fr.stop.kind === 'pending') return { opId: fr.stop.opId, items: unresolved.map(function (q) { return { startISO: items[q].startISO, trainerId: items[q].trainerId }; }) };
+    if (fr.stop && fr.stop.kind === 'pending') {
+      //   次の回へ回した件（同じ日の2件目など）は送っていない＝取れなかった（前回の確認中・何も書いていない）として返す（どの欄にも出ない件を作らない・関門② 01a283c8 中）
+      var ngP = _lbS3Ng('PREVIOUS_PENDING');
+      for (var dq = 0; dq < deferred.length; dq++) skipped.push({ startISO: items[deferred[dq]].startISO, trainerId: items[deferred[dq]].trainerId, code: ngP.code, message: ngP.message || '' });
+      return { opId: fr.stop.opId, items: unresolved.map(function (q) { return { startISO: items[q].startISO, trainerId: items[q].trainerId }; }) };
+    }
     var stopCode = fr.stop ? fr.stop.code : (fr.ledgerLag && deferred.length ? 'LEDGER_CATCHING_UP' : null);
     if (stopCode) {
       var ng = _lbS3Ng(stopCode);

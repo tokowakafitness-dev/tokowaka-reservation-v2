@@ -134,6 +134,14 @@ const batch = (w, cid, starts, opId) => w.ctx._lbBatchReserve(cust(cid), starts.
   ok('M7-1 ★OUTCOME_PENDING・created に入れない・確かめる op を返す', r.success === false && r.code === 'OUTCOME_PENDING' && r.createdCount === 0 && r.pendingCount === 2 && r.opId === 'Gmany-m7-000000001', JSON.stringify(r));
   ok('M7-2 D1 は confirmed のまま・お知らせなし', phase('Gmany-m7-000000001') === 'confirmed' && w.st0.notices.length === 0);
 }
+// M7b 同じ日の2件目（次の回へ回した件）は、前の回が分からないまま止まったら取れなかった件として返す（どの欄にも出ない件を作らない）
+{
+  const w = world({ w: { fetchHook: (path, body) => (path === '/resv/ack' && body.commit === true ? { getResponseCode: () => 500, getContentText: () => '' } : null) } });
+  const r = batch(w, 'M002', [atM(10, 6), atM(10, 6, 15)], 'Gmany-m7b-00000001');
+  ok('M7b-1 ★1件目は確かめる op・同じ日の2件目は PREVIOUS_PENDING で取れなかった（送っていない）', r.code === 'OUTCOME_PENDING' && r.pendingCount === 1 && r.skippedCount === 1
+     && r.skipped[0].code === 'PREVIOUS_PENDING' && confirms(w).length === 1, JSON.stringify(r));
+  d1.post('/resv/void', { opId: 'Gmany-m7b-00000001' });   // 後の検査（同じ会員の自動予約）を PREVIOUS_PENDING にしないよう片づける
+}
 // M8（ledger）
 {
   const w = world({ w: { props: { LB_RESV_MODE: 'ledger', LB_RESV_CUTOVER: null }, fetchHook: (path) => (path === '/resv/status' ? { getResponseCode: () => 200, getContentText: () => JSON.stringify({ success: true, truth: 'ledger' }) } : null) } });
