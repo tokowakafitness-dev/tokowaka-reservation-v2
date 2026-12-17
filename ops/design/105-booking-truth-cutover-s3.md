@@ -512,6 +512,16 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 | 4 | ID の列が両方空の取り込みの行（'N'…） | 割当器に渡すときだけ col11 に alloc_key を入れる（loadCalcInput の d1 の経路・照合の逆変換は変えない） | 割当器の鍵が 'row'+i になり、引当が bookings.alloc_key と結び付かず、その会員の確定が見張り ALLOC で永久に戻るため |
 | 5 | §4-3 /resv/ack | 予定の ID（events：b1EventId・trainerEventId）を同じ ack で、その op が書いた行にだけ入れる | 台帳の col12 と D1 の b1_event_id が合わないと照合が食い違う。引当には効かない（版を進めない） |
 | 6 | §4-1 void の文 | 段の見張り（confirmed のときだけ）と全部か無か（控えの行の数）を頭に置き、job は done（voided）・段は voided（`$.voided.at` を足す・request_hash は変えない） | 設計のとおり。void の後の同じ op の確定の再送は VOIDED |
+| 7 | §4-2 change の新の行 | 担当と人数は旧の行から（要求に持たない）・channel='change'・当日は OUTCOME_CHANGED {outcome:'consumed'}（GAS の SAME_DAY と同じ側） | GAS の changeReservationLine は日時だけを変え、担当・人数を旧の行から引き継ぐ（LineBooking.js:11380〜） |
+| 8 | §4-2 undo_sdc の振替権の無効化 | 行を消さず expires_at を MAX(付与の時刻, 今−1分)・note に「無効化 …（オーナー訂正・元の期限 …）」。使われていれば TRANSFER_USED | GAS の undoSameDayCancel と同じ形（11262〜）。CHECK expires_at >= granted_at のため付与より前にはしない |
+| 9 | §4-2 reassign | 鮮度を見ない頭（truth・rev だけ）＋PENDING・開始前でなければ STATE。trainer_event_id は NULL にし、新しい予定の ID は ack の events で入れる | 引当を作り直さない＝契約の入力の鮮度は関係しない |
+| 10 | §4-2 admin_hold 等 | 予約ID は 'W'…・session_id は NULL（alloc_key＝予約ID）・session_min は長さが 30/60/90 のときだけ | 会員の引当の鍵を持たない行 |
+| 11 | §4-2 release 等 | 行は reservationId か b1EventId（booked の customer NULL の行がちょうど1つ）で指す | GAS は予定 ID しか持たない（deleteAdminSlot） |
+| 12 | §4-2 link・cal_session | 予約ID と session_id は Worker が作る（'W'…・'S'…）・同じ予定 ID の会員の予約があれば ALREADY_LINKED（見張りでも）。link は同じ予定の customer NULL の仮押さえを同じ batch で cancelled | §4-1「ID：Worker が作る」。cal_session の op_id は予定 ID から決まる＝毎日の再実行は再送 |
+| 13 | §4-2 move_customer | 移す行の数（GAS が台帳で数えた値）と D1 の行の数が違えば STATE。booking_ops の customer_id は移す先、PENDING は控え $.prev.moved.from で移す元も見る。引当は from → to の順（主キーがぶつからない） | 台帳と D1 が食い違う統合をしない |
+
+### 関門②（op の残り・Codex・read-only・スレッド 01a28230・2026-12-17）判定：指摘無し
+コミット cdaa5ca。resv-ops.test.js 47本。壊して確かめた：reassign の開始前の判定（R-4）・change の void の restore（C-6）・link の仮押さえの取消（L-1）。
 
 ## 改訂2（2026-12-17）担当替えの守り（設計82 §14）を取り込む
 - 枝 claude/reassign-hardening（97dda15・main に未着）で GAS の書き手が1つ増える：`lbReassignDailyCheck` → `_lbRaFixOne`（元の担当の予定を消す・B1 の説明欄を書く）。§3-4 に R として足し、書き手の棚卸しの検査（`gas-resv-inventory.test.js`）にもその枝が main に入る前から載せた（その枝の gas/ を当てても通ることを確かめた）。
