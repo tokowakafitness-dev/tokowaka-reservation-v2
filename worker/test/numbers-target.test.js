@@ -130,7 +130,9 @@ env.NUMBERS_TARGET = 'on';
 // ================================================================ 本番の設定（既定オフ）
 {
   const toml = readFileSync(join(HERE, '../wrangler.toml'), 'utf8');
-  ok('wrangler.toml：NUMBERS_TARGET は書かない（既定オフ）', !toml.split('\n').some((l) => /^\s*NUMBERS_TARGET\s*=/.test(l)));
+  //   ★2026-12-17 NUMBERS_TARGET だけ on（オーナーだけ＝NUMBERS_TRAINER は書かないまま）
+  ok('wrangler.toml：NUMBERS_TARGET は書くなら "on" の1行だけ', toml.split('\n').filter((l) => /^\s*NUMBERS_TARGET\s*=/.test(l)).every((l) => /^\s*NUMBERS_TARGET\s*=\s*"on"\s*$/.test(l)) && toml.split('\n').filter((l) => /^\s*NUMBERS_TARGET\s*=/.test(l)).length <= 1);
+  ok('wrangler.toml：NUMBERS_TRAINER は書かない（トレーナーには出さない）', !toml.split('\n').some((l) => /^\s*NUMBERS_TRAINER\s*=/.test(l)));
 }
 console.log(`numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
