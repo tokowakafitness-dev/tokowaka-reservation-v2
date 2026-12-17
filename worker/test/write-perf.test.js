@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { writeLockSrc } from './_gas-lock-src.js';   // 設計47：書き込みのロックの部品
+import { writeLockSrc, reserveCoreText } from './_gas-lock-src.js';   // 設計47：書き込みのロックの部品
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LB = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
@@ -204,7 +204,8 @@ console.log('=== ⑤ 印を置く場所 ===');
      /if \(trId\) \{\s*(\/\/[^\n]*\n\s*)+var _chRemainText = _lbTrainerRemainText\(String\(r\[2\]\), customerName, _newStart, 'remain'\);\s*_lbWpMark\('remainText'\);/.test(ch) && !/\+ _lbTrainerRemainText\(/.test(ch));
   const co = pluckFn(LB, '_lbReserveCoreImpl');
   ok('⑤-5 予約の芯：ロックの前後に pre・lock', /_lbWpMark\('pre'\);\s*var _wl = _lbTakeWriteLock\('reserve'\);[^\n]*\n\s*if \(!_wl\.got\) \{ _lbWpMark\('lock'\); return _lbWlBusy\(\); \}\s*var lock = _wl\.lock;\s*var _lbOwnedLock = _wl\.owned;\s*_lbWpMark\('lock'\);/.test(co));
-  const laps = [...co.matchAll(/_lap\('([^']+)'\)/g)].map((m) => m[1]);
+  const coAll = reserveCoreText(LB, pluckFn);   // 設計105 S3：カレンダーの判定の _lap は _lbRsvJudgeCal の中（呼び手の _lap を受け取る）
+  const laps = [...coAll.matchAll(/_lap\('([^']+)'\)/g)].map((m) => m[1]);
   const table = (co.match(/var _LAP_STAGE = \{([\s\S]*?)\};/) || [])[1] || '';
   ok('⑤-6 ★既存の _lap の名前が全部、段の表にある（無ければ other に寄る）', laps.length >= 7 && laps.every((n) => table.includes("'" + n + "'")), laps.join(','));
   ok('⑤-7 _lap が印を付ける', /function _lap\(n\)\{[^}]*_lbWpMark\(_LAP_STAGE\[n\] \|\| 'other'\);/.test(co));

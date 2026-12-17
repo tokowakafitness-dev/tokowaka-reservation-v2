@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { writeLockSrc, pluckFnFrom as pluckFn, pluckVarFrom as pluckVar } from './_gas-lock-src.js';
+import { writeLockSrc, pluckFnFrom as pluckFn, pluckVarFrom as pluckVar, RESERVE_PARTS } from './_gas-lock-src.js';
 import { makeWorld, run as hrun, incOf, status as hstatus } from './_self-heal-harness.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -122,6 +122,7 @@ function world(opt = {}) {
     _lbBookingGate: () => ({ ok: true }), _lbTrainerById: () => ({ id: 'T1', name: 'テスト トレーナー', email: 'tcal' }),
     _lbBookingOpen: () => !opt.tooSoon, _lbBookingCfg: () => ({}), _lbBookingDeadlineText: () => '', _lbHorizonGate: () => null,
     getBookableRemaining: () => (opt.noRemain ? { ok: false, code: 'NO_REMAINING', packKind: 'pair' } : { ok: true, packKind: 'normal', consumeType: '', monthlyType: '' }),
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-*.test.js）
     _lbIsFiniteNum: (x) => typeof x === 'number' && isFinite(x),
     CalendarApp: { getCalendarById: (id) => ({
       getEvents: () => (id === 'b1' && opt.b1Busy ? [calEvent('[RESERVED] x', Date.now() + 2 * DAY, Date.now() + 2 * DAY + H, 'busy1')] : []),
@@ -153,7 +154,7 @@ function world(opt = {}) {
   let src = pluckVar(LB, 'LB_WP') + pluckVar(LB, 'LB_WP_CODES') + pluckVar(PE, 'LB_WS') + pluckVar(PE, 'LB_WS_BUILD') + pluckVar(PE, 'LB_WS_CORE_CHANNELS')
     + 'var _LB_WP = null;\nvar _LB_WS = null;\nvar _LB_WRITE_CUST = null;\nvar _LB_NOTIFY_HOLD = null;\n' + writeLockSrc(LB);
   src += ['handleLineGet', '_lbWpStart', '_lbWpMark', '_lbWpCode', '_lbWpRow', '_lbWpStagesOf', '_lbWpValidRow', '_lbWpFinish',
-          'makeReservationLine', '_lbReserveCore', '_lbReserveCoreImpl', '_lbLogOutcome', 'changeReservationLine'].map((n) => pluckFn(LB, n)).join('\n');
+          'makeReservationLine', '_lbReserveCore', '_lbReserveCoreImpl', '_lbLogOutcome', 'changeReservationLine'].concat(RESERVE_PARTS).map((n) => pluckFn(LB, n)).join('\n');
   src += pluckVar(LB, 'MAP_COL');
   src += ['_lbWsOpOf', '_lbWsId', '_lbWsFacts', '_lbMetricsWriteFailNote', 'lbWriteShadowSetOn', 'lbWriteShadowSetOff', '_lbWsOn', '_lbWsDay', '_lbWsIsInt', '_lbWsStatClean',
           '_lbWsStatRead', '_lbWsStatWrite', '_lbWsStatBump', '_lbWsStatEdit', '_lbWsParse', '_lbWsStrip', '_lbWsSame5', '_lbWsRewrite',

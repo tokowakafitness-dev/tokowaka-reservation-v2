@@ -148,6 +148,7 @@ function world(o = {}) {
     _lbSheet: (n) => (n === 'line_reservations' ? resv : (n === 'customer_line_map' && o.mapRows !== null ? custMap : null)),
     _lbSs: () => ({ getSheetByName: (n) => sheets.get(n) || null, insertSheet: (n) => { const s = makeSheet(n, [], trace); sheets.set(n, s); return s; } }),
     _lbParseResvDate: (v) => (v && typeof v.getTime === 'function' ? v : null),
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-*.test.js）
     _lbTrainerById: (id) => (o.noTrainer ? null : { id, name: '担当' + id, email: id + '@x' }),
     _lbDeleteReservationEvents: () => { calls.deleted++; trace.push('cal'); },
     _lbConsumeReservationEvents: () => { calls.consumed++; trace.push('cal'); },

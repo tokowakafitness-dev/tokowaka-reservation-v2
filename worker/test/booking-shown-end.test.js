@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import vm from 'node:vm';
-import { writeLockSrc } from './_gas-lock-src.js';
+import { writeLockSrc, reserveCoreText } from './_gas-lock-src.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -98,7 +98,10 @@ function notifyWorld() {
   ok('②-6 ★配線（設計92 I-LIGHT4）：確定は体験の印を押さえる長さを決めた同じ答えの kind（_isTrial）から渡す・長さから推し量らない',
      /_lbNotifyReservation\(custInfo\.lineUserId, trainer, start, end, custInfo\.customerName, channel, custInfo\.customerId, resId, _isTrial\)/.test(core)
      && /var _isTrial = \(_len\.kind === 'trial'\);/.test(core) && !/_sessMins !== SETTINGS\.SESSION_MINUTES/.test(LB) && !/_chMins !== SETTINGS\.SESSION_MINUTES/.test(LB));
-  ok('②-7 _lbNotifyReservation の呼び出しは確定の1か所だけ', (LB.match(/_lbNotifyReservation\(/g) || []).length === 2);
+  //   設計105 S3：d1 の確定の後（gas/LineBooking.js の節 ▼設計105 S3 の W の _lbS3ReserveApply）にもう1か所。どちらも同じ kind（o.isTrial＝_isTrial）を渡す
+  const _w = LB.slice(LB.indexOf('// ▼設計105 S3 の W'), LB.indexOf('// ▲設計105 S3 の W ここまで'));
+  ok('②-7 _lbNotifyReservation の呼び出しは確定の1か所（ledger）と d1 の確定の後の1か所だけ', (LB.match(/_lbNotifyReservation\(/g) || []).length === 3
+     && (_w.match(/_lbNotifyReservation\(/g) || []).length === 1 && /_lbNotifyReservation\([^\n]*o\.isTrial\)/.test(_w) && /isTrial: _isTrial/.test(core));
 }
 
 // ================= ③ =================
@@ -229,9 +232,9 @@ console.log('=== ⑤ スタッフグループの体験予約の通知 ===');
 // ================= ⑥ =================
 console.log('=== ⑥ 押さえる時間は変えない ===');
 {
-  const core = pluckFn(LB, '_lbReserveCoreImpl');
+  const core = reserveCoreText(LB, pluckFn);   // 設計105 S3：題と説明欄は _lbRsvTitles・_lbRsvDesc
   ok('⑥-1 押さえる終了は長さを決める関数の答え（設計92・off は SESSION_MINUTES／TRIAL_SESSION_MINUTES のまま）', /var end = new Date\(start\.getTime\(\) \+ _sessMins \* 60000\);/.test(core) && /var _sessMins = _len\.min;/.test(core) && /TRIAL_SESSION_MINUTES \|\| SETTINGS\.SESSION_MINUTES, kind: 'trial' \} : \{ min: SETTINGS\.SESSION_MINUTES, kind: 'standard' \}/.test(core));
-  ok('⑥-2 カレンダーの予定は start, end（表示の終了ではない）', /calB1\.createEvent\(capTitle, start, end,/.test(core) && /createEvent\(_testPfx \+ '✅ ' [^\n]*start, end,/.test(core));
+  ok('⑥-2 カレンダーの予定は start, end（表示の終了ではない）', /calB1\.createEvent\(capTitle, start, end,/.test(core) && /createEvent\(_lbRsvTitles\(custInfo, trainer, typePrefix\)\.tr, start, end,/.test(core) && /tr: _testPfx \+ '✅ '/.test(core));
   ok('⑥-3 _lbShownEndMs は定義＋表示の3か所だけ（確定・変更・リマインド）・体験のスタッフ通知（コード.js）では使わない', (LB.match(/_lbShownEndMs\(/g) || []).length === 4 && (CODE.match(/_lbShownEndMs\(/g) || []).length === 0);
   ok('⑥-4 SESSION_MINUTES は60・TRIAL は90のまま', /SESSION_MINUTES:\s+60,/.test(CODE) && /TRIAL_SESSION_MINUTES: 90,/.test(CODE));
   ok('⑥-5 LIFF の shownEnd は定義＋表示の4か所だけ（送る中身・枠の比較に使わない）', (HTML.match(/shownEnd\(/g) || []).length === 5);

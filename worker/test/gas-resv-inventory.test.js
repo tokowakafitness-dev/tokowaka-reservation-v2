@@ -35,6 +35,8 @@ export const TABLE = {
   // 部品（W の関数からだけ呼ばれる）
   recordReservationLine: 'H', _lbGrantTransferCredit: 'H', _lbUseTransferCredit: 'H', _lbRevertTransferCredit: 'H',
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
+  //   設計105 S3 の W の部品（gas/LineBooking.js の節 ▼設計105 S3 の W。同期の経路と拾い役が同じ部品を呼ぶ）
+  _lbS3EnsureEvent: 'H', _lbS3DeleteMine: 'H', _lbS3ReserveApply: 'H', _lbS3CancelEvents: 'H',
   // 3-5 対象外
   closeAllocationMonth: '—', setupLineBookingSheets: '—', _lbEnsureResvSchema: '—', lbResvTagBackfill: '—',
   setupMetricsProtection: '—', doGet: '—', dailyHealthCheck: '—', _lbSelfHealRun: '—', setupCancelNotesSheet: '—',
@@ -44,6 +46,8 @@ export const TABLE = {
 const FUTURE = new Set(['_lbRaFixOne']);
 // 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
 const WIRED = new Set([
+  // W（設計105 §4-1。gas-resv-s3-*.test.js が入口から通す）
+  '_lbReserveCoreImpl', 'cancelReservationLine',
   // R（2026-12-17・gas/LineBooking.js の _lbResvRefuseUnlessLedger を頭で。ロックを取る関数はロックの後の try の中）
   'mergeMemberLink', 'runMergeDuplicates', 'runDedupeReservations', 'runSetCustomerTrainer', 'repairReservationLineIds',
   'backfillCalendarEventIds', 'backfillSessionIds', 'convertRecurringBookingsToSingles', 'deleteFutureRecurringOccurrences',
@@ -95,7 +99,12 @@ const SRC = readdirSync(GAS).filter((x) => x.endsWith('.js')).map((f) => readFil
 for (const n of WIRED) {
   const i = SRC.search(new RegExp('^function ' + n + '\\s*\\(', 'm'));
   const body = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
-  if (TABLE[n] === 'W') ok(`T1-5 ${n} は書く前に確定を呼ぶ`, /_lbResvConfirm\s*\(/.test(body));
+  //   W：ロックの後にモードを読み（_lbResvGate）、確定を呼ぶ（直接か、本文が _lbResvConfirm を呼ぶ _lbS3… を通して）
+  if (TABLE[n] === 'W') {
+    const helpers = [...new Set([...body.matchAll(/(_lbS3\w+)\s*\(/g)].map((m) => m[1]))];
+    const viaHelper = helpers.some((h) => { const k = SRC.search(new RegExp('^function ' + h + '\\s*\\(', 'm')); return k >= 0 && /_lbResvConfirm\s*\(/.test(SRC.slice(k, SRC.indexOf('\nfunction ', k + 10))); });
+    ok(`T1-5 ${n} はモードを読み、書く前に確定を呼ぶ`, /_lbResvGate\(\)/.test(body) && (/_lbResvConfirm\s*\(/.test(body) || viaHelper));
+  }
   if (TABLE[n] === 'R') ok(`T1-6 ${n} は頭で断る（断りを返す）`, /var (\w+) = _lbResvRefuseUnlessLedger\(\); if \(\1\) \{[^}]*return \1; \}/.test(body.slice(0, 900)));
 }
 

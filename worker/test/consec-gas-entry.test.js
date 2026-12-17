@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { reserveCoreText } from './_gas-lock-src.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LB = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
@@ -128,7 +129,7 @@ console.log('=== 3. どの経路に効くか（C4）===');
      'トレーナーが他人の予約を変えるときは当てない');
   ok('3-6 ★代行には効かない', !/consecRule/.test(bodyOf('makeReservationLineProxy')) && !/consecRule/.test(bodyOf('makeBatchReservationLineProxy')));
   ok('3-7 ★固定枠の自動予約には効かない', !/consecRule/.test(bodyOf('autoBookRecurringPatterns')));
-  const core = bodyOf('_lbReserveCoreImpl');
+  const core = reserveCoreText(S, pluckFn);   // 設計105 S3：カレンダーの判定は _lbRsvJudgeCal に切り出した（呼ぶ所に本文を差し込んで読む順で見る）
   ok('3-8 確定時の判定は consecRule === true のときだけ・体験の契約は除く',
      /if \(custInfo\.consecRule === true && String\(custInfo\.contractType \|\| ''\)\.indexOf\('体験'\) < 0\)/.test(core));
   ok('3-9 ★判定はカレンダーを作る前', core.indexOf('_lbConsecCheckAt(') > 0 && core.indexOf('_lbConsecCheckAt(') < core.indexOf('calB1.createEvent('));
@@ -198,7 +199,7 @@ console.log('=== 4. 関門②で直したもの ===');
   ok('4-3 送る前に控えを空にする（前の実行の値で記録しない）', /_LB_SLOTS_CONSEC_BUILT = '';\s*var n = _edgePushRowsF/.test(sendFn));
   const core = bodyOf('_lbReserveCore');
   ok('4-4 ★連続ルールで弾いた分は SLOT_TAKEN として二重に数えない', /if \(r && r\._skipOutcome\) delete r\._skipOutcome;/.test(core));
-  ok('4-5 弾くときは _skipOutcome を付ける', (bodyOf('_lbReserveCoreImpl').match(/_skipOutcome: true/g) || []).length === 2);
+  ok('4-5 弾くときは _skipOutcome を付ける', (reserveCoreText(S, pluckFn).match(/_skipOutcome: true/g) || []).length === 2);
   const LIFF = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
   ok('4-6 ★取れなかった枠のまま押し直させない', /state\.slotTakenKey = slotKeyOf\(state\.selected\);[^\n]*\n\s*btn\.disabled = true;/.test(LIFF));
   ok('4-7 あとから選択肢の取得が終わっても有効に戻さない', /b\.disabled = !!state\.confirmBusy \|\| !\(state\.optReady && !state\.optError\) \|\| taken;/.test(LIFF));

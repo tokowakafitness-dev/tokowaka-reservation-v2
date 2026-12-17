@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { reserveCoreText } from './_gas-lock-src.js';
 import { createRequire } from 'node:module';
 import { _lbBookability } from '../src/allocate.js';
 
@@ -123,9 +124,9 @@ ok('③-6 振替・ペアが優先', P('transfer', 'normal', '通常', 'ticket',
 
 console.log('=== ④ 配線 ===');
 {
-  const core = pluckFn(LB, '_lbReserveCoreImpl');
-  ok('④-1 予約の本体が rem.consumeRental を種別に渡す', /_rentalPack\s*=\s*\(typeof rem !== 'undefined' && rem\) \? rem\.consumeRental/.test(core)
-     && /_lbBookTypePrefix\(channel, _kind, ct, _consume, _mct, _rentalPack\)/.test(core));
+  const core = reserveCoreText(LB, pluckFn);   // 設計105 S3：種別の接頭辞は _lbRsvTypePrefix（ledger と d1 の確定で同じ値）
+  ok('④-1 予約の本体が rem.consumeRental を種別に渡す', /_rentalPack\s*=\s*rem \? rem\.consumeRental/.test(core)
+     && /return _lbBookTypePrefix\(channel, kind, ct, _consume, _mct, _rentalPack\)/.test(core) && /var typePrefix = _lbRsvTypePrefix\(custInfo, channel, _kind, rem\);/.test(core));
   ok('④-2 getBookableRemaining が consumeRental を返す', /consumeRental: b\.consumeRental/.test(pluckFn(LB, 'getBookableRemaining')));
 }
 

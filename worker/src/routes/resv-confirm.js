@@ -288,7 +288,7 @@ async function buildPlan(env, n, hash, now, uuid) {
   const reply = {
     opId: n.opId, leaseToken: token,
     reservations: rows.map((b, i) => ({ reservationId: b.reservation_id, sessionId: b.session_id, startAt: b.start_at, endAt: b.end_at,
-      kind: b.kind, alloc: chk.src[i] })),
+      kind: b.kind, alloc: chk.src[i], recordedAt: Number(b.recorded_at_raw) })),   // recordedAt：GAS が台帳の記録日時（11列目）に同じ値を書く
     jobs,
   };
   const result = { phase: 'confirmed', code: 'OK', op: n.op, at: now, reply,
@@ -595,7 +595,8 @@ async function buildCancelPlan(env, n, hash, now) {
       VALUES (?1, ?2, ?3, ?4, ?5, 'running', 0, ?6, ?7, ?8, ?6)`,
       [jobId, n.opId, n.rid, k, JSON.stringify(Object.assign({ rid: n.rid, k }, k === 'transfer_credit' ? { credit: creditId } : {})), now, now + CONFIRM_LEASE_MS, token]]);
   }
-  const reply = { opId: n.opId, leaseToken: token, outcome, status: newStatus, noteSuffix: suffix, credit: creditId ? { creditId, expiresAt: _lbTransferExpiryAt(now) } : null, jobs };
+  const reply = { opId: n.opId, leaseToken: token, outcome, status: newStatus, noteSuffix: suffix, at: now,   // at：GAS がキャンセルの記録・振替権に同じ時刻を書く
+    credit: creditId ? { creditId, grantedAt: Math.floor(now / 60000) * 60000, expiresAt: _lbTransferExpiryAt(now) } : null, jobs };
   const result = { phase: 'confirmed', code: 'OK', op: 'cancel', at: now, reply,
     prev: { changed: [{ rid: n.rid, status: 'booked', note_suffix: '', changed_to: null }], granted: creditId } };
   stmts.push(confirmOpsInsert({ op: n.opId, kind: 'cancel', actor: n.actor, cid: n.cid, primaryRid: n.rid, hash, result: JSON.stringify(result), now }));

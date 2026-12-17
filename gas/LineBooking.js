@@ -8058,90 +8058,10 @@ function _lbReserveCore(custInfo, body, channel) {
   }
   return r;
 }
-// custInfo: { customerId, customerName, lineUserId(空可) }
-function _lbReserveCoreImpl(custInfo, body, channel) {
-  _LB_WS = { at: 'gate', pk: '', e: null, ex: null, cm: '' };   // 設計54：どこで決まったか（値は固定の語）
-  var _gate = _lbBookingGate(String(custInfo.customerId || ''), channel);   // 移行B2：kill switch＋オンボードゲート（通常/変更/振替/代行の全作成経路に適用）
-  if (!_gate.ok) return { success: false, code: _gate.code, message: _gate.message };
-  _LB_WS.at = 'bad';
-  var trainer = _lbTrainerById(String(body.trainerId || ''));
-  if (!trainer) return { success: false, code: 'BAD_REQUEST', message: 'トレーナーが不明です。' };
-  var start = new Date(body.startISO);
-  if (isNaN(start.getTime())) return { success: false, code: 'BAD_REQUEST', message: '予約時間が不正です。' };
-  if (start <= new Date()) return { success: false, code: 'BAD_REQUEST', message: '過去の時間は予約できません。' };
-  // 極端な未来日時のガード（残数割当器が対象月まで月単位でループ＝異常な遠未来でLock占有DoSになるのを遮断・Codex）。
-  //   予約窓は当月〜翌月なので400日先で十分に余裕。全予約経路(単発/一括/代行)を保護。
-  if (start.getTime() > new Date().getTime() + 400 * 86400000) return { success: false, code: 'BAD_REQUEST', message: 'ご予約は先すぎる日時です。' };
-  _LB_WS.at = 'deadline';
-  // 受付締め切り（午前枠＝前日22時／それ以外＝開始3時間前）。トレーナー代理/テストは除外。
-  //   表示(buildAvailableSlots)と同じ _lbBookingOpen を使う＝「見えているのに予約できない」を構造的に防ぐ。
-  if (channel !== 'trainer_manual' && channel !== 'perf_test' &&
-      !_lbBookingOpen(start.getTime(), new Date().getTime(), _lbBookingCfg(SETTINGS))) {
-    return { success: false, code: 'TOO_SOON',
-      message: _lbBookingDeadlineText(start.getTime(), _lbBookingCfg(SETTINGS)) + '別の時間をお選びください。' };
-  }
-  // 予約できる最終日（25日以降は翌月末・それ以前は当月末）より先は、本人の操作なら作らない（設計25）。
-  //   印 enforceHorizon はサーバーが組み立てる custInfo にだけ付く（body は見ない）。代行・固定枠の自動予約には付かない（繰り返しは全回に付く）
-  _LB_WS.at = 'horizon';
-  if (custInfo.enforceHorizon === true) { var _hzNg = _lbHorizonGate(start.getTime()); if (_hzNg) return _hzNg; }
-  // 設計92：押さえる長さはサーバーが予約の開始日の契約行から決める（画面から受け取らない・_lbSessionMinutesFor の1か所）。
-  //   スイッチ off の会員は今と同じ（体験契約の会員は90分・他60分）。体験かどうかは長さから推し量らず kind で持つ（I-LIGHT4）
-  //   （typeof の守り：関数を取り出して走らせる検査ではライトの区切りが無い＝今と同じ長さ。GAS では全ファイルが同じ大域にある）
-  var _len = (typeof _lbSessionMinutesFor === 'function') ? _lbSessionMinutesFor(custInfo, start.getTime()) : null;
-  if (!_len || !(_len.min === 30 || _len.min === 60 || _len.min === 90)) _len = (String((custInfo && custInfo.contractType) || '').indexOf('体験') >= 0)
-    ? { min: SETTINGS.TRIAL_SESSION_MINUTES || SETTINGS.SESSION_MINUTES, kind: 'trial' } : { min: SETTINGS.SESSION_MINUTES, kind: 'standard' };
-  var _sessMins = _len.min;
-  var _isTrial = (_len.kind === 'trial');
-  var end = new Date(start.getTime() + _sessMins * 60000);
-  _LB_WS.e = end.getTime(); _LB_WS.at = 'busy';
-
-  _lbWpMark('pre');
-  var _wl = _lbTakeWriteLock('reserve');   // 設計47：既に持っていれば取り直さない（変更から呼ばれるとき）・取れなければ BUSY
-  if (!_wl.got) { _lbWpMark('lock'); return _lbWlBusy(); }
-  var lock = _wl.lock;
-  var _lbOwnedLock = _wl.owned;
-  _lbWpMark('lock');   // 呼び出し側(change)が既にLock保持なら再取得せず＝変更を単一クリティカルセクションで原子化(C3)
-  var _t0 = new Date().getTime();
-  //   既存の _lap に段の印を相乗りする（設計43 A）。名前 → 段の表に無いものは other
-  var _LAP_STAGE = { '残数チェック': 'remain', 'B1競合チェック': 'calread', 'トレーナー空き照合': 'calread', '連続ルール': 'calread',
-                     'B1カレンダー登録': 'cal', 'トレーナーカレンダー登録': 'cal', 'SS記録': 'sheet', '通知push': 'notify' };
-  function _lap(n){ Logger.log('[perf] ' + n + ': ' + (new Date().getTime() - _t0) + 'ms'); _lbWpMark(_LAP_STAGE[n] || 'other'); }
-  var rem;
-  try {
-    // 残数チェックをLock内で実施（TOCTOU解消・F2）。対象＝予約日時で判定（翌月先取り・チケット期限も正しく・C1）。
-    //   振替＝当日消化済みの独立枠なのでスキップ。変更＝呼び出し側(changeReservationLine)が旧行を先に changed へ
-    //   落として残数集合から除外済み＝ここで別途 exclude は渡さない（同時刻の別sessionを過剰除外しない・C3）。
-    // ペア来店人数：1 or 2 の整数のみ（既定1）。黙って丸めない＝不正値は予約を通さない。
-    //   「ペア会員かどうか」は契約種別の文字列でなく実体（有効なペアpack）で判定する＝probeに委ねる。
-    _LB_WS.at = 'att';
-    var _att = (body.attendeeCount == null || body.attendeeCount === '') ? 1 : Number(body.attendeeCount);
-    if (!(_att === 1 || _att === 2)) return { success: false, code: 'INVALID_ATTENDEE_COUNT', message: '来店人数の指定が不正です。' };
-    var _kind = 'normal';
-    _LB_WS.at = 'remain';
-    if (channel !== 'transfer') {
-      // 残数判定は probe 一本（合計残での通過を廃止：ペアは単一packに人数ぶんの空きが必要）
-      rem = getBookableRemaining(custInfo.customerId, custInfo.contractType, custInfo.customerName, start.getTime(), undefined, _att, body.packKind);
-      if (rem && (rem.packKind === 'pair' || rem.packKind === 'normal')) _LB_WS.pk = rem.packKind;   // 設計54：GAS が決めた消化先（Worker が同じ種別で判定する）
-      if (!rem.ok) return { success: false, code: rem.code || 'NO_REMAINING', message: rem.message || '予約可能な残数がありません。' };
-      _kind = rem.packKind || 'normal';   // 実際に消化する種別＝カレンダー種別・記録(book_type)と厳密に一致させる
-      //   ★固定枠の自動予約だけ：その月の合計回数の上限（2026-10-25・方針A）。**ロックの内側で**数え直す。
-      //     自動予約は1件ずつロックを取り直すので、途中で本人が予約すると外で数えた上限を超えうる（Codex関門②）。
-      //     数えるのは本人のその月の予約（confirmed/consumed）のうち振替以外（振替は月の回数を使わない別枠）。
-      _LB_WS.at = (body.autoBookCap == null) ? 'remain' : 'cap';   // 設計54
-      if (body.autoBookCap != null && _lbIsFiniteNum(Number(body.autoBookCap))) {
-        var _capSs = _lbResvSessions(custInfo.customerId);
-        if (_capSs === null) return { success: false, code: 'REVIEW_REQUIRED', message: '予約情報の確認ができません。' };
-        var _capFrom = new Date(start.getFullYear(), start.getMonth(), 1).getTime(), _capTo = new Date(start.getFullYear(), start.getMonth() + 1, 1).getTime(), _capN = 0;
-        for (var _ci = 0; _ci < _capSs.length; _ci++) {
-          var _cx = _capSs[_ci];
-          if (_cx.channel !== 'transfer' && _cx.startAt >= _capFrom && _cx.startAt < _capTo) _capN++;
-        }
-        if (_capN >= Number(body.autoBookCap)) return { success: false, code: 'NO_REMAINING', message: 'ご契約の回数を超えるため、お取りしていません。' };
-      }
-    }
-    _lap('残数チェック');
+// 予約のカレンダーを読む判定（B1 の重なり・担当の空き・1F・連続ルール）。返す：null＝通す／NG の結果（何も書いていない）
+//   設計105 §4-1：ledger は今どおり書く前に、d1 は Worker の確定の後に呼ぶ（NG なら同じ op を void）。_lap は呼び手の段の印
+function _lbRsvJudgeCal(custInfo, body, channel, trainer, start, end, calB1, _lap) {
     // 施設キャパシティ競合（★通常予約はB1=地下のみ使用。1Fは初回体験のみ。billingも[RESERVED]はB1のみ参照）
-    var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
     // [消化]は計上の証跡として残るが席は空き。施設キャパ判定からは除外（共通ルール）。
     // 変更/振替元(自分の旧予定)を空き判定から除外＝隣接/重複時刻への変更・振替を可能に（問題2）
     var exStart = body.excludeStartISO ? new Date(body.excludeStartISO).getTime() : null;
@@ -8200,31 +8120,154 @@ function _lbReserveCoreImpl(custInfo, body, channel) {
       _LB_WS.cm = String(_cm || '') + '1';   // 設計54：既に読んだモードを使う（新しく読まない）
       _lap('連続ルール');
     }
+    return null;
+}
+
+// 予約の予定の題（B1・担当）と説明欄。ledger の書き込みと d1 の当てる関数（同期の経路・拾い役）で同じ形にする（設計105 §4-1）
+function _lbRsvTitles(custInfo, trainer, typePrefix) {
+  var _testPfx = _lbIsStaging() ? '[TEST] ' : '';
+  var lastName = String(trainer.name || '').split(' ')[0];
+  return { b1: _testPfx + '[RESERVED] ' + typePrefix + lastName + '_' + _lbWithSama(custInfo.customerName) + '_line',
+           tr: _testPfx + '✅ ' + custInfo.customerName + '様｜セッション_line' };
+}
+//   ★ペアは来店人数を説明欄に固定キーで記録する（billingがこれを読んで人数分を計上する）
+function _lbRsvDesc(custInfo, trainer, channel, kind, att, sessMins) {
+  return '担当：' + trainer.name + '\nchannel：' + channel + '\ncustomer_id：' + custInfo.customerId + (kind === 'pair' ? '\nattendee_count：' + att : '') + (sessMins === 30 ? '\nsession_min：30' : '') + (channel === 'transfer' ? '\n※振替セッション（5,500円・手動請求）' : '') + (custInfo.actingTrainer ? '\n代行実行：' + custInfo.actingTrainer + '(' + (custInfo.actingTrainerId || '') + ')' : '');
+}
+// 予約の種別の接頭辞（題・台帳の14列目＝book_type）。ledger の書き込みと d1 の確定（Worker へ渡す book_type）で同じ値にする（設計105 §4-1）
+function _lbRsvTypePrefix(custInfo, channel, kind, rem) {
+  var ct = String((custInfo && custInfo.contractType) || '');
+  var _consume = (rem && rem.consumeType) ? rem.consumeType : '';   // 併存会員の消化種別（月額優先→尽きたらチケット）
+  var _mct = (rem && rem.monthlyType) ? rem.monthlyType : '';   // 月額契約の種別（追加チケット行に化けさせない）
+  var _rentalPack = rem ? rem.consumeRental : null;   // 使ったpackがレンタルか（true/false・不明はnull）
+  return _lbBookTypePrefix(channel, kind, ct, _consume, _mct, _rentalPack);
+}
+// custInfo: { customerId, customerName, lineUserId(空可) }
+function _lbReserveCoreImpl(custInfo, body, channel) {
+  _LB_WS = { at: 'gate', pk: '', e: null, ex: null, cm: '' };   // 設計54：どこで決まったか（値は固定の語）
+  var _gate = _lbBookingGate(String(custInfo.customerId || ''), channel);   // 移行B2：kill switch＋オンボードゲート（通常/変更/振替/代行の全作成経路に適用）
+  if (!_gate.ok) return { success: false, code: _gate.code, message: _gate.message };
+  _LB_WS.at = 'bad';
+  var trainer = _lbTrainerById(String(body.trainerId || ''));
+  if (!trainer) return { success: false, code: 'BAD_REQUEST', message: 'トレーナーが不明です。' };
+  var start = new Date(body.startISO);
+  if (isNaN(start.getTime())) return { success: false, code: 'BAD_REQUEST', message: '予約時間が不正です。' };
+  if (start <= new Date()) return { success: false, code: 'BAD_REQUEST', message: '過去の時間は予約できません。' };
+  // 極端な未来日時のガード（残数割当器が対象月まで月単位でループ＝異常な遠未来でLock占有DoSになるのを遮断・Codex）。
+  //   予約窓は当月〜翌月なので400日先で十分に余裕。全予約経路(単発/一括/代行)を保護。
+  if (start.getTime() > new Date().getTime() + 400 * 86400000) return { success: false, code: 'BAD_REQUEST', message: 'ご予約は先すぎる日時です。' };
+  _LB_WS.at = 'deadline';
+  // 受付締め切り（午前枠＝前日22時／それ以外＝開始3時間前）。トレーナー代理/テストは除外。
+  //   表示(buildAvailableSlots)と同じ _lbBookingOpen を使う＝「見えているのに予約できない」を構造的に防ぐ。
+  if (channel !== 'trainer_manual' && channel !== 'perf_test' &&
+      !_lbBookingOpen(start.getTime(), new Date().getTime(), _lbBookingCfg(SETTINGS))) {
+    return { success: false, code: 'TOO_SOON',
+      message: _lbBookingDeadlineText(start.getTime(), _lbBookingCfg(SETTINGS)) + '別の時間をお選びください。' };
+  }
+  // 予約できる最終日（25日以降は翌月末・それ以前は当月末）より先は、本人の操作なら作らない（設計25）。
+  //   印 enforceHorizon はサーバーが組み立てる custInfo にだけ付く（body は見ない）。代行・固定枠の自動予約には付かない（繰り返しは全回に付く）
+  _LB_WS.at = 'horizon';
+  if (custInfo.enforceHorizon === true) { var _hzNg = _lbHorizonGate(start.getTime()); if (_hzNg) return _hzNg; }
+  // 設計92：押さえる長さはサーバーが予約の開始日の契約行から決める（画面から受け取らない・_lbSessionMinutesFor の1か所）。
+  //   スイッチ off の会員は今と同じ（体験契約の会員は90分・他60分）。体験かどうかは長さから推し量らず kind で持つ（I-LIGHT4）
+  //   （typeof の守り：関数を取り出して走らせる検査ではライトの区切りが無い＝今と同じ長さ。GAS では全ファイルが同じ大域にある）
+  var _len = (typeof _lbSessionMinutesFor === 'function') ? _lbSessionMinutesFor(custInfo, start.getTime()) : null;
+  if (!_len || !(_len.min === 30 || _len.min === 60 || _len.min === 90)) _len = (String((custInfo && custInfo.contractType) || '').indexOf('体験') >= 0)
+    ? { min: SETTINGS.TRIAL_SESSION_MINUTES || SETTINGS.SESSION_MINUTES, kind: 'trial' } : { min: SETTINGS.SESSION_MINUTES, kind: 'standard' };
+  var _sessMins = _len.min;
+  var _isTrial = (_len.kind === 'trial');
+  var end = new Date(start.getTime() + _sessMins * 60000);
+  _LB_WS.e = end.getTime(); _LB_WS.at = 'busy';
+
+  _lbWpMark('pre');
+  var _wl = _lbTakeWriteLock('reserve');   // 設計47：既に持っていれば取り直さない（変更から呼ばれるとき）・取れなければ BUSY
+  if (!_wl.got) { _lbWpMark('lock'); return _lbWlBusy(); }
+  var lock = _wl.lock;
+  var _lbOwnedLock = _wl.owned;
+  _lbWpMark('lock');   // 呼び出し側(change)が既にLock保持なら再取得せず＝変更を単一クリティカルセクションで原子化(C3)
+  var _t0 = new Date().getTime();
+  //   既存の _lap に段の印を相乗りする（設計43 A）。名前 → 段の表に無いものは other
+  var _LAP_STAGE = { '残数チェック': 'remain', 'B1競合チェック': 'calread', 'トレーナー空き照合': 'calread', '連続ルール': 'calread',
+                     'B1カレンダー登録': 'cal', 'トレーナーカレンダー登録': 'cal', 'SS記録': 'sheet', '通知push': 'notify' };
+  function _lap(n){ Logger.log('[perf] ' + n + ': ' + (new Date().getTime() - _t0) + 'ms'); _lbWpMark(_LAP_STAGE[n] || 'other'); }
+  var rem;
+  try {
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
+    var _rgMode = _rg.mode;
+    if (_rgMode === 'd1' && channel === 'change') return { success: false, code: 'BUSY', reason: 'busy_retry', message: LB_LC.BUSY_MESSAGE };   // d1 の変更は op change（changeReservationLine）が持つ。ここへ来たら配線の誤り＝書かない
+    // 残数チェックをLock内で実施（TOCTOU解消・F2）。対象＝予約日時で判定（翌月先取り・チケット期限も正しく・C1）。
+    //   振替＝当日消化済みの独立枠なのでスキップ。変更＝呼び出し側(changeReservationLine)が旧行を先に changed へ
+    //   落として残数集合から除外済み＝ここで別途 exclude は渡さない（同時刻の別sessionを過剰除外しない・C3）。
+    // ペア来店人数：1 or 2 の整数のみ（既定1）。黙って丸めない＝不正値は予約を通さない。
+    //   「ペア会員かどうか」は契約種別の文字列でなく実体（有効なペアpack）で判定する＝probeに委ねる。
+    _LB_WS.at = 'att';
+    var _att = (body.attendeeCount == null || body.attendeeCount === '') ? 1 : Number(body.attendeeCount);
+    if (!(_att === 1 || _att === 2)) return { success: false, code: 'INVALID_ATTENDEE_COUNT', message: '来店人数の指定が不正です。' };
+    var _kind = 'normal';
+    _LB_WS.at = 'remain';
+    if (channel !== 'transfer') {
+      // 残数判定は probe 一本（合計残での通過を廃止：ペアは単一packに人数ぶんの空きが必要）
+      rem = getBookableRemaining(custInfo.customerId, custInfo.contractType, custInfo.customerName, start.getTime(), undefined, _att, body.packKind);
+      if (rem && (rem.packKind === 'pair' || rem.packKind === 'normal')) _LB_WS.pk = rem.packKind;   // 設計54：GAS が決めた消化先（Worker が同じ種別で判定する）
+      if (!rem.ok) {
+        //   ★設計105 §4-1：d1 で GAS の残数が NG のときだけ、台帳が D1 に追いついていない会員かを Worker に聞く（追いついていなければ誤った断りを出さない）
+        if (_rgMode === 'd1') { var _lag = _lbS3LagRefuse(custInfo.customerId); if (_lag) return _lag; }
+        return { success: false, code: rem.code || 'NO_REMAINING', message: rem.message || '予約可能な残数がありません。' };
+      }
+      _kind = rem.packKind || 'normal';   // 実際に消化する種別＝カレンダー種別・記録(book_type)と厳密に一致させる
+      //   ★固定枠の自動予約だけ：その月の合計回数の上限（2026-10-25・方針A）。**ロックの内側で**数え直す。
+      //     自動予約は1件ずつロックを取り直すので、途中で本人が予約すると外で数えた上限を超えうる（Codex関門②）。
+      //     数えるのは本人のその月の予約（confirmed/consumed）のうち振替以外（振替は月の回数を使わない別枠）。
+      _LB_WS.at = (body.autoBookCap == null) ? 'remain' : 'cap';   // 設計54
+      if (body.autoBookCap != null && _lbIsFiniteNum(Number(body.autoBookCap))) {
+        var _capSs = _lbResvSessions(custInfo.customerId);
+        if (_capSs === null) return { success: false, code: 'REVIEW_REQUIRED', message: '予約情報の確認ができません。' };
+        var _capFrom = new Date(start.getFullYear(), start.getMonth(), 1).getTime(), _capTo = new Date(start.getFullYear(), start.getMonth() + 1, 1).getTime(), _capN = 0;
+        for (var _ci = 0; _ci < _capSs.length; _ci++) {
+          var _cx = _capSs[_ci];
+          if (_cx.channel !== 'transfer' && _cx.startAt >= _capFrom && _cx.startAt < _capTo) _capN++;
+        }
+        if (_capN >= Number(body.autoBookCap)) return { success: false, code: 'NO_REMAINING', message: 'ご契約の回数を超えるため、お取りしていません。' };
+      }
+    }
+    _lap('残数チェック');
+    // 施設キャパシティ競合（★通常予約はB1=地下のみ使用。1Fは初回体験のみ。billingも[RESERVED]はB1のみ参照）
+    var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+    //   ★設計105 §4-1：d1 はカレンダーを読む前に Worker で確定する（GAS の残数・人数・消化先が決めた book_type を渡す）
+    var _d1cf = null;
+    if (_rgMode === 'd1') {
+      _d1cf = _lbS3ReserveConfirm(custInfo, body, channel, trainer, start, _sessMins, _lbRsvTypePrefix(custInfo, channel, _kind, rem), _att);
+      if (!_d1cf.ok) return _d1cf.res;
+    }
+    var _calNg = (_d1cf && _d1cf.committed) ? null : _lbRsvJudgeCal(custInfo, body, channel, trainer, start, end, calB1, _lap);   // 送り直しで既に committed＝判定は済んでいる
+    if (_calNg) return _d1cf ? _lbS3VoidThen(_d1cf.opId, _calNg) : _calNg;
+    if (_d1cf) {
+      _LB_WS.at = 'write';
+      return _lbS3ReserveApply(_d1cf, { custInfo: custInfo, body: body, channel: channel, trainer: trainer, start: start, end: end, sessMin: _sessMins,
+        isTrial: _isTrial, att: _att, kind: _kind, typePrefix: _lbRsvTypePrefix(custInfo, channel, _kind, rem), calB1: calB1, lap: _lap });
+    }
     _LB_WS.at = 'write';
     // カレンダー登録（TECH_SPEC §5・末尾 _line で billingパーサ非破壊）※B1のみ＋トレーナーカレンダー
-    var lastName = trainer.name.split(' ')[0];
+
     // 予約種別プレフィックス：振替(channel) → レンタル(契約種別) → 通常 の優先順で決定。
     // レンタル＝トレーナーへの場所貸し。billing.gsがこのタイトルで2,000円計上・月額売上/トレーナー報酬から分離する。
     // 顧客体験（表示・通知・残数）は通常会員と一切変えず、カレンダータイトルのプレフィックスのみ切り替える。
     // 顧客ごとの契約種別をカレンダータイトルに反映（billingが種別別に計上）。優先＝振替>レンタル>モニター>通常。
-    var ct = String(custInfo.contractType || '');
-    var _consume = (typeof rem !== 'undefined' && rem && rem.consumeType) ? rem.consumeType : '';   // 併存会員の消化種別（月額優先→尽きたらチケット）
-    var _mct = (typeof rem !== 'undefined' && rem && rem.monthlyType) ? rem.monthlyType : '';   // 月額契約の種別（追加チケット行に化けさせない）
-    var _rentalPack = (typeof rem !== 'undefined' && rem) ? rem.consumeRental : null;   // 使ったpackがレンタルか（true/false・不明はnull）
-    var typePrefix = _lbBookTypePrefix(channel, _kind, ct, _consume, _mct, _rentalPack);   // 純粋関数（Codex#3：消化連動・レンタルは月額消化時に計上しない）。テスト=booking-rules
+    var typePrefix = _lbRsvTypePrefix(custInfo, channel, _kind, rem);   // 純粋関数（Codex#3：消化連動・レンタルは月額消化時に計上しない）。テスト=booking-rules
     // F-6：staging中はカレンダーが本番共有のため、テストマーカー[TEST]を先頭に付す→billingが計上から除外
     //   （billingは[RESERVED]/[消化]===0で判定するため、[TEST]接頭辞は素通り＝集計対象外になる）。残数側はstaging SSで隔離済み。
     var _testPfx = _lbIsStaging() ? '[TEST] ' : '';
-    var capTitle = _testPfx + '[RESERVED] ' + typePrefix + lastName + '_' + _lbWithSama(custInfo.customerName) + '_line';
+    var capTitle = _lbRsvTitles(custInfo, trainer, typePrefix).b1;
     //   ★ペアは来店人数を説明欄に固定キーで記録する（billingがこれを読んで人数分を計上する）。
     //     タイトル側は 'ペア_' のまま＝book_type・タイトル分類器・修復処理・既存同期を壊さない（Codexレビュー 2026-10-05）。
-    var desc = '担当：' + trainer.name + '\nchannel：' + channel + '\ncustomer_id：' + custInfo.customerId + (_kind === 'pair' ? '\nattendee_count：' + _att : '') + (_sessMins === 30 ? '\nsession_min：30' : '') + (channel === 'transfer' ? '\n※振替セッション（5,500円・手動請求）' : '') + (custInfo.actingTrainer ? '\n代行実行：' + custInfo.actingTrainer + '(' + (custInfo.actingTrainerId || '') + ')' : '');   // 代行の監査（誰が代行したか）
+    var desc = _lbRsvDesc(custInfo, trainer, channel, _kind, _att, _sessMins);   // 代行の監査（誰が代行したか）も含む
     var capEv = calB1.createEvent(capTitle, start, end, { description: desc });
     var capEvId = '';
     try { capEvId = capEv.getId(); } catch (eId) { Logger.log('eventId捕捉失敗（予約は継続）: ' + eId.message); }   // billing載せ替えのID接合用（決定0043）
     _lap('B1カレンダー登録');
     var tcal = CalendarApp.getCalendarById(trainer.email);
-    var tEv = tcal ? tcal.createEvent(_testPfx + '✅ ' + custInfo.customerName + '様｜セッション_line', start, end, { description: desc }) : null;   // 巻き戻し用に参照保持
+    var tEv = tcal ? tcal.createEvent(_lbRsvTitles(custInfo, trainer, typePrefix).tr, start, end, { description: desc }) : null;   // 巻き戻し用に参照保持
     var tEvId = ''; try { tEvId = tEv ? String(tEv.getId()) : ''; } catch (eT) { tEvId = ''; }   // 変更時に旧枠削除から新枠を守るためのID
     _lap('トレーナーカレンダー登録');
 
@@ -8337,9 +8380,10 @@ function _lbTcreditSheet() {
 }
 // 当日キャンセル時に振替権を1件付与（有効期限＝キャンセル日＋6日の終わり）。
 //   source_reservation_id で冪等（同一キャンセルの再実行で二重付与しない・Codex#3,4）。Lockはキャンセル側/呼出側で担保。
-function _lbGrantTransferCredit(customerId, sourceResId) {
-  var tz = SETTINGS.TIMEZONE, now = new Date();
-  var exp = new Date(now.getFullYear(), now.getMonth(), now.getDate() + LB_TRANSFER_GRACE_DAYS, 23, 59, 59);   // 6日後の終日まで有効
+//   grantedAtMs・expiresAtMs（設計105 S3）：d1 の間は Worker が決めた時刻をそのまま書く（D1 の行と照合が合うように）。無ければ今どおり
+function _lbGrantTransferCredit(customerId, sourceResId, grantedAtMs, expiresAtMs) {
+  var tz = SETTINGS.TIMEZONE, now = grantedAtMs ? new Date(Number(grantedAtMs)) : new Date();
+  var exp = expiresAtMs ? new Date(Number(expiresAtMs)) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + LB_TRANSFER_GRACE_DAYS, 23, 59, 59);   // 6日後の終日まで有効
   var sh = _lbTcreditSheet();
   var src = String(sourceResId || '');
   if (src && sh.getLastRow() >= 2) {   // 冪等：同一source既存ならスキップ
@@ -8891,9 +8935,10 @@ function recordReservationLine(o) {
   // 永続化境界でも来店人数を厳密検証（1/2のみ）。別経路から不正値が入ると締めまで発覚しないため黙って矯正しない。
   var _ac = (o.attendeeCount == null || o.attendeeCount === '') ? 1 : Number(o.attendeeCount);
   if (!(_ac === 1 || _ac === 2)) throw new Error('INVALID_ATTENDEE_COUNT: ' + o.attendeeCount);
-  var resId = 'L' + Utilities.formatDate(o.start, tz, 'yyyyMMddHHmmss') + '_' + o.trainer.id + '_' + Utilities.getUuid().slice(0, 8);
+  //   設計105 S3：d1 の間は ID と記録日時を Worker が決める（o.resId・o.sessionId・o.recordedAt＝確定の応答の値をそのまま書く）
+  var resId = o.resId ? String(o.resId) : 'L' + Utilities.formatDate(o.start, tz, 'yyyyMMddHHmmss') + '_' + o.trainer.id + '_' + Utilities.getUuid().slice(0, 8);
   // H-3：締めの参照キー用に不変の専用 session_id（col L=12）を作成時に一度だけ採番。resId(操作ID)とは別。
-  var sessionId = 'S' + Utilities.getUuid();
+  var sessionId = o.sessionId ? String(o.sessionId) : 'S' + Utilities.getUuid();
   sh.appendRow([
     Utilities.formatDate(o.start, tz, 'yyyy/MM/dd HH:mm'),
     sanitizeCell(o.customerName),
@@ -8905,7 +8950,7 @@ function recordReservationLine(o) {
     (o.channel === 'transfer' ? '振替5500(手動請求)' : ''),
     sanitizeCell(resId),
     o.channel,
-    Utilities.formatDate(new Date(), tz, 'yyyy/MM/dd HH:mm'),
+    Utilities.formatDate(o.recordedAt ? new Date(Number(o.recordedAt)) : new Date(), tz, 'yyyy/MM/dd HH:mm'),
     sessionId,
     sanitizeCell(o.calendarEventId || ''),  // col13：B1カレンダーeventID（billing除外のID接合キー）
     sanitizeCell(o.bookType || ''),         // col14：種別（通常/モニター/レンタル/チケット/振替）＝会員表示用
@@ -10706,6 +10751,8 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
   var lock = _wl.lock;
   _lbWpMark('lock');
   try {
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     var values = sh.getRange(2, 1, last - 1, 16).getValues();   // 設計92：16列目 session_min まで（後始末の範囲に使う）
     _lbWpMark('sheet');
     // H-2：旧形式resIdの重複で別行を掴むのを防ぐ。完全一致が2件以上なら fail-closed。
@@ -10734,6 +10781,18 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
       if (_cxExpect && _cxExpect !== (free ? 'free' : 'consumed')) return { success: false, code: 'OUTCOME_CHANGED', freeCancel: free, message: '前日17時を過ぎたため、キャンセルの扱いが変わりました。' };
       var customerName = String(r[1]);
       var trainer = _lbTrainerById(String(r[4]));   // カレンダーの後始末に使う（判定と後始末の一部＝ロックの中・改訂2-3）
+      //   ★設計105 §4-1：d1 は Worker で確定してから書く（取消はカレンダーで判定しない＝void は使わない）
+      if (_rg.mode === 'd1') {
+        var _d1Actor = (_isOwner && !_ownerFreeReq) ? 'customer' : (_lbIsOwnerRole(_actorTr) ? 'owner' : 'trainer');
+        var _d1x = _lbS3Cancel({ opId: opts && opts.opId, row: r, rowNo: i + 2, sheet: sh, reservationId: reservationId, start: start, trainer: trainer,
+          customerName: customerName, outcome: _ownerApplied ? 'owner_free' : (free ? 'free' : 'consumed'), actor: _d1Actor, cx: _cx, cn: _cn });
+        if (!_d1x.ok) return _d1x.res;
+        done = { resId: reservationId, customerId: String(r[2] || ''), customerLineId: String(r[3] || ''), customerName: customerName,
+                 slotTrainerId: String(r[4] || ''), trainer: trainer, start: start, rawStart: r[0], free: _d1x.outcome !== 'consumed', ownerApplied: _d1x.outcome === 'owner_free',
+                 actor: _d1Actor, key: _d1x.key, note: _d1x.note, saved: _d1x.saved, dropped: _d1x.dropped,
+                 keyDropped: _d1Actor === 'customer' && _cx.keyDropped, cnOk: !!_cn.ok, cnWhy: _cn.ok ? '' : String(_cn.why || '') };
+        break;
+      }
 
       // 無料＝両方削除（枠開放・計上なし）／当日消化＝B1を[消化]化（billing計上・空き枠系から除外）・トレーナー✅削除
       //   設計92：範囲は台帳の16列目の長さ（契約から決め直さない・スイッチに依らない・I-LIGHT3）
@@ -14716,7 +14775,8 @@ var LB_RESV_RETRY = {
   APPLY_MAX: 3,                   //   上限 → dead
   LONG_RETRIES: 7                 // dead のやり直しが7回以上＝長期化
 };
-var LB_RESV_STAT_KEYS = ['ledger_truth_unknown', 'resv_mode_mismatch', 'mode_unreadable', 'refused_r', 'frozen', 'outcome_pending', 'confirm_ng', 'confirm_ok'];
+var LB_RESV_STAT_KEYS = ['ledger_truth_unknown', 'resv_mode_mismatch', 'mode_unreadable', 'refused_r', 'frozen', 'outcome_pending', 'confirm_ng', 'confirm_ok',
+  'remain_diff', 'ledger_catching_up', 'void_ok', 'void_pending', 'ack_fail', 'apply_fail', 'recheck_conflict'];
 // ★W・R の全部の経路が配線済みになるまで d1 にしない（関門② 重：配線前に d1 にすると W の経路が D1 を通らずに書く）。
 //   true にするのは gas-resv-inventory の WIRED が W・R の全部を含むときだけ（同じ検査で突き合わせる）
 var LB_RESV_D1_READY = false;
@@ -14862,3 +14922,328 @@ function lbResvModeSet(mode) {
   return { success: true, mode: m };
 }
 // ▲設計105 S3 の土台ここまで
+
+// ▼設計105 S3 の W（Worker の確定を先に呼ぶ書き手の共通部品・§4-1）
+//   並び：ロック → モード → カレンダーを読まない判定 → Worker 確定 → カレンダーを読む判定（NG なら void）→ 予定を作る → 2回目の読み
+//         → commit の形（期待のカレンダーごとに lbrid／印が一致する予定がちょうど1つ）→ 台帳など → /resv/ack {commit:true}
+//   ★結果が分からないときは OUTCOME_PENDING（何も書いていないとは言わない）。D1 の op は confirmed のまま残り、拾い役が決める
+//   ★説明欄の lbrid の行と印 lbResId で自分の予定を見分ける（空き枠・埋まりの判定には lbrid を使わない・I-BK7）
+var LB_S3 = {
+  RID_LINE: 'lbrid：',
+  TAG: 'lbResId',
+  OP_ID_RE: /^[A-Za-z0-9:#_-]{8,80}$/,
+  MSG: {
+    PENDING: 'ただいま混み合っています。ご予約が取れたかを予約の一覧でお確かめください（二重にならないよう、もう一度押す前にご確認ください）。',
+    NOT_FRESH: '契約の情報を更新しています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。',
+    PREVIOUS: '前回のご予約を確認しています。少し時間をおいてお試しください（まだ何も変更されていません）。',
+    CATCHING: '予約の記録を更新しています。少し時間をおいてお試しください（まだ何も変更されていません）。',
+    NOT_DONE: 'ご予約は取れていません（何も変更されていません）。もう一度お選びください。',
+    STATE: 'ご予約の状態が変わっています。画面を開き直してください（まだ何も変更されていません）。'
+  }
+};
+
+// op_id：画面が送った値（形が合うときだけ）・無ければ 'G'+UUID（§4-5）
+function _lbS3OpId(raw, prefix) {
+  var s = raw == null ? '' : String(raw);
+  return LB_S3.OP_ID_RE.test(s) ? s : (prefix || 'G') + Utilities.getUuid();
+}
+// Worker のコード → 画面の結果（§4-1 の表）。何も書いていない断りだけ（OUTCOME_PENDING は分からない）
+function _lbS3Ng(code) {
+  var c = String(code || '');
+  if (c === 'SLOT_TAKEN') return { success: false, code: 'SLOT_TAKEN', message: 'この時間帯はすでに予約が入りました。別の時間をお選びください。' };
+  if (c === 'NO_REMAIN') return { success: false, code: 'NO_REMAINING', message: '予約可能な残数がありません。' };
+  if (c === 'NO_TRANSFER_CREDIT') return { success: false, code: 'NO_TRANSFER_ENTITLEMENT', message: '有効な振替権がありません。振替は当日キャンセルから6日以内にご利用いただけます。' };
+  if (c === 'NOT_FRESH') return { success: false, code: 'NOT_FRESH', message: LB_S3.MSG.NOT_FRESH };
+  if (c === 'PREVIOUS_PENDING') return { success: false, code: 'PREVIOUS_PENDING', message: LB_S3.MSG.PREVIOUS };
+  if (c === 'OP_REUSED' || c === 'VOIDED') return { success: false, code: 'NOT_DONE', message: LB_S3.MSG.NOT_DONE };
+  if (c === 'STATE_CONFLICT') return { success: false, code: 'STATE_CONFLICT', message: LB_S3.MSG.STATE };
+  if (c === 'OUTCOME_PENDING') return { success: false, code: 'OUTCOME_PENDING', message: LB_S3.MSG.PENDING };
+  if (/^BAD_/.test(c)) return { success: false, code: 'BAD_REQUEST', message: 'ご予約の内容が正しくありません。画面を開き直してください（まだ何も変更されていません）。' };
+  //   REV_CONFLICT・NOT_READY・TRUTH・INTERNAL_MISMATCH・RULES_MISMATCH・REMAIN_DIFF・知らないコード＝もう一度
+  return { success: false, code: 'BUSY', reason: 'busy_retry', message: LB_LC.BUSY_MESSAGE };
+}
+// カレンダーの判定が NG：同じ op を void。void できたら元の NG・分からなければ OUTCOME_PENDING（D1 は confirmed のまま＝拾い役が決める）
+function _lbS3VoidThen(opId, ng) {
+  var v = _lbResvVoid(opId);
+  if (v.ok) { _lbResvCount('void_ok'); return ng; }
+  _lbResvCount('void_pending');
+  return _lbS3Ng('OUTCOME_PENDING');
+}
+// GAS の残数が NG のとき：台帳の後始末が D1 に追いついていない会員なら NO_REMAIN でなく LEDGER_CATCHING_UP（拾い役を一回限りで起こす）
+//   聞けなければ null（今どおり GAS の NO_REMAIN＝書かない側）
+function _lbS3LagRefuse(customerId) {
+  var r = _lbS3Post('/resv/member-lag', { customerId: String(customerId || '') });
+  if (!(r && r.http === 200 && r.body && r.body.success === true && r.body.lagging === true)) return null;
+  _lbResvCount('ledger_catching_up');
+  try { if (typeof _lbScheduleCalSync === 'function') _lbScheduleCalSync(); } catch (e) {}
+  return { success: false, code: 'LEDGER_CATCHING_UP', message: LB_S3.MSG.CATCHING };
+}
+// /resv/ack（1回だけ・失敗は握りつぶして数える）。返す：true＝届いた
+function _lbS3Ack(opId, o) {
+  var p = { opId: opId };
+  for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) p[k] = o[k];
+  var r = _lbS3Post('/resv/ack', p);
+  var ok = !!(r && r.http === 200 && r.body && r.body.success === true);
+  if (!ok) _lbResvCount('ack_fail');
+  return ok;
+}
+// 同期の経路で当てきれなかった：持っている job を拾い役へすぐ渡す（§4-1「ack とリース」）
+function _lbS3ReleaseAll(cf) {
+  var rel = [];
+  for (var i = 0; i < (cf.jobs || []).length; i++) rel.push({ jobId: cf.jobs[i].jobId, leaseToken: cf.leaseToken });
+  if (rel.length) _lbS3Ack(cf.opId, { release: rel });
+}
+
+// ---- 予定の見分け（§4-1「予定の見分け」）----
+//   説明欄の lbrid の行を1つにする（他の行は変えない）。rid が空なら lbrid の行を消すだけ
+function _lbDescWithRid(desc, rid) {
+  var lines = String(desc == null ? '' : desc).split('\n').filter(function (l) { return l.indexOf(LB_S3.RID_LINE) !== 0; });
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  if (rid) lines.push(LB_S3.RID_LINE + rid);
+  return lines.join('\n');
+}
+//   予定の rid（印・説明欄の lbrid）。読めなければ ''
+function _lbS3EvRids(ev) {
+  var tag = '', line = '';
+  try { tag = String(ev.getTag(LB_S3.TAG) || ''); } catch (e) { tag = ''; }
+  try {
+    var ls = String(ev.getDescription() || '').split('\n');
+    for (var i = 0; i < ls.length; i++) if (ls[i].indexOf(LB_S3.RID_LINE) === 0) { line = ls[i].slice(LB_S3.RID_LINE.length).replace(/\s+$/, ''); break; }
+  } catch (e2) { line = ''; }
+  return { tag: tag, line: line };
+}
+function _lbS3IsMine(ev, rid) { var r = _lbS3EvRids(ev); return !!rid && (r.tag === rid || r.line === rid); }
+//   そのカレンダーの [startMs, endMs) と重なる予定のうち、rid の予定（exact＝開始・終了が同じものだけ）
+function _lbS3FindMine(cal, startMs, endMs, rid, exact) {
+  var evs = cal.getEvents(new Date(startMs), new Date(endMs)), out = [];
+  for (var i = 0; i < evs.length; i++) {
+    if (!_lbS3IsMine(evs[i], rid)) continue;
+    if (exact && !(evs[i].getStartTime().getTime() === startMs && evs[i].getEndTime().getTime() === endMs)) continue;
+    out.push(evs[i]);
+  }
+  return out;
+}
+//   rid の予定を作る（冪等：あれば作らない・印が無ければ付け直す・2つ以上は例外 S3_AMBIGUOUS）。印が付けられなければ例外（job を done にしない）
+function _lbS3EnsureEvent(cal, rid, title, startMs, endMs, desc) {
+  var mine = _lbS3FindMine(cal, startMs, endMs, rid, false);
+  if (mine.length > 1) throw new Error('S3_AMBIGUOUS');
+  var ev = mine[0] || cal.createEvent(title, new Date(startMs), new Date(endMs), { description: _lbDescWithRid(desc, rid) });
+  if (String(ev.getTag(LB_S3.TAG) || '') !== rid) ev.setTag(LB_S3.TAG, rid);
+  return ev;
+}
+//   期待のカレンダー（B1・担当）。担当のカレンダーが無い担当は B1 だけ（今の作り方と同じ）
+function _lbS3Cals(trainer) {
+  var out = [{ k: 'b1', cal: CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1) }];
+  var t = trainer && trainer.email ? CalendarApp.getCalendarById(trainer.email) : null;
+  if (t) out.push({ k: 'tr', cal: t });
+  return out;
+}
+// 2回目の読み（§4-1）：自分の予定以外の埋まりが重なるか。返す true／false／null（読めない）
+//   B1：[消化] は席を空ける・exStart（変更の旧の予定）は除く。担当：埋まりの題（予約・休憩・ブロック）だけ・シフトは見ない
+function _lbS3OthersOverlap(rid, trainer, startMs, endMs, exStart) {
+  try {
+    var b1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+    if (!b1) return null;
+    var evs = b1.getEvents(new Date(startMs), new Date(endMs));
+    for (var i = 0; i < evs.length; i++) {
+      var ev = evs[i];
+      if (String(ev.getTitle()).indexOf('[消化]') === 0) continue;
+      if (_lbS3IsMine(ev, rid)) continue;
+      if (exStart && ev.getStartTime().getTime() === exStart) continue;
+      if (_lbEventOverlaps(ev, startMs, endMs)) return true;
+    }
+    if (trainer && trainer.email) {
+      var tc = CalendarApp.getCalendarById(trainer.email);
+      if (!tc) return null;
+      var te = tc.getEvents(new Date(startMs), new Date(endMs));
+      for (var j = 0; j < te.length; j++) {
+        var t = String(te[j].getTitle());
+        if (isShiftEvent(t) || !_lbIsBusyTitle(t)) continue;
+        if (_lbS3IsMine(te[j], rid)) continue;
+        if (exStart && te[j].getStartTime().getTime() === exStart) continue;
+        if (_lbEventOverlaps(te[j], startMs, endMs)) return true;
+      }
+    }
+    return false;
+  } catch (e) { return null; }
+}
+// 自分の予定を消し、消えたことを読み直して確かめる。返す true＝消えた／false＝消せない・確かめられない
+function _lbS3DeleteMine(cals, rid, startMs, endMs) {
+  try {
+    for (var i = 0; i < cals.length; i++) {
+      var m = _lbS3FindMine(cals[i].cal, startMs, endMs, rid, false);
+      for (var j = 0; j < m.length; j++) m[j].deleteEvent();
+    }
+    for (var k = 0; k < cals.length; k++) if (_lbS3FindMine(cals[k].cal, startMs, endMs, rid, false).length) return false;
+    return true;
+  } catch (e) { return false; }
+}
+// commit の形：期待のカレンダーごとに、期待の開始・終了で rid の予定がちょうど1つ
+function _lbS3CommitShape(cals, rid, startMs, endMs) {
+  try {
+    for (var i = 0; i < cals.length; i++) if (_lbS3FindMine(cals[i].cal, startMs, endMs, rid, true).length !== 1) return false;
+    return true;
+  } catch (e) { return false; }
+}
+// 台帳の行（9列目の予約ID）を探す。返す 行番号（2〜）／0＝無い。読めなければ例外
+function _lbS3LedgerRowOf(rid) {
+  var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
+  if (!sh) throw new Error('S3_NO_LEDGER');
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return 0;
+  var v = sh.getRange(2, 9, n, 1).getValues();
+  for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0] == null ? '' : v[i][0]).split('|')[0].replace(/^\s+|\s+$/g, '') === rid) return i + 2;
+  return 0;
+}
+
+// ---- reserve（§4-1 の表の1行目）----
+//   確定に渡すもの：会員・担当・開始・長さ・book_type（GAS が決めた接頭辞から）・人数・チャネル。返す {ok:true, opId, rv, jobs, leaseToken}／{ok:false, res}
+function _lbS3ReserveConfirm(custInfo, body, channel, trainer, start, sessMin, typePrefix, att) {
+  var opId = _lbS3OpId(body && body.opId, 'G');
+  var actor = (body && body.autoBookCap != null) ? 'system' : ((custInfo && custInfo.actingTrainer) || channel === 'trainer_manual') ? 'trainer' : 'customer';
+  var r = _lbResvConfirm({ op: 'reserve', opId: opId, actor: actor, customerId: String(custInfo.customerId || ''), rulesVer: LB_RESV_RULES_VER,
+    trainerId: String(trainer.id), startAt: start.getTime(), sessionMin: sessMin, bookType: String(typePrefix || '').replace(/_$/, ''),
+    attendeeCount: att, channel: String(channel || '') });
+  if (!r.ok) {
+    if (r.code === 'NO_REMAIN' || r.code === 'REMAIN_DIFF') _lbResvCount('remain_diff');   // GAS は OK・Worker は残数で断った
+    return { ok: false, res: _lbS3Ng(r.code) };
+  }
+  var b = r.body || {}, rv = (b.reservations || [])[0];
+  if (!rv || !rv.reservationId) { _lbResvCount('apply_fail'); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  //   同じ op の送り直し（画面の再送）：committed なら判定を済ませた予約＝当てるだけ（冪等）。それ以外の段は前の実行の結果が分からない＝拾い役に任せる
+  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  return { ok: true, opId: opId, rv: rv, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync'), committed: b.replay === true };
+}
+//   確定の後：予定を作る → 2回目の読み → commit の形 → 台帳 → ack。返す 今の予約の結果の形
+function _lbS3ReserveApply(cf, o) {
+  var rid = String(cf.rv.reservationId), s = o.start.getTime(), e = o.end.getTime();
+  var exStart = o.body && o.body.excludeStartISO ? new Date(o.body.excludeStartISO).getTime() : null;
+  var cals, titles = _lbRsvTitles(o.custInfo, o.trainer, o.typePrefix), desc = _lbRsvDesc(o.custInfo, o.trainer, o.channel, o.kind, o.att, o.sessMin);
+  var evB1 = null, evTr = null;
+  try {
+    cals = _lbS3Cals(o.trainer);
+    for (var i = 0; i < cals.length; i++) {
+      var ev = _lbS3EnsureEvent(cals[i].cal, rid, cals[i].k === 'b1' ? titles.b1 : titles.tr, s, e, desc);
+      if (cals[i].k === 'b1') evB1 = ev; else evTr = ev;
+    }
+  } catch (eMk) {
+    _lbResvCount('apply_fail');
+    _lbS3ReleaseAll(cf);
+    return _lbS3Ng('OUTCOME_PENDING');
+  }
+  if (o.lap) o.lap('B1カレンダー登録');
+  //   2回目の読み：他の埋まりと重なれば自分の予定を消し、消えたことを確かめてから void
+  var ov = _lbS3OthersOverlap(rid, o.trainer, s, e, exStart);
+  if (ov === true) {
+    _lbResvCount('recheck_conflict');
+    if (_lbS3DeleteMine(cals, rid, s, e)) return _lbS3VoidThen(cf.opId, _lbS3Ng('SLOT_TAKEN'));
+    _lbS3ReleaseAll(cf);
+    return _lbS3Ng('OUTCOME_PENDING');
+  }
+  if (ov === null || !_lbS3CommitShape(cals, rid, s, e)) { _lbResvCount('apply_fail'); _lbS3ReleaseAll(cf); return _lbS3Ng('OUTCOME_PENDING'); }
+  var b1Id = '', trId = '';
+  try { b1Id = String(evB1.getId()); } catch (x1) { b1Id = ''; }
+  try { trId = evTr ? String(evTr.getId()) : ''; } catch (x2) { trId = ''; }
+  //   台帳（無ければ足す＝拾い役と同じく冪等）。失敗しても予約は D1 で確定済み＝ledger の job を拾い役へ渡す（予定は消さない・§3-1）
+  var ledgerOk = false;
+  try {
+    if (!_lbS3LedgerRowOf(rid)) {
+      recordReservationLine({ customerId: o.custInfo.customerId, customerName: o.custInfo.customerName, lineUserId: o.custInfo.lineUserId || '',
+        trainer: o.trainer, start: o.start, channel: o.channel, calendarEventId: b1Id, bookType: String(o.typePrefix || '').replace(/_$/, ''),
+        attendeeCount: o.att, sessionMin: o.sessMin, resId: rid, sessionId: cf.rv.sessionId, recordedAt: cf.rv.recordedAt });
+    }
+    ledgerOk = true;
+  } catch (eL) { _lbResvCount('apply_fail'); }
+  if (o.lap) o.lap('SS記録');
+  var done = [], rel = [];
+  for (var j = 0; j < cf.jobs.length; j++) {
+    var jb = { jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken };
+    if (cf.jobs[j].kind === 'ledger' && !ledgerOk) rel.push(jb); else done.push(jb);
+  }
+  _lbS3Ack(cf.opId, { commit: true, done: done, release: rel, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] });
+  if (!o.custInfo.suppressNotify) {
+    try { _lbNotifyReservation(o.custInfo.lineUserId, o.trainer, o.start, o.end, o.custInfo.customerName, o.channel, o.custInfo.customerId, rid, o.isTrial); }
+    catch (eN) { Logger.log('通知失敗（予約は確定済み）: ' + eN.message); }
+  }
+  if (o.lap) o.lap('通知push');
+  _LB_WRITE_CUST = { id: String(o.custInfo.customerId || '') };
+  _LB_WS.at = 'ok';
+  return { success: true, reservationId: rid, trainerName: o.trainer.name, calendarEventId: b1Id, trainerEventId: trId, sessionMin: o.sessMin, isTrial: o.isTrial, opId: cf.opId };
+}
+// ---- cancel・ownerFreeCancel（§4-1 の表）：Worker で確定 → 予定（消す／[消化]）→ 台帳の状態と備考 → 振替権 → キャンセルの記録 → ack commit
+//   o = { opId, row（台帳の行）, rowNo, sheet, reservationId, start, trainer, customerName, outcome, actor, cx（理由の正規化）, cn（記録のシート） }
+//   返す {ok:false, res}／{ok:true, outcome, key, note, saved, dropped}
+function _lbS3Cancel(o) {
+  var r = o.row, opId = _lbS3OpId(o.opId, 'G');
+  var key = o.actor === 'customer' ? o.cx.key : '', note = o.actor === 'customer' ? o.cx.note : '';
+  var dropped = o.actor === 'customer' ? o.cx.dropped : (o.cx.sent ? 'not_customer' : '');
+  var tr = o.actor === 'customer' ? '' : o.cx.trainerReason;
+  var c = _lbResvConfirm({ op: 'cancel', opId: opId, actor: o.actor, customerId: String(r[2] || ''), rulesVer: LB_RESV_RULES_VER,
+    reservationId: o.reservationId, expectStart: o.start.getTime(), outcome: o.outcome,
+    cancelNote: { reasonKey: key, trainerReason: tr, note: note, notified: o.trainer ? 'slot' : 'none' } });
+  if (!c.ok) {
+    if (c.code === 'OUTCOME_CHANGED') return { ok: false, res: { success: false, code: 'OUTCOME_CHANGED', freeCancel: !(c.body && c.body.outcome === 'consumed'), message: '前日17時を過ぎたため、キャンセルの扱いが変わりました。' } };
+    if (c.code === 'STATE_CONFLICT') return { ok: false, res: { success: false, code: 'ALREADY', message: 'この予約は既に取消・変更済みです。' } };
+    return { ok: false, res: _lbS3Ng(c.code) };
+  }
+  var b = c.body || {};
+  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  var outcome = String(b.outcome || o.outcome), lenMin = (typeof _lbResvLenCounted === 'function') ? _lbResvLenCounted(r, outcome === 'consumed' ? 'consume' : 'cancel') : undefined;
+  var ok = {};
+  ok.cal = _lbS3CancelEvents(o.reservationId, o.customerName, o.trainer, o.start, lenMin, outcome !== 'consumed');
+  try {
+    o.sheet.getRange(o.rowNo, 7).setValue(outcome === 'consumed' ? 'consumed' : 'cancelled');
+    o.sheet.getRange(o.rowNo, 9).setValue(o.reservationId + String(b.noteSuffix || ''));   // 備考の機械の文は Worker の値（D1 の note_suffix と同じ）
+    ok.ledger = true;
+  } catch (eL) { ok.ledger = false; }
+  if (b.credit) { try { _lbGrantTransferCredit(String(r[2] || ''), o.reservationId, b.credit.grantedAt, b.credit.expiresAt); ok.transfer_credit = true; } catch (eT) { ok.transfer_credit = false; } }
+  var saved = false;
+  if (o.cn && o.cn.ok) {
+    try {
+      o.cn.sheet.appendRow(_lbCnRow({ resId: o.reservationId, cancelledAt: Number(b.at) || Date.now(), startAt: o.start.getTime(), trainerId: String(r[4] || ''),
+        customerId: String(r[2] || ''), actor: o.actor, outcome: outcome, transfer: String(r[9] || '') === 'transfer', reasonKey: key, trainerReason: tr, note: note,
+        notified: o.trainer ? 'slot' : 'none' }));
+      saved = true;
+    } catch (eC) { saved = false; }
+  }
+  ok.cancel_note = saved || !(o.cn && o.cn.ok) ? true : false;   // 記録のシートが無い（見出し違い）は今と同じく書かない＝job は済みにする
+  if (!saved && (key || note)) { dropped = (o.cn && o.cn.ok) ? 'save_failed' : 'header_mismatch'; key = ''; note = ''; }
+  var done = [], rel = [];
+  for (var j = 0; j < (b.jobs || []).length; j++) {
+    var k = b.jobs[j].kind, jb = { jobId: b.jobs[j].jobId, leaseToken: b.leaseToken };
+    var good = (k === 'cal_b1' || k === 'cal_trainer') ? ok.cal : ok[k];
+    if (good === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  _lbS3Ack(opId, { commit: true, done: done, release: rel });
+  return { ok: true, outcome: outcome, key: key, note: note, saved: saved, dropped: dropped, opId: opId };
+}
+//   取消の予定：自分の予定（印・lbrid）があればそれだけを相手にする。無い（切り替えの前に作った印の無い予定）は今の名前・時刻の照合（F6）
+//   返す true＝済んだ／false＝消せない・確かめられない（job を拾い役へ）
+function _lbS3CancelEvents(rid, customerName, trainer, start, lenMin, free) {
+  try {
+    var cals = _lbS3Cals(trainer);
+    var e = start.getTime() + ((lenMin === 30 || lenMin === 60 || lenMin === 90) ? lenMin : SETTINGS.SESSION_MINUTES) * 60000;
+    var mine = [], any = false;
+    for (var i = 0; i < cals.length; i++) { mine.push(_lbS3FindMine(cals[i].cal, start.getTime(), e, rid, false)); if (mine[i].length) any = true; }
+    if (!any) {
+      if (free) _lbDeleteReservationEvents(customerName, trainer, start, null, lenMin);
+      else _lbConsumeReservationEvents(customerName, trainer, start, lenMin);
+      return true;
+    }
+    for (var c = 0; c < cals.length; c++) {
+      for (var m = 0; m < mine[c].length; m++) {
+        var ev = mine[c][m], t = String(ev.getTitle());
+        if (!free && cals[c].k === 'b1') { if (t.indexOf('[消化]') !== 0) ev.setTitle('[消化] ' + t.replace(/^\[RESERVED\]\s*/, '')); }
+        else ev.deleteEvent();
+      }
+    }
+    //   確かめる：B1 は無い（無料）か [消化] だけ（当日）・担当は無い
+    for (var v = 0; v < cals.length; v++) {
+      var left = _lbS3FindMine(cals[v].cal, start.getTime(), e, rid, false);
+      for (var x = 0; x < left.length; x++) if (free || cals[v].k !== 'b1' || String(left[x].getTitle()).indexOf('[消化]') !== 0) return false;
+    }
+    return true;
+  } catch (eX) { return false; }
+}
+// ▲設計105 S3 の W ここまで

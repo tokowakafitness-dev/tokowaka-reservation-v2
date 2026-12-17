@@ -73,6 +73,7 @@ function world({ actor, start, channel = 'line', maySee = true }) {
     _lbContractTypeOf: () => '通常',
     _lbReserveCore: (ci, body, ch) => { log.core.push({ ci, body, ch }); return { success: true, reservationId: 'R2', calendarEventId: '', trainerEventId: '' }; },
     //   設計36（キャンセル理由）の身代わり：cancel_notes は無い扱い・担当の検索は空・積む／記録は何もしない
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-*.test.js）
     _lbCnReady: () => ({ ok: false, why: 'no_sheet' }), _lbCustTrainerId: () => '', _lbNqDefer: () => true,
     _lbLogOutcome: () => {}, _lbCnMaintain: () => ({}), _lbCnMark: () => 0, _lbCustOwnerMap: () => ({ C1: 'T1' }), _lbCustOwnerFromMap: (m, c) => (m && c in m ? m[c] : null), Array, Object,
   };

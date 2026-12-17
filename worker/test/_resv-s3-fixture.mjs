@@ -22,6 +22,10 @@ export const thisMonth = (() => { const d = new Date(NOW + 9 * 3600000); return 
 
 export function fresh() {
   const env = makeEnv(); env.SHARED_SECRET = 's';
+  return seedS3(env);
+}
+/** 既にある env（_resv-d1-thread.mjs の別スレッドの D1 など）に同じ会員3人を入れる */
+export function seedS3(env) {
   const db = env._db;
   db.prepare("INSERT INTO calc_meta (key, payload) VALUES ('contract_cols', ?)").run(JSON.stringify({ cols: COLS, headers: [] }));
   const contract = (cid, row) => db.prepare('INSERT INTO calc_contract_rows (row_key, customer_id, idx, row_json, start_ms, end_ms) VALUES (?,?,?,?,?,?)')

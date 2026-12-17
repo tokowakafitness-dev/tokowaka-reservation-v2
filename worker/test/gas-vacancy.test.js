@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { reserveCoreText } from './_gas-lock-src.js';
 
 process.env.TZ = 'Asia/Tokyo';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -751,7 +752,7 @@ ok('V-19 お知らせの区画に newTrigger・everyMinutes・everyHours が無�
 }
 // ===== V-22 予約確定と同じ部品（§5-21-2）=====
 {
-  const core = pluck(LB, '_lbReserveCoreImpl');
+  const core = reserveCoreText(LB, pluck);   // 設計105 S3：カレンダーの判定は _lbRsvJudgeCal に切り出した
   const free = pluck(NUDGE, '_lbVacSlotFreeNow');
   for (const part of ['CALENDAR_IDS.CAPACITY_B1', "indexOf('[消化]') === 0", '_lbEventOverlaps(ev', '_lbCheckTrainerAvailable(trainer', '_lb1FBlockEnabled()', '_lb1FTrainerBusy(', 'f1.blockAll', '_lbConsecCheckAt(trainer']) {
     const corePart = part.replace('f1.blockAll', '_f1.blockAll');
