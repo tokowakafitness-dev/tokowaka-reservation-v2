@@ -4,17 +4,18 @@
 //   ★1人1日1通：台帳 karte_summary_sends の主キー (customer_id, session_date)。行を取った1回だけが push する（I-SS2）
 //   ★スイッチ：KARTE_SESSION_SUMMARY と MEMBER_KARTE_TRAINING が厳密に "on" のときだけ。off なら台帳にも LINE にも何もしない（I-SS3）
 //   ★中身：本セットだけ（回数0・ドロップ・無理やり・重さ0 を使わない）・下がった数字・体の注意・社内メモ・セット／種目のメモを入れない（I-SS4）
+//   ★回数：今月の回数・点・契約の残りのような減る数字は出さない。通算は節目の日だけ祝う一言（I-SS7・2026-12-17 オーナー決定）
 //   ★失敗は必ず台帳に state と理由（静かに落とさない・I-SS6）。ログは固定の語だけ（文面・LINE ID・顧客ID を出さない）
 import { memberTrainingOn, memberNotesOn } from './member-karte.js';
 import { setNoteMemberNow } from './member-set-remark.js';
 import { lineBodyStatusOk } from './line-body-status.js';
 import { oneClosed } from './write-covers.js';
 
-export const SUMMARY_BUILD = '2026-12-17a 設計111 今日のまとめ（自己ベスト・総挙上量とたとえ・前回からの伸び・続けている回数・お客様へ・次回・カルテへ）';
+export const SUMMARY_BUILD = '2026-12-17b 設計111 改訂3 続けている回数をやめ、通算の節目（10・25・50・100、以後50ごと）だけ祝う一言（今月の回数・点を出さない）／2026-12-17a 今日のまとめ（自己ベスト・総挙上量とたとえ・前回からの伸び・続けている回数・お客様へ・次回・カルテへ）';
 export const SUMMARY_URI = 'https://liff.line.me/2010827953-QgBQFzh9?tab=training';
 export const SUMMARY_ALT = '今日のトレーニングのまとめが届きました';
 const PUSH_URL = 'https://api.line.me/v2/bot/message/push';
-export const SUMMARY_LIMITS = { PR_MAX: 3, UP_MAX: 3, TODO_MAX: 3, DOTS: 8, STALE_MS: 10 * 60 * 1000, KEEP_DAYS: 180, PUSH_TIMEOUT_MS: 10000 };
+export const SUMMARY_LIMITS = { PR_MAX: 3, UP_MAX: 3, TODO_MAX: 3, STALE_MS: 10 * 60 * 1000, KEEP_DAYS: 180, PUSH_TIMEOUT_MS: 10000 };
 
 //   たとえの表（見本 session-summary-mock.html の ANIMALS・THINGS と同じ：[名前, 絵, 目安の重さ kg]）
 export const LIKE_ANIMALS = [['ゴールデンレトリバー', '🐕', 30], ['ジャイアントパンダ', '🐼', 100], ['ライオン', '🦁', 190], ['ホッキョクグマ', '🐻‍❄️', 450], ['ウマ', '🐎', 500], ['ウシ', '🐄', 700], ['キリン', '🦒', 1000], ['カバ', '🦛', 1500], ['サイ', '🦏', 2300], ['シャチ', '🐋', 4500], ['アフリカゾウ', '🐘', 5000], ['ミンククジラ', '🐋', 8000], ['ザトウクジラ', '🐳', 30000]];
@@ -22,7 +23,7 @@ export const LIKE_THINGS = [['冷蔵庫', '🧊', 100], ['グランドピアノ'
 
 //   会員ページの配色（line-body.js の MA_C と同じネイビー）＋見本の金・緑
 const C = { navy: '#243b66', pale: '#edf2fb', border: '#dde3ea', line: '#e7ebf0', ink: '#1c2321', sub: '#5b6661',
-  gold: '#f6efe0', up: '#2e7d4f', upPale: '#e7f6ec', dotOff: '#dde3ea', dotOn: '#3f5b8f', white: '#FFFFFF' };
+  gold: '#f6efe0', up: '#2e7d4f', upPale: '#e7f6ec', white: '#FFFFFF' };
 
 export function summaryOn(env) { return String((env && env.KARTE_SESSION_SUMMARY) || '') === 'on'; }
 /** 画面に切り替えを出してよいか（k_training の頭の sessionSummary） */
@@ -49,6 +50,14 @@ export function mdw(ymd) {
   return Number(m[2]) + '月' + Number(m[3]) + '日（' + WD[dt.getUTCDay()] + '）';
 }
 function hhmm(ms) { const d = new Date(ms + 9 * 3600000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+
+/** 通算の節目（10・25・50・100、以後 50 ごと）なら その数、節目でなければ null（I-SS7） */
+export function milestoneOf(total) {
+  const n = Number(total);
+  if (!Number.isInteger(n) || n < 10) return null;
+  if (n === 10 || n === 25 || n === 50 || n === 100) return n;
+  return n > 100 && n % 50 === 0 ? n : null;
+}
 
 /** 総挙上量以下で一番重いもの。無ければ null。{name, em, w, n} */
 export function pickLike(list, vol) {
@@ -79,7 +88,7 @@ function better(a, b) { return a.w > b.w || (a.w === b.w && a.r > b.r); }
  * 中身を組む（純関数）。in = {
  *   date, exercises:[名前（ord 順）], sets:[{ex, w, r, forced}]（この回の本セット）,
  *   bestPrev: {種目: {w, r}}（他の生きた回の最高・重さ>0・forced 除く）, lastPrev: {種目: {w, r}}（直前の回の最高）,
- *   month, total, member:{message, todo[]}|null, next:{startAt, trainer}|null, like:'animal'|'thing'|'both' }
+ *   total（記録の通算・節目の判定だけに使う）, member:{message, todo[]}|null, next:{startAt, trainer}|null, like:'animal'|'thing'|'both' }
  */
 export function buildSummary(inp) {
   const byEx = new Map();
@@ -107,7 +116,7 @@ export function buildSummary(inp) {
   return {
     date: inp.date, prs, ups, vol, likes,
     nEx: order.length, nSets: inp.sets.length,
-    month: inp.month, total: inp.total,
+    milestone: milestoneOf(inp.total),
     member: inp.member, next: inp.next,
   };
 }
@@ -166,16 +175,12 @@ export function buildFlex(s) {
       ], { margin: 'sm' });
     })), { paddingAll: '14px' }));
   }
-  if (s.month > 0) {
-    const on = Math.min(s.month, SUMMARY_LIMITS.DOTS);
-    //   点は文字の ● で描く（空の box・margin の値に頼らない＝LINE に弾かれる形を作らない・関門② 重1）
-    const dots = [];
-    for (let i = 0; i < SUMMARY_LIMITS.DOTS; i++) dots.push(T('●', { flex: 0, size: 'sm', wrap: false, color: i < on ? C.dotOn : C.dotOff }));
+  //   通算の節目の日だけ祝う一言（今月の回数・点・節目でない日の回数は出さない・I-SS7）
+  if (s.milestone) {
     body.push(sep());
-    body.push(box('vertical', [
-      lab('続けている回数'),
-      box('horizontal', dots, { margin: 'sm', spacing: 'xs' }),
-      T('今月 ' + s.month + '回目・記録 通算 ' + s.total + '回目', { size: 'sm', color: C.ink, margin: 'sm' }),
+    body.push(box('horizontal', [
+      T('🎉', { flex: 0, size: 'xl' }),
+      T('通算 ' + s.milestone + ' 回目です！', { flex: 1, size: 'md', weight: 'bold', color: C.ink, margin: 'md', gravity: 'center' }),
     ], { paddingAll: '14px' }));
   }
   if (s.member && s.member.message) {
@@ -241,10 +246,9 @@ export async function collectSummary(env, cid, sid, nowMs) {
       const c = { w: Number(x.w), r: Number(x.r) }; const o = lastPrev[x.ex]; if (!o || better(c, o)) lastPrev[x.ex] = c;
     }
   }
-  const month = date.slice(0, 7);
+  //   通算（記録の生きた回の日の数・その日まで）。節目の判定だけに使う（I-SS7）
   const cnt = await db.prepare(
-    `SELECT COUNT(DISTINCT session_date) AS total, COUNT(DISTINCT CASE WHEN substr(session_date, 1, 7) = ? THEN session_date END) AS month
-       FROM karte_tr_sessions WHERE customer_id = ? AND deleted_at IS NULL AND session_date <= ?`).bind(month, cid, date).first();
+    `SELECT COUNT(DISTINCT session_date) AS total FROM karte_tr_sessions WHERE customer_id = ? AND deleted_at IS NULL AND session_date <= ?`).bind(cid, date).first();
   let member = null;
   if (memberTextOk(env, nowMs)) {
     const mn = await db.prepare(`SELECT message, todo_json FROM karte_member_notes WHERE session_id = ? AND customer_id = ? AND deleted_at IS NULL`).bind(sid, cid).first();
@@ -265,7 +269,7 @@ export async function collectSummary(env, cid, sid, nowMs) {
   } catch (_) { next = null; }
   return {
     date, sessionCreated: created,
-    input: { date, exercises: exs, sets, bestPrev, lastPrev, month: Number((cnt && cnt.month) || 0), total: Number((cnt && cnt.total) || 0), member, next, like: likeKind(env) },
+    input: { date, exercises: exs, sets, bestPrev, lastPrev, total: Number((cnt && cnt.total) || 0), member, next, like: likeKind(env) },
   };
 }
 

@@ -1,6 +1,6 @@
 // 今日のまとめを公式 LINE に1通（設計111・2026-12-17 オーナー決定）。本物の SQLite に全 migration を流し、入口（index.js）から k_addTraining を通す。
 //   実行: node worker/test/session-summary.test.js
-//   ★守ること（MODEL I-SS1〜I-SS6）：送る中身の値／送らない条件／1人1日1通／失敗の記録／出さないもの／写しの門／保存の応答は送る処理に左右されない
+//   ★守ること（MODEL I-SS1〜I-SS7）：送る中身の値／送らない条件／1人1日1通／失敗の記録／出さないもの／写しの門／保存の応答は送る処理に左右されない
 //   ★見本の値だけを使う（会員の氏名・フル ID を書かない）
 
 import { readFileSync, readdirSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
-import { _sumDeps, buildSummary, buildFlex, pickLike, LIKE_ANIMALS, likeText, SUMMARY_ALT, SUMMARY_URI, summaryStatus } from '../src/lib/session-summary.js';
+import { _sumDeps, buildSummary, buildFlex, milestoneOf, pickLike, LIKE_ANIMALS, likeText, SUMMARY_ALT, SUMMARY_URI, summaryStatus } from '../src/lib/session-summary.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const W = join(HERE, '..');
@@ -111,7 +111,7 @@ const allText = (m) => JSON.stringify(m);
   ok('S1-2 たとえ：5,000kg ちょうど → アフリカゾウ・1.15 未満は「を持ち上げました！」', likeText({ ...pickLike(LIKE_ANIMALS, 5000), unit: '頭' }, '頭') === '今日は アフリカゾウ を持ち上げました！');
   ok('S1-3 たとえ：12,000kg → ミンククジラ 約1.5頭分', likeText({ ...pickLike(LIKE_ANIMALS, 12000), unit: '頭' }, '頭') === '今日は ミンククジラ 約1.5頭分を持ち上げました！');
   ok('S1-4 たとえ：一番軽いもの（30kg）より軽い → 無い', pickLike(LIKE_ANIMALS, 20) === null);
-  const s = buildSummary({ date: TODAY, exercises: ['A'], sets: [{ ex: 'A', w: 100, r: 10 }, { ex: 'A', w: 100, r: 30 }], bestPrev: {}, lastPrev: {}, month: 1, total: 1, member: null, next: null, like: 'thing' });
+  const s = buildSummary({ date: TODAY, exercises: ['A'], sets: [{ ex: 'A', w: 100, r: 10 }, { ex: 'A', w: 100, r: 30 }], bestPrev: {}, lastPrev: {}, total: 1, member: null, next: null, like: 'thing' });
   const f = allText(buildFlex(s));
   ok('S1-5 総挙上量は千の位にカンマ（4,000）・物のたとえ（ワゴン車 約1.6台分を動かしました）', f.includes('"4,000"') && f.includes('ワゴン車 約1.6台分を動かしました！'), f.slice(0, 300));
 }
@@ -145,7 +145,7 @@ const allText = (m) => JSON.stringify(m);
   ok('S2-6 種目6・セット6（回数0 は数えない・無理やりは本セット）', t.includes('{"type":"text","text":"6","wrap":true,"size":"lg"') && (t.match(/"text":"6"/g) || []).length === 2, t);
   ok('S2-7 ★伸び：スクワット 60→65kg ＋5kg・ラット 40kg×10→×12 ＋2回', t.includes('60kg × 10 → 65kg × 10') && t.includes('＋5kg') && t.includes('40kg × 10 → 40kg × 12') && t.includes('＋2回'), t);
   ok('S2-8 ★下がった数字は出さない（デッド 100→90・レッグ 12→10・ベンチは自己ベストの側）', !t.includes('デッドリフト') && !t.includes('レッグプレス'), t);
-  ok('S2-9 続けている回数：今月・通算（記録の数）', /今月 \d+回目・記録 通算 3回目/.test(t), t);
+  ok('S2-9 ★通算3回（節目でない）は回数の欄ごと出さない・今月の回数と点も出さない（I-SS7）', !t.includes('通算') && !t.includes('今月') && !t.includes('続けている') && !t.includes('●') && !t.includes('回目'), t);
   ok('S2-10 トレーナーから・次回までに', t.includes('今日はフォームが安定していました。') && t.includes('次回までに：股関節ストレッチ 2分'), t);
   ok('S2-11 ★次回は booked だけ（取消は出さない）・担当の名前', t.includes('担当 一郎') && (t.match(/〜/g) || []).length === 1, t);
   ok('S2-12 カルテのトレーニングのタブへのボタン', t.includes(SUMMARY_URI) && SUMMARY_URI.endsWith('?tab=training') && t.includes('カルテで今日の記録を見る'));
@@ -261,6 +261,29 @@ const allText = (m) => JSON.stringify(m);
   env._db.exec(`INSERT INTO customer_sync_version (customer_id, dirty_seq, resv_covers_seq) VALUES ('C1', 5, 3)`);
   await add(env, 'C1', TODAY, items, { notifyMember: true });
   ok('S6-4 ★写しが書き込みの印を含まない（I79）なら次回を出さない', sent.length === 1 && !allText(sent[0].body).includes('担当 一郎'), allText(sent[0] && sent[0].body).slice(0, 300));
+}
+
+// ================= S7 通算の節目だけ祝う（I-SS7・2026-12-17 オーナー決定） =================
+{
+  const want = { 1: null, 9: null, 10: 10, 11: null, 24: null, 25: 25, 49: null, 50: 50, 75: null, 99: null, 100: 100, 125: null, 150: 150, 175: null, 200: 200, 1000: 1000 };
+  ok('S7-1 節目の判定（10・25・50・100、以後50ごと）', Object.entries(want).every(([n, m]) => milestoneOf(Number(n)) === m) && milestoneOf(0) === null && milestoneOf(NaN) === null && milestoneOf(10.5) === null,
+    JSON.stringify(Object.keys(want).map((n) => [n, milestoneOf(Number(n))])));
+  const base = { date: TODAY, exercises: ['A'], sets: [{ ex: 'A', w: 50, r: 5 }], bestPrev: {}, lastPrev: {}, member: null, next: null, like: 'animal' };
+  const t50 = allText(buildFlex(buildSummary({ ...base, total: 50 })));
+  const t51 = allText(buildFlex(buildSummary({ ...base, total: 51 })));
+  ok('S7-2 ★節目（50）は「通算 50 回目です！」', t50.includes('通算 50 回目です！') && !t50.includes('今月'), t50.slice(0, 400));
+  ok('S7-3 ★節目でない（51）は欄ごと出さない', !t51.includes('通算') && !t51.includes('回目') && !t51.includes('🎉'), t51.slice(0, 400));
+  ok('S7-4 要約に今月の回数・通算の数そのものを持たない（節目だけ）', !('month' in buildSummary({ ...base, total: 51 })) && !('total' in buildSummary({ ...base, total: 51 })));
+  //   入口から：過去9日＋今日＝通算10 → 祝う／過去10日＋今日＝通算11 → 出さない
+  for (const [past, show] of [[9, true], [10, false]]) {
+    const env = fresh(); sent = [];
+    for (let i = past; i >= 1; i--) await add(env, 'C1', dayOff(-i), [{ exercise: 'ベンチプレス', sets: [{ weight: 40, reps: 5 }] }], { notifyMember: true });
+    sent = [];
+    await add(env, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 40, reps: 5 }] }], { notifyMember: true });
+    const t = allText(sent[0] && sent[0].body);
+    ok('S7-' + (past + 1) + ' ★入口から：通算' + (past + 1) + '回目は' + (show ? '「通算 10 回目です！」を出す' : '欄を出さない'),
+      sent.length === 1 && (show ? t.includes('通算 10 回目です！') : !t.includes('通算')) && !t.includes('今月') && !t.includes('●'), t.slice(0, 400));
+  }
 }
 
 console.log(`${fail ? '❌' : '✅'} 今日のまとめの LINE（設計111） 検証: ${pass} passed / ${fail} failed`);
