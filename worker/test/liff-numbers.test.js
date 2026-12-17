@@ -58,8 +58,8 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   ok('確認中があるときは金額と同じ行に「確認中 2件は含まず」', amt && /〜¥412,000/.test(amt.textContent) && /確認中 2件は含まず/.test(amt.textContent), amt && amt.textContent);
   ok('暫定の振替の数を見込みの金額の行に（関門② 2周目 4）', /暫定の振替 1件/.test(amt.textContent));
   ok('確認中があるときは見込みの札が確認中の色（num-chk・淡い紺＝注意の色は使わない）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff;color:#243b66/.test(SRC));
-  ok('トレーナーには「全員」のタブを出さない', !root.querySelector('[data-num-tab="all"]') && !!root.querySelector('[data-num-tab="store"]'));
-  root.querySelector('[data-num-tab="store"]').click(); await settle();
+  ok('トレーナーには「経営」のタブを出さない（下のタブ）', !doc.querySelector('#numTabs [data-num-tab="all"]') && !!doc.querySelector('#numTabs [data-num-tab="store"]'));
+  doc.querySelector('#numTabs [data-num-tab="store"]').click(); await settle();
   ok('店舗のタブ：件数と会員だけ（金額の部品なし）', !doc.querySelector('[data-num="estimate"]') && !doc.querySelector('[data-num="closed"]') && /90/.test(doc.getElementById('numRoot').textContent));
   ok('店舗のタブ：1日の写しが無ければ増減は「—」', /今月 —/.test(doc.querySelector('[data-num="members"]').textContent));
 }
@@ -90,12 +90,12 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   w.NumbersUI.open('mine', MINE); await settle();
   doc.querySelector('[data-num-tab="all"]').click(); await settle();
   const r1 = doc.querySelector('[data-tid="t1"]');
-  ok('オーナーには全員のタブ・名前は文字として入る', r1 && r1.textContent.includes('<b>') && !r1.querySelector('b'));
-  ok('担当不明の行', /担当不明/.test(doc.querySelector('[data-tid="?"]').textContent));
-  const er = doc.querySelector('[data-tid="t2"] [data-num="est-row"]');
-  ok('全員の一覧：確認中があれば同じ場所に「確認中 N件は含まず」・確認中の色（関門② 2周目 3）', er && er.classList.contains('num-chk') && /確認中 3件は含まず/.test(er.textContent), er && er.outerHTML);
-  const e1 = doc.querySelector('[data-tid="t1"] [data-num="est-row"]');
-  ok('全員の一覧：確認中0なら色も文言も無し', e1 && !e1.classList.contains('num-chk') && !/含まず/.test(e1.textContent));
+  ok('オーナーには経営のタブ・名前は文字として入る', r1 && r1.textContent.includes('<b>') && !r1.querySelector('b'));
+  ok('担当なし（?）は担当ごとの報酬に出さない（管理へ）', !doc.querySelector('[data-num="all"] [data-tid="?"]'));
+  const er = doc.querySelector('[data-tid="t2"]');
+  ok('担当ごとの報酬：確認中があれば同じ行に「確認中 N件は含まず」（淡い紺の札・関門② 2周目 3）', er && [...er.querySelectorAll('.num-chip')].some((x) => x.textContent === '確認中 3件は含まず') && /報酬 ¥500/.test(er.querySelector('[data-num="est-row"]').textContent), er && er.outerHTML);
+  const e1 = doc.querySelector('[data-tid="t1"]');
+  ok('担当ごとの報酬：確認中0なら札も文言も無し', e1 && !e1.querySelector('.num-chip') && !/含まず/.test(e1.textContent));
   ok('答え合わせの差（オーナーだけ）', /差 ¥-500/.test(doc.querySelector('[data-num="reconcile"]').textContent));
 }
 // ---- 44px・配線 ----
