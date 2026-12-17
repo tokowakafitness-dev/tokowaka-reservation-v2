@@ -99,7 +99,7 @@ console.log('=== ② W2・W3・W5・W6 ===');
   const sync = pluck(LB, 'syncExistingReservations');
   ok('②-5 W2：取り込みの行は16要素（16列目＝_lbLenCellFromEvent(evs[e])）・setValues の幅は16', /_lbLenCellFromEvent\(evs\[e\]\)/.test(sync) && /appendRows\.length, 16\)\.setValues\(appendRows\)/.test(sync) && !/appendRows\.length, 15\)/.test(sync));
   const link = pluck(LB, 'linkUnlinkedReservation');
-  ok('②-6 W3：結び付けの行の最後が _lenCell（予定の長さ）', /evId, kind, att, _lenCell\s*\]\);/.test(link) && /_lbLenCellFromEvent\(_lev\)/.test(link));
+  ok('②-6 W3：結び付けの行の最後が _lenCell（予定の長さ）', /evId, kind, att, _lenCell\s*\];/.test(link) && /_lbLenCellFromEvent\(_lev\)/.test(link));
   ok('②-7 W5：初回の見出しは11列のまま（変えていない）', /resv\.getRange\(1, 1, 1, 11\)\.setValues/.test(pluck(LB, 'setupLineBookingSheets')));
   const seed = pluck(LB, 'seedShadowTest');
   ok('②-8 W6：staging のテスト用の行は13列のまま（変えていない）', /rsh\.getRange\(rsh\.getLastRow\(\) \+ 1, 1, rows\.length, 13\)\.setValues\(rows\)/.test(seed) && !/session_min/.test(seed));

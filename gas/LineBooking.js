@@ -10303,6 +10303,8 @@ function linkUnlinkedReservation(lineUserId, resId, customerId, attendeeCount) {
   var _linkLock = LockService.getScriptLock();
   if (!_linkLock.tryLock(15000)) return { success: false, code: 'BUSY', message: '他の操作と重なりました。少し待ってからもう一度お試しください。' };
   try {
+  //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+  var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
   var resvSh = _lbEnsureResvSchema();   // 16列スキーマを保証してから書く（設計92：16列目 session_min）
   // 多重取込防止：同じcalendar_event_idが既にconfirmed/consumedで台帳にあれば再紐付けしない（linkの複数回実行で重複行→残数の多重消化を防ぐ）。
   if (evId) {
@@ -10354,12 +10356,21 @@ function linkUnlinkedReservation(lineUserId, resId, customerId, attendeeCount) {
     if (!_lev && evId) { try { _lev = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1).getEventById(String(evId)); } catch (eLe) { _lev = null; } }
     _lenCell = _lev ? _lbLenCellFromEvent(_lev) : (_lbLightStatAdd('sync:len_other'), '');
   }
-  resvSh.appendRow([
+  var _lrow = [
     Utilities.formatDate(start, SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm'), member.name, customerId, member.lineUserId,
     tId, String(rec[2]), 'confirmed', '', resId, 'manual_link', Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm'), 'S' + Utilities.getUuid(),
     evId, kind, att, _lenCell
-  ]);
+  ];
+  if (_rg.mode === 'd1') {
+    //   ★設計105 §3-4：d1 は Worker で link を確定してから書く（台帳の ID・session・記録日時は Worker の値・B1 の説明欄に lbrid・印）
+    var _lk = _lbS3Link({ evId: evId, customerId: customerId, trainerId: tId, start: start, lenCell: _lenCell, kind: kind, att: att, row: _lrow, sheet: resvSh });
+    if (!_lk.ok) return _lk.res;
+    ush.deleteRow(row);
+    if (!_lk.committed) return _lbS3Ng('OUTCOME_PENDING');
+  } else {
+  resvSh.appendRow(_lrow);
   ush.deleteRow(row);
+  }
   } finally { _linkLock.releaseLock(); }
   // 通知はLockの外（送信の遅さでLockを握り続けない）
   if (member.lineUserId) { var _ml = _lbMemberLang(member.lineUserId); _lbPush(member.lineUserId, _lbSt(_ml, 'push_booked', { dt: _lbFmtResvLabel(rec[0], _ml) }), 'booking_customer', { resId: String(resId), customerId: String(customerId), startMs: start.getTime() }); }
@@ -15739,5 +15750,42 @@ function _lbS3Hex(s) {
   var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8), hex = '';
   for (var i = 0; i < b.length; i++) { var h = ((b[i] < 0 ? b[i] + 256 : b[i])).toString(16); hex += (h.length < 2 ? '0' : '') + h; }
   return hex;
+}
+// ---- link（§3-4・linkUnlinkedReservation）：未紐付けの予定を会員の予約にする。Worker で確定（同じ予定の仮押さえは同じ batch で cancelled）→
+//   B1 の説明欄に lbrid・印（cal_b1）→ 台帳（Worker の ID・session・記録日時・ledger）→ ack commit。カレンダーの判定は無い（void は使わない）
+//   o = { evId, customerId, trainerId, start, lenCell, kind, att, row（今の台帳の行）, sheet }。返す {ok:false, res}／{ok:true, committed}
+function _lbS3Link(o) {
+  if (!o.evId) return { ok: false, res: { success: false, code: 'EVENT_ID_MISSING', message: 'カレンダー予定との紐付け情報がありません。既存予約の再同期を実行してからもう一度お試しください。' } };
+  var ev = null;
+  try { ev = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1).getEventById(String(o.evId)); } catch (e0) { ev = null; }
+  if (!ev) return { ok: false, res: { success: false, code: 'EVENT_NOT_FOUND', message: 'カレンダーの予定が見つかりません。予定が削除・再作成されていないか確認してください。' } };
+  var opId = 'LK' + _lbS3Hex(String(o.evId)).slice(0, 40), endMs = ev.getEndTime().getTime();
+  var c = _lbResvConfirm({ op: 'link', opId: opId, actor: 'trainer', customerId: String(o.customerId), rulesVer: LB_RESV_RULES_VER,
+    item: { trainerId: String(o.trainerId), startAt: o.start.getTime(), endAt: endMs, sessionMin: o.lenCell === '' ? null : Number(o.lenCell), bookType: String(o.kind || ''),
+      attendeeCount: o.att, channel: 'manual_link', b1EventId: String(o.evId) } });
+  if (!c.ok) {
+    if (c.code === 'ALREADY_LINKED') return { ok: false, res: { success: false, code: 'ALREADY_LINKED', message: 'この予定は既に別の会員の予約として登録されています。' } };
+    return { ok: false, res: _lbS3Ng(c.code) };
+  }
+  var b = c.body || {}, rv = b.reservation || {}, rid = String(rv.reservationId || '');
+  if (!rid) { _lbResvCount('apply_fail'); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  var cf = { opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync') }, ok = { cal_b1: false, ledger: false };
+  try { ev.setDescription(_lbDescWithRid(String(ev.getDescription() || ''), rid)); ev.setTag(LB_S3.TAG, rid); ok.cal_b1 = true; } catch (eD) { ok.cal_b1 = false; }
+  try {
+    if (!_lbS3LedgerRowOf(rid)) {
+      var r = o.row.slice();
+      r[8] = rid; r[11] = String(rv.sessionId || '');
+      if (rv.recordedAt) r[10] = Utilities.formatDate(new Date(Number(rv.recordedAt)), SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm');
+      o.sheet.appendRow(r);
+    }
+    ok.ledger = true;
+  } catch (eL) { ok.ledger = false; }
+  var done = [], rel = [];
+  for (var j = 0; j < cf.jobs.length; j++) {
+    var jb = { jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken };
+    if (ok[cf.jobs[j].kind] === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  return { ok: true, committed: _lbS3Commit(opId, { done: done, release: rel }) };
 }
 // ▲設計105 S3 の W ここまで
