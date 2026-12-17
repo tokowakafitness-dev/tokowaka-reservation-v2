@@ -757,7 +757,7 @@ function makeReservation(params) {
     var _b1Ev;
     if (_rg.mode === 'd1') {
       //   ★設計105 §4-1：Worker で trial を確定 → B1・担当に予定（lbrid・印）→ 2回目の読み（NG は自分の予定を消して void）→ ack commit。1F は今どおり（判定に使わない）
-      var _lp = _lbS3LpTrial({ trainer: assigned, start: start, end: end, b1Title: reserveTitle, b1Desc: reserveDesc, trTitle: trTitle, trDesc: trDesc, opId: params.opId });
+      var _lp = _lbS3LpTrial({ trainer: assigned, start: start, end: end, b1Title: reserveTitle, b1Desc: reserveDesc, trTitle: trTitle, trDesc: trDesc, opId: _lbScreenOpId(params.opId) });   // 画面の op_id は UUID v4 だけ（関門② 01a2838d）
       if (!_lp.ok) return { success: false, message: _lbS3LpMessage(_lp.res) };
       _b1Ev = _lp.b1Ev;
       try { cal1F.createEvent(reserveTitle, start, end, { description: _lbDescWithRid(reserveDesc, _lp.rid) }); } catch (e1F) { _lbResvCount('apply_fail'); }

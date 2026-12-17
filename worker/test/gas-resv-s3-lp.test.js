@@ -19,7 +19,7 @@ d1.seedS3();
 const phase = (opId) => (d1.q("SELECT json_extract(result_json, '$.phase') AS p FROM booking_ops WHERE op_id = ?", opId)[0] || {}).p;
 const iso = (ms) => new Date(ms).toISOString();
 function world(day, o = {}) {
-  const w = makeWorld(Object.assign({ d1, extra: { verifyRecaptcha: () => ({ ok: true }), validateAndRateLimit: () => ({ ok: true }) } }, o));
+  const w = makeWorld(Object.assign({ d1, fns: ['_lbScreenOpId'], extra: { verifyRecaptcha: () => ({ ok: true }), validateAndRateLimit: () => ({ ok: true }) } }, o));
   vm.runInContext(pluckFnFrom(CODE, 'makeReservation'), w.ctx);
   shift(w.st, 'tcalB', at(day, 7), at(day, 23));
   return w;
@@ -30,20 +30,20 @@ const mine = (w, id) => w.st.live(id).filter((e) => e.title !== '出勤');
 // P1
 {
   const w = world(3);
-  const r = lp(w, 3, 10, 'Gtest-p1-0000000001');
-  const row = d1.q("SELECT reservation_id, kind, customer_id, b1_event_id, trainer_event_id, end_at - start_at AS len FROM bookings WHERE write_token = 'Gtest-p1-0000000001'")[0] || {};
+  const r = lp(w, 3, 10, '0f8fad5b-d9cb-469f-a165-708677289501');
+  const row = d1.q("SELECT reservation_id, kind, customer_id, b1_event_id, trainer_event_id, end_at - start_at AS len FROM bookings WHERE write_token = '0f8fad5b-d9cb-469f-a165-708677289501'")[0] || {};
   const b = mine(w, B1), t = mine(w, 'tcalB'), f = mine(w, '1fcal');
   ok('P1-1 成功・担当 B', r.success === true && r.trainerId === 'B', JSON.stringify(r));
   ok('P1-2 ★D1 は kind trial・customer NULL・90分・予定 ID・committed', row.kind === 'trial' && row.customer_id === null && row.len === 90 * 60000
-     && row.b1_event_id === (b[0] || {}).id && row.trainer_event_id === (t[0] || {}).id && phase('Gtest-p1-0000000001') === 'committed', JSON.stringify(row));
+     && row.b1_event_id === (b[0] || {}).id && row.trainer_event_id === (t[0] || {}).id && phase('0f8fad5b-d9cb-469f-a165-708677289501') === 'committed', JSON.stringify(row));
   ok('P1-3 ★B1・担当に印と lbrid・1F にも1つ', b.length === 1 && t.length === 1 && f.length === 1 && b[0].tags.lbResId === row.reservation_id && t[0].tags.lbResId === row.reservation_id
      && b[0].desc.split('\n').pop() === 'lbrid：' + row.reservation_id && /^\[RESERVED\] 体験_テスト_/.test(b[0].title), JSON.stringify([b, t, f]));
 }
 // P2
 {
   const w = world(4, { onCreate: (id, ev, st) => { if (id === B1) st.addEvent(B1, '手で入れた予定', ev.s, ev.e); } });
-  const r = lp(w, 4, 10, 'Gtest-p2-0000000001');
-  ok('P2-1 ★2回目の読みで重なり → 自分の予定を消して void・埋まりの文・1F は作らない', r.success === false && /すでに予約が入りました/.test(r.message) && phase('Gtest-p2-0000000001') === 'voided'
+  const r = lp(w, 4, 10, '0f8fad5b-d9cb-469f-a165-708677289502');
+  ok('P2-1 ★2回目の読みで重なり → 自分の予定を消して void・埋まりの文・1F は作らない', r.success === false && /すでに予約が入りました/.test(r.message) && phase('0f8fad5b-d9cb-469f-a165-708677289502') === 'voided'
      && mine(w, B1).every((e) => !e.tags.lbResId) && mine(w, 'tcalB').length === 0 && mine(w, '1fcal').length === 0, JSON.stringify(r));
 }
 // P3

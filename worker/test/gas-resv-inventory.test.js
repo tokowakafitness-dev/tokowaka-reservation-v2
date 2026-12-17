@@ -144,6 +144,13 @@ for (const n of WIRED) {
   const fnOf = (n) => { const i = SRC.indexOf('function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', i)); };
   ok('T1-10 ★doPost・liffApi は body を読んだ直後に opId を正規化', ['doPost', 'liffApi'].every((n) => /JSON\.parse\([^\n]*\);\n\s*body\.opId = _lbScreenOpId\(body\.opId\);/.test(fnOf(n))));
 }
+// T1-11 LP の体験予約（コード.js makeReservation）も画面の opId を _lbScreenOpId に通す。生の params.opId を書く関数へ渡す所が gas/ に無い
+{
+  //   画面の値（doGet の params）を直に読むのは コード.js だけ。LineBooking.js の body.opId は _lbDispatch・doPost・liffApi が正規化した後の値（T1-8・T1-10）
+  const CODE_JS = readFileSync(join(GAS, 'コード.js'), 'utf8');
+  ok('T1-11 ★コード.js は生の params.opId を書く関数へ渡さない（_lbScreenOpId を通す）', /opId: _lbScreenOpId\(params\.opId\) \}\);/.test(CODE_JS)
+     && !/params\.opId/.test(CODE_JS.replace(/_lbScreenOpId\(params\.opId\)/g, '')));
+}
 // T1-9 画面の op_id は UUID v4 だけ（短い・決まった値で他人の op を先取りして OP_REUSED にする妨害を防ぐ）
 {
   const m = SRC.match(/function _lbScreenOpId\(v\) \{[\s\S]*?\n\}/);
