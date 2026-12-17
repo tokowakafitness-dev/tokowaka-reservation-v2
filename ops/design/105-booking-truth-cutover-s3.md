@@ -522,6 +522,20 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 
 ### 関門②（op の残り・Codex・read-only・スレッド 01a28230・2026-12-17）判定：指摘無し
 コミット cdaa5ca。resv-ops.test.js 47本。壊して確かめた：reassign の開始前の判定（R-4）・change の void の restore（C-6）・link の仮押さえの取消（L-1）。
+| 14 | §4-3 /resv/outbox | 借りる token は Worker が毎回作る（'P'+UUID）。拾い役が決められない op は `/resv/ack {needsOwner:true}` で needs_owner に（窓口を増やさない） | 呼び手の token を使い回すと古い ack が今のリースに当たる（関門② 指摘4） |
+| 15 | §4-3 /resv/resolve の void | 「段の遷移だけ」でなく、確定と同じ契約の void の batch（voidCore を needs_owner から）で行を戻す | 段だけ voided にすると D1 の予約が booked のまま残る＝枠と残数が戻らない |
+| 16 | §4-3 /resv/truth {to:'ledger'} | outbox に pending／running／dead が無い・確認中の op が無い・最新の照合が ok（同じ時刻に ok=0 が無い）で、予約の最後の変更・キャンセルの記録・op の最後の確定・切り替えの時刻より後 | §5-3 ⑥の条件を D1 の中で確かめる（関門② 指摘6・7） |
+| 17 | §4-3 /resv/status | outbox の数と op の段の数を足した。断ったコード別の数と rows_written の分布は未実装（断った確定は何も書かないので数える場所が無い） | 訓練（§5-4 の5）までに要るかを決める |
+
+### 関門②（outbox 系・Codex・read-only・スレッド 01a28237→01a2825e・2026-12-17）判定：直してから（高4・中3 のうち 高1・中3 を認める）→ 直した → 再レビュー 指摘無し
+| # | 指摘 | 対処 |
+|---|---|---|
+| 1〜3 高 | ack の commit／needsOwner・resolve の commit が別の段のとき成功扱い | **却下**：`guard('state', 'NOT EXISTS (… phase = 目的の段)')` は更新が0行で段が目的でなければ見張りが入り batch ごと戻る。検査 O-5c で固定 |
+| 4 高 | lease token が呼び手の値 | 認める。Worker が作る |
+| 5 中 | retry の数が同じ時刻の更新と混ざる | 認める。毎回の印（payload の rtok）で数える・O-15b |
+| 6 高 | 戻しが振替権・キャンセルの記録の変更を見ない | 認める。キャンセルの記録と op の時刻も比べる・O-17e。振替権は op だけが予約の行と同じ batch で書く（再レビューで書き手を全部挙げて確かめた） |
+| 7 中 | 同じ時刻の ok=0 | 認める・O-17d |
+| 8 中 | data_rev を見ない | **却下**：data_rev は取り込みの数で d1 の間は進まない |
 
 ## 改訂2（2026-12-17）担当替えの守り（設計82 §14）を取り込む
 - 枝 claude/reassign-hardening（97dda15・main に未着）で GAS の書き手が1つ増える：`lbReassignDailyCheck` → `_lbRaFixOne`（元の担当の予定を消す・B1 の説明欄を書く）。§3-4 に R として足し、書き手の棚卸しの検査（`gas-resv-inventory.test.js`）にもその枝が main に入る前から載せた（その枝の gas/ を当てても通ることを確かめた）。
