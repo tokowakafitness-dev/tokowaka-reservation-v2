@@ -16,8 +16,9 @@
 import { canSeeCustomer } from '../perms.js';
 import { synthesizeBody, pickGoalLine } from '../lib/body-series.js';
 import { normalizeHearing, normalizePainMap, normalizeReasons, normalizeTag, parseJsonCol, has, HEARING_REVISION_SQL } from '../lib/karte-hearing.js';
-import { buildMemberKarte, bestAllQuery, e1rm, exerciseSeries, exerciseDoneDays } from '../lib/member-karte.js';
+import { buildMemberKarte, bestAllQuery, e1rm, exerciseSeries, exerciseDoneDays, memberTrainingOn } from '../lib/member-karte.js';
 import { setNoteMemberNow, shownNoteKeys } from '../lib/member-set-remark.js';   // 設計78
+import { summaryOn, summaryReady, sendSessionSummary, jstDay as sumJstDay } from '../lib/session-summary.js';   // 設計111
 import { EXERCISE_LIMITS, normalizeExerciseName, normalizePart } from '../lib/karte-exercises.js';
 import { readRecRow, recConsentValid, readHealthCurAnswer } from './member-consent.js';
 import { MEMBER_ACTOR, CONSENT_DOCS, CONSENT_VALID_REC } from '../lib/consent-docs.js';
@@ -1073,7 +1074,7 @@ async function addTraining(c) {
   const { nSets, nDrops, nNotes, nFails } = trainingRows(sid, tr);
   //   設計78：noteMember＝画面が「お客様に見えます」を出していた（古い画面は送らない）。真のときだけハッシュの元に載せる
   const nm = b.noteMember === true;
-  return runWrite(c, {
+  const res = await runWrite(c, {
     action: 'k_addTraining', section: 'training', customerId: cid,
     payload: nm ? { v: 2, cid, date, items: trainingHashItems(tr.items), member, nm: true } : { v: 2, cid, date, items: trainingHashItems(tr.items), member },
     altPayloads: oldOk ? [{ cid, date, sets: oldSets, member }] : [],
@@ -1097,6 +1098,15 @@ async function addTraining(c) {
       result: member ? { sessionId: sid, rev: 1, mnoteId: mid, mnoteRev: 1 } : { sessionId: sid, rev: 1 },
     }),
   });
+  //   設計111：新しく書けた回だけ（replay・失敗では送らない・I-SS2）。応答の後に送る＝保存の batch にも応答にも触らない（I-SS1）
+  //     notifyMember はハッシュの元に入れない（送り直しの照合を変えない）。鍵が無い＝古い画面（old_client として数える）
+  if (res && !res._error && res.replayed !== true && res.sessionId === sid && summaryOn(c.env) && memberTrainingOn(c.env)) {
+    const job = sendSessionSummary(c.env, { cid, sid, tid, date, notify: has(b, 'notifyMember') ? b.notifyMember === true : undefined })
+      .catch(() => { try { console.error('summary FAILED'); } catch (_) {} });
+    if (c.ctx && typeof c.ctx.waitUntil === 'function') c.ctx.waitUntil(job);
+    if (b.notifyMember === true && date === sumJstDay(Date.now())) return { ...res, summary: 'queued' };
+  }
+  return res;
 }
 
 async function deleteTraining(c) {
@@ -2179,7 +2189,7 @@ async function training(c) {
     if (f.bad) return err(f.status === 409 ? 'BOUNDARY_MOVED' : 'BAD_REQUEST', f.status || 400, f.bad);
     const aiConsent = await aiConsentFor(c.env, c.who, cid);   // 設計44：画面の補助（関門は k_aiDraft の中）
     const trainingEdit = trainingEditOn(c.env, c.who);   // 設計58：［編集］を出すか（真偽値だけ）
-    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), exNoteAll: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()), noteOk: true, zeroRep: zeroRepOn(c.env) };   // 設計105：zeroRep＝回数0（挙がらず）を受ける   // 設計103：noteOk＝文ごとの「確かめた」を受ける   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
+    const head = { karteSchema: karteSchemaFor(c.env, c.who), aiDraft: aiDraftReady(c.env, c.who), aiConsent, trainingEdit, exNote: trainingExtOn(c.env, c.who), exNoteAll: trainingExtOn(c.env, c.who), setNoteMember: setNoteMemberNow(c.env, Date.now()), noteOk: true, zeroRep: zeroRepOn(c.env), sessionSummary: summaryReady(c.env) };   // 設計111：sessionSummary＝記録の画面に［お客様に送る］を出す   // 設計105：zeroRep＝回数0（挙がらず）を受ける   // 設計103：noteOk＝文ごとの「確かめた」を受ける   // 設計67：exNote＝数字の無い種目のメモを受ける（受付の版 33 と同じ判定源＝トレーナーごと・関門① 重大1）   // 設計39・設計58
     if (f.form === 'one') {
       //   ★1件の読み直しは extra と trace だけ（20回・集計は返さない＝［編集］のたびに重い集計を走らせない）
       const t = await traceSession(c.env, cid, f.sid);

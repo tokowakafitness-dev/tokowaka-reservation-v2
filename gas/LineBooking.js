@@ -3429,6 +3429,18 @@ function dailyHealthCheck(dryRunArg) {
   }
   _done('ライト');
 
+  _step('まとめのLINE');
+  // ---- 設計111 今日のまとめの LINE：前日に送れなかった（failed）・届いたか分からない（lost）の数（Worker の karte_summary_sends）。数と理由だけ ----
+  try {
+    var sm = [];
+    if (typeof lbSummaryDailyCheck === 'function') sm = lbSummaryDailyCheck(_edgeQuotaStatus('?summary=1'), Date.now());
+    //   ★key はここに字で書く（LB_TRIAGE と表の一致の検査が add('key' を読む）
+    for (var smi = 0; smi < sm.length; smi++) add('summary_send_fail', 'まとめのLINE', 'warn', sm[smi].count, sm[smi].detail);
+  } catch (e) {
+    add('summary_check_fail', 'まとめのLINE', 'warn', 1, '点検そのものが失敗しました: ' + String((e && e.name) || 'Error'));
+  }
+  _done('まとめのLINE');
+
   _step('カルテのAI');
   // ---- カルテの AI 振り分け（設計39・2026-11-12）----
   //   ★切替が off で0件は「未使用」（info）。失敗が続いた・上限・鍵なし・読みの未登録（切替が開いているとき）は warn
@@ -3721,7 +3733,9 @@ var LB_TRIAGE = {
   trial_notice_stuck: ['B', '体験の記録'], trial_notice_late: ['B', '体験の記録'], trial_late_noshow: ['C', '体験の記録'], trial_recon_added: ['info', '体験の記録'],
   trial_push_many: ['B', '体験の記録'], trial_schema_bad: ['B', '体験の記録'], trial_check_fail: ['AB', '体験の記録'],
   //   設計92：ライトコース（入力の誤り・倒れた回数）。倒れた向きは60分＝顧客に誤った数字は出ない＝B
-  light_input_bad: ['B', 'ライト'], light_check_fail: ['AB', 'ライト']
+  light_input_bad: ['B', 'ライト'], light_check_fail: ['AB', 'ライト'],
+  //   設計111：今日のまとめの LINE が送れなかった（お客様に届かないだけ・数字の誤りは出ない）＝B
+  summary_send_fail: ['B', 'まとめのLINE'], summary_check_fail: ['AB', 'まとめのLINE']
 };
 function _lbTriage(key) {
   var t = LB_TRIAGE.hasOwnProperty(key) ? LB_TRIAGE[key] : null;
@@ -14465,6 +14479,20 @@ function _lbLightRefillCourse(rows, dayMs) {
 
 // ---- 日次点検の段「ライト」（数と鍵だけ・氏名と顧客IDは出さない）-----------------------
 //   getProp を渡す（純粋）。昨日と今日の 0 でない鍵を並べる
+// 設計111 今日のまとめの LINE の日次点検（純関数）。st＝/quota/status?summary=1 の応答 { ok, on, days:{ 'YYYY-MM-DD': { 'failed:http': n, 'lost:stale': n, … } } }
+//   返り値 [{ count, detail }]。前日（JST）の failed・lost を数える。0件・スイッチ off で0件は何も返さない。読めない形は投げる（呼ぶ側が check_fail）
+function lbSummaryDailyCheck(st, nowMs) {
+  if (!st || st.ok !== true || typeof st.days !== 'object' || !st.days) throw new Error('SummaryUnreadable');
+  var y = new Date(Number(nowMs) + 9 * 3600000 - 86400000).toISOString().slice(0, 10);
+  var d = st.days[y] || {}, n = 0, parts = [];
+  for (var k in d) {
+    if (!d.hasOwnProperty(k)) continue;
+    if (/^(failed|lost)(:|$)/.test(k) && Number(d[k]) > 0) { n += Number(d[k]); parts.push(k + ' ' + Number(d[k])); }
+  }
+  if (!n) return [];
+  return [{ count: n, detail: '今日のまとめの LINE を送れなかった（' + y + '）：' + parts.join('・') + '（http＝LINE の断り・429 は月の通数の上限の疑い／lost＝届いたか分からない・送り直していない）' }];
+}
+
 function lbLightDailyCheck(nowMs, getProp, workerStatus) {
   var raw = getProp(LB_LIGHT.STAT_PROP);
   var o = {};
