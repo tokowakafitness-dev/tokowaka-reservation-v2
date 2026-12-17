@@ -66,6 +66,17 @@ let t1w = null;
   const r2 = w.ctx.trialInviteRevoke(TR.A, tk.ticket_id);
   ok('T5-2 ★やり直すと同じ op で取り消せる', r2.success === true && row(tk.resv_id).status === 'cancelled' && live(w, 'B1').length === 0, JSON.stringify(r2));
 }
+// T8 D1 で取り消した後に予定が消せない → 券は閉じる（open のまま残さない）・cal の job は拾い役へ（関門② 中2）
+{
+  const w = mk();
+  create(w, 8, 14, 'Gtest-t8-0000000001');
+  const tk = w.tickets()[0];
+  w.fail.del = (id) => id === 'B1';
+  const r = w.ctx.trialInviteRevoke(TR.A, tk.ticket_id);
+  const jobs = d1.q("SELECT kind, status FROM booking_outbox WHERE op_id = ?", 'TR' + tk.ticket_id);
+  ok('T8-1 ★券は revoked・D1 は cancelled・cal_b1 の job は pending', r.success === true && w.tickets()[0].status === 'revoked' && row(tk.resv_id).status === 'cancelled'
+     && jobs.some((j) => j.kind === 'cal_b1' && j.status === 'pending'), JSON.stringify([r, w.tickets()[0].status, jobs]));
+}
 // T4
 {
   const w = mk();
@@ -99,6 +110,16 @@ let t1w = null;
   const ev2 = seed('web', '乙野');
   const r2 = w.ctx.trialResultSave(TR.A, { trialId: ev2._id, attended: 'no' });
   const lg = w.log().find((x) => x.trial_id === ev2._id);
+  const ev3 = seed('web', '丙野');
+  const rid3 = 'W' + String(start) + '_A_t63';
+  d1.run(`INSERT INTO bookings (reservation_id, session_id, alloc_key, customer_id, guest_name, trainer_id, start_at, end_at, session_min, kind, book_type, attendee_count, status,
+    occupies_facility, occupies_trainer, consumes_quota, payment_status, legacy_derived, channel, payment_flag, note_suffix, changed_to, recorded_at_raw, b1_event_id, trainer_event_id,
+    source_calendar_id, external_event_id, origin, import_run, created_at, updated_at, write_token)
+    VALUES (?, NULL, ?, NULL, NULL, 'B', ?, ?, 90, 'trial', '体験', 1, 'booked', 1, 1, 0, 'unpaid', 0, 'trial', '', '', NULL, '0', ?, NULL, NULL, NULL, 'worker', NULL, ?, ?, 'seed')`,
+    rid3, rid3, start, start + 90 * MIN, ev3._id, NOW, NOW);
+  ev3._deleted = true;   // 予定が外から消えた
+  const r3 = w.ctx.trialResultSave(TR.A, { trialId: ev3._id, attended: 'no' });
+  ok('T6-3 ★予定が外から消えていても D1 は取り消す（関門② 重1）', r3.success === true && row(rid3).status === 'cancelled', JSON.stringify([r3, row(rid3)]));
   ok('T6-2 ★D1 に行が無い → 予定は消さない・理由を残す', r2.success === true && ev2._deleted === false && /^D1_STATE_CONFLICT\|/.test(String(lg.noshow_kept)), JSON.stringify([r2, lg.noshow_kept]));
 }
 // T7

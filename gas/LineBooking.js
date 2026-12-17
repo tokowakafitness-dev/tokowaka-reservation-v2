@@ -13501,7 +13501,9 @@ function _lbTrialDeletePair(tk, mark, rg) {
   var fail = 0, fB1 = false, fTr = false;
   if (b1) { try { b1.deleteEvent(); } catch (e) { fail++; fB1 = true; } }
   if (tr) { try { tr.deleteEvent(); } catch (e2) { fail++; fTr = true; } }
-  if (cf && !_lbS3ReleaseApply(cf, { cal_b1: !fB1, cal_trainer: !fTr })) return { ok: false, code: 'OUTCOME_PENDING' };
+  //   ★d1 で D1 を取り消した後は、予定が消せなくても・ack が届かなくても券を閉じてよい（ok）：残りは outbox の job を拾い役が当てる。
+  //     ここで失敗を返すと券が open のまま残り、D1 では空いた枠に招待を確定できてしまう（関門② 中2）
+  if (cf) { var _ap = _lbS3ReleaseApply(cf, { cal_b1: !fB1, cal_trainer: !fTr }); return { ok: true, b1: !!b1, tr: !!tr, left: fail > 0 || !_ap }; }
   return fail ? { ok: false, code: 'DELETE_FAILED' } : { ok: true, b1: !!b1, tr: !!tr };
 }
 
@@ -14298,13 +14300,14 @@ function trialResultSave(trainer, body) {
         var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), row.trial_id), _nf = 'DELETE_FAILED';
         //   ★設計105 §4-1：d1 は消す前に Worker で取り消す（仮押さえの枠＝release・Web と招待＝trial_noshow・体験の行ごとに1つの op）。断られたら消さずに残す（理由を残す）
         var _ns = null;
-        if (ev && _rg.mode === 'd1') {
+        if (_rg.mode === 'd1') {   // ★予定が外から消えていても D1 は取り消す（関門② 重1）
           _ns = _lbS3ReleaseConfirm(String(row.route) === 'admin' ? 'release' : 'trial_noshow', 'TN' + _lbTrialSha(String(row.trial_id)).slice(0, 40),
             _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', { b1EventId: String(row.trial_id) }, Number(row.start_at), true);
           if (!_ns.ok) { _nf = 'D1_' + String(_ns.res.code || 'BUSY'); ev = null; _ns = null; }
         }
+        var _hadEv = !!ev;
         if (ev) { try { ev.deleteEvent(); deleted = true; } catch (eD) { deleted = false; } }
-        if (_ns && !_lbS3ReleaseApply(_ns, { cal_b1: deleted, cal_trainer: true })) _nf = 'D1_OUTCOME_PENDING';   // 担当の予定は今も消さない（今のまま）
+        if (_ns && !_lbS3ReleaseApply(_ns, { cal_b1: deleted || !_hadEv, cal_trainer: true })) _nf = 'D1_OUTCOME_PENDING';   // 担当の予定は今も消さない（今のまま）
         if (!deleted) f.noshow_kept = _nf + '|' + _lbTrialYm(Number(row.start_at));
       } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
     }
@@ -15544,7 +15547,7 @@ function _lbS3Reassign(o) {
   if (ov !== false && !replayDone) return pend();
   if (!_lbS3CommitShape(mineCals, rid, s, e)) return pend();
   //   ④ B1 の題の担当の姓（請求が読む）。書けなければ新しい予定を消して void（何も変えていない）
-  var headOld = '[RESERVED] ' + o.b1Kind + '_' + o.oldLast + '_', headNew = '[RESERVED] ' + o.b1Kind + '_' + o.newLast + '_', b1Changed = false;
+  var headOld = '[RESERVED] ' + o.b1Kind + '_' + o.oldLast + '_', headNew = '[RESERVED] ' + o.b1Kind + '_' + o.newLast + '_', b1Changed = false, b1DescOk = false;
   try {
     var b1Raw = String(o.b1.getTitle());
     if (b1Raw.indexOf(headOld) >= 0) { o.b1.setTitle(b1Raw.replace(headOld, headNew)); b1Changed = true; }
@@ -15557,10 +15560,12 @@ function _lbS3Reassign(o) {
     var desc = _lbRaSetTanto(_lbRaDesc(o.b1), o.newTr.name);
     if (b1Changed) desc += '\n担当変更：' + o.oldTr.name + '→' + o.newTr.name + '（' + Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm') + '・' + o.actorName + '）';
     o.b1.setDescription(_lbDescWithRid(desc, rid));
+    b1DescOk = true;
   } catch (eDs) { warn.push('b1_desc_not_updated'); }
-  try { if (_lbRaTag(o.b1) !== rid) o.b1.setTag(LB_REASSIGN.TAG, rid); } catch (eTg) { warn.push('b1_tag_not_set'); }
+  try { if (_lbRaTag(o.b1) !== rid) o.b1.setTag(LB_REASSIGN.TAG, rid); } catch (eTg) { warn.push('b1_tag_not_set'); b1DescOk = false; }
   //   ⑤ 台帳の E・F列（他の列は触らない＝I-RA1）。書けなければ ledger の job を拾い役へ
-  var ok = { cal_b1: true, cal_trainer: true, ledger: true };
+  //   ★B1 の説明欄（担当の行・lbrid）・印が書けなければ cal_b1 の job を拾い役へ（題は書けている＝請求は新しい担当・関門② 中3）
+  var ok = { cal_b1: b1DescOk, cal_trainer: true, ledger: true };
   try { o.sh.getRange(o.row, 5, 1, 2).setValues([[o.newTr.id, o.newTr.name]]); SpreadsheetApp.flush(); } catch (eS) { ok.ledger = false; }
   //   ⑥ 元の担当の予定を消す。消せなければ cal_trainer の job を拾い役へ（元の担当が余分に埋まるだけ＝安全側）
   try { o.oldEv.deleteEvent(); } catch (eDo) { ok.cal_trainer = false; warn.push('old_event_left'); }
