@@ -817,6 +817,9 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 ### main（#135 まで）との合流の関門②（Codex・read-only・スレッド 01a283e8・2026-12-17）判定：問題なし
 衝突3つ（liff/index.html の LIFF_BUILD と script の版・worker/src/index.js の WORKER_BUILD・liff-numbers-target.test.js）。main の 18e の上に S3 を 18f で足す・numbers.js＝main の 2026-12-18e・trial.js＝枝の 2026-12-17a・数字の検査は main の 18px（5か所）を採り S3 の 20px を捨てた。S3 の照会・帯と main の戻る（_staffBackToDetail・rsvBack→NumbersUI.back）は両方残ると確認。版の印：WORKER 2026-12-18f・LIFF 2026-12-18f・LB_HEALTH_BUILD 2026-12-18b。run-all 294 本通過。
 
+### main（#136 まで）との合流の関門②（Codex・read-only・スレッド 01a28655・2026-12-18）判定：問題なし
+衝突3つ（liff/index.html の LIFF_BUILD・worker/src/index.js の WORKER_BUILD・liff-numbers-target.test.js）は版の印だけ。main の 18j／18f の上に S3 を WORKER 2026-12-18k・LIFF 2026-12-18g で足す（枝の 18f を付け替え・main の版は履歴に残す・検査に「18f 記録の画面の保存の前に」が履歴に残ることを足した）。S3 の recordedAt と設計111 改訂3〜6（summaryNote・owner）は両方残ると確認。GAS は main 側の変更なし＝LB_HEALTH_BUILD 2026-12-18b（expected-builds.json と一致）。中「3ファイルが UU のまま」→ git add して合流のコミット ca18fec。run-all 294 本通過。
+
 ### 枝の全体の関門③（Codex・read-only・スレッド 01a283dd・2026-12-17）判定：ledger の今なら Worker → PR のマージ → GAS の順で出してよい
 ledger の間に D1 の予約の正本へ書く経路は無い（Worker へ送るのは _lbResvLedgerTruthCheck の /resv/status {light} だけ）。順番が崩れた4通り（GAS が先・Worker が古い・liff だけ新しい・liff が古い）も害なし（旧い Worker も /resv/status は truth を返す・recordedAt は d1 の応答だけで使う・古い画面の opId なしは _lbScreenOpId で捨てて GAS が作る）。
 | 重さ | 指摘 | 対処 |
