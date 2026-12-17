@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-16a';
+  var TRIAL_UI_BUILD = '2026-12-17a';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -187,7 +187,7 @@
       var iso = (typeof _adminBuildISO === 'function') ? _adminBuildISO((document.getElementById('ahDate') || {}).value, (document.getElementById('ahTime') || {}).value) : '';
       if (!iso) { window.alert('日付・時刻をご入力ください。'); return; }
       b.disabled = true; b.textContent = '作成中…';
-      call({ action: 'line_trialInviteCreate', trainerId: ((document.getElementById('ahTrainer') || {}).value || state.trainerId), startISO: iso }).then(function (r) {
+      call({ action: 'line_trialInviteCreate', trainerId: ((document.getElementById('ahTrainer') || {}).value || state.trainerId), startISO: iso, opId: (typeof _opNew === 'function' ? _opNew() : undefined) }).then(function (r) {
         b.disabled = false; b.textContent = '招待URLを作る';
         if (!r.success) { window.alert(r.code === 'TOO_LATE' ? '開始まで3時間を切っています。［この内容で予約枠を作る］をお使いください。' : ('作成できませんでした（' + (r.code || '不明') + '）。' + (r.message ? '\n' + r.message : ''))); return; }
         showUrl(r);

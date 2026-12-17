@@ -786,6 +786,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_trialResultList':    return trialResultList(requireTrainer(lineUserId));
     case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, reasons: params.reasons, reasonNote: params.reasonNote, recheckDays: params.recheckDays, rev: params.rev });
     case 'line_trialResultUndo':    return trialResultUndo(requireTrainer(lineUserId), { trialId: params.trialId, rev: params.rev });
+    case 'line_resvOp':             return lbResvOpState(_lbScreenOpId(params.opId), params.settle === '1');   // 設計105 §4-5：押した op の結果の照会（状態だけ・UUID v4 だけ）
     case 'line_whoami':             return { success: true, lineUserId: lineUserId, name: auth.name || '' };
     default: return { success: false, code: 'UNKNOWN_ACTION' };
   }
@@ -16467,5 +16468,15 @@ function _lbS3PickupMail(rep) {
   }
   if (rep.maybeLost) lines.push('■ 同期の経路で書けなかった確定を拾い役が確定しました：' + rep.maybeLost + '件（会員への知らせが出ていないかもしれません。送り直しはしていません）');
   try { return _lbHealMail('【要対応】予約の後始末（拾い役）', lines.join('\n')); } catch (e) { return false; }
+}
+// ---- 画面の照会（§4-5・/resv/op の窓口を GAS が合言葉で代わりに呼ぶ）：返すのは状態だけ（予約ID・顧客ID・中身を返さない＝I-BK17）
+//   d1 でなければ { d1:false }（画面は今の照合へ）。opId は UUID v4 だけ（推し量れない値＝他人の op の結果は事実上引けない）
+function lbResvOpState(opId, settle) {
+  if (!opId) return { success: false, code: 'BAD_OP_ID' };
+  if (_lbResvMode() !== 'd1') return { success: true, d1: false };
+  var r = _lbS3Post('/resv/op', { opId: String(opId), settle: settle === true });
+  var st = r && r.http === 200 && r.body && r.body.success === true ? String(r.body.state || '') : '';
+  if (!/^(done|not_done|pending|none|unknown)$/.test(st)) return { success: false, code: 'BUSY' };
+  return { success: true, d1: true, state: st };
 }
 // ▲設計105 S3 の W ここまで

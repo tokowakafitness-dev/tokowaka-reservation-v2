@@ -128,7 +128,7 @@ function setTrainer(w, id) { const s = $(w, 'ahTrainer'); s.value = id; s.dispat
   ok('3-4 担当は管理画面の本人に戻す（見出し・既定の担当）', w.__g.state.trainerId === 'T1' && w.__g.state._weekFrom === '' && w.__g.state._fromTrainerAdmin === false);
   btnT(w, 'この内容で予約枠を作る').click(); await settle();
   const mk = last(w, 'line_makeAdminBooking');
-  ok('3-5 ★送る値＝今のサーバーの呼び出しと同じ形（担当・枠の開始・名前・種別）', !!mk && JSON.stringify(Object.keys(mk).sort()) === JSON.stringify(['action', 'customerName', 'kind', 'startISO', 'trainerId']) && mk.trainerId === 'T2' && mk.startISO === ISO(14, 0) && mk.customerName === 'テスト 太郎' && mk.kind === '通常', JSON.stringify(mk));
+  ok('3-5 ★送る値＝今のサーバーの呼び出しと同じ形（担当・枠の開始・名前・種別）', !!mk && JSON.stringify(Object.keys(mk).sort()) === JSON.stringify(['action', 'customerName', 'kind', 'opId', 'startISO', 'trainerId']) && mk.trainerId === 'T2' && mk.startISO === ISO(14, 0) && mk.customerName === 'テスト 太郎' && mk.kind === '通常', JSON.stringify(mk));
   ok('3-6 作った後は顧客一覧', w.alerts.some((a) => a.indexOf('予約枠を作成しました') === 0) && cur(w) === 's-tadmin' && !$(w, 'ahPick'));
 }
 
@@ -145,7 +145,7 @@ function setTrainer(w, id) { const s = $(w, 'ahTrainer'); s.value = id; s.dispat
   cell(w, 10).click(); await settle();
   w.document.querySelector('[data-tri="invite-make"]').click(); await settle();
   const iv = last(w, 'line_trialInviteCreate');
-  ok('4-2 ★招待：名前なしで担当と枠の開始を送る（今の呼び出しと同じ形）', !!iv && JSON.stringify(Object.keys(iv).sort()) === JSON.stringify(['action', 'startISO', 'trainerId']) && iv.trainerId === 'T2' && iv.startISO === ISO(10, 0), JSON.stringify(iv));
+  ok('4-2 ★招待：名前なしで担当と枠の開始を送る（今の呼び出しと同じ形）', !!iv && JSON.stringify(Object.keys(iv).sort()) === JSON.stringify(['action', 'opId', 'startISO', 'trainerId']) && iv.trainerId === 'T2' && iv.startISO === ISO(10, 0), JSON.stringify(iv));
   ok('4-3 名前を入れなくても招待は作れる（今の作りどおり）', $(w, 'ahName').value === '' && !w.alerts.length, JSON.stringify(w.alerts));
 }
 

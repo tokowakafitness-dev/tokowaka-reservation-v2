@@ -358,6 +358,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   <div id="s-home" class="screen" hidden>
     <div class="mtop"><div class="big" id="homeName">様</div><div class="mtop-sub" data-i18n="home_greet">いつもご来店ありがとうございます</div></div>
+    <div class="card" id="opPrevBar" role="status" hidden></div>
     <button id="homeReserve" class="btn btn-main" data-i18n="home_reserve">予約する</button>
     <div class="card mk-card" id="homeNext" hidden></div>
     <button id="homeMyRes" class="mrow" type="button"><span data-i18n="home_myres">予約の確認・変更</span><span class="go">›</span></button>
@@ -551,6 +552,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'キャンセルに失敗しました（コード：{code}）。',
       fg_title:'公式LINEの友だち追加をお願いします', fg_body:'予約の確定やリマインドは公式LINEのトークでお届けします。友だち追加（ブロック中の方はブロック解除）をしてから、この画面に戻ってください。', fg_unknown:'友だちの状態を確かめられませんでした。もう一度お試しください。', fg_add:'友だち追加する', fg_done:'追加しました', fg_retry:'もう一度確かめる', fg_checking:'確かめています…',
       busy_retry:'ただいま混み合っています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'通信が不安定なため、予約が取れたかを確認しています。画面を閉じずにお待ちください（もう一度押す必要はありません）。', op_not_done:'ご予約は取れていません（何も変更されていません）。もう一度お選びください。', op_unknown:'予約が取れたか、いま確認できません。二重にならないよう、もう一度押さずに「予約の確認」を開いてください。数分たっても分からなければ店舗の LINE にご連絡ください。', op_chg_not_done:'変更はされていません（ご予約はそのままです）。', op_cxl_not_done:'キャンセルはされていません（ご予約はそのままです）。', op_cxl_done:'キャンセルしました。', op_cxl_unknown:'キャンセルできたか、いま確認できません。もう一度押さずに「予約の確認」を開いてください。数分たっても分からなければ店舗の LINE にご連絡ください。', op_prev_checking:'前回のご予約を確認しています。', op_prev_done:'前回のご予約は取れていました（{when}）。', op_prev_none:'前回のご予約は取れていませんでした。', op_prev_contact:'前回のご予約を確認できませんでした。店舗の LINE にご連絡ください。', op_pending_check:'ただいま混み合っています。結果を一覧でお確かめください（二重にならないよう、もう一度押す前にご確認ください）。', resv_frozen:'ただいまシステムの切り替えのため、予約・キャンセル・変更を数分間止めています（何も変更されていません）。少し時間をおいてお試しください。', resv_prev:'前回のご予約を確認しています。少し時間をおいてお試しください（まだ何も変更されていません）。', resv_catching:'予約の記録を更新しています。少し時間をおいてお試しください（まだ何も変更されていません）。', resv_not_fresh:'契約の情報を更新しています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。',
       already_gone:'このご予約は、すでに取り消されています。一覧を最新にしました。',
       overage_note:'超過 {n}回：追加のお支払いが必要です',
       already_gone_recur:'この固定枠は、すでに削除されています。一覧を最新にしました。', comm_fail:'通信に失敗しました：{msg}',
@@ -653,6 +656,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'Cancellation failed (code: {code}).',
       fg_title:'Please add our official LINE account as a friend', fg_body:'Booking confirmations and reminders are sent through our official LINE chat. Please add us as a friend (or unblock us), then come back to this screen.', fg_unknown:'We could not check your friend status. Please try again.', fg_add:'Add as friend', fg_done:'I have added it', fg_retry:'Check again', fg_checking:'Checking…',
       busy_retry:'The system is busy right now. Please wait a moment and try again (nothing has been changed yet).',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'The connection is unstable, so we are checking whether your booking went through. Please keep this screen open (no need to tap again).', op_not_done:'Your booking was not made (nothing has been changed). Please choose again.', op_unknown:'We cannot confirm right now whether your booking went through. To avoid a duplicate, do not tap again; open "My bookings" instead. If it is still unclear after a few minutes, please contact the gym on LINE.', op_chg_not_done:'Your booking was not changed (it remains as it was).', op_cxl_not_done:'Your booking was not cancelled (it remains as it was).', op_cxl_done:'Your booking has been cancelled.', op_cxl_unknown:'We cannot confirm right now whether the cancellation went through. Do not tap again; open "My bookings" instead. If it is still unclear after a few minutes, please contact the gym on LINE.', op_prev_checking:'Checking your previous booking.', op_prev_done:'Your previous booking was made ({when}).', op_prev_none:'Your previous booking was not made.', op_prev_contact:'We could not confirm your previous booking. Please contact the gym on LINE.', op_pending_check:'The system is busy. Please check the result in the list before trying again, to avoid a duplicate.', resv_frozen:'Bookings, cancellations and changes are paused for a few minutes for a system switchover (nothing has been changed). Please try again shortly.', resv_prev:'We are checking your previous booking. Please try again shortly (nothing has been changed yet).', resv_catching:'Your booking records are being updated. Please try again shortly (nothing has been changed yet).', resv_not_fresh:'Your contract information is being updated. Please try again shortly (nothing has been changed yet).',
       already_gone:'This booking has already been cancelled. The list has been refreshed.',
       overage_note:'{n} session(s) over: additional payment required',
       already_gone_recur:'This recurring slot has already been removed. The list has been refreshed.', comm_fail:'Connection failed: {msg}',
@@ -755,6 +760,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'取消失败（代码：{code}）。',
       fg_title:'请添加官方LINE为好友', fg_body:'预约确认和提醒将通过官方LINE聊天发送。请添加好友（如已屏蔽请解除屏蔽）后返回此页面。', fg_unknown:'无法确认好友状态，请重试。', fg_add:'添加好友', fg_done:'已添加', fg_retry:'重新确认', fg_checking:'确认中…',
       busy_retry:'系统繁忙，请稍后再试（目前尚未做任何更改）。',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'网络不稳定，正在确认预约是否成功。请勿关闭画面（无需再次点击）。', op_not_done:'预约未成功（未做任何更改）。请重新选择。', op_unknown:'目前无法确认预约是否成功。为避免重复，请勿再次点击，请打开“我的预约”查看。若几分钟后仍不清楚，请通过 LINE 联系门店。', op_chg_not_done:'预约未变更（保持原样）。', op_cxl_not_done:'预约未取消（保持原样）。', op_cxl_done:'已取消预约。', op_cxl_unknown:'目前无法确认是否已取消。请勿再次点击，请打开“我的预约”查看。若几分钟后仍不清楚，请通过 LINE 联系门店。', op_prev_checking:'正在确认上一次的预约。', op_prev_done:'上一次的预约已成功（{when}）。', op_prev_none:'上一次的预约未成功。', op_prev_contact:'无法确认上一次的预约。请通过 LINE 联系门店。', op_pending_check:'系统繁忙。为避免重复，请先在列表中确认结果再操作。', resv_frozen:'系统切换中，预约、取消和变更暂停几分钟（未做任何更改）。请稍后再试。', resv_prev:'正在确认上一次的预约。请稍后再试（目前尚未做任何更改）。', resv_catching:'正在更新预约记录。请稍后再试（目前尚未做任何更改）。', resv_not_fresh:'正在更新合同信息。请稍后再试（目前尚未做任何更改）。',
       already_gone:'此预约已被取消。列表已更新。',
       overage_note:'超出 {n} 次：需要追加付款',
       already_gone_recur:'此固定时段已被删除。列表已更新。', comm_fail:'通信失败：{msg}',
@@ -857,6 +864,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'取消失敗（代碼：{code}）。',
       fg_title:'請將官方LINE加為好友', fg_body:'預約確認與提醒將透過官方LINE聊天傳送。請加入好友（如已封鎖請解除封鎖）後返回此頁面。', fg_unknown:'無法確認好友狀態，請再試一次。', fg_add:'加入好友', fg_done:'已加入', fg_retry:'重新確認', fg_checking:'確認中…',
       busy_retry:'系統繁忙，請稍後再試（目前尚未做任何變更）。',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'網路不穩定，正在確認預約是否成功。請勿關閉畫面（無需再次點擊）。', op_not_done:'預約未成功（未做任何變更）。請重新選擇。', op_unknown:'目前無法確認預約是否成功。為避免重複，請勿再次點擊，請打開「我的預約」查看。若幾分鐘後仍不清楚，請透過 LINE 聯絡門市。', op_chg_not_done:'預約未變更（維持原樣）。', op_cxl_not_done:'預約未取消（維持原樣）。', op_cxl_done:'已取消預約。', op_cxl_unknown:'目前無法確認是否已取消。請勿再次點擊，請打開「我的預約」查看。若幾分鐘後仍不清楚，請透過 LINE 聯絡門市。', op_prev_checking:'正在確認上一次的預約。', op_prev_done:'上一次的預約已成功（{when}）。', op_prev_none:'上一次的預約未成功。', op_prev_contact:'無法確認上一次的預約。請透過 LINE 聯絡門市。', op_pending_check:'系統繁忙。為避免重複，請先在列表中確認結果再操作。', resv_frozen:'系統切換中，預約、取消和變更暫停幾分鐘（未做任何變更）。請稍後再試。', resv_prev:'正在確認上一次的預約。請稍後再試（目前尚未做任何變更）。', resv_catching:'正在更新預約記錄。請稍後再試（目前尚未做任何變更）。', resv_not_fresh:'正在更新合約資訊。請稍後再試（目前尚未做任何變更）。',
       already_gone:'此預約已被取消。列表已更新。',
       overage_note:'超出 {n} 次：需要追加付款',
       already_gone_recur:'此固定時段已被刪除。列表已更新。', comm_fail:'連線失敗：{msg}',
@@ -1072,6 +1081,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   var _showGen = 0;   // 画面が切り替わった回数（右→左で進んでよいかの判定に使う）
   function show(id){
     _showGen++;
+    if (id === 's-home' && typeof _opPrevCheck === 'function') { try { _opPrevCheck(); } catch (eOp) {} }   // 設計105 §4-5：前回の結果が分からない押下を照会し続ける
     SCREENS.forEach(function(s){ var el = document.getElementById(s); if (el) el.hidden = (s !== id); });
     //   ★会員の画面（ホーム・登録・自分の予約）に入ったらトレーナーの見た目を外す（トレーナーの一覧に戻るとき付け直す）
     if (['s-home', 's-register', 's-myres', 's-cxl', 's-mk'].indexOf(id) >= 0) document.body.classList.remove('staff');
@@ -2234,10 +2244,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
             + '・残数が1回戻ります\n・付与済みの振替権があれば無効になります\n・カレンダーの [消化] を消します\n\nよろしいですか？';
           if (!window.confirm(msg)) return;
           btn.disabled = true; btn.textContent = '処理中…';
-          api({ action:'line_undoSameDayCancel', reservationId: it.reservationId }).then(function(res){
+          api({ action:'line_undoSameDayCancel', reservationId: it.reservationId, opId: _opNew() }).then(function(res){
             if (!res || !res.success) {
               btn.disabled = false; btn.textContent = '無料キャンセルに直す';
-              window.alert((res && res.code === 'BUSY') ? t('busy_retry') : ((res && res.message) || ('直せませんでした（' + ((res&&res.code)||'不明') + '）。')));   // 設計47
+              window.alert(_resvCodeText(res) || ((res && res.message) || ('直せませんでした（' + ((res&&res.code)||'不明') + '）。')));   // 設計47・設計105
               return;
             }
             var done = '無料キャンセルに直しました。残数が1回戻りました。';
@@ -2430,9 +2440,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var _when = _adminWhenText(document.getElementById('ahDate').value, document.getElementById('ahTime').value);
       if (!window.confirm('この内容で予約枠を作成します。\n\n' + _when + '\n' + name + ' 様（' + document.getElementById('ahKind').value + '）\n\nよろしいですか？')) return;
       submit.disabled = true; submit.textContent = '作成中…';
-      api({ action:'line_makeAdminBooking', trainerId: ((document.getElementById('ahTrainer')||{}).value || state.trainerId), startISO: iso, customerName: name, kind: document.getElementById('ahKind').value }).then(function(res){
+      api({ action:'line_makeAdminBooking', trainerId: ((document.getElementById('ahTrainer')||{}).value || state.trainerId), startISO: iso, customerName: name, kind: document.getElementById('ahKind').value, opId: _opNew() }).then(function(res){
         if (res && res.success) { _holdReset(); window.alert('予約枠を作成しました（'+res.start+'）。\n会員登録後に自動で残数へ反映されます。'); renderCustomerList(); }
-        else { submit.disabled=false; submit.textContent='この内容で予約枠を作る'; window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
+        else { submit.disabled=false; submit.textContent='この内容で予約枠を作る'; if (_resvCodeText(res)) { window.alert(_resvCodeText(res)); return; } window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
       }).catch(function(e){ submit.disabled=false; submit.textContent='この内容で予約枠を作る'; showError('通信に失敗しました：'+e); });
     };
     holdBar.appendChild(submit);
@@ -2476,9 +2486,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var _whenB = _adminWhenText(document.getElementById('bkDate').value, document.getElementById('bkTime').value);
       if (!window.confirm('この時間を塞ぎます。\n\n' + _whenB + '\n\nよろしいですか？')) return;
       submit.disabled = true; submit.textContent='作成中…';
-      api({ action:'line_makeBlock', trainerId: ((document.getElementById('bkTrainer')||{}).value || state.trainerId), startISO: iso, label: (document.getElementById('bkLabel').value||'') }).then(function(res){
+      api({ action:'line_makeBlock', trainerId: ((document.getElementById('bkTrainer')||{}).value || state.trainerId), startISO: iso, label: (document.getElementById('bkLabel').value||''), opId: _opNew() }).then(function(res){
         if (res && res.success) { window.alert('枠を塞ぎました（'+res.start+'）。'); renderCustomerList(); }
-        else { submit.disabled=false; submit.textContent='この時間を塞ぐ'; window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
+        else { submit.disabled=false; submit.textContent='この時間を塞ぐ'; if (_resvCodeText(res)) { window.alert(_resvCodeText(res)); return; } window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
       }).catch(function(e){ submit.disabled=false; submit.textContent='この時間を塞ぐ'; showError('通信に失敗しました：'+e); });
     };
     blockBar.appendChild(submit);
@@ -2520,9 +2530,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       del.onclick = function(){
         if (!window.confirm('この枠を削除します。\n\n' + sl.when + '\n' + sl.title + '\n\nよろしいですか？')) return;
         del.disabled = true; del.textContent = '削除中…';
-        api({ action:'line_deleteAdminSlot', eventId: sl.id }).then(function(r){
+        api({ action:'line_deleteAdminSlot', eventId: sl.id, opId: _opNew() }).then(function(r){
           if (r && r.success) { window.alert('削除しました（' + r.when + '）。'); loadAdminSlots(); }
-          else { del.disabled=false; del.textContent='削除する'; window.alert('削除できませんでした。\n' + ((r&&r.message) || ('コード：'+((r&&r.code)||'不明')))); }
+          else { del.disabled=false; del.textContent='削除する'; window.alert('削除できませんでした。\n' + (_resvCodeText(r) || (r&&r.message) || ('コード：'+((r&&r.code)||'不明')))); }
         }).catch(function(e){ del.disabled=false; del.textContent='削除する'; showError('通信に失敗しました：'+e); });
       };
       d.appendChild(del);
@@ -2934,7 +2944,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state._reassignBusy = true;
     var bs = panel.querySelectorAll('button'); for (var i = 0; i < bs.length; i++) bs[i].disabled = true;
     function done(){ state._reassignBusy = false; for (var j = 0; j < bs.length; j++) bs[j].disabled = false; }
-    api({ action:'line_reassignTrainer', reservationId: r.reservationId, newTrainerId: tr.id, expectTrainerId: r.trainerId }).then(function(res){
+    api({ action:'line_reassignTrainer', reservationId: r.reservationId, newTrainerId: tr.id, expectTrainerId: r.trainerId, opId: _opNew() }).then(function(res){
       done();
       if (res && res.success) {
         var w0 = (res.warn || []);
@@ -2942,7 +2952,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
         loadTrainerReservations(); return;
       }
       if (res && (res.code === 'CHANGED' || res.code === 'ALREADY')) { _edgeMarkStale(); window.alert('予約が変わっています。一覧を読み直しました。'); loadTrainerReservations(); return; }
-      if (res && res.code === 'BUSY') { showError(t('busy_retry')); return; }
+      if (_resvCodeText(res)) { showError(_resvCodeText(res)); return; }   // 設計47・設計105
       showError((res && res.message) ? res.message : '担当を替えられませんでした（' + ((res && res.code) || '不明') + '）。');
     }).catch(function(e){
       done();
@@ -2985,10 +2995,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // 当日の予約をオーナー権限で無料で取り消す（設計26）。消化にせず残数を戻し、振替権は付けない
   function ownerFreeCancel(r){
     if (!window.confirm(r.customerName + '様の予約（' + r.dateLabel + '）を無料で取り消します。\n当日消化にせず、残数を戻します（振替権は付きません）。よろしいですか？')) return;
-    api({ action:'line_ownerFreeCancel', reservationId: r.reservationId }).then(function(res){
+    api({ action:'line_ownerFreeCancel', reservationId: r.reservationId, opId: _opNew() }).then(function(res){
       if (res && res.success) { window.alert('無料で取り消しました。お客様に「今回は無料」と通知が届きます。'); loadTrainerReservations(); }
       else if (_alreadyGone(res)) { _edgeMarkStale(); window.alert(t('already_gone')); loadTrainerReservations(); }
-      else if (res && res.code === 'BUSY') { showError(t('busy_retry')); }   // 設計47
+      else if (_resvCodeText(res)) { showError(_resvCodeText(res)); }   // 設計47・設計105
       else { showError('無料での取り消しに失敗しました（' + ((res&&res.code)||'不明') + '）。'); }
     }).catch(function(e){ showError('通信に失敗しました：'+e); });
   }
@@ -4518,9 +4528,21 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state.cxlInflight[id] = (state.cxlInflight[id] || 0) + 1;
     _cxlBackLock(true);
     var e0 = document.getElementById('cxlErr'); if (e0) e0.hidden = true;
-    api({ action:'line_cancelReservation', reservationId: id, cxlReason: input.key, cxlNote: input.note, cxlExpect: _cxlExpectOf(r) }).then(function(res){
+    var _cxOp = _opNew();   // 設計105 §4-5：押すたびに1つ
+    api({ action:'line_cancelReservation', reservationId: id, cxlReason: input.key, cxlNote: input.note, cxlExpect: _cxlExpectOf(r), opId: _cxOp }).then(function(res){
       state.cxlInflight[id]--;
       if (state.cxlDone[id]) return;   // 先に成功した結果で進んだあとの結果は捨てる
+      if (res && res.code === 'OUTCOME_PENDING') {   // 設計105：結果が分からない＝同じ op_id で照会（押し直させない）
+        state.cxlInflight[id]++;
+        _cxlErr(t('op_checking'));
+        _opWatch(_cxOp, 0).then(function(ow){
+          state.cxlInflight[id]--;
+          if (ow === 'done') { state.cxlDone[id] = true; state.cxlDraft = null; state.cxlNotice = ''; _edgeMarkStale(); window.alert(t('op_cxl_done')); loadMyReservations(); return; }
+          if (ow === 'not_done') { _cxlBackLock(false); var g0 = document.getElementById('cxlSubmit'); if (g0) g0.disabled = false; _cxlErr(t('op_cxl_not_done')); return; }
+          _cxlErr(t('op_cxl_unknown'));   // 決まらない：押させない（「予約の確認」を開いてもらう）
+        });
+        return;
+      }
       if (!res || !res.success) {
         //   ★同じ予約の別の送信がまだ飛んでいる間の失敗は捨てる（1本目の成功を「失敗」に見せない・改訂1-9）
         if (state.cxlInflight[id] > 0) return;
@@ -4534,7 +4556,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
           _cxlBackLock(false);
           renderCxl(); return;
         }
-        _cxlErr((res && (res.code === 'BAD_EXPECTATION' || res.code === 'OUTCOME_CHANGED')) ? t('cxl_retry') : (res && res.code === 'BUSY') ? t('busy_retry') : t('err_cancel', { code: (res && res.code) || '?' }));   // 設計47：BUSY
+        _cxlErr((res && (res.code === 'BAD_EXPECTATION' || res.code === 'OUTCOME_CHANGED')) ? t('cxl_retry') : _resvCodeText(res) || t('err_cancel', { code: (res && res.code) || '?' }));   // 設計47：BUSY・設計105：切り替え中など
         return;
       }
       state.cxlDone[id] = true;
@@ -4730,14 +4752,15 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     if (!window.confirm(t('batch_confirm', { n: items.length }))) return;
     show('s-loading'); dbg(t('cf_submitting'));
     var req = state.proxyMode
-      ? { action:'line_makeBatchReservationProxy', customerId: state.proxyCustomerId, items: JSON.stringify(items) }
-      : { action:'line_makeBatchReservation', items: JSON.stringify(items) };
+      ? { action:'line_makeBatchReservationProxy', customerId: state.proxyCustomerId, items: JSON.stringify(items), opId: _opNew() }
+      : { action:'line_makeBatchReservation', items: JSON.stringify(items), opId: _opNew() };
     api(req).then(function(res){
       if (res && res.code === 'NOT_FRIEND' && !state.proxyMode) { _fgServerSaid('s-week'); return; }   // 設計108：選んだ枠は残す
-      if (!res || (!res.success && !res.skippedCount)) { showError(t('batch_fail', { code: (res && res.code) || '?' })); return; }
+      if (!res || (!res.success && !res.skippedCount && res.code !== 'OUTCOME_PENDING')) { showError(_resvCodeText(res) || t('batch_fail', { code: (res && res.code) || '?' })); return; }
       state.batchMode = false; state.batchSel = {};
       var msg = res.createdCount ? t('batch_done', { n: res.createdCount }) : '';   // 全スキップ時は「0件承りました」を出さない
       if (res.skippedCount) msg += (msg ? '\n' : '') + t('batch_done_skip', { m: res.skippedCount });
+      if (res.code === 'OUTCOME_PENDING') msg += (msg ? '\n' : '') + t('op_pending_check');   // 設計105：取れたかが分からない件がある（一覧で確かめる）
       if (!msg) msg = t('batch_done', { n: 0 });
       window.alert(msg);
       if (state._fromTrainerAdmin){ state._fromTrainerAdmin=false; loadTrainerReservations(); }
@@ -5059,6 +5082,75 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   function _delay(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 
+  // ---------------------------------------------------------------- 設計105 S3 §4-5：押すたびの op_id と結果の照会
+  //   ★押すたびに UUID v4 を1つ作る（GAS は UUID v4 だけを受ける）。結果が分からないときは同じ op_id で照会する（押し直させない）
+  //   ★照会は5秒ごと・12回目から settle（「取れていない」を確定させる墓標）・18回（約90秒）で決まらなければ「確認できない」
+  var OP_POLL = { everyMs: 5000, settleAt: 12, max: 18, keepMs: 15 * 60000, KEY: 'tkw_op_pending' };
+  function _opNew(){
+    var c = window.crypto;
+    if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+    var b = new Uint8Array(16); c.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function(x){ return (x + 0x100).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  //   断りのコード → 画面の言語の文（何も書いていない断り）。知らないコードは null（呼び手の今の文）
+  function _resvCodeText(res){
+    var c = res && res.code;
+    if (c === 'BUSY') return t('busy_retry');
+    if (c === 'RESV_FROZEN') return t('resv_frozen');
+    if (c === 'PREVIOUS_PENDING') return t('resv_prev');
+    if (c === 'LEDGER_CATCHING_UP') return t('resv_catching');
+    if (c === 'NOT_FRESH') return t('resv_not_fresh');
+    if (c === 'NOT_DONE') return t('op_not_done');
+    if (c === 'OUTCOME_PENDING') return t('op_pending_check');
+    return null;
+  }
+  //   照会：'done'／'not_done'／'ledger'（GAS が d1 でない・照会の窓口が無い古い GAS＝今の照合へ）／null（決まらない）。from＝何回目から（前回の押下は settle から）
+  //   ★d1 の答え（d1:true）を一度も受けないまま上限に来たら 'ledger'（通信が続けて落ちた・古い GAS で、15分も予約を止めない）
+  function _opWatch(opId, from){
+    var n = from || 0, sawD1 = false;
+    function one(){
+      return api({ action:'line_resvOp', opId: opId, settle: n >= OP_POLL.settleAt ? '1' : '' }).then(function(r){ return r; }, function(){ return null; }).then(function(r){
+        n++;
+        if (r && r.success === true && r.d1 !== true) return 'ledger';
+        if (r && r.success === false && r.code === 'UNKNOWN_ACTION') return 'ledger';
+        if (r && r.success === true) sawD1 = true;
+        if (r && r.success === true && (r.state === 'done' || r.state === 'not_done')) return r.state;
+        if (n >= OP_POLL.max) return sawD1 ? null : 'ledger';
+        return _delay(OP_POLL.everyMs).then(one);
+      });
+    }
+    return one();
+  }
+  //   決まらなかった押下を覚える（15分・次に開いたときも同じ op_id で照会し、その間は新しい予約を押させない）
+  function _opRemember(opId, when){ try { localStorage.setItem(OP_POLL.KEY, JSON.stringify({ opId: opId, at: Date.now(), when: String(when || '') })); } catch (e) {} }
+  function _opForget(){ try { localStorage.removeItem(OP_POLL.KEY); } catch (e) {} }
+  function _opPrev(){
+    try {
+      var o = JSON.parse(localStorage.getItem(OP_POLL.KEY) || 'null');
+      if (!o || !/^[0-9a-f-]{36}$/.test(String(o.opId || ''))) return null;
+      if (!(Date.now() - Number(o.at) < OP_POLL.keepMs)) return { opId: o.opId, when: o.when, expired: true };
+      return o;
+    } catch (e) { return null; }
+  }
+  function _opPrevCheck(){
+    var bar = document.getElementById('opPrevBar');
+    var o = _opPrev();
+    if (!o) { state.opPrevBlocked = false; return; }
+    if (o.expired) { _opForget(); state.opPrevBlocked = false; if (bar) { bar.textContent = t('op_prev_contact'); bar.hidden = false; } return; }
+    state.opPrevBlocked = true;
+    if (bar) { bar.textContent = t('op_prev_checking'); bar.hidden = false; }
+    if (state.opPrevRunning) return;
+    state.opPrevRunning = true;
+    _opWatch(o.opId, OP_POLL.settleAt).then(function(r){
+      state.opPrevRunning = false;
+      if (r === null) return;   // まだ決まらない（次に開いたときにまた照会する・15分まで）
+      _opForget(); state.opPrevBlocked = false;
+      if (bar) { bar.textContent = r === 'done' ? t('op_prev_done', { when: o.when }) : r === 'not_done' ? t('op_prev_none') : ''; bar.hidden = r === 'ledger'; }
+    });
+  }
+
   function _verifyBooked(req){
     var want = String(req.newStartISO || req.startISO || '');
     if (!want) return Promise.resolve(null);
@@ -5113,6 +5205,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   on('confirmBtn', function _confirmHandler(){
     if (!state.optReady || state.optError) return;   // 二重防御：選択肢が確定していない状態では送らない
     if (state.confirmBusy) { this.disabled = true; return; }   // ★送信中・照合中は送らない（言語切替で押せる状態に戻っても二重にしない・改訂2-1）
+    if (state.opPrevBlocked) { var _pe = document.getElementById('confirmErr'); _pe.textContent = t('op_prev_checking'); _pe.hidden = false; return; }   // 設計105 §4-5：前回の押下が決まるまで新しい予約を押させない
     //   設計108：本人の確定の前に友だちかを確かめる（代行は _fgNeed で対象外）。友だちでなければ送らずに追加の画面へ
     if (!_fgConfirmOk && _fgNeed()) { var _self = this; _fgBefore('s-confirm', function(){ _fgConfirmOk = true; try { _confirmHandler.call(_self); } finally { _fgConfirmOk = false; } }); return; }
     var btn = this; var errEl = document.getElementById('confirmErr'); errEl.hidden=true;
@@ -5131,9 +5224,11 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
             ? { action:'line_makeRecurringReservation', trainerId: state.trainerId, startISO: state.selected.startISO, repeatCount: state.repeatCount }
             // packKind は会員が明示的に選んだときだけ送る（未選択なら対象日基準のサーバ自動判定に任せる）
             : { action:'line_makeReservationLine', trainerId: state.trainerId, startISO: state.selected.startISO, attendeeCount: state.attendeeCount, packKind: (state.packKindExplicit ? state.packKind : '') };
+    if (!_isRecurring) req.opId = _opNew();   // 設計105 §4-5：押すたびに1つ（結果が分からないときは同じ値で照会）
     api(req)
       .then(function(res){
         if (!res || typeof res !== 'object') throw new Error('empty response');   // 応答が無い＝成立したか分からない（照合へ・Codex 関門②）
+        if (res.code === 'OUTCOME_PENDING' && req.opId) throw new Error('outcome pending');   // 設計105：結果が分からない＝照会へ（何も書いていないとは言わない）
         state.confirmBusy = false; state.confirmBusyKey = '';   // 結果が分かった（成功・はっきり断られた・SLOT_TAKEN）
         btn.disabled=false; btn.textContent=t('cf_submit');
         if (res.success) {
@@ -5159,7 +5254,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
           _fgServerSaid('s-confirm');
         } else {
           //   設計47（関門③）：混み合い（BUSY）は GAS の日本語の文ではなく、画面の言語の案内を出す（予約・変更・代行・振替・まとめて予約）
-          errEl.textContent = (res.code === 'BUSY') ? t('busy_retry') : (res.message || t('book_fail'));
+          errEl.textContent = _resvCodeText(res) || res.message || t('book_fail');   // 設計47・設計105：断りは画面の言語で
           errEl.hidden = false;
           //   ★その時間が取れなかった（SLOT_TAKEN）ときは、裏で枠の一覧だけ新しくする（2026-10-13・設計18 §3-7）。
           //     それまではエラー文を出すだけで一覧が古いまま残り、戻ると同じ枠をまた選べた。
@@ -5186,7 +5281,25 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
           proxy: state.proxyMode, proxyName: state.proxyCustomerName,
           change: state.changeMode, transfer: _isTransfer
         };
-        _verifyBooked(req).then(function(found){
+        //   設計105 §4-5：op_id があれば同じ値で照会する（d1）。GAS が d1 でなければ今の照合（_verifyBooked）
+        errEl.textContent = req.opId ? t('op_checking') : t('cf_verifying');
+        (req.opId ? _opWatch(req.opId, 0) : Promise.resolve('ledger')).then(function(ow){
+          if (ow === 'done') return true;
+          if (ow === 'not_done') return 'op_not_done';
+          if (ow === null) { _opRemember(req.opId, snap.sel ? (snap.sel.date + ' ' + snap.sel.startTime) : ''); return 'op_unknown'; }
+          return _verifyBooked(req);
+        }).then(function(found){
+          if (found === 'op_not_done') {   // 取れていない（D1 で決まった）：ここで初めて押し直してよい
+            state.confirmBusy = false; state.confirmBusyKey = '';
+            btn.disabled = false; btn.textContent = t('cf_submit');
+            errEl.textContent = snap.change ? t('op_chg_not_done') : t('op_not_done');
+            return;
+          }
+          if (found === 'op_unknown') {   // 決まらない：押させない（次に開いたときも照会を続ける）
+            btn.textContent = t('cf_submit');
+            errEl.textContent = t('op_unknown'); state.confirmBusyKey = 'op_unknown';
+            return;
+          }
           if (found === true) {
             // 入っていた。完了として扱う（成功時と同じ文面を出す）
             var s2 = snap.sel;
@@ -5234,6 +5347,6 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 <script src="numbers.js?v=2026-12-17a"></script>
-<script src="trial.js?v=2026-12-16a"></script>
+<script src="trial.js?v=2026-12-17a"></script>
 </body>
 </html>

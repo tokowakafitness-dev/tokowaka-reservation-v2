@@ -14,6 +14,7 @@
 //   K0 配線（lbCalSyncTick の最後）
 //   K15 取消で自分の予定が時刻をずらされている → 当てない（job は済みにしない・予定は残す）
 //   K16 振替権のシートの古い used_at・note を D1 に合わせる（NULL＝空も）
+//   K17 画面の照会（lbResvOpState・line_resvOp）：状態だけ・d1 でなければ d1:false・opId が無ければ断る
 //   K13 reserve_many 7件（job 21）の confirmed → 1回目は20件を借りて op 全体を判定・commit → 2回目で残りの job
 import vm from 'node:vm';
 import { startD1 } from './_resv-bridge.mjs';
@@ -257,6 +258,23 @@ const bkStatus = (rid) => (d1.q('SELECT status FROM bookings WHERE reservation_i
   w.st.tc.push(['M001', '2026/01/01 10:00', '2026/01/07 23:59', '2026/01/03 10:00', 'Wsrc_k16', '古い備考']);
   const okc = w.ctx._lbS3CreditConverge({ credit_id: 'C1', customer_id: 'M001', granted_at: Date.UTC(2026, 0, 1, 1), expires_at: Date.UTC(2026, 0, 7, 14, 59), used_at: null, source_reservation_id: 'Wsrc_k16', note: null });
   ok('K16-1 ★D1 が使っていない・備考なし → シートの used_at・備考を空に', okc === true && w.st.tc[0][3] === '' && w.st.tc[0][5] === '' && w.st.tc[0][2] === '2026/01/07 23:59', JSON.stringify(w.st.tc[0]));
+}
+
+// K17
+{
+  const w = world(25);
+  const r1 = w.ctx.lbResvOpState('Gpick-k1-000000001', false);
+  const r2 = w.ctx.lbResvOpState('Gpick-k2-000000001', false);
+  ok('K17-1 ★d1：committed は done・voided は not_done・中身は状態だけ', r1.success === true && r1.d1 === true && r1.state === 'done' && r2.state === 'not_done'
+     && Object.keys(r1).sort().join(',') === 'd1,state,success', JSON.stringify([r1, r2]));
+  const r3 = w.ctx.lbResvOpState('0f8fad5b-d9cb-469f-a165-70867728950f', true);
+  ok('K17-2 ★無い op に settle → not_done（墓標）', r3.state === 'not_done' && phase('0f8fad5b-d9cb-469f-a165-70867728950f') === 'settled', JSON.stringify(r3));
+  ok('K17-3 opId が無い → BAD_OP_ID（Worker を呼ばない）', w.ctx.lbResvOpState(undefined, false).code === 'BAD_OP_ID');
+  const wl = world(25, { w: { props: { LB_RESV_MODE: 'ledger', LB_RESV_CUTOVER: null } } });
+  const r4 = wl.ctx.lbResvOpState('0f8fad5b-d9cb-469f-a165-70867728950e', true);
+  ok('K17-4 ★ledger → d1:false（Worker を呼ばない＝画面は今の照合へ）', r4.success === true && r4.d1 === false && wl.st.fetched.length === 0, JSON.stringify(r4));
+  const LBs = (await import('node:fs')).readFileSync(new URL('../../gas/LineBooking.js', import.meta.url), 'utf8');
+  ok('K17-5 ★入口の case は opId を _lbScreenOpId に通す', /case 'line_resvOp':\s*return lbResvOpState\(_lbScreenOpId\(params\.opId\), params\.settle === '1'\);/.test(LBs));
 }
 
 // K0 配線：lbCalSyncTick の最後（体験の知らせの後・return の前）で呼ぶ・例外を外へ出さない
