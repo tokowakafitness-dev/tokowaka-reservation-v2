@@ -220,9 +220,9 @@ function groupTargets(T) {
   return by;
 }
 /** 本人の担当会員の行（customer_id と数と単価だけ・氏名は返さない＝画面が名簿から引く）。未予約の多い順 */
-function memberRows(T) {
+function memberRows(T, withYen) {
   return T.rows.filter((r) => r.state !== 'excluded')
-    .map((r) => ({ customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer, unit: r.unit }))
+    .map((r) => { const o = { customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer }; if (withYen !== false) o.unit = r.unit; return o; })
     .sort((a, b) => (b.unbooked - a.unbooked) || String(a.customerId).localeCompare(String(b.customerId)));
 }
 
@@ -269,7 +269,10 @@ async function nMine({ env, ctx, who }) {
   if (targetOn(env)) {
     //   ★SQL で本人の担当会員に絞る（targetInputs の trainerId・I-NUM1）
     const T = await targetInputs(env, mk, nowMs, { trainerId: tid }, I.contracts);
-    res.target = T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), true), rows: memberRows(T) } : { state: 'none', month: mk };
+    //   ★関門③ 高（2026-12-18）：見込みの報酬をトレーナーに隠す条件（I-NUM12：正本が D1・種別の分からない行なし・前月の答え合わせ ok が揃わない）では、
+    //     あるべきの金額（yen・yenExcluded・会員ごとの unit）も作らない＝回数だけ。オーナーは今のまま
+    const withYen = isOwner || trainerMay;
+    res.target = T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), withYen), rows: memberRows(T, withYen) } : { state: 'none', month: mk };
   }
   deferStat(ctx, env, 'n_mine:' + sessions.state + (sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
   return res;

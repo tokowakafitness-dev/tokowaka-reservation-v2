@@ -75,6 +75,24 @@ for (const a of ['n_mine', 'n_store']) {
 
 // ================================================================ on
 env.NUMBERS_TARGET = 'on';
+// ---- 関門③ 高：見込みの報酬をトレーナーに隠す条件（I-NUM12）では target にも金額の鍵を作らない ----
+const RECON = d.prepare(`INSERT OR REPLACE INTO numbers_reconcile (month_key, kind, trainer_key, batch_id, state, match_n, worker_only_n, billing_only_n, amount_diff_n, no_key_n, worker_yen, billing_yen, diff_yen, blocked_json, last_checked_at, check_run)
+  VALUES (?, 'reward', ?, 1, ?, 1, 0, 0, 0, 0, 0, 0, 0, '{}', 1, 'x')`);
+const noYen = (t) => !/"yen"|"yenExcluded"|"unit"/.test(JSON.stringify(t));
+{
+  const h = await call('U_t1', 'n_mine');
+  ok('正本が台帳（truth≠d1）：トレーナーの target に金額の鍵が無い（回数は出る）・見込みも hidden', h.estimate.state !== 'ok' && noYen(h.target) && h.target.state === 'ok' && h.target.target === 13 && h.target.rows.length === 6, JSON.stringify(h.target).slice(0, 200));
+  const o = await call('U_OWN', 'n_mine');
+  ok('オーナーは条件が揃わなくても金額の鍵がある', o.target.state === 'ok' && 'yen' in o.target);
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('d1');
+  const h2 = await call('U_t1', 'n_mine');
+  ok('正本が D1 でも前月の答え合わせが無ければ金額の鍵が無い', noYen(h2.target), JSON.stringify(h2.target).slice(0, 200));
+  RECON.run(addMonths(CUR, -1), 't1', 'blocked');
+  ok('前月の答え合わせが blocked なら金額の鍵が無い', noYen((await call('U_t1', 'n_mine')).target));
+  RECON.run(addMonths(CUR, -1), 't1', 'ok'); RECON.run(addMonths(CUR, -1), 't2', 'ok');
+  const h3 = await call('U_t1', 'n_mine');
+  ok('条件が揃えば金額の鍵が出る', 'yen' in h3.target && h3.target.rows.some((x) => 'unit' in x));
+}
 {
   const r = await call('U_t1', 'n_mine');
   const t = r.target || {};
@@ -94,6 +112,7 @@ env.NUMBERS_TARGET = 'on';
   ok('担当2 の応答に担当1 の金額（26,000）が無い', r2.target.yen.target === 12000 && !/26000/.test(JSON.stringify(r2)), JSON.stringify(r2.target.yen));
 }
 {
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('ledger');
   const r = await call('U_t1', 'n_store');
   const s = JSON.stringify(r.target || {});
   ok('n_store：担当ごとの回数（全員分）', r.target && r.target.state === 'ok' && (r.target.trainers || []).length === 2 && r.target.trainers.find((x) => x.trainerId === 't2').target === 4, s);
@@ -154,7 +173,8 @@ env.NUMBERS_TARGET = 'on';
   const toml = readFileSync(join(HERE, '../wrangler.toml'), 'utf8');
   //   ★2026-12-17 NUMBERS_TARGET だけ on（オーナーだけ＝NUMBERS_TRAINER は書かないまま）
   ok('wrangler.toml：NUMBERS_TARGET は書くなら "on" の1行だけ', toml.split('\n').filter((l) => /^\s*NUMBERS_TARGET\s*=/.test(l)).every((l) => /^\s*NUMBERS_TARGET\s*=\s*"on"\s*$/.test(l)) && toml.split('\n').filter((l) => /^\s*NUMBERS_TARGET\s*=/.test(l)).length <= 1);
-  ok('wrangler.toml：NUMBERS_TRAINER は書かない（トレーナーには出さない）', !toml.split('\n').some((l) => /^\s*NUMBERS_TRAINER\s*=/.test(l)));
+  const tl = toml.split('\n').filter((l) => /^\s*NUMBERS_TRAINER\s*=/.test(l));
+  ok('wrangler.toml：NUMBERS_TRAINER は書くなら "on" の1行だけ（2026-12-18 トレーナー全員へ公開）', tl.length <= 1 && tl.every((l) => /^\s*NUMBERS_TRAINER\s*=\s*"on"\s*$/.test(l)));
 }
 console.log(`numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

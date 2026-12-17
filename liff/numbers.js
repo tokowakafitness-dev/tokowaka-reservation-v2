@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-18d';
+  var NUMBERS_BUILD = '2026-12-18e';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -71,15 +71,15 @@
     '.num-card{display:block;width:100%;box-sizing:border-box;text-align:left;font-family:inherit;color:#1c2321;background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:10px;border:1px solid #dde3ea;box-shadow:0 1px 2px rgba(28,35,33,.05)}',
     '.num-h{font-size:14px;font-weight:700;color:#1c2321;margin-bottom:6px;display:flex;align-items:center;gap:6px;white-space:nowrap}',
     '.num-h2{font-size:14px;font-weight:700;color:#1c2321;margin:12px 0 4px;white-space:nowrap}',
-    '.num-big{font-size:20px;font-weight:700;line-height:1.2;color:#1c2321}.num-unit{font-size:12px;margin:0 12px 0 4px;color:#5b6661}',
+    '.num-big{font-size:18px;font-weight:700;line-height:1.2;color:#1c2321}.num-unit{font-size:12px;margin:0 12px 0 4px;color:#5b6661}',
     '.num-sub{font-size:12px;color:#5b6661;margin-top:6px}',
     '.num-kv{display:flex;align-items:baseline;gap:8px;min-height:24px;font-size:14px}',
     '.num-kv .k{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1c2321}',
     '.num-kv .v{flex:none;white-space:nowrap;font-size:16px}',
     '.num-kv.ind{padding-left:16px}.num-kv.ind .k{color:#5b6661}',
-    '.num-kv.top .v{font-size:20px;font-weight:700}',
+    '.num-kv.top .v{font-size:18px;font-weight:700}',
     '.num-band{display:flex;align-items:baseline;gap:8px;border-radius:10px;padding:8px 12px;margin:8px 0}',
-    '.num-band .k{flex:1;min-width:0;white-space:nowrap;font-size:14px}.num-band .v{flex:none;white-space:nowrap;font-size:20px;font-weight:700}',
+    '.num-band .k{flex:1;min-width:0;white-space:nowrap;font-size:14px}.num-band .v{flex:none;white-space:nowrap;font-size:18px;font-weight:700}',
     '.num-band.ub{background:#fff0ea;color:#bb4630}',
     '.num-band.zero{background:#edf2fb;color:#243b66}',
     '.num-est{border:1.5px dashed #8692a6;background:#fff}',
@@ -94,7 +94,7 @@
     '.num-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;white-space:nowrap}',
     '.num-gold{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#f3ecdc;color:#6b5427;margin:6px 6px 0 0;white-space:nowrap}',
     '.num-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#edf2fb;color:#243b66;margin:6px 6px 0 0;white-space:nowrap}',
-    '.num-amt{font-size:20px;font-weight:700;color:#1c2321}',
+    '.num-amt{font-size:18px;font-weight:700;color:#1c2321}',
     '.num-q{min-height:44px;min-width:44px;border:0;background:transparent;color:#243b66;font-size:14px}',
     '.num-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:8px 0;border-top:1px solid #e7ebf0;font-size:14px}',
     '.num-row:first-of-type{border-top:0}.num-row .nm{font-weight:700;font-size:17px;min-width:72px}',
@@ -109,7 +109,7 @@
     '.num-trow{display:block;width:100%;box-sizing:border-box;text-align:left;font-family:inherit;color:#1c2321;background:transparent;border:0;border-top:1px solid #e7ebf0;padding:10px 0;min-height:44px}',
     '.num-trow:first-of-type{border-top:0}',
     '.num-trow .hd{display:flex;align-items:baseline;gap:8px}.num-trow .nm{flex:1;min-width:0;font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.num-trow .n{flex:none;font-size:20px;font-weight:700;color:#bb4630;white-space:nowrap}.num-trow .n.zero{color:#243b66}',
+    '.num-trow .n{flex:none;font-size:18px;font-weight:700;color:#bb4630;white-space:nowrap}.num-trow .n.zero{color:#243b66}',
     '.num-trow .meta{font-size:12px;color:#5b6661;display:flex;flex-wrap:wrap;gap:0 10px}.num-trow .meta span{white-space:nowrap}',
     '.num-mrow{padding:10px 0;border-top:1px solid #e7ebf0}.num-mrow:first-of-type{border-top:0}',
     '.num-mrow .nm{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -246,6 +246,12 @@
       if (b.className !== cls) b.className = cls;
       if (me) { if (b.getAttribute('aria-current') !== 'page') b.setAttribute('aria-current', 'page'); } else if (b.hasAttribute('aria-current')) b.removeAttribute('aria-current');
     });
+  }
+  /** 端末の戻る・戻るスワイプ（index.html の rsvBack から）：数字の画面が開いていれば一つ戻して true。経営の担当ごと→経営・他→一覧 */
+  function back() {
+    if (!(V.root && V.root.isConnected)) return false;
+    if (V.tab === 'person') show('all'); else close();
+    return true;
   }
   function go(id) {
     if (id === 'cust') { close(); return; }
@@ -600,5 +606,5 @@
   }
 
 
-  window.NumbersUI = { entry: entry, rows: rows, open: open, close: close, go: go, sync: navSync, tabs: TABS, build: NUMBERS_BUILD };
+  window.NumbersUI = { entry: entry, rows: rows, open: open, close: close, go: go, back: back, sync: navSync, tabs: TABS, build: NUMBERS_BUILD };
 })();
