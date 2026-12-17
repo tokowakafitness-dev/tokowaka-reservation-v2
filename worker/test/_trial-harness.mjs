@@ -67,7 +67,8 @@ function makeCal(id, w) {
   };
   function makeEv(c, title, s, e, desc) {
     const ev = {
-      _id: 'EV' + (++EVSEQ) + '@' + id, _t: title, _d: desc, _s: s, _e: e, _deleted: false,
+      _id: 'EV' + (++EVSEQ) + '@' + id, _t: title, _d: desc, _s: s, _e: e, _deleted: false, _tags: {},
+      getTag: (k) => (k in ev._tags ? ev._tags[k] : null), setTag: (k, v) => { ev._tags[k] = String(v); },
       getId: () => ev._id, getTitle: () => ev._t, getDescription: () => ev._d,
       getStartTime: () => new w.FakeDate(ev._s), getEndTime: () => new w.FakeDate(ev._e),
       setTitle: (t) => { if (w.fail.set && w.fail.set(id, 'title', ev)) throw new Error('set failed'); ev._t = t; },
@@ -95,7 +96,7 @@ export const LINE_OF = { A: 'U0000000000000000000000000000000a', B: 'U0000000000
 
 /** 世界を作る。o.now（ms）・o.props・o.members（[{line, cid, phone, stat}]） */
 export function world(o = {}) {
-  const w = { now: o.now || jst(2026, 12, 7, 10, 0), props: new Map(Object.entries(Object.assign({ LINE_MESSAGING_TOKEN: 'tok-test' }, o.props || {}))), cache: new Map(), fail: {}, logs: [], pushes: [], fetches: [], lockBusy: false, held: false, calsync: 0, posts: [] };
+  const w = { resv: [], now: o.now || jst(2026, 12, 7, 10, 0), props: new Map(Object.entries(Object.assign({ LINE_MESSAGING_TOKEN: 'tok-test' }, o.props || {}))), cache: new Map(), fail: {}, logs: [], pushes: [], fetches: [], lockBusy: false, held: false, calsync: 0, posts: [] };
   w.FakeDate = class extends Date { constructor(...a) { if (a.length) super(...a); else super(w.now); } static now() { return w.now; } };
   w.ss = { sheets: new Map(), getSheetByName(n) { return this.sheets.get(n) || null; }, insertSheet(n) { const s = makeSheet(n, [], w); this.sheets.set(n, s); return s; } };
   w.cals = { B1: makeCal('B1', w), calA: makeCal('calA', w), calB: makeCal('calB', w), calC: makeCal('calC', w), F1: makeCal('F1', w) };
@@ -122,7 +123,8 @@ export function world(o = {}) {
     },
     CalendarApp: { getCalendarById: (id) => w.cals[id] || null },
     SpreadsheetApp: { openById: (id) => { if (w.fail.contractOpen) throw new Error('open failed'); return w.contractSs; } },
-    UrlFetchApp: { fetch: (url, opt) => { const b = JSON.parse(opt.payload); w.fetches.push({ url, to: b.to, text: (b.messages && b.messages[0] && b.messages[0].text) || '', n: (b.messages || []).length }); const c = w.pushCode(b.to); return { getResponseCode: () => c, getContentText: () => (c === 200 ? '{}' : '{"message":"x"}') }; } },
+    UrlFetchApp: { fetch: (url, opt) => { if (o.d1 && /\/resv\//.test(String(url))) { w.resv.push(String(url).replace(/^https?:\/\/[^/]+/, '')); if (w.fail.resv && w.fail.resv(String(url), JSON.parse(opt.payload))) throw new Error('net'); return o.d1.urlFetchApp().fetch(url, opt); }
+      const b = JSON.parse(opt.payload); w.fetches.push({ url, to: b.to, text: (b.messages && b.messages[0] && b.messages[0].text) || '', n: (b.messages || []).length }); const c = w.pushCode(b.to); return { getResponseCode: () => c, getContentText: () => (c === 200 ? '{}' : '{"message":"x"}') }; } },
     SETTINGS: { SESSION_MINUTES: 60, TRIAL_SESSION_MINUTES: 90, TIMEZONE: 'Asia/Tokyo', GYM_NAME: 'テストジム', GYM_ADDRESS: '架空の住所1-2-3' },
     CALENDAR_IDS: { CAPACITY_B1: 'B1', CAPACITY_1F: 'F1', TRAINERS },
     LINE_CONFIG: { TOKEN: 'tok-legacy', GROUP_ID: 'Cgroup0000' },
@@ -149,6 +151,15 @@ export function world(o = {}) {
     TRIAL_SRC,
   ];
   vm.runInContext(parts.join('\n'), ctx);
+  //   設計105 S3：o.d1（_resv-bridge.mjs の startD1）を渡すと、本物の S3 の土台と W の部品を読み、/resv/* を本物の Worker（SQLite）へ送る
+  if (o.d1) {
+    const sec = (a, b) => { const i = LB.indexOf(a), j = LB.indexOf(b); return LB.slice(i, j + b.length); };
+    for (const [k, v] of Object.entries({ EDGE_URL: 'https://edge.example', EDGE_SECRET: 'test-secret', LB_RESV_MODE: o.resvMode || 'd1',
+      LB_RESV_CUTOVER: o.resvMode === 'ledger' ? '' : JSON.stringify({ dir: 'd1', step: 'done' }) })) if (!w.props.has(k)) w.props.set(k, v);
+    delete ctx._lbResvGate;
+    vm.runInContext([pluckVar(RULES, 'LB_RESV_RULES_VER'), '_lbHealMail = function () { return true; };',
+      sec('// ▼設計105 S3 の土台', '// ▲設計105 S3 の土台ここまで'), sec('// ▼設計105 S3 の W', '// ▲設計105 S3 の W ここまで'), 'LB_RESV_D1_READY = true;'].join('\n'), ctx);
+  }
   w.ctx = ctx;
   w.run = (src) => vm.runInContext(src, ctx);
   w.on = (k, v) => w.props.set(k, v == null ? 'on' : v);

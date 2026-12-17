@@ -48,6 +48,7 @@ const FUTURE = new Set(['_lbRaFixOne']);
 const WIRED = new Set([
   // W（設計105 §4-1。gas-resv-s3-*.test.js が入口から通す）
   '_lbReserveCoreImpl', 'cancelReservationLine', 'changeReservationLine', 'undoSameDayCancel', '_lbReassignCore', 'makeAdminBooking', 'makeBlock', 'deleteAdminSlot',
+  'trialInviteCreate', '_lbTrialRepairOne', 'trialResultSave',
   // R（2026-12-17・gas/LineBooking.js の _lbResvRefuseUnlessLedger を頭で。ロックを取る関数はロックの後の try の中）
   'mergeMemberLink', 'runMergeDuplicates', 'runDedupeReservations', 'runSetCustomerTrainer', 'repairReservationLineIds',
   'backfillCalendarEventIds', 'backfillSessionIds', 'convertRecurringBookingsToSingles', 'deleteFutureRecurringOccurrences',
@@ -101,8 +102,11 @@ for (const n of WIRED) {
   const body = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
   //   W：ロックの後にモードを読み（_lbResvGate）、確定を呼ぶ（直接か、本文が _lbResvConfirm を呼ぶ _lbS3… を通して）
   if (TABLE[n] === 'W') {
-    const helpers = [...new Set([...body.matchAll(/(_lbS3\w+)\s*\(/g)].map((m) => m[1]))];
-    const viaHelper = helpers.some((h) => { const k = SRC.search(new RegExp('^function ' + h + '\\s*\\(', 'm')); return k >= 0 && /_lbResvConfirm\s*\(/.test(SRC.slice(k, SRC.indexOf('\nfunction ', k + 10))); });
+    //   部品（_lbS3…・表の H）を2段までたどる（例：_lbTrialRepairOne → _lbTrialDeletePair（H）→ _lbS3ReleaseConfirm → _lbResvConfirm）
+    const bodyOf = (h) => { const k = SRC.search(new RegExp('^function ' + h + '\\s*\\(', 'm')); return k < 0 ? '' : SRC.slice(k, SRC.indexOf('\nfunction ', k + 10)); };
+    const callees = (src) => [...new Set([...src.matchAll(/(_lb\w+)\s*\(/g)].map((m) => m[1]))].filter((h) => /^_lbS3/.test(h) || TABLE[h] === 'H');
+    const confirms = (h, depth) => { const b = bodyOf(h); return /_lbResvConfirm\s*\(/.test(b) || (depth > 0 && callees(b).some((x) => x !== h && confirms(x, depth - 1))); };
+    const viaHelper = callees(body).some((h) => confirms(h, 1));
     //   変更は予約の芯（_lbReserveCore・配線済み）に旧の行（s3Change）を渡して op change で確定する
     const viaCore = /_lbReserveCore\s*\(/.test(body) && /s3Change:/.test(body) && WIRED.has('_lbReserveCoreImpl');
     ok(`T1-5 ${n} はモードを読み、書く前に確定を呼ぶ`, /_lbResvGate\(\)/.test(body) && (/_lbResvConfirm\s*\(/.test(body) || viaHelper || viaCore));

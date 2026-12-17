@@ -13169,7 +13169,9 @@ var LB_TRIAL = {
     'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
     'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at'],
   TICKET_HEAD: ['ticket_id', 'kind', 'token_hash', 'created_by', 'trainer_id', 'start_at', 'end_at', 'expires_at', 'hold_b1_id', 'hold_tr_id',
-    'status', 'used_line_hash', 'used_at', 'closed_at', 'notified_at', 'trial_id', 'repair_at', 'alerted_at', 'created_at'],
+    'status', 'used_line_hash', 'used_at', 'closed_at', 'notified_at', 'trial_id', 'repair_at', 'alerted_at', 'created_at', 'resv_id'],
+  //   ★後から足した列（末尾だけ）。resv_id＝設計105 S3：D1 の予約ID（d1 で作った券だけ。ledger の券は空）
+  TICKET_LATE: ['resv_id'],
   NOTICE_HEAD: ['notice_key', 'trial_id', 'kind', 'target_day', 'trainer_id', 'status', 'attempts', 'created_at', 'sending_at', 'sent_at', 'last_code',
     'resend_at', 'resend_by', 'resend_key', 'closed_by', 'closed_at', 'alerted_at'],
   //   ★後から足した列（末尾だけ）。alerted_at＝担当宛ての確定の知らせが dead／stuck になってオーナーへ知らせた時刻（1行に1回・I-TRI23）
@@ -13343,7 +13345,7 @@ function _lbTrialFind(t, col, val) {
   return null;
 }
 function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD, LB_TRIAL.LOG_LATE.length); }
-function _lbTrialTicketT() { return _lbTrialTable(LB_TRIAL.TICKET_SHEET, LB_TRIAL.TICKET_HEAD); }
+function _lbTrialTicketT() { return _lbTrialTable(LB_TRIAL.TICKET_SHEET, LB_TRIAL.TICKET_HEAD, LB_TRIAL.TICKET_LATE.length); }
 function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD, LB_TRIAL.NOTICE_LATE.length); }
 
 // ------------------------------------------------------------ 数の記録（LB_TRIAL_SWEEP・数と時刻だけ）
@@ -13475,18 +13477,31 @@ function _lbTrialEvMatches(ev, tk, mark) {
   try { if (ev.getStartTime().getTime() !== Number(tk.start_at) || ev.getEndTime().getTime() !== Number(tk.end_at)) return false; } catch (e) { return false; }
   return true;
 }
+//   ★設計105 S3：d1 で作った券（resv_id あり）は説明欄の最後に lbrid の行を残す（確定・直しの書き換えでも消さない・§4-1）
 function _lbTrialHoldDesc(tk, mark, by, extra) {
-  return '担当：' + _lbTrialTrainerName(tk.trainer_id) + '\n' + mark + '\n券：' + tk.ticket_id + (extra ? '\n' + extra : '') + '\n作成：' + by;
+  var d = '担当：' + _lbTrialTrainerName(tk.trainer_id) + '\n' + mark + '\n券：' + tk.ticket_id + (extra ? '\n' + extra : '') + '\n作成：' + by;
+  return tk.resv_id ? _lbDescWithRid(d, String(tk.resv_id)) : d;
 }
-/** 券に保存した ID の2件だけを消す。2件とも印・券・担当・時刻が合うときだけ。合わなければ何も消さず false（I-TRI16） */
-function _lbTrialDeletePair(tk, mark) {
+/** 券に保存した ID の2件だけを消す。2件とも印・券・担当・時刻が合うときだけ。合わなければ何も消さず false（I-TRI16）
+ *  ★設計105 S3：呼び手はロックの中。モードを読み（rg＝呼び手が読んだもの）、d1 は消す前に Worker で trial_release（券ごとに1つの op）
+ *    断り・分からない → 何も消さず { ok:false, code }（呼び手は今の「消せなかった」と同じ扱い＝次の回にやり直す） */
+function _lbTrialDeletePair(tk, mark, rg) {
+  rg = rg || _lbResvGate();
+  if (rg.refuse) return { ok: false, code: String(rg.refuse.code || 'BUSY') };
   var b1 = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tk.hold_b1_id);
   var tr = _lbTrialEv(_lbTrialCalTr(tk.trainer_id), tk.hold_tr_id);
   var okB1 = !b1 || _lbTrialEvMatches(b1, tk, mark), okTr = !tr || _lbTrialEvMatches(tr, tk, mark);
   if (!okB1 || !okTr) return { ok: false, code: 'MISMATCH', b1: !!b1, tr: !!tr };
-  var fail = 0;
-  if (b1) { try { b1.deleteEvent(); } catch (e) { fail++; } }
-  if (tr) { try { tr.deleteEvent(); } catch (e2) { fail++; } }
+  var cf = null;
+  if (rg.mode === 'd1') {
+    cf = _lbS3ReleaseConfirm('trial_release', 'TR' + String(tk.ticket_id), 'system',
+      tk.resv_id ? { reservationId: String(tk.resv_id) } : { b1EventId: String(tk.hold_b1_id || '') }, Number(tk.start_at), true);
+    if (!cf.ok) return { ok: false, code: String(cf.res.code || 'BUSY') };
+  }
+  var fail = 0, fB1 = false, fTr = false;
+  if (b1) { try { b1.deleteEvent(); } catch (e) { fail++; fB1 = true; } }
+  if (tr) { try { tr.deleteEvent(); } catch (e2) { fail++; fTr = true; } }
+  if (cf && !_lbS3ReleaseApply(cf, { cal_b1: !fB1, cal_trainer: !fTr })) return { ok: false, code: 'OUTCOME_PENDING' };
   return fail ? { ok: false, code: 'DELETE_FAILED' } : { ok: true, b1: !!b1, tr: !!tr };
 }
 
@@ -13495,7 +13510,9 @@ function trialInviteCreate(trainer, body) {
   if (!trainer) return { success: false, code: 'FORBIDDEN' };
   if (!_lbTrialInviteAllowed(trainer.trainerId)) return { success: false, code: 'NOT_OPEN' };
   var r = _lbTrialWithLock(function () {
-    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO, '体験');
+    //   ★設計105 S3：モードを読む（ロックの後）
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
+    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO, '体験', _rg.mode === 'd1');
     if (!g.ok) return { success: false, code: g.code, message: g.message };
     var now = _lbTrialNow();
     var exp = _lbTrialInviteExpiry(now, g.start.getTime());
@@ -13507,10 +13524,17 @@ function trialInviteCreate(trainer, body) {
     var by = String(trainer.name || '') + '(' + String(trainer.trainerId || '') + ')';
     var desc = _lbTrialHoldDesc(tk, LB_TRIAL.MARK_HOLD, by);
     var title = _lbTrialStaging() + LB_TRIAL.HOLD_TITLE;
-    var b1 = g.calB1.createEvent(title, g.start, g.end, { description: desc });
-    var tcal = CalendarApp.getCalendarById(g.tr.email), tev = null;
+    var b1, tev = null;
+    if (_rg.mode === 'd1') {   // 設計105 §4-1：Worker で trial_hold → B1 の重なり（NG は void）→ 2つの予定（lbrid・印・担当のカレンダーも必須）→ ack commit
+      var _h = _lbS3Hold({ op: 'trial_hold', opId: body.opId, trainer: trainer, g: g, b1Title: title, trTitle: title, desc: desc, bookType: '体験', guest: '', channel: 'trial_hold', needTrainer: true });
+      if (!_h.ok) return _h.res;
+      b1 = _h.b1Ev; tev = _h.trEv; tk.resv_id = _h.rid;
+    } else {
+    b1 = g.calB1.createEvent(title, g.start, g.end, { description: desc });
+    var tcal = CalendarApp.getCalendarById(g.tr.email);
     try { tev = tcal ? tcal.createEvent(title, g.start, g.end, { description: desc }) : null; } catch (eT) { tev = null; }
     if (!tev) { try { b1.deleteEvent(); } catch (eD) {} return { success: false, code: 'BUSY' }; }   // 1組で置けなければ何も残さない
+    }
     tk.hold_b1_id = String(b1.getId()); tk.hold_tr_id = String(tev.getId());
     _lbTrialSave(_lbTrialTicketT(), tk);
     Logger.log('trialInviteCreate: 券 …' + _lbTrialTail(tk.ticket_id));
@@ -13840,6 +13864,8 @@ function trialInviteList(trainer) {
   out.sort(function (a, b) { return a.startAt - b.startAt; });
   return { success: true, invites: out };
 }
+//   消せなかったときの画面のコード：今の2つ（合わない・消せない）は REPAIR_REQUIRED のまま。設計105 S3 の断り（RESV_FROZEN・BUSY・OUTCOME_PENDING 等）はそのまま返す
+function _lbTrialDelCode(d) { return (d.code === 'MISMATCH' || d.code === 'DELETE_FAILED') ? 'REPAIR_REQUIRED' : String(d.code || 'BUSY'); }
 /** 確定の前＝押さえを外して revoked／確定の後＝2つの予定を消して cancelled・行 attended=cancelled・本人へ LINE */
 function trialInviteRevoke(trainer, ticketId) {
   if (!trainer) return { success: false, code: 'FORBIDDEN' };
@@ -13851,14 +13877,14 @@ function trialInviteRevoke(trainer, ticketId) {
     var st = String(tk.status), now = _lbTrialNow();
     if (st === 'open') {
       var d = _lbTrialDeletePair(tk, LB_TRIAL.MARK_HOLD);
-      if (!d.ok) { if (d.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); } return { success: false, code: 'REPAIR_REQUIRED' }; }
+      if (!d.ok) { if (d.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); } return { success: false, code: _lbTrialDelCode(d) }; }
       tk.status = 'revoked'; tk.closed_at = now; _lbTrialSave(tt, tk);
       return { success: true, status: 'revoked' };
     }
     if (st === 'used') {
       if (Number(tk.start_at) <= now) return { success: false, code: 'PAST' };
       var d2 = _lbTrialDeletePair(tk, LB_TRIAL.MARK_DONE);
-      if (!d2.ok) { if (d2.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); } return { success: false, code: 'REPAIR_REQUIRED' }; }
+      if (!d2.ok) { if (d2.code === 'MISMATCH') { tk.status = 'repair_required'; tk.repair_at = now; _lbTrialSave(tt, tk); } return { success: false, code: _lbTrialDelCode(d2) }; }
       tk.status = 'cancelled'; tk.closed_at = now; _lbTrialSave(tt, tk);
       var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id);
       if (row && !row.attended) { _lbTrialRowPut(lt, { trial_id: row.trial_id, attended: 'cancelled' }); after = { line: String(row.line_user_id || ''), name: String(row.name || ''), at: Number(tk.start_at) }; }
@@ -13928,6 +13954,8 @@ function lbTrialSweepTick(startMs) {
 }
 /** 直し中の券を1件直す（券を正とする）。直せたら true。期限を過ぎて直らなければオーナーへ1回（I-TRI12） */
 function _lbTrialRepairOne(tt, tk, now, alerts) {
+  //   ★設計105 S3：モードを読む（呼び手 lbTrialSweepTick のロックの中）。断られたら何もしない（次の回）
+  var _rg = _lbResvGate(); if (_rg.refuse) return false;
   var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tcal = _lbTrialCalTr(tk.trainer_id);
   var b1 = _lbTrialEv(calB1, tk.hold_b1_id), tr = _lbTrialEv(tcal, tk.hold_tr_id);
   var used = !!tk.trial_id;
@@ -13935,7 +13963,7 @@ function _lbTrialRepairOne(tt, tk, now, alerts) {
   try {
     if (!used) {
       //   確定の前（取り消し・期限切れの途中）：残っている予定のうち券の印が合うものを消して閉じる
-      var d = _lbTrialDeletePair(tk, null);
+      var d = _lbTrialDeletePair(tk, null, _rg);
       if (d.ok) { tk.status = Number(tk.expires_at) < now ? 'expired' : 'revoked'; tk.closed_at = now; ok = true; }
     } else {
       var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id);
@@ -13956,6 +13984,8 @@ function _lbTrialRepairOne(tt, tk, now, alerts) {
         if (!tr) { tr = tcal ? tcal.createEvent(titleTr, st, en, { description: desc }) : null; if (tr) tk.hold_tr_id = String(tr.getId()); }
         else { tr.setTitle(titleTr); tr.setDescription(desc); }
       }
+      //   ★設計105 S3：d1 で作った券は置き直した予定にも印を付ける（説明欄の lbrid は _lbTrialHoldDesc が残す）
+      if (tk.resv_id) { try { if (b1) b1.setTag(LB_S3.TAG, String(tk.resv_id)); if (tr) tr.setTag(LB_S3.TAG, String(tk.resv_id)); } catch (eTg) {} }
       //   置き直したら読み直す（在る・時刻・印）
       var b1r = _lbTrialEv(calB1, tk.hold_b1_id), trr = _lbTrialEv(tcal, tk.hold_tr_id);
       ok = _lbTrialEvMatches(b1r, tk, LB_TRIAL.MARK_DONE) && _lbTrialEvMatches(trr, tk, LB_TRIAL.MARK_DONE);
@@ -14245,6 +14275,8 @@ function trialResultSave(trainer, body) {
   var reason = rs.join(',');
   var monthState = null;
   var r = _lbTrialWithLock(function () {
+    //   ★設計105 S3：モードを読む（ロックの後）
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
     if (!row) return { success: false, code: 'NOT_FOUND' };
     if (!_lbTrialMayResult(trainer, row)) return { success: false, code: 'FORBIDDEN' };
@@ -14263,9 +14295,17 @@ function trialResultSave(trainer, body) {
       //   来なかった：その月を billing がまだ締めていなければ予定を消す（OPEN だけ・I-TRI9・I-TRI18）
       monthState = _lbTrialMonthState(_lbTrialYm(Number(row.start_at)), now);
       if (monthState.state === 'OPEN') {
-        var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), row.trial_id);
+        var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), row.trial_id), _nf = 'DELETE_FAILED';
+        //   ★設計105 §4-1：d1 は消す前に Worker で取り消す（仮押さえの枠＝release・Web と招待＝trial_noshow・体験の行ごとに1つの op）。断られたら消さずに残す（理由を残す）
+        var _ns = null;
+        if (ev && _rg.mode === 'd1') {
+          _ns = _lbS3ReleaseConfirm(String(row.route) === 'admin' ? 'release' : 'trial_noshow', 'TN' + _lbTrialSha(String(row.trial_id)).slice(0, 40),
+            _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', { b1EventId: String(row.trial_id) }, Number(row.start_at), true);
+          if (!_ns.ok) { _nf = 'D1_' + String(_ns.res.code || 'BUSY'); ev = null; _ns = null; }
+        }
         if (ev) { try { ev.deleteEvent(); deleted = true; } catch (eD) { deleted = false; } }
-        if (!deleted) f.noshow_kept = 'DELETE_FAILED|' + _lbTrialYm(Number(row.start_at));
+        if (_ns && !_lbS3ReleaseApply(_ns, { cal_b1: deleted, cal_trainer: true })) _nf = 'D1_OUTCOME_PENDING';   // 担当の予定は今も消さない（今のまま）
+        if (!deleted) f.noshow_kept = _nf + '|' + _lbTrialYm(Number(row.start_at));
       } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
     }
     _lbTrialRowPut(lt, f);
@@ -15556,6 +15596,7 @@ function _lbS3Hold(o) {
   var cals, evB1 = null, evTr = null;
   try {
     cals = _lbS3Cals(g.tr);
+    if (o.needTrainer && cals.length < 2) throw new Error('S3_NO_TRAINER_CAL');   // 体験の招待：1組で置けなければ何も残さない
     for (var i = 0; i < cals.length; i++) {
       var ev = _lbS3EnsureEvent(cals[i].cal, rid, cals[i].k === 'b1' ? o.b1Title : o.trTitle, s, e, o.desc);
       if (cals[i].k === 'b1') evB1 = ev; else evTr = ev;
@@ -15577,17 +15618,18 @@ function _lbS3Hold(o) {
   var done = [];
   for (var j = 0; j < cf.jobs.length; j++) done.push({ jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken });
   if (!_lbS3Commit(opId, { done: done, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
-  return { ok: true, b1Ev: evB1, rid: rid, opId: opId };
+  return { ok: true, b1Ev: evB1, trEv: evTr, rid: rid, opId: opId };
 }
 // ---- release・trial_release・trial_noshow（§4-1 の表）：Worker で cancelled → 予定を消す（呼び手）→ _lbS3ReleaseApply で ack commit
 //   ref＝{ b1EventId } か { reservationId }。返す {ok:true, opId, jobs, leaseToken, reservationId}／{ok:false, res}
-function _lbS3ReleaseConfirm(op, rawOpId, actor, ref, expectStart) {
+//   anyReplay：同じ op の再送は段を問わず当てに進む（券・体験の行ごとに決まる op＝前の回が途中で止まった続き。当てる関数は冪等）
+function _lbS3ReleaseConfirm(op, rawOpId, actor, ref, expectStart, anyReplay) {
   var opId = _lbS3OpId(rawOpId, 'G'), p = { op: op, opId: opId, actor: actor, rulesVer: LB_RESV_RULES_VER, expectStart: expectStart };
   for (var k in ref) if (Object.prototype.hasOwnProperty.call(ref, k)) p[k] = ref[k];
   var c = _lbResvConfirm(p);
   if (!c.ok) return { ok: false, res: _lbS3Ng(c.code) };   // STATE_CONFLICT＝D1 の行が無い・既に空いている・会員の予約（今の画面の文）
   var b = c.body || {};
-  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  if (b.replay === true && b.phase !== 'committed' && !anyReplay) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
   return { ok: true, opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync'), reservationId: String(b.reservationId || '') };
 }
 //   ok＝{ cal_b1:true|false, cal_trainer:true|false }（false の job は拾い役へ）。返す true＝committed
