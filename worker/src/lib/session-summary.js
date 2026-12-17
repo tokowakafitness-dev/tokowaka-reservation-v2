@@ -11,15 +11,20 @@ import { setNoteMemberNow } from './member-set-remark.js';
 import { lineBodyStatusOk } from './line-body-status.js';
 import { oneClosed } from './write-covers.js';
 
-export const SUMMARY_BUILD = '2026-12-17b 設計111 改訂3 続けている回数をやめ、通算の節目（10・25・50・100、以後50ごと）だけ祝う一言（今月の回数・点を出さない）／2026-12-17a 今日のまとめ（自己ベスト・総挙上量とたとえ・前回からの伸び・続けている回数・お客様へ・次回・カルテへ）';
+export const SUMMARY_BUILD = '2026-12-18a 設計111 改訂5 たとえを今月（JST の暦月）の合計で（段の表 LIKE_TIERS 1本・今月の合計 ＝ 段のたとえ・次の段まであと X kg・今日で段に上がったら「○○に到達！」・一番重い段の後は次を出さない・節目の日だけ通い始めてからの合計・KARTE_SUMMARY_LIKE をやめた）／2026-12-17b 設計111 改訂3 続けている回数をやめ、通算の節目（10・25・50・100、以後50ごと）だけ祝う一言（今月の回数・点を出さない）／2026-12-17a 今日のまとめ（自己ベスト・総挙上量とたとえ・前回からの伸び・続けている回数・お客様へ・次回・カルテへ）';
 export const SUMMARY_URI = 'https://liff.line.me/2010827953-QgBQFzh9?tab=training';
 export const SUMMARY_ALT = '今日のトレーニングのまとめが届きました';
 const PUSH_URL = 'https://api.line.me/v2/bot/message/push';
 export const SUMMARY_LIMITS = { PR_MAX: 3, UP_MAX: 3, TODO_MAX: 3, STALE_MS: 10 * 60 * 1000, KEEP_DAYS: 180, PUSH_TIMEOUT_MS: 10000 };
 
-//   たとえの表（見本 session-summary-mock.html の ANIMALS・THINGS と同じ：[名前, 絵, 目安の重さ kg]）
-export const LIKE_ANIMALS = [['ゴールデンレトリバー', '🐕', 30], ['ジャイアントパンダ', '🐼', 100], ['ライオン', '🦁', 190], ['ホッキョクグマ', '🐻‍❄️', 450], ['ウマ', '🐎', 500], ['ウシ', '🐄', 700], ['キリン', '🦒', 1000], ['カバ', '🦛', 1500], ['サイ', '🦏', 2300], ['シャチ', '🐋', 4500], ['アフリカゾウ', '🐘', 5000], ['ミンククジラ', '🐋', 8000], ['ザトウクジラ', '🐳', 30000]];
-export const LIKE_THINGS = [['冷蔵庫', '🧊', 100], ['グランドピアノ', '🎹', 350], ['軽自動車', '🚙', 850], ['乗用車', '🚗', 1500], ['ワゴン車', '🚐', 2500], ['路線バス', '🚌', 10000]];
+//   たとえの段（設計111 改訂5・2026-12-17 オーナー決定）：動物と物を混ぜた1本の表だけ。[名前, 絵, 代表の重さ kg, 数え方]。軽い順。
+//   ★定義はここ1か所。オーナーが後で直す前提＝検査は表の中身ではなく、段の選び方・あと何 kg・到達の判定を見る
+export const LIKE_TIERS = [
+  ['ウマ', '🐎', 500, '頭'], ['軽自動車', '🚙', 850, '台'], ['キリン', '🦒', 1000, '頭'], ['乗用車', '🚗', 1500, '台'],
+  ['シロサイ', '🦏', 2300, '頭'], ['ヘリコプター', '🚁', 3000, '機'], ['アフリカゾウ', '🐘', 5000, '頭'], ['ティラノサウルス', '🦖', 8000, '体'],
+  ['路線バス', '🚌', 11000, '台'], ['ジンベエザメ', '🦈', 20000, '匹'], ['ザトウクジラ', '🐳', 30000, '頭'], ['新幹線1両', '🚄', 45000, '両'],
+  ['蒸気機関車', '🚂', 80000, '両'], ['ジャンボジェット', '✈️', 180000, '機'], ['自由の女神', '🗽', 225000, '体'], ['東京タワー', '🗼', 4000000, '本'],
+];
 
 //   会員ページの配色（line-body.js の MA_C と同じネイビー）＋見本の金・緑
 const C = { navy: '#243b66', pale: '#edf2fb', border: '#dde3ea', line: '#e7ebf0', ink: '#1c2321', sub: '#5b6661',
@@ -28,11 +33,6 @@ const C = { navy: '#243b66', pale: '#edf2fb', border: '#dde3ea', line: '#e7ebf0'
 export function summaryOn(env) { return String((env && env.KARTE_SESSION_SUMMARY) || '') === 'on'; }
 /** 画面に切り替えを出してよいか（k_training の頭の sessionSummary） */
 export function summaryReady(env) { return summaryOn(env) && memberTrainingOn(env); }
-/** たとえの種類（設定はここ1か所：wrangler.toml の KARTE_SUMMARY_LIKE。animal／thing／both・ほかは animal） */
-export function likeKind(env) {
-  const v = String((env && env.KARTE_SUMMARY_LIKE) || '');
-  return v === 'thing' || v === 'both' ? v : 'animal';
-}
 /** お客様への文（お客様へ・次回までに）を出してよいか：MEMBER_KARTE_NOTES が on かつ MEMBER_SET_NOTE_SINCE が有効で以後（設計111 改訂1） */
 export function memberTextOk(env, nowMs) { return memberNotesOn(env) && setNoteMemberNow(env, nowMs); }
 
@@ -59,17 +59,32 @@ export function milestoneOf(total) {
   return n > 100 && n % 50 === 0 ? n : null;
 }
 
-/** 総挙上量以下で一番重いもの。無ければ null。{name, em, w, n} */
-export function pickLike(list, vol) {
-  let c = null;
-  for (const x of list) if (x[2] <= vol) c = x;
-  return c ? { name: c[0], em: c[1], w: c[2], n: vol / c[2] } : null;
+/** kg がいる段の番号（その重さ以下で一番重い段）。一番軽い段より軽い・0以下は -1 */
+export function tierIndex(kg, tiers = LIKE_TIERS) {
+  const v = Number(kg);
+  let k = -1;
+  if (!(v > 0)) return -1;
+  for (let i = 0; i < tiers.length; i++) if (tiers[i][2] <= v) k = i;
+  return k;
 }
-export function likeText(x, unit) {
-  const verb = unit === '頭' ? '持ち上げました！' : '動かしました！';
-  if (x.n < 1.15) return '今日は ' + x.name + ' を' + verb;
+/** kg のたとえ（いる段と何つ分）。段が無ければ null。{name, em, w, unit, n} */
+export function tierOf(kg, tiers = LIKE_TIERS) {
+  const k = tierIndex(kg, tiers);
+  if (k < 0) return null;
+  const t = tiers[k];
+  return { name: t[0], em: t[1], w: t[2], unit: t[3], n: Number(kg) / t[2] };
+}
+/** 次の段と、そこまであと何 kg。一番重い段を超えたら null。{name, em, w, rest} */
+export function nextTier(kg, tiers = LIKE_TIERS) {
+  const t = tiers[tierIndex(kg, tiers) + 1];
+  return t ? { name: t[0], em: t[1], w: t[2], rest: Math.max(0, Math.round(t[2] - Number(kg > 0 ? kg : 0))) } : null;
+}
+/** 今月の合計で段が上がったか（前回までの今月の合計では届かず、今日で届いた） */
+export function reachedTier(prevKg, nowKg, tiers = LIKE_TIERS) { return tierIndex(nowKg, tiers) > tierIndex(prevKg, tiers); }
+/** 「🐎 ウマ 約1.5頭分」（小数1桁・.0 は付けない） */
+export function likeEq(x) {
   const r = Math.round(x.n * 10) / 10;
-  return '今日は ' + x.name + ' 約' + (r % 1 === 0 ? r.toFixed(0) : String(r)) + unit + '分を' + verb;
+  return x.em + ' ' + x.name + ' 約' + (r % 1 === 0 ? r.toFixed(0) : String(r)) + x.unit + '分';
 }
 
 /** 1つの種目のセットの最高（重さ→回数）。重さ0・無理やりは入れない。無ければ null */
@@ -88,7 +103,8 @@ function better(a, b) { return a.w > b.w || (a.w === b.w && a.r > b.r); }
  * 中身を組む（純関数）。in = {
  *   date, exercises:[名前（ord 順）], sets:[{ex, w, r, forced}]（この回の本セット）,
  *   bestPrev: {種目: {w, r}}（他の生きた回の最高・重さ>0・forced 除く）, lastPrev: {種目: {w, r}}（直前の回の最高）,
- *   total（記録の通算・節目の判定だけに使う）, member:{message, todo[]}|null, next:{startAt, trainer}|null, like:'animal'|'thing'|'both' }
+ *   total（記録の通算・節目の判定だけに使う）, member:{message, todo[]}|null, next:{startAt, trainer}|null,
+ *   monthPrevKg（この回より前の今月の合計・同じ数え方）, lifePrevKg（この回より前の通い始めてからの合計・節目の日だけ読む。無ければ null） }
  */
 export function buildSummary(inp) {
   const byEx = new Map();
@@ -107,16 +123,18 @@ export function buildSummary(inp) {
   }
   let vol = 0;
   for (const s of inp.sets) { const w = Number(s.w), r = Number(s.r); if (!s.forced && w > 0 && r >= 1) vol += w * r; }
-  vol = Math.round(vol);
-  const likes = [];
-  if (vol > 0) {
-    if (inp.like !== 'thing') { const x = pickLike(LIKE_ANIMALS, vol); if (x) likes.push({ ...x, unit: '頭' }); }
-    if (inp.like === 'thing' || inp.like === 'both') { const x = pickLike(LIKE_THINGS, vol); if (x) likes.push({ ...x, unit: '台' }); }
-  }
+  const volRaw = vol;
+  vol = Math.round(vol);   // 表示は整数 kg（設計111 §2-3）。★今月・通い始めの合計は丸める前の値で足してから丸める（関門② 中：丸めのずれを重ねない）
+  //   設計111 改訂5：たとえは今月（JST の暦月）の合計で。今日の合計は今までどおり大きく。減った数字・先月との比較は持たない
+  const monthPrevRaw = Math.max(0, Number(inp.monthPrevKg) || 0);
+  const monthKg = Math.round(monthPrevRaw + volRaw);
+  const month = vol > 0 ? { kg: monthKg, tier: tierOf(monthKg), reached: reachedTier(Math.round(monthPrevRaw), monthKg), next: nextTier(monthKg) } : null;
+  const milestone = milestoneOf(inp.total);
+  const lifeKg = milestone && inp.lifePrevKg != null ? Math.round(Math.max(0, Number(inp.lifePrevKg) || 0) + volRaw) : null;
   return {
-    date: inp.date, prs, ups, vol, likes,
+    date: inp.date, prs, ups, vol, monthLike: month,
     nEx: order.length, nSets: inp.sets.length,
-    milestone: milestoneOf(inp.total),
+    milestone, life: lifeKg != null && lifeKg > 0 ? { kg: lifeKg, tier: tierOf(lifeKg) } : null,
     member: inp.member, next: inp.next,
   };
 }
@@ -153,11 +171,17 @@ export function buildFlex(s) {
   if (s.vol > 0) {
     vb.push(lab('今日、持ち上げた重さの合計'));
     vb.push(box('baseline', [T(fmtKg(s.vol), { flex: 0, size: '3xl', weight: 'bold', color: C.ink }), T('kg', { flex: 0, size: 'sm', color: C.sub, margin: 'sm' })]));
-    for (const x of s.likes) {
-      vb.push(box('horizontal', [
-        T(x.em, { flex: 0, size: '3xl' }),
-        box('vertical', [T(likeText(x, x.unit), { size: 'sm', weight: 'bold', color: C.ink }), T(x.name + 'は約' + fmtKg(x.w) + 'kg', { size: 'xxs', color: C.sub })], { flex: 1, margin: 'md', justifyContent: 'center' }),
-      ], { margin: 'md', paddingAll: '10px', backgroundColor: C.pale, cornerRadius: '12px' }));
+    const m = s.monthLike;
+    if (m) {
+      const mb = [];
+      //   段に上がった日は祝う形・それ以外は「今月の合計 M kg ＝ 絵 名前 約n○分」・一番軽い段の前は「次の…」だけ
+      if (m.tier && m.reached) {
+        mb.push(box('horizontal', [T(m.tier.em, { flex: 0, size: '3xl' }), box('vertical', [T(m.tier.name + 'に到達！', { size: 'md', weight: 'bold', color: C.ink }), T('今月の合計 ' + fmtKg(m.kg) + 'kg', { size: 'xs', color: C.sub })], { flex: 1, margin: 'md', justifyContent: 'center' })]));
+      } else if (m.tier) {
+        mb.push(T('今月の合計 ' + fmtKg(m.kg) + 'kg ＝ ' + likeEq(m.tier), { size: 'sm', weight: 'bold', color: C.ink }));
+      }
+      if (m.next) mb.push(T('次の ' + m.next.name + ' まで あと ' + fmtKg(m.next.rest) + 'kg', { size: 'xs', color: C.sub, margin: 'sm' }));
+      if (mb.length) vb.push(box('vertical', mb, { margin: 'md', paddingAll: '10px', backgroundColor: C.pale, cornerRadius: '12px' }));   // 関門② 軽：空の contents を作らない
     }
   }
   vb.push(box('horizontal', [
@@ -180,7 +204,9 @@ export function buildFlex(s) {
     body.push(sep());
     body.push(box('horizontal', [
       T('🎉', { flex: 0, size: 'xl' }),
-      T('通算 ' + s.milestone + ' 回目です！', { flex: 1, size: 'md', weight: 'bold', color: C.ink, margin: 'md', gravity: 'center' }),
+      box('vertical', [T('通算 ' + s.milestone + ' 回目です！', { size: 'md', weight: 'bold', color: C.ink })].concat(s.life
+        ? [T('通い始めてからの合計 ' + fmtKg(s.life.kg) + 'kg' + (s.life.tier ? ' ＝ ' + likeEq(s.life.tier) : ''), { size: 'xs', color: C.sub, margin: 'sm' })] : []),
+      { flex: 1, margin: 'md', justifyContent: 'center' }),
     ], { paddingAll: '14px' }));
   }
   if (s.member && s.member.message) {
@@ -249,6 +275,15 @@ export async function collectSummary(env, cid, sid, nowMs) {
   //   通算（記録の生きた回の日の数・その日まで）。節目の判定だけに使う（I-SS7）
   const cnt = await db.prepare(
     `SELECT COUNT(DISTINCT session_date) AS total FROM karte_tr_sessions WHERE customer_id = ? AND deleted_at IS NULL AND session_date <= ?`).bind(cid, date).first();
+  //   設計111 改訂5：この回より前の今月（JST の暦月・その日まで）の合計／節目の日だけ通い始めてからの合計。数え方は今日の合計と同じ（本セット・重さ>0・回数≥1・無理やり除く・削除した回を除く）
+  const volSql = `SELECT COALESCE(SUM(t.weight_kg * t.reps), 0) AS kg FROM karte_tr_sets t JOIN karte_tr_sessions s ON s.session_id = t.session_id
+      LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
+     WHERE s.customer_id = ? AND s.deleted_at IS NULL AND s.session_id <> ? AND (s.session_date < ? OR (s.session_date = ? AND (s.created_at < ? OR (s.created_at = ? AND s.session_id < ?))))
+       AND e.forced IS NULL AND t.weight_kg > 0 AND t.reps >= 1`;
+  const mp = await db.prepare(volSql + ` AND s.session_date >= ?`).bind(cid, sid, date, date, created, created, sid, date.slice(0, 8) + '01').first();
+  const total = Number((cnt && cnt.total) || 0);
+  let lifePrevKg = null;
+  if (milestoneOf(total)) { const lp0 = await db.prepare(volSql).bind(cid, sid, date, date, created, created, sid).first(); lifePrevKg = Number((lp0 && lp0.kg) || 0); }
   let member = null;
   if (memberTextOk(env, nowMs)) {
     const mn = await db.prepare(`SELECT message, todo_json FROM karte_member_notes WHERE session_id = ? AND customer_id = ? AND deleted_at IS NULL`).bind(sid, cid).first();
@@ -269,7 +304,7 @@ export async function collectSummary(env, cid, sid, nowMs) {
   } catch (_) { next = null; }
   return {
     date, sessionCreated: created,
-    input: { date, exercises: exs, sets, bestPrev, lastPrev, total: Number((cnt && cnt.total) || 0), member, next, like: likeKind(env) },
+    input: { date, exercises: exs, sets, bestPrev, lastPrev, total, member, next, monthPrevKg: Number((mp && mp.kg) || 0), lifePrevKg },
   };
 }
 

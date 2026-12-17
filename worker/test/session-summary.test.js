@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
-import { _sumDeps, buildSummary, buildFlex, milestoneOf, pickLike, LIKE_ANIMALS, likeText, SUMMARY_ALT, SUMMARY_URI, summaryStatus } from '../src/lib/session-summary.js';
+import { _sumDeps, buildSummary, buildFlex, milestoneOf, LIKE_TIERS, tierIndex, tierOf, nextTier, reachedTier, likeEq, SUMMARY_ALT, SUMMARY_URI, summaryStatus } from '../src/lib/session-summary.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const W = join(HERE, '..');
@@ -105,15 +105,46 @@ const add = (env, cid, date, items, extra = {}) => { env._db.exec('DELETE FROM k
 const ledger = (env) => env._db.prepare(`SELECT customer_id, session_date, state, reason, http FROM karte_summary_sends ORDER BY customer_id, session_date`).all().map((r) => Object.assign({}, r));
 const allText = (m) => JSON.stringify(m);
 
-// ================= S1 純関数：たとえ・カンマ =================
+// ================= S1 純関数：たとえの段（設計111 改訂5）・カンマ =================
+//   ★表の中身（名前・重さ）は見ない。段の選び方・あと何 kg・到達の判定を、表から取った値で確かめる（オーナーが表を直しても通る）
+const noMonthCount = (t) => !/今月\s*の?\s*\d+\s*回/.test(t) && !t.includes('今月の回数');
 {
-  ok('S1-1 たとえ：総挙上量以下で一番重い（3,450kg → カバ 1,500kg が最後の≦ではなくサイ 2,300）', pickLike(LIKE_ANIMALS, 3450).name === 'サイ');
-  ok('S1-2 たとえ：5,000kg ちょうど → アフリカゾウ・1.15 未満は「を持ち上げました！」', likeText({ ...pickLike(LIKE_ANIMALS, 5000), unit: '頭' }, '頭') === '今日は アフリカゾウ を持ち上げました！');
-  ok('S1-3 たとえ：12,000kg → ミンククジラ 約1.5頭分', likeText({ ...pickLike(LIKE_ANIMALS, 12000), unit: '頭' }, '頭') === '今日は ミンククジラ 約1.5頭分を持ち上げました！');
-  ok('S1-4 たとえ：一番軽いもの（30kg）より軽い → 無い', pickLike(LIKE_ANIMALS, 20) === null);
-  const s = buildSummary({ date: TODAY, exercises: ['A'], sets: [{ ex: 'A', w: 100, r: 10 }, { ex: 'A', w: 100, r: 30 }], bestPrev: {}, lastPrev: {}, total: 1, member: null, next: null, like: 'thing' });
-  const f = allText(buildFlex(s));
-  ok('S1-5 総挙上量は千の位にカンマ（4,000）・物のたとえ（ワゴン車 約1.6台分を動かしました）', f.includes('"4,000"') && f.includes('ワゴン車 約1.6台分を動かしました！'), f.slice(0, 300));
+  const TT = LIKE_TIERS, w = (k) => TT[k][2], L = TT.length;
+  ok('S1-0 表は軽い順・重さ>0・名前・絵・数え方がある（下の検査は表から値を取る＝8段以上を前提）', TT.length >= 8 && TT.every((r, k) => r.length === 4 && r[0] && r[1] && r[3] && r[2] > 0 && (k === 0 || r[2] > TT[k - 1][2])));
+  ok('S1-1 段の選び方：ちょうど段の重さ＝その段・1kg 足りない＝1つ下・一番軽い段より軽い／0 は -1',
+    tierIndex(w(1)) === 1 && tierIndex(w(1) - 1) === 0 && tierIndex(w(0) - 1) === -1 && tierIndex(0) === -1 && tierIndex(w(L - 1) * 3) === L - 1);
+  const mid = Math.round((w(2) + w(3)) / 2);
+  ok('S1-2 あと何 kg：次の段の重さ − 今の合計', nextTier(mid).name === TT[3][0] && nextTier(mid).rest === w(3) - mid && nextTier(w(0) - 100).name === TT[0][0] && nextTier(w(0) - 100).rest === 100);
+  ok('S1-3 ★一番重い段を超えたら次は無い', nextTier(w(L - 1)) === null && nextTier(w(L - 1) * 5) === null);
+  ok('S1-4 ★到達の判定：前回までの今月の合計では届かず今日で届いた日だけ（同じ段の中・下がる向きは偽）',
+    reachedTier(w(2) - 1, w(2)) === true && reachedTier(w(2), w(2) + 10) === false && reachedTier(0, w(0)) === true && reachedTier(w(0) - 2, w(0) - 1) === false && reachedTier(w(1) - 1, w(3)) === true && reachedTier(w(3), w(2)) === false);
+  const v5 = Math.round((w(4) + w(5)) / 2), x = tierOf(v5), r5 = Math.round(v5 / w(4) * 10) / 10;
+  ok('S1-5 何つ分は表の数え方で・小数1桁（.0 は付けない）', x.name === TT[4][0] && likeEq(x) === TT[4][1] + ' ' + TT[4][0] + ' 約' + String(r5) + TT[4][3] + '分' && likeEq(tierOf(w(4))) === TT[4][1] + ' ' + TT[4][0] + ' 約1' + TT[4][3] + '分', likeEq(x));
+  ok('S1-6 ★一番重い段を超えた合計は一番重い段の n つ分', tierOf(w(L - 1) * 3).name === TT[L - 1][0] && likeEq(tierOf(w(L - 1) * 3)).endsWith('約3' + TT[L - 1][3] + '分'));
+  const base = { date: TODAY, exercises: ['A'], bestPrev: {}, lastPrev: {}, total: 1, member: null, next: null };
+  const f = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 100, r: 10 }, { ex: 'A', w: 100, r: 30 }], monthPrevKg: 0 })));
+  ok('S1-7 今日の合計は千の位にカンマ（4,000）', f.includes('"4,000"'), f.slice(0, 300));
+  //   段の途中（到達でない）：「今月の合計 M kg ＝ …」＋「次の … まで あと X kg」
+  const prev = w(5) + 10, today = 10 * 10;   // 今日 100kg・段5の中のまま
+  const f2 = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 10, r: 10 }], monthPrevKg: prev })));
+  const M = prev + today;
+  ok('S1-8 ★段の途中：今月の合計 M kg ＝ 段のたとえ・次の段まであと X kg', f2.includes('今月の合計 ' + M.toLocaleString('en-US') + 'kg ＝ ' + likeEq(tierOf(M))) && f2.includes('次の ' + TT[6][0] + ' まで あと ' + (w(6) - M).toLocaleString('en-US') + 'kg') && !f2.includes('到達'), f2.slice(0, 600));
+  //   今日で段に上がった：「絵＋名前に到達！」
+  const f3 = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 10, r: 10 }], monthPrevKg: w(6) - 50 })));
+  ok('S1-9 ★今日で段に上がったら「○○に到達！」（＝の行は出さない）', f3.includes(TT[6][0] + 'に到達！') && f3.includes(TT[6][1]) && !f3.includes('＝') && f3.includes('次の ' + TT[7][0] + ' まで あと ' + (w(7) - (w(6) + 50)).toLocaleString('en-US') + 'kg'), f3.slice(0, 600));
+  //   一番軽い段の前：「次の … まで あと X kg」だけ
+  const f4 = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 10, r: 10 }], monthPrevKg: 0 })));
+  ok('S1-10 ★一番軽い段の前は「次の 一番軽い段 まで あと X kg」だけ', f4.includes('次の ' + TT[0][0] + ' まで あと ' + (w(0) - 100).toLocaleString('en-US') + 'kg') && !f4.includes('今月の合計') && !f4.includes('到達'), f4.slice(0, 600));
+  //   一番重い段を超えた：次の行なし
+  const f5 = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 10, r: 10 }], monthPrevKg: w(L - 1) + 1 })));
+  ok('S1-11 ★一番重い段を超えたら「次の」行を出さない', !f5.includes('次の ') && f5.includes(likeEq(tierOf(w(L - 1) + 101))), f5.slice(0, 600));
+  ok('S1-12 ★先月との比較・減った数字・今月の回数を出さない', [f2, f3, f4, f5].every((t) => !t.includes('先月') && !t.includes('減') && !t.includes('−') && noMonthCount(t)));
+  //   関門② 中：小数の重さは丸める前に足す（0.4kg×1 が今日 0kg・今月 1kg に化けない／今月 = round(前 + 今日)）
+  const f6 = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 2.5, r: 1 }, { ex: 'A', w: 2.5, r: 1 }, { ex: 'A', w: 0.3, r: 1 }], monthPrevKg: w(1) + 0.4 })));
+  ok('S1-14 ★小数の重さ：今月の合計は丸める前の和を丸める（前 +0.4・今日 5.3 → +5.7 → +6）', f6.includes('今月の合計 ' + (w(1) + 6).toLocaleString('en-US') + 'kg'), f6.slice(0, 600));
+  //   関門② 軽：段の表が空でも空の枠を作らない
+  ok('S1-15 段が無い（表が空）の形でも空の contents・空の text を作らない', (() => { const sv = LIKE_TIERS.splice(0); try { const z = allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 10, r: 10 }], monthPrevKg: 0 }))); return !/"contents":\[\]/.test(z) && !/"text":""/.test(z); } finally { LIKE_TIERS.push(...sv); } })());
+  ok('S1-13 今日の重さが0（数字の無い種目だけ等）は今月の段を出さない', !allText(buildFlex(buildSummary({ ...base, sets: [{ ex: 'A', w: 0, r: 10 }], monthPrevKg: 9999 }))).includes('今月'));
 }
 
 // ================= S2 入口から：送る中身の値 =================
@@ -141,16 +172,18 @@ const allText = (m) => JSON.stringify(m);
   ok('S2-3 Flex・代替テキストは中身を含まない固定の文', m.type === 'flex' && m.altText === SUMMARY_ALT);
   ok('S2-4 ★自己ベスト：ベンチ 60kg × 8回（これまで 57.5kg × 8回）', t.includes('自己ベスト更新：ベンチプレス 60kg × 8回') && t.includes('これまでの最高 57.5kg × 8回'), t);
   //   総挙上量：60*8 + 65*10 + 40*12 + 90*5 + 80*10 = 480+650+480+450+800 = 2,860（無理やり・回数0 は入らない）
-  ok('S2-5 ★総挙上量 2,860kg（無理やり・回数0 を足さない）・たとえ＝サイ（2,300kg）', t.includes('"2,860"') && t.includes('今日は サイ 約1.2頭分を持ち上げました！'), t.match(/"[\d,]+"/g) + '');
+  const mk = 57.5 * 8 + 70 * 10 + 45 * 10 + 100 * 5 + 55 * 8 + 60 * 10 + 40 * 10 + 100 * 5 + 80 * 12;   // 前の2回（同じ月なら今月に入る）
+  const inMonth = dayOff(-14).slice(0, 7) === TODAY.slice(0, 7), mExp = (inMonth ? (dayOff(-7).slice(0, 7) === TODAY.slice(0, 7) ? mk : 80 * 12 + 55 * 8 + 60 * 10 + 40 * 10 + 100 * 5) : (dayOff(-7).slice(0, 7) === TODAY.slice(0, 7) ? 55 * 8 + 60 * 10 + 40 * 10 + 100 * 5 + 80 * 12 : 0)) + 2860;
+  ok('S2-5 ★総挙上量 2,860kg（無理やり・回数0 を足さない）・今月の合計＝その日までの今月の回の和（同じ数え方）', t.includes('"2,860"') && t.includes(tierOf(mExp) && !reachedTier(mExp - 2860, mExp) ? '今月の合計 ' + mExp.toLocaleString('en-US') + 'kg ＝ ' + likeEq(tierOf(mExp)) : (tierOf(mExp) ? tierOf(mExp).name + 'に到達！' : '次の ')), String(mExp) + ' ' + t.slice(0, 900));
   ok('S2-6 種目6・セット6（回数0 は数えない・無理やりは本セット）', t.includes('{"type":"text","text":"6","wrap":true,"size":"lg"') && (t.match(/"text":"6"/g) || []).length === 2, t);
   ok('S2-7 ★伸び：スクワット 60→65kg ＋5kg・ラット 40kg×10→×12 ＋2回', t.includes('60kg × 10 → 65kg × 10') && t.includes('＋5kg') && t.includes('40kg × 10 → 40kg × 12') && t.includes('＋2回'), t);
   ok('S2-8 ★下がった数字は出さない（デッド 100→90・レッグ 12→10・ベンチは自己ベストの側）', !t.includes('デッドリフト') && !t.includes('レッグプレス'), t);
-  ok('S2-9 ★通算3回（節目でない）は回数の欄ごと出さない・今月の回数と点も出さない（I-SS7）', !t.includes('通算') && !t.includes('今月') && !t.includes('続けている') && !t.includes('●') && !t.includes('回目'), t);
+  ok('S2-9 ★通算3回（節目でない）は回数の欄ごと出さない・今月の回数と点も出さない（I-SS7）', !t.includes('通算') && noMonthCount(t) && !t.includes('続けている') && !t.includes('●') && !t.includes('回目'), t);
   ok('S2-10 トレーナーから・次回までに', t.includes('今日はフォームが安定していました。') && t.includes('次回までに：股関節ストレッチ 2分'), t);
   ok('S2-11 ★次回は booked だけ（取消は出さない）・担当の名前', t.includes('担当 一郎') && (t.match(/〜/g) || []).length === 1, t);
   ok('S2-12 カルテのトレーニングのタブへのボタン', t.includes(SUMMARY_URI) && SUMMARY_URI.endsWith('?tab=training') && t.includes('カルテで今日の記録を見る'));
   ok('S2-13 ★出さない：回数0・社内メモ・セットのメモ・体の注意', !t.includes('62.5') && !t.includes('社内秘') && !t.includes('セットの秘密メモ') && !t.includes('挙がらず'), t);
-  ok('S2-16 ★Flex に空の contents・margin "none" が無い（LINE に弾かれる形を作らない）', !/"contents":\[\]/.test(t) && !/"margin":"none"/.test(t));
+  ok('S2-16 ★Flex に空の contents・margin "none"・空の text が無い（LINE に弾かれる形を作らない）', !/"contents":\[\]/.test(t) && !/"margin":"none"/.test(t) && !/"text":""/.test(t));
   ok('S2-17 Flex の大きさは LINE の上限（30KB）より十分小さい', Buffer.byteLength(t) < 20000, String(Buffer.byteLength(t)));
   ok('S2-14 台帳：sent 200', JSON.stringify(ledger(env).filter((x) => x.session_date === TODAY)) === JSON.stringify([{ customer_id: 'C1', session_date: TODAY, state: 'sent', reason: null, http: 200 }]), JSON.stringify(ledger(env)));
   ok('S2-15 ★台帳に LINE ID・文面の列が無い', !Object.keys(env._db.prepare('SELECT * FROM karte_summary_sends LIMIT 1').get()).some((k) => /line|message|text|body/.test(k)));
@@ -274,10 +307,10 @@ const allText = (m) => JSON.stringify(m);
   const want = { 1: null, 9: null, 10: 10, 11: null, 24: null, 25: 25, 49: null, 50: 50, 75: null, 99: null, 100: 100, 125: null, 150: 150, 175: null, 200: 200, 1000: 1000 };
   ok('S7-1 節目の判定（10・25・50・100、以後50ごと）', Object.entries(want).every(([n, m]) => milestoneOf(Number(n)) === m) && milestoneOf(0) === null && milestoneOf(NaN) === null && milestoneOf(10.5) === null,
     JSON.stringify(Object.keys(want).map((n) => [n, milestoneOf(Number(n))])));
-  const base = { date: TODAY, exercises: ['A'], sets: [{ ex: 'A', w: 50, r: 5 }], bestPrev: {}, lastPrev: {}, member: null, next: null, like: 'animal' };
+  const base = { date: TODAY, exercises: ['A'], sets: [{ ex: 'A', w: 50, r: 5 }], bestPrev: {}, lastPrev: {}, member: null, next: null, monthPrevKg: 0, lifePrevKg: 0 };
   const t50 = allText(buildFlex(buildSummary({ ...base, total: 50 })));
   const t51 = allText(buildFlex(buildSummary({ ...base, total: 51 })));
-  ok('S7-2 ★節目（50）は「通算 50 回目です！」', t50.includes('通算 50 回目です！') && !t50.includes('今月'), t50.slice(0, 400));
+  ok('S7-2 ★節目（50）は「通算 50 回目です！」', t50.includes('通算 50 回目です！') && noMonthCount(t50), t50.slice(0, 400));
   ok('S7-3 ★節目でない（51）は欄ごと出さない', !t51.includes('通算') && !t51.includes('回目') && !t51.includes('🎉'), t51.slice(0, 400));
   ok('S7-4 要約に今月の回数・通算の数そのものを持たない（節目だけ）', !('month' in buildSummary({ ...base, total: 51 })) && !('total' in buildSummary({ ...base, total: 51 })));
   //   入口から：過去9日＋今日＝通算10 → 祝う／過去10日＋今日＝通算11 → 出さない
@@ -288,8 +321,54 @@ const allText = (m) => JSON.stringify(m);
     await add(env, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 40, reps: 5 }] }], { notifyMember: true });
     const t = allText(sent[0] && sent[0].body);
     ok('S7-' + (past + 1) + ' ★入口から：通算' + (past + 1) + '回目は' + (show ? '「通算 10 回目です！」を出す' : '欄を出さない'),
-      sent.length === 1 && (show ? t.includes('通算 10 回目です！') : !t.includes('通算')) && !t.includes('今月') && !t.includes('●'), t.slice(0, 400));
+      sent.length === 1 && (show ? t.includes('通算 10 回目です！') : !t.includes('通算')) && noMonthCount(t) && !t.includes('●'), t.slice(0, 400));
   }
+}
+
+// ================= S8 今月の合計のたとえ・通い始めてからの合計（設計111 改訂5・入口から） =================
+{
+  const w = (k) => LIKE_TIERS[k][2];
+  const mStart = TODAY.slice(0, 8) + '01';
+  const prevMonthDay = jstDay(Date.parse(mStart + 'T00:00:00+09:00') - 86400000);
+  //   先月の回・今月の回（同じ数え方の外：無理やり・削除した回）を置いてから今日を保存
+  const env = fresh(); sent = [];
+  await add(env, 'C1', prevMonthDay, [{ exercise: 'デッドリフト', sets: [{ weight: 200, reps: 50 }] }], { notifyMember: true });   // 先月 10,000kg＝入らない
+  const early = TODAY === mStart ? null : mStart;
+  if (early) {
+    await add(env, 'C1', early, [{ exercise: 'スクワット', sets: [{ weight: 100, reps: 3 }, { weight: 120, reps: 5, forced: true }] }], { notifyMember: true });   // 今月 300kg（無理やり 600 は入らない）
+    await add(env, 'C1', early, [{ exercise: 'スクワット', sets: [{ weight: 100, reps: 40 }] }], { notifyMember: true });   // 今月 4,000kg → 消す
+    const s2 = env._db.prepare(`SELECT session_id FROM karte_tr_sessions WHERE customer_id = 'C1' AND session_date = ? ORDER BY created_at DESC, session_id DESC LIMIT 1`).get(early);
+    env._db.prepare(`UPDATE karte_tr_sessions SET deleted_at = 1 WHERE session_id = ?`).run(s2.session_id);
+  }
+  sent = [];
+  await add(env, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 4 }] }], { notifyMember: true });   // 今日 200kg
+  const t = allText(sent[0] && sent[0].body);
+  const M = (early ? 300 : 0) + 200;
+  ok('S8-1 ★今月の合計＝今月のその日までの生きた回（先月・削除した回・無理やりを除く・今日を足す）', sent.length === 1 && t.includes('次の ' + nextTier(M).name + ' まで あと ' + nextTier(M).rest.toLocaleString('en-US') + 'kg') && !t.includes('今月の合計 10,') && !t.includes('4,500'), M + ' ' + t.slice(0, 700));
+  //   今日で段に上がる：前回までの今月 w(0)-100・今日 200kg
+  const env2 = fresh(); sent = [];
+  if (early) {
+    await add(env2, 'C1', early, [{ exercise: 'スクワット', sets: [{ weight: (w(0) - 100) / 10, reps: 10 }] }], { notifyMember: true });
+    sent = [];
+    await add(env2, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 4 }] }], { notifyMember: true });
+    const t2 = allText(sent[0] && sent[0].body);
+    ok('S8-2 ★今日の回で段に上がったら「○○に到達！」', t2.includes(LIKE_TIERS[0][0] + 'に到達！') && t2.includes('今月の合計 ' + (w(0) + 100).toLocaleString('en-US') + 'kg'), t2.slice(0, 700));
+    //   同じ月の次の日（段の中のまま）は到達でない＝「＝」の行
+  } else ok('S8-2（月初の日は前の今月の回を置けない＝省く）', true);
+  //   節目の日：通い始めてからの合計（先月を含む・削除した回を除く）
+  const env3 = fresh(); sent = [];
+  for (let i = 9; i >= 1; i--) await add(env3, 'C1', dayOff(-i - 40), [{ exercise: 'デッドリフト', sets: [{ weight: 100, reps: 10 }] }], { notifyMember: true });   // 9回×1,000kg
+  sent = [];
+  await add(env3, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 4 }] }], { notifyMember: true });
+  const t3 = allText(sent[0] && sent[0].body);
+  const Y = 9000 + 200;
+  ok('S8-3 ★節目の日だけ「通い始めてからの合計 Y kg ＝ たとえ」', t3.includes('通算 10 回目です！') && t3.includes('通い始めてからの合計 ' + Y.toLocaleString('en-US') + 'kg ＝ ' + likeEq(tierOf(Y))), t3.slice(0, 900));
+  const env4 = fresh(); sent = [];
+  for (let i = 10; i >= 1; i--) await add(env4, 'C1', dayOff(-i - 40), [{ exercise: 'デッドリフト', sets: [{ weight: 100, reps: 10 }] }], { notifyMember: true });
+  sent = [];
+  await add(env4, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 4 }] }], { notifyMember: true });
+  ok('S8-4 ★節目でない日は通い始めてからの合計を出さない', !allText(sent[0] && sent[0].body).includes('通い始めてから'));
+  ok('S8-5 KARTE_SUMMARY_LIKE の切り替えは無い（表は1本）', !/env\s*&&\s*env\.KARTE_SUMMARY_LIKE|env\.KARTE_SUMMARY_LIKE/.test(readFileSync(join(W, 'src/lib/session-summary.js'), 'utf8')) && !/^KARTE_SUMMARY_LIKE\s*=/m.test(readFileSync(join(W, 'wrangler.toml'), 'utf8')));
 }
 
 console.log(`${fail ? '❌' : '✅'} 今日のまとめの LINE（設計111） 検証: ${pass} passed / ${fail} failed`);
