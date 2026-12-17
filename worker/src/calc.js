@@ -65,7 +65,9 @@ export async function loadCalcInput(env, customerId, opts) {
 
   //   設計105 S3：確定（/resv/confirm）は、これから書く予約の行（opts.addBookings）を足した入力で計算する。
   //     ★足す行も同じ並び（start_at → reservation_id）に入れる＝後で bookings から読み直したときと同じ入力になる
-  let bks = fromD1 ? (resvRows.results || []).slice() : null;
+  //   opts.patchBookings＝{ reservation_id: { 列: 値 } }（void・取消が batch で変える状態を先に当てた入力で計算する）
+  let bks = fromD1 ? (resvRows.results || []).map((b) => (opts && opts.patchBookings && opts.patchBookings[b.reservation_id])
+    ? Object.assign({}, b, opts.patchBookings[b.reservation_id]) : b) : null;
   if (fromD1 && opts && Array.isArray(opts.addBookings) && opts.addBookings.length) {
     bks = bks.concat(opts.addBookings).sort((x, y) => (Number(x.start_at) - Number(y.start_at))
       || (String(x.reservation_id) < String(y.reservation_id) ? -1 : String(x.reservation_id) > String(y.reservation_id) ? 1 : 0));

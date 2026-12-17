@@ -220,19 +220,12 @@ async function buildPlan(env, n, hash, now, uuid) {
   if (!(srcVer > 0) || Number(ver.builtVersion || 0) !== srcVer) return { response: refuse('NOT_FRESH') };
 
   const rows = n.items.map((it) => newBookingRow(n, it, n.opId, now, uuid()));
-  const input = await loadCalcInput(env, n.cid, { source: 'd1', addBookings: rows, withBookings: true });
-  if (!input.ok) return { response: refuse('NOT_READY', { why: 'input' }) };
-  const range = rebuildRange(input.opening, input.bookings, now);
-  if (!range) return { response: refuse('NOT_READY', { why: 'range' }) };
-  let cb;
-  try { cb = computeCustomerBuild(n.cid, input, { from: range.from, to: range.to, now, carryRate: 1 / 3, withAlloc: true }); }
-  catch (_) { return { response: refuse('NOT_READY', { why: 'calc' }) }; }
-  if (cb.built.issues.length || cb.allocIssues.length || !cb.al || cb.al.computed !== true) return { response: refuse('NOT_READY', { why: 'calc' }) };
+  const rb = await readBuild(env, n.cid, now, { addBookings: rows });
+  if (rb.response) return rb;
+  const { cb, range, ex } = rb;
   const chk = checkNewAllocs(rows, cb.al);
   if (chk.noRemain.length) return { response: refuse('NO_REMAIN', { items: chk.noRemain }) };
   if (chk.diff.length) return { response: refuse('REMAIN_DIFF', { items: chk.diff }) };
-  const ex = allocExpect(cb, range);
-  if (!ex) return { response: refuse('NOT_READY', { why: 'calc' }) };
 
   // ---- 振替権（振替の予約は D1 の権利を同じ batch で used に・_lbUseTransferCredit と同じ「最短失効」）----
   const stmts = [];
@@ -254,17 +247,8 @@ async function buildPlan(env, n, hash, now, uuid) {
     stmts.push(['UPDATE booking_transfer_credits SET used_at = ?2, used_by_rid = ?3 WHERE credit_id = ?1 AND used_at IS NULL AND expires_at >= ?2', [creditId, now, rid]]);
     stmts.push([guard('state', 'NOT EXISTS (SELECT 1 FROM booking_transfer_credits WHERE credit_id = ?1 AND used_by_rid = ?2 AND used_at = ?3)'), [creditId, rid, now]]);
   }
-  for (const g of clearGenerationStatements(n.cid)) stmts.push([g.sql, g.args || []]);
-  for (const g of quotaUpsertStatements(cb.built, now, srcVer)) stmts.push([g.sql, g.args || []]);
-  for (const g of cb.allocStmts) stmts.push([g.sql, g.args || []]);
-  const mk = markBuiltStatement(n.cid, srcVer, now, {
-    quotaRows: cb.built.monthly.length, packRows: cb.built.packs.length, fromMonth: range.from, toMonth: range.to,
-    overageJson: overageJson(cb.al, jstMonthKey(now), range.from, range.to),
-  });
-  stmts.push([mk.sql, mk.args]);
   const changed = rows.map((b) => b.reservation_id);
-  stmts.push(...confirmAllocGuards({ cid: n.cid, delFrom: ex.delFrom, delTo: ex.delTo, expectAllocDigest: ex.digest, changed }));
-  stmts.push(...confirmQuotaGuards({ cid: n.cid, gen: srcVer, months: ex.months, packs: ex.packs, quotaRows: ex.quotaRows, packRows: ex.packRows }));
+  stmts.push(...quotaStatements(n.cid, cb, range, ex, srcVer, now, changed));
   stmts.push(...confirmOverlapGuards(changed));
 
   // ---- outbox（同期の経路が持っている＝running・token は op_id:sync）----
@@ -299,4 +283,108 @@ async function buildPlan(env, n, hash, now, uuid) {
   stmts.push(confirmOpsInsert({ op: n.opId, kind: n.op, actor: n.actor, cid: n.cid, primaryRid: rows[0].reservation_id,
     hash, result: JSON.stringify(result), now }));
   return { stmts, okBody: Object.assign({ success: true, code: 'OK', phase: 'confirmed' }, reply) };
+}
+
+/**
+ * 引当と枠を作り直す材料を読んで計算する（確定と void で同じ・★範囲・計算・期待の値を1か所で作る）。
+ *   opts.addBookings（これから書く行）・opts.patchBookings（batch で変える状態）を当てた入力で計算する
+ *   返す：{ response }（書かずに返す）か { cb, range, ex }
+ */
+async function readBuild(env, cid, now, opts) {
+  const input = await loadCalcInput(env, cid, Object.assign({ source: 'd1', withBookings: true }, opts || {}));
+  if (!input.ok) return { response: refuse('NOT_READY', { why: 'input' }) };
+  const range = rebuildRange(input.opening, input.bookings, now);
+  if (!range) return { response: refuse('NOT_READY', { why: 'range' }) };
+  let cb;
+  try { cb = computeCustomerBuild(cid, input, { from: range.from, to: range.to, now, carryRate: 1 / 3, withAlloc: true }); }
+  catch (_) { return { response: refuse('NOT_READY', { why: 'calc' }) }; }
+  if (cb.built.issues.length || cb.allocIssues.length || !cb.al || cb.al.computed !== true) return { response: refuse('NOT_READY', { why: 'calc' }) };
+  const ex = allocExpect(cb, range);
+  if (!ex) return { response: refuse('NOT_READY', { why: 'calc' }) };
+  return { cb, range, ex };
+}
+/** 引当と枠の文と、その見張り（設計69 §3-4 (4)〜(6)）。世代は読んだ source_version（進めない） */
+function quotaStatements(cid, cb, range, ex, srcVer, now, changed) {
+  const out = [];
+  for (const g of clearGenerationStatements(cid)) out.push([g.sql, g.args || []]);
+  for (const g of quotaUpsertStatements(cb.built, now, srcVer)) out.push([g.sql, g.args || []]);
+  for (const g of cb.allocStmts) out.push([g.sql, g.args || []]);
+  const mk = markBuiltStatement(cid, srcVer, now, {
+    quotaRows: cb.built.monthly.length, packRows: cb.built.packs.length, fromMonth: range.from, toMonth: range.to,
+    overageJson: overageJson(cb.al, jstMonthKey(now), range.from, range.to),
+  });
+  out.push([mk.sql, mk.args]);
+  out.push(...confirmAllocGuards({ cid, delFrom: ex.delFrom, delTo: ex.delTo, expectAllocDigest: ex.digest, changed }));
+  out.push(...confirmQuotaGuards({ cid, gen: srcVer, months: ex.months, packs: ex.packs, quotaRows: ex.quotaRows, packRows: ex.packRows }));
+  return out;
+}
+
+// ============================================================
+// /resv/void（§4-1）：確定と同じ契約の batch で、confirmed の op を取り消す（GAS のカレンダーの判定が NG・拾い役）
+//   ★FRESH は見ない（voidHead）。TRUTH・REV・STATE（op が confirmed・その op の全部の行が write_token=op のまま booked）・ALLOC・QUOTA
+//   ★全部か無か：控えの行の数と、今も op の書いたままの行の数が違えば batch ごと戻す（STATE_CONFLICT）
+//   ★void の後に同じ op の確定が再送されても VOIDED（booking_ops の行がそのまま答える）。void の再送も VOIDED（冪等）
+// ============================================================
+export async function voidRoute(env, body, now) {
+  const opId = String(body.opId || '');
+  if (!OP_ID_RE.test(opId)) return bad('BAD_OP_ID');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await readOp(env, opId);
+    if (!row) return refuse('NO_OP');
+    const ph = phaseOf(row.result_json);
+    if (ph === 'voided') return json({ success: true, code: 'VOIDED', replay: true });
+    if (ph !== 'confirmed') return refuse('STATE_CONFLICT', { phase: ph });
+    let res;
+    try { res = JSON.parse(row.result_json); } catch (_) { return refuse('INTERNAL_MISMATCH', { why: 'result' }); }
+    if (res.op !== 'reserve' && res.op !== 'reserve_many') return refuse('NOT_VOIDABLE');
+    const created = (res.prev && Array.isArray(res.prev.created)) ? res.prev.created.map(String) : [];
+    const credit = res.prev && res.prev.credit ? String(res.prev.credit) : null;
+    const cid = row.customer_id == null ? null : String(row.customer_id);
+    if (!created.length || !cid) return refuse('INTERNAL_MISMATCH', { why: 'result' });
+
+    const meta = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+    if (!meta || meta.truth !== 'd1') return refuse('NOT_READY', { why: 'truth' });
+    const revRow = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(cid).first();
+    const rev = revRow ? Number(revRow.rev) : 0;
+    const ver = await readSyncVersion(env, cid);
+    const srcVer = Number(ver.sourceVersion || 0);
+    if (!(srcVer > 0)) return refuse('NOT_READY', { why: 'version' });
+    const patch = {};
+    for (const rid of created) patch[rid] = { status: 'cancelled' };
+    const rb = await readBuild(env, cid, now, { patchBookings: patch });
+    if (rb.response) return rb.response;
+
+    const inList = created.map((_, i) => '?' + (i + 3)).join(',');
+    const stmts = [
+      [guard('truth', `(SELECT truth FROM booking_meta WHERE id = 1) IS NOT 'd1'`), []],
+      ['INSERT INTO booking_member_rev (customer_id, rev, updated_at) VALUES (?1, 0, ?2) ON CONFLICT(customer_id) DO NOTHING', [cid, now]],
+      [guard('rev', `(SELECT rev FROM booking_member_rev WHERE customer_id = ?1) IS NOT ?2`), [cid, rev]],
+      ['UPDATE booking_member_rev SET rev = rev + 1, updated_at = ?2 WHERE customer_id = ?1 AND rev = ?3', [cid, now, rev]],
+      [guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed')`), [opId]],
+      //   全部か無か：控えの全部の行が今も op の書いたまま（booked・write_token=op）
+      [guard('state', `(SELECT COUNT(*) FROM bookings WHERE reservation_id IN (${inList}) AND write_token = ?1 AND status = 'booked' AND customer_id = ?2) IS NOT ${created.length}`),
+        [opId, cid, ...created]],
+      [`UPDATE bookings SET status = 'cancelled', updated_at = ?2 WHERE reservation_id IN (${created.map((_, i) => '?' + (i + 3)).join(',')}) AND write_token = ?1 AND status = 'booked'`,
+        [opId, now, ...created]],
+    ];
+    if (credit) {
+      stmts.push(['UPDATE booking_transfer_credits SET used_at = NULL, used_by_rid = NULL WHERE credit_id = ?1 AND used_by_rid IN (' + created.map((_, i) => '?' + (i + 2)).join(',') + ')', [credit, ...created]]);
+      stmts.push([guard('state', 'EXISTS (SELECT 1 FROM booking_transfer_credits WHERE credit_id = ?1 AND (used_at IS NOT NULL OR used_by_rid IS NOT NULL))'), [credit]]);
+    }
+    stmts.push(...quotaStatements(cid, rb.cb, rb.range, rb.ex, srcVer, now, created));
+    stmts.push(["UPDATE booking_outbox SET status = 'done', last_code = 'voided', done_at = ?2, lease_until = NULL WHERE op_id = ?1 AND status IN ('pending','running')", [opId, now]]);
+    stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.phase', 'voided', '$.voided', json_object('at', ?2))
+      WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed'`, [opId, now]]);
+    try {
+      await env.DB.batch(stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));
+    } catch (e) {
+      const g = guardNameOf(e);
+      if (g === 'REV' && attempt === 0) continue;
+      if (g) return refuse(GUARD_TO_CODE[g] || 'GUARD', { guard: g });
+      console.error('resv-void', 'WRITE_FAILED', constraintNameOf(e));
+      return refuse('INTERNAL_MISMATCH', { why: 'write' });
+    }
+    return json({ success: true, code: 'VOIDED' });
+  }
+  return refuse('REV_CONFLICT');
 }
