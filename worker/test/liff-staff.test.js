@@ -189,7 +189,7 @@ const btnT = (root, t) => [...root.querySelectorAll('button')].find((x) => x.tex
   w.__t.show('s-week');
   btnT(w.document.getElementById('staffBanner'), 'やめる').click();
   ok('5-5 ★「やめる ×」＝本番の goHome：代行の状態を全部解いて顧客一覧を読み直す（会員ホームへ行かない）', st.proxyMode === false && st.proxyCustomerId === '' && st.proxyCustomerName === '' && st._fromTrainerAdmin === false && st.batchMode === false && st.excludeStartISO === '' && w.sent.some((x) => x.action === 'line_getTrainerReservations') && !w.wentMemberHome, JSON.stringify(st));
-  ok('5-5b 代行中の「← ホームに戻る」も顧客一覧へ（会員ホームに落ちない）', /on\('toHome', function\(\)\{ if \(state\._fromTrainerAdmin \|\| state\.proxyMode\) \{ goHome\(\); return; \} show\('s-home'\); \}\);/.test(HTML));
+  ok('5-5b 代行中の「←」は一つ前＝そのお客様の詳細へ（分からなければ顧客一覧・会員ホームに落ちない・2026-12-18）', /on\('toHome', function\(\)\{ if \(state\._fromTrainerAdmin \|\| state\.proxyMode\) \{ _staffBackToDetail\(\); return; \} show\('s-home'\); \}\);/.test(HTML) && /function _staffBackToDetail\(\)\{\n    var bd = state\._backDetail;\n    if \(!bd \|\| !bd\.id\) \{ goHome\(\); return; \}/.test(HTML));
   w.document.body.classList.add('staff');
   st.changeMode = true; st._fromTrainerAdmin = true;
   st._changeCustName = '佐藤 健';   // 変更を始める処理（取り出した範囲の外）が控える名前

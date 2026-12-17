@@ -332,7 +332,8 @@ const sumRows = (o = {}) => ['normal', 'monitor', 'rental', 'ticket', 'transfer'
   const live = (re) => toml.split('\n').filter((l) => re.test(l));
   //   ★2026-12-09 NUMBERS だけ on（オーナーだけに公開）。トレーナーに広げる NUMBERS_TRAINER は関門③の後の単独の PR まで書かない
   ok('wrangler.toml：NUMBERS は書くなら "on" の1行だけ（オーナーだけ）', live(/^\s*NUMBERS\s*=/).every((l) => /^\s*NUMBERS\s*=\s*"on"\s*$/.test(l)) && live(/^\s*NUMBERS\s*=/).length <= 1);
-  ok('wrangler.toml：NUMBERS_TRAINER・NUMBERS_COUNT_SRC・NUMBERS_CLOSED_SRC は書かない（トレーナーには出ない・件数は billing・確定は billing）', live(/^\s*NUMBERS_(TRAINER|COUNT_SRC|CLOSED_SRC)\s*=/).length === 0);
+  ok('wrangler.toml：NUMBERS_COUNT_SRC・NUMBERS_CLOSED_SRC は書かない（件数は billing・確定は billing）', live(/^\s*NUMBERS_(COUNT_SRC|CLOSED_SRC)\s*=/).length === 0);
+  ok('wrangler.toml：NUMBERS_TRAINER は書くなら "on" の1行だけ（2026-12-18 トレーナー全員へ公開）', live(/^\s*NUMBERS_TRAINER\s*=/).length <= 1 && live(/^\s*NUMBERS_TRAINER\s*=/).every((l) => /^\s*NUMBERS_TRAINER\s*=\s*"on"\s*$/.test(l)));
 }
 console.log(`numbers: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
