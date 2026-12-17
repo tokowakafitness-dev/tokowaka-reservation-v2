@@ -139,6 +139,11 @@ for (const n of WIRED) {
   });
   ok('T1-8 ★画面の入口の15の case が opId を渡す', miss.length === 0, '渡していない: ' + miss.join(', '));
 }
+// T1-10 旧い公開の入口（doPost・liffApi）も body.opId を _lbScreenOpId に通してから書く関数へ渡す
+{
+  const fnOf = (n) => { const i = SRC.indexOf('function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', i)); };
+  ok('T1-10 ★doPost・liffApi は body を読んだ直後に opId を正規化', ['doPost', 'liffApi'].every((n) => /JSON\.parse\([^\n]*\);\n\s*body\.opId = _lbScreenOpId\(body\.opId\);/.test(fnOf(n))));
+}
 // T1-9 画面の op_id は UUID v4 だけ（短い・決まった値で他人の op を先取りして OP_REUSED にする妨害を防ぐ）
 {
   const m = SRC.match(/function _lbScreenOpId\(v\) \{[\s\S]*?\n\}/);

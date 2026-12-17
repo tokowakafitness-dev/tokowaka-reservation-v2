@@ -165,6 +165,7 @@ function doPost(e) {
     if (p.type === 'webhook') { return handleLineWebhook(e); }
 
     var body = JSON.parse(e.postData.contents);
+    body.opId = _lbScreenOpId(body.opId);   // 設計105 §4-5：旧経路でも画面の op_id は UUID v4 だけ（関門② 01a28388）
     var action = body.action || '';
 
     // 管理系（ADMIN_TOKEN必須）— ID Tokenではなく管理トークンで守る（不変条件③）
@@ -224,6 +225,7 @@ function liffApi(payloadJson) {
   _LB_LOCK_TALLY = null;   // 設計47
   try {
     var body = JSON.parse(payloadJson || '{}');
+    body.opId = _lbScreenOpId(body.opId);   // 設計105 §4-5：旧経路でも画面の op_id は UUID v4 だけ（関門② 01a28388）
     var action = body.action || '';
     var auth = verifyLineIdToken(body.idToken);
     if (!auth.ok) return JSON.stringify({ success: false, code: 'UNAUTHORIZED' });
