@@ -20,7 +20,8 @@ import { buildAllocationsForCustomer, allocationInsertStatements } from '../lib/
 import { readSyncVersion, markBuiltStatement, overageJson } from '../lib/sync-version.js';
 import { FRESH_SQL, NOT_FRESH_SQL, freshSqlFor } from '../lib/fresh.js';   // ★新しさの定義は1か所（設計20）
 import { _lbPackPrefix } from '../allocate.js';
-import { closedSqlFor } from '../lib/write-covers.js';   // 設計45・I79（見張り）
+import { closedSqlFor } from '../lib/write-covers.js';
+import { guard } from '../lib/booking-guard.js';   // 設計45・I79（見張り）
 
 /** 'YYYY-MM' を1つ進める */
 function nextMonthKey(monthKey) {
@@ -193,7 +194,9 @@ export async function buildQuota(request, env) {
       //     残り、件数の検査が永久に通らない。
       //     行は消さない・used に触れない・外部キーにも影響しない。
       //     同じ batch なので、途中で失敗すれば印を外したことも無かったことになる。
-      const stmts = clearGenerationStatements(cid)
+      //   ★設計105 §2-2：読んだときの truth（ledger）のまま書く。切り替えが間に入れば batch ごと戻る（関門② 再レビュー 指摘1）
+      const stmts = [{ sql: guard('truth', `IFNULL((SELECT truth FROM booking_meta WHERE id = 1), 'ledger') IS NOT 'ledger'`), args: [] }]
+        .concat(clearGenerationStatements(cid))
         .concat(quotaUpsertStatements(built, now, ver0.sourceVersion))
         .concat(allocStmts);
       // ★作り直したことを世代に書く（2026-10-09・段階3-b 手順1）。

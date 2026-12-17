@@ -59,6 +59,14 @@ async function rebuild(env, b) {
   ok('RB-7 ★truth=d1 の /quota/build（dry）は bookings から計算する（calc_reservation_rows は空）', d.ok && d.allocRows === 1, JSON.stringify(d));
   const w = await qb(0);
   ok('RB-8 ★truth=d1 の /quota/build（書く）は TRUTH_IS_D1・何も書かない', w._status === 409 && w.code === 'TRUTH_IS_D1', JSON.stringify(w));
+  // ledger と読んだ後・書く前に d1 へ切り替わった → 書かない（見張り TRUTH）
+  env._db.exec("UPDATE booking_meta SET truth = 'ledger'");
+  const orig = env.DB.batch.bind(env.DB);
+  env.DB.batch = async (st) => { env.DB.batch = orig; env._db.exec("UPDATE booking_meta SET truth = 'd1'"); return orig(st); };
+  const ver1 = q(env, "SELECT built_at FROM customer_sync_version WHERE customer_id = 'M001'")[0];
+  const w2 = await qb(0);
+  ok('RB-10 ★/quota/build：ledger と読んだ後に d1 へ切り替われば書かない', w2.ok === false && /BOOKING_GUARD_TRUTH/.test(String(w2.failedAt && w2.failedAt.detail))
+     && JSON.stringify(q(env, "SELECT built_at FROM customer_sync_version WHERE customer_id = 'M001'")[0]) === JSON.stringify(ver1), JSON.stringify(w2).slice(0, 300));
   // booking_meta の行が無い環境の作り直しは今と同じ（ledger）
   env._db.exec('DELETE FROM booking_meta');
   const r0 = await rebuild(env, body(env, 'M001'));

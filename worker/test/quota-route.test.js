@@ -139,8 +139,9 @@ ok('⑨★枠と引当を同じ書き込みで入れる',
   /\.concat\(quotaUpsertStatements\(built, now, ver0\.sourceVersion\)\)\n\s*\.concat\(allocStmts\)/.test(ROUTE),
   '枠が先・引当が後。引当のINSERTは枠の行を親として見る');
 //   ★世代の印を外すのは**いちばん先**（設計13）
+//     （設計105：その前に置いてよいのは truth の見張りの1文だけ＝何も書かない文）
 ok('⑨★世代の印を外す文が先頭に来る',
-  /const stmts = clearGenerationStatements\(cid\)\n\s*\.concat\(quotaUpsertStatements/.test(ROUTE),
+  /const stmts = \[\{ sql: guard\('truth', [^\n]*\), args: \[\] \}\]\n\s*\.concat\(clearGenerationStatements\(cid\)\)\n\s*\.concat\(quotaUpsertStatements/.test(ROUTE),
   '同じ世代で作り直すと行が溜まり、件数の検査が永久に通らない');
 ok('⑨★書くなら引当も作る（枠だけの書き込みを弾く）',
   /if \(!dry && !withAlloc\) \{/.test(ROUTE) && /ALLOC_REQUIRED/.test(ROUTE),
