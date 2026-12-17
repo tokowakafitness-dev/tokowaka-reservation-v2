@@ -574,7 +574,7 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 | 33 | §3-4 link | op は 'LK'+予定 ID の指紋。B1 と 1F の両方で予定を探す（取り込みは 1F も走査する） | 関門② 中2 |
 | 34 | §4-8 move_customer | 実行のときだけロックの後にモードを読む（下見は読まない）。Worker は体の記録の付け替え・支払いの保留の後・台帳を書く前。断られたら体の記録の付け替えを取り消して中止。d1 は振替権のシートの顧客IDも付け替える（ledger は今どおり触らない） | D1 は振替権も移す＝シートを合わせないと照合が食い違う |
 
-★未決（オーナー・COO に確かめる）：**オンラインの予約**（1F・種別「オンライン」）は Worker が断る（resv-confirm.js normalize の bookTypeOk・S2 の取り込みも unknown_occupancy・設計69 Q5「別に設計する」）。d1 の間、日次の取り込みでは line_unlinked に 'D1:BAD_BOOK_TYPE' で落ち、残数を数えない（関門② 中1）。今オンラインの予約が入るかで、切り替えの前に設計が要るかが決まる。
+★決着（2026-12-17・決定0296 追記）：オンラインの予約は「入っていない・今後も入れない」＝今のまま。以下は当時の記録：**オンラインの予約**（1F・種別「オンライン」）は Worker が断る（resv-confirm.js normalize の bookTypeOk・S2 の取り込みも unknown_occupancy・設計69 Q5「別に設計する」）。d1 の間、日次の取り込みでは line_unlinked に 'D1:BAD_BOOK_TYPE' で落ち、残数を数えない（関門② 中1）。今オンラインの予約が入るかで、切り替えの前に設計が要るかが決まる。
 
 ### 関門②（担当替え・仮押さえ・体験・LP・Codex・read-only・スレッド 01a282f9→01a282ff・2026-12-17）判定：直してから（重1・中2）→ 直した → 再レビュー（中1）→ 直した
 コミット 948dbd6・e829f38・24d9e3a・687bec9 → a85730e・cb30491。#29・#30。中3（担当替えの B1 の説明欄）は cal_b1 を拾い役へ渡す形で認めた。
@@ -684,6 +684,95 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 
 ### 改訂3 の関門②（Codex・read-only・スレッド 01a28337・2026-12-17）判定：指摘無し
 コミット e75ff01。gas-resv-s3-many.test.js 28本。壊して確かめた：仮の予約を外す→M2-2・M2-3 落ち／1日1件を外す→M5-2・M5-3 落ち。
+
+## 改訂4（2026-12-17）拾い役の GAS 側（§4-4・M-5 の詰め）
+> 基準：枝 claude/plan46-s3-design 84d1ed5。Worker の窓口（/resv/outbox・/resv/op-detail・/resv/ack・/resv/void）は実装済み・変えない。この改訂は GAS の拾い役だけ。
+
+### P-1. 事実（実物で確かめた）
+| # | 事実 | 根拠 |
+|---|---|---|
+| PF1 | /resv/outbox は最大20件を借り、op ごとに phase・kind・decideAttempts・reassigned、予約ごとに D1 の今の行（rows）・振替権（credits）・キャンセルの記録（cancelNotes）を添える。needs_owner・voided の job は借りない。committed で attempts が3に届いた job は dead にする | worker/src/routes/resv-outbox.js outboxRoute |
+| PF2 | 1つの op の job が20件を超える（reserve_many 20件×3）＝1回で op の全部の job は借りられない。op の全部の行は /resv/op-detail（rows・writtenByOp）で読める | resv-outbox.js opDetailRoute |
+| PF3 | ack は全部か無か。commit・needsOwner は phase='confirmed' のときだけ。done は借りた token と一致する job だけ | resv-confirm.js ackRoute |
+| PF4 | void を受ける op は reserve・reserve_many・change・reassign・customer NULL の新1行（admin_hold・block・trial_hold・trial）だけ | resv-ops.js voidPlanOf |
+| PF5 | 同期の経路は「予定を作る → 2回目の読み → commit の形 → 台帳 → ack commit」。commit の前に GAS が止まると op は confirmed のまま。commit の後に当てきれなかった job は release（すぐ pending）か、リース切れ（10分）で戻る | _lbS3ReserveApply・_lbS3Hold・_lbS3Reassign |
+| PF6 | 体験の招待（trial_hold）の券・LP の体験（trial）の記録と 1F の予定は commit の**後**に GAS が書く（D1 の行からは作れない） | LineBooking.js 13654〜13656・_lbS3LpTrial の呼び手 |
+
+### P-2. 入口と並び
+- `lbCalSyncTick` の最後（_lbTrialReconcile・lbTrialNoticeStage の後）に `_lbS3Pickup(_wsT0)` を1行足す（新しいトリガーは作らない）。例外は外へ出さない
+- 入る条件：モードが d1（_lbResvMode）・tick の経過が3分未満。どちらかでなければ何もしない（ledger の間は outbox が空＝今の動きは変わらない）
+- 書き込みのロックを `_lbTakeWriteLock('PICKUP')` で取る（待ちは今の WAIT_MS）。取れなければ次の回（数える pickup_busy）
+- ロックの中で /resv/outbox を1回借りる → op ごとに下の P-3・P-4 → 予算60秒（op に入る前に見る。超えたら残りは何もしない＝リースで戻る）→ ロックを放す → 知らせ（P-6）
+
+### P-3. committed の op：job を行に合わせる（当てる・冪等）
+「D1 の今の行（rows）に外を合わせる」1つの関数を job の種類ごとに置く（op の種類で分けない。行が無い job は当てない）。当てられた job だけを ack {done}（借りた token）。当てられない job は ack しない（リース5分で戻る・3回で dead＝Worker が数える）
+| job | 行の status | 当て方 |
+|---|---|---|
+| ledger | 何でも | 台帳の行を9列目の予約ID で探す。**無い**：booked・consumed・changed なら recordReservationLine（開始・担当・channel・book_type・人数・session_min・予約ID・session_id・記録日時＝recorded_at_raw・B1 の予定 ID は D1 の値。氏名・LINE ID は名簿（MAP_SHEET）を customer_id で引く・引けなければ当てない）→ status が booked でなければ7列目を合わせる。cancelled で行が無い＝何もしない（済み）。**ある**：7列目（booked→confirmed・他は同じ語）・9列目（予約ID＋note_suffix・'?other' は '|?other'＝resv-input.js と同じ）・5・6列目（担当）・3列目（顧客ID・違えば2列目の氏名も名簿から）・13列目（空なら b1_event_id）を、違う所だけ書く |
+| cal_b1・cal_trainer | booked | そのカレンダー（cal_trainer は行の trainer_id の担当のカレンダー・無い担当は済み）に、開始・終了が同じで印か lbrid が予約ID の予定が**ちょうど1つ**あれば印を付け直して済み。0：b1_event_id（cal_trainer は trainer_event_id）の予定が同じ開始ならその予定に lbrid と印を付けて済み（紐付け・取り込みの予定）・それも無ければ**作り直さず**当てない（§4-1「人が消した予定は作り直さない」→ dead → オーナー）。2つ以上：当てない |
+| 〃（reassign の op） | booked | cal_trainer：新しい担当にちょうど1つを確かめた上で、控え reassigned の元の担当の予定（oldTrainerEventId）を元の担当のカレンダーから消す（同じ開始で、別の予約の印・lbrid が無いときだけ・無ければ済み）。cal_b1：B1 の自分の予定の題の担当の姓（元→新）・説明欄の担当の行（_lbRaSetTanto）・lbrid・印を合わせる |
+| 〃 | cancelled・changed | 自分の予定（印・lbrid）を両方のカレンダーから消し、無ければ印の無い旧い予定を今の照合（_lbS3CancelEvents＝取消と同じ部品・氏名は名簿）。customer NULL の行（仮押さえ・ブロック・体験）は照合を使わず、自分の予定と b1_event_id・trainer_event_id の予定（同じ開始・別の予約の印が無い）だけを消す。**trial_noshow の op の cal_trainer は消さない（済み・今のまま）**。undo_sdc の op の cal_b1 は [消化] の予定を消す（自分の予定・無ければ _lbSdcDeleteConsumedEvent に台帳の行） |
+| 〃 | consumed | B1 は [消化] に・担当は消す（_lbS3CancelEvents の当日の形） |
+| transfer_credit | — | 振替権のシートを source_reservation_id で探す。無ければ _lbGrantTransferCredit（D1 の granted_at・expires_at）で足し、**足した行も既にある行も同じ合わせ方**で1列目（顧客ID）・3列目（期限）・4列目（used_at）・6列目（note）を D1 に合わせる（違う所だけ）。D1 の行が無い＝当てない |
+| cancel_note | — | 記録のシート（_lbCnReady が ok のときだけ）に res_id が無ければ _lbCnRow（D1 の値）で足す。シートが無い・見出し違い＝今の同期の経路と同じく済み |
+
+### P-4. confirmed の op：決める（op 単位・M-5）
+- 判定の無い op（cancel・undo_sdc・release・trial_release・trial_noshow・link・cal_session・move_customer）：ack {commit:true} → 借りた job を P-3 で当てる
+- 判定のある op（reserve・reserve_many・change・reassign・admin_hold・block・trial_hold・trial）：/resv/op-detail で op の全部の行を読み、対象＝`writtenByOp` かつ status booked の行。期待のカレンダー＝reassign は新しい担当のカレンダーだけ、他は _lbS3Cals（B1＋担当）。行ごとに自分の予定（印・lbrid）を数える
+  | 読めた形 | どうする |
+  |---|---|
+  | 全部の行で「期待のカレンダーごとに開始・終了が同じ予定がちょうど1つ・他に自分の予定なし」かつ 2回目の読み（_lbS3OthersOverlap・change は旧の開始を除く・reassign は担当だけ）が false、かつ op が trial・trial_hold **でない** | ack {commit:true, events}（行ごとの予定 ID）→ P-3。数える pickup_commit（＝同期の経路で書けなかった確定＝notify_maybe_lost） |
+  | 自分の予定が1つも無い | /resv/void。数える pickup_void |
+  | それ以外（片方だけ・時刻違い・2つ以上・重なる・trial／trial_hold で予定がある） | 全部の行の自分の予定を消し、消えたことを確かめて（_lbS3DeleteMine）から /resv/void。消せなければ何もしない（次の回） |
+  | 読めない・void が分からない | 何もしない（リース10分で次の回） |
+- **予定が無い行の「判定のやり直し」はしない（§4-1・M-5 から変える）**：void に倒す。理由：判定（関門・連続ルール・1F・空き）を D1 の行だけから作り直すと、同期の経路の判定の写しがもう1つできる（写しを作らない）。顧客にはまだ「取れた」と出していない段（画面は照会で not_done＝「取れていません」）。自動予約（25日）はその会員が保留＝次の実行で取り直す
+- **trial・trial_hold は拾い役では commit しない**（PF6・関門① 01a2835d 高・01a28360 高）：予定があれば消して void、無ければ void。理由：commit の後に GAS が書くもの（trial_hold の券・trial の知らせ・LP の記録・体験の記録・1F）は D1 の行から作れない。confirmed のままの op には、それらはまだ書かれていない（同期の経路は commit が通ってから書く）＝誰にも届いていない（招待の URL は券と同じ実行でしか返らない・LP の画面は「店舗の LINE へ」）
+  - 同期の経路の並びは変えない（券を commit の前に書く案は採らない）。前に書くと、拾い役が void した後に券が open のまま残り、期限切れの掃除（_lbTrialDeletePair → trial_release）が D1 の STATE で毎回断られて券が閉じない＝別の穴を作る
+  - 残る欠け方：commit が通った後・券／知らせを書く前に GAS が止まる（または ack の応答だけが失われる）と、D1 は committed・予定はあるが券・記録が無い。ledger の今（予定を作った後・券／知らせの前に止まる＝予定だけ残る・コード.js 765〜782・LineBooking.js 13654〜13664）と外の見え方は同じで、違いは D1 にも committed の行があること（枠は D1 でも塞がる＝安全側・照合で見える）。D1 を戻さない（顧客に出しうる段）。トレーナーの画面は OUTCOME_PENDING（「確かめてください」）を出しているので、人が見て仮押さえを消す
+  - trial_hold の2回目の読みは B1 だけ（#28・admin_hold と同じ今の判定の範囲）。拾い役も同じ引数（担当を読まない）。担当の重なりまで見るのは今の判定を広げる変更なので S3 では入れない（関門① 01a28360 高は理由を付けて却下）
+- void が通った後：op-detail を読み直し、op の全部の行の台帳を P-3 の ledger で合わせる（台帳に行がある行だけ＝change の旧を confirmed に戻す #23・作った行の台帳があれば cancelled）
+- decideAttempts が DECIDE_MAX（6）に届いても決まらない（読めない・消せない）：ack {needsOwner:true}・オーナーへ要対応（P-6）
+
+- **他の埋まりの読み**（関門① 中）：_lbS3OthersOverlap の引数を同期の経路と同じにする：change は旧の行の開始を exStart・reassign は trainerOnly・admin_hold・block は担当を渡さない（B1 だけ・#28）・担当のカレンダーが無い担当は期待のカレンダーも B1 だけ（_lbS3Cals）
+
+### P-5. 個人情報
+- 拾い役が扱う氏名は名簿から引いて台帳・予定に書く（今の同期の経路と同じ所だけ）。数・記録・メールには予約日時・担当・op ID・件数だけ（氏名・顧客ID を書かない）
+- /resv/outbox・/resv/op-detail の応答はログに出さない
+
+### P-6. 知らせと数（数える LB_RESV_STAT に足す）
+- 足す鍵：pickup_busy・pickup_applied・pickup_apply_fail・pickup_commit・pickup_void・pickup_needs_owner・notify_maybe_lost
+- オーナーへのメール（_lbHealMail・その回に1通だけ・あるときだけ）：needs_owner にした op（予約日時・担当・op ID）／拾い役が commit した op の数（notify_maybe_lost：会員への知らせが出ていないかもしれない・送り直しはしない）
+- 「開始24時間以内の未処理が5分を超えたら担当とオーナーへ」（§4-4）は今回入れない（dead は日次点検の要対応・P-3 の当てられない job は3回で dead）→ 残り
+
+### P-7. 検査（gas-resv-s3-pickup.test.js・_gas-s3-world.mjs で GAS は本物のソース・Worker は本物の SQLite）
+| # | 確かめること |
+|---|---|
+| K1 | 予約の同期の経路で commit の ack を落とす（500）→ op は confirmed・予定はある → 拾い役（リースを過ぎた時刻）→ commit・台帳1行・job は done・/resv/op は done |
+| K2 | 予約の同期の経路で予定を作る前に止める（予定なし）→ 拾い役 → void・台帳なし・/resv/op は not_done |
+| K3 | B1 だけある（担当の予定なし）→ 拾い役 → B1 の予定を消して void |
+| K4 | 予定はあるが他の埋まりが重なる → 消して void |
+| K5 | committed で台帳が書けなかった（release）→ 拾い役が台帳を足す（Worker の ID・記録日時）→ done |
+| K6 | 取消（cancel）の同期の経路で予定を消す前に止める → 拾い役 → commit・予定が消え台帳が cancelled・（当日）振替権とキャンセルの記録 |
+| K7 | change の confirmed で新の予定が無い → void → 台帳の旧が confirmed に戻る（#23） |
+| K8 | reassign の committed で元の担当の予定が残った（cal_trainer を release）→ 拾い役が元の予定を消す |
+| K9 | trial（LP）の confirmed で予定がある → 消して void（commit しない） |
+| K10 | 読めない（getEvents が例外）が6回 → ack needsOwner・メール1通（氏名なし） |
+| K11 | モードが ledger → /resv/outbox を呼ばない |
+| K12 | 2回目の拾い役（同じ状態）→ 何も変えない（冪等）|
+| K13 | reserve_many 8件（job 24）の commit が届かない → 1回目は20件だけ借りて op 全体を判定・commit → 2回目で残りの job を当てる |
+| K14 | trial_hold の confirmed で予定がある → 消して void |
+| 壊し | ①commit の条件の「他の埋まり」を外す → K4 が落ちる ②void の後の台帳合わせを外す → K7 が落ちる ③trial の除外を外す → K9 が落ちる |
+
+### 改訂4 の関門①（Codex・read-only・スレッド 01a2835d→01a28360→01a28362・2026-12-17）判定：直してから（高1・中2 → 高2・中1）→ 直した → 指摘無し
+| # | 指摘 | 対処 |
+|---|---|---|
+| 1回目 高 | trial_hold・trial は commit の後に券・記録を書く＝拾い役の commit で欠ける | 認める。拾い役は commit しない（P-4） |
+| 1回目 中 | 振替権のシートの6列目（note）が _lbGrantTransferCredit で入らない | 認める。足した行も同じ合わせ方 |
+| 1回目 中 | 他の埋まりの読みの引数 | 認める。同期の経路と同じ引数（P-4） |
+| 1回目 中 | reserve_many の job が20件を超える検査が無い | 認める。K13 |
+| 2回目 高 | 券を commit の前に書く案の競合 | 案を撤回（void の後に券が閉じなくなる）。競合は同じ ScriptLock で起きない（3回目で確認） |
+| 2回目 高 | trial_hold の2回目の読みが担当を見ない | 却下：#28（今の判定の範囲）。S3 で判定を広げない |
+| 2回目 中 | trial の却下理由の書き方 | 認める。「D1 にも committed の行がある」違いを明記 |
 
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
