@@ -20,6 +20,8 @@ ok('P-6 入口：同じ中身は same・違えば reused・無ければ none', e
 const d1 = await startD1();
 try {
   const OP = 'u0000000-0000-4000-8000-000000000001';
+  d1.exec("UPDATE booking_meta SET truth = 'd1' WHERE id = 1");   // 墓標は truth=d1 の間だけ（T8-10）
+  ok('T8-前提 truth=d1', d1.q('SELECT truth FROM booking_meta WHERE id = 1')[0].truth === 'd1');
   // ---------- 照会と墓標（入口から）----------
   ok('T8-0 形の違う op_id は 400', d1.post('/resv/op', { opId: 'bad id' }).code === 'BAD_OP_ID');
   ok('T8-1 行が無ければ none（墓標は置かない）', d1.post('/resv/op', { opId: OP }).state === 'none' && d1.q('SELECT COUNT(*) AS n FROM booking_ops')[0].n === 0);
@@ -54,6 +56,15 @@ try {
   const resp = JSON.stringify(d1.post('/resv/op', { opId: OP2 }));
   ok('T14-1 ★照会の応答に予約ID・顧客IDを出さない', resp.indexOf('W2027') < 0 && resp.indexOf('C0001') < 0, resp);
   ok('T8-8 合言葉が違えば 403', d1.post('/resv/op', { opId: OP2 }, { 'X-Ingest-Secret': 'nope' })._status === 403);
+  // ★truth が d1 でなければ settle しない（Worker を先に main へ出す条件：ledger の間は何も書かない）
+  const OP3 = 'u0000000-0000-4000-8000-000000000003';
+  const truth0 = d1.q('SELECT truth FROM booking_meta WHERE id = 1')[0].truth;
+  d1.exec("UPDATE booking_meta SET truth = 'ledger' WHERE id = 1");
+  const n0 = d1.q('SELECT COUNT(*) AS n FROM booking_ops')[0].n;
+  ok('T8-10 ★truth=ledger なら settle しても墓標を置かない（none・行は増えない）', d1.post('/resv/op', { opId: OP3, settle: true }).state === 'none'
+     && d1.q('SELECT COUNT(*) AS n FROM booking_ops')[0].n === n0);
+  d1.exec(`UPDATE booking_meta SET truth = '${truth0}' WHERE id = 1`);
+  ok('T8-10b 前提：truth=d1 に戻せば同じ op_id で墓標が入る', truth0 === 'd1' && d1.post('/resv/op', { opId: OP3, settle: true }).state === 'not_done');
   ok('T8-9 墓標の文は INSERT OR IGNORE（置き換えない）', /^INSERT OR IGNORE INTO booking_ops/.test(settleStatement('x', 1)[0]));
 } finally {
   await d1.close();

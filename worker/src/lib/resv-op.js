@@ -31,10 +31,11 @@ export function opStateOf(row) {
   return 'unknown';
 }
 
-/** 墓標を置く文（行が無いときだけ入る）。後から来た確定は主キーで当たり batch ごと戻る＝OP_REUSED */
+/** 墓標を置く文（行が無いときだけ入る）。後から来た確定は主キーで当たり batch ごと戻る＝OP_REUSED
+ *  ★truth が d1 のときだけ入る（同じ1文の中で見る＝読んだ後の切り替えとすれ違わない）。ledger の間は何も書かない（2026-12-17・Worker を先に出す条件） */
 export function settleStatement(opId, now) {
   return ['INSERT OR IGNORE INTO booking_ops (op_id, op_kind, actor, customer_id, primary_rid, request_hash, result_json, created_at) '
-        + "VALUES (?1, 'settle', 'customer', NULL, '', 'settle', ?2, ?3)",
+        + "SELECT ?1, 'settle', 'customer', NULL, '', 'settle', ?2, ?3 WHERE (SELECT truth FROM booking_meta WHERE id = 1) = 'd1'",
           [opId, JSON.stringify({ code: 'SETTLED', phase: 'settled' }), now]];
 }
 
