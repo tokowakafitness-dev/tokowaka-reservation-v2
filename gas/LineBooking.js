@@ -14987,6 +14987,14 @@ function _lbS3Ack(opId, o) {
   if (!ok) _lbResvCount('ack_fail');
   return ok;
 }
+// commit の ack（同じ要求で送り直し・回数の表）。返す true＝committed になった（既に committed も含む）／false＝分からない・断られた
+function _lbS3Commit(opId, o) {
+  var p = { opId: opId, commit: true };
+  for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) p[k] = o[k];
+  var r = _lbResvSend('/resv/ack', p);
+  if (!r.ok) _lbResvCount('ack_fail');
+  return r.ok === true;
+}
 // 同期の経路で当てきれなかった：持っている job を拾い役へすぐ渡す（§4-1「ack とリース」）
 function _lbS3ReleaseAll(cf) {
   var rel = [];
@@ -15160,7 +15168,8 @@ function _lbS3ReserveApply(cf, o) {
     var jb = { jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken };
     if (cf.jobs[j].kind === 'ledger' && !ledgerOk) rel.push(jb); else done.push(jb);
   }
-  _lbS3Ack(cf.opId, { commit: true, done: done, release: rel, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] });
+  //   ★commit が届かなければ「取れた」と出さない（D1 は confirmed のまま＝画面の照会は pending・拾い役が決める・関門② 重1）
+  if (!_lbS3Commit(cf.opId, { done: done, release: rel, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] })) return _lbS3Ng('OUTCOME_PENDING');
   if (!o.custInfo.suppressNotify) {
     try { _lbNotifyReservation(o.custInfo.lineUserId, o.trainer, o.start, o.end, o.custInfo.customerName, o.channel, o.custInfo.customerId, rid, o.isTrial); }
     catch (eN) { Logger.log('通知失敗（予約は確定済み）: ' + eN.message); }
@@ -15215,7 +15224,7 @@ function _lbS3Cancel(o) {
     if (good === false) rel.push(jb); else done.push(jb);
   }
   if (rel.length) _lbResvCount('apply_fail');
-  _lbS3Ack(opId, { commit: true, done: done, release: rel });
+  if (!_lbS3Commit(opId, { done: done, release: rel })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };   // 関門② 中4
   return { ok: true, outcome: outcome, key: key, note: note, saved: saved, dropped: dropped, opId: opId };
 }
 //   取消の予定：自分の予定（印・lbrid）があればそれだけを相手にする。無い（切り替えの前に作った印の無い予定）は今の名前・時刻の照合（F6）
@@ -15226,11 +15235,7 @@ function _lbS3CancelEvents(rid, customerName, trainer, start, lenMin, free) {
     var e = start.getTime() + ((lenMin === 30 || lenMin === 60 || lenMin === 90) ? lenMin : SETTINGS.SESSION_MINUTES) * 60000;
     var mine = [], any = false;
     for (var i = 0; i < cals.length; i++) { mine.push(_lbS3FindMine(cals[i].cal, start.getTime(), e, rid, false)); if (mine[i].length) any = true; }
-    if (!any) {
-      if (free) _lbDeleteReservationEvents(customerName, trainer, start, null, lenMin);
-      else _lbConsumeReservationEvents(customerName, trainer, start, lenMin);
-      return true;
-    }
+    if (!any) return _lbS3CancelLegacy(cals, rid, customerName, start, e, lenMin === null, free);
     for (var c = 0; c < cals.length; c++) {
       for (var m = 0; m < mine[c].length; m++) {
         var ev = mine[c][m], t = String(ev.getTitle());
@@ -15245,5 +15250,34 @@ function _lbS3CancelEvents(rid, customerName, trainer, start, lenMin, free) {
     }
     return true;
   } catch (eX) { return false; }
+}
+//   印も lbrid も無い予定（切り替えの前に作られたもの）：今の照合（名前・時刻・[消化]／✅ の扱いは _lbDeleteReservationEvents・_lbConsumeReservationEvents と同じ）で、
+//   別の予約の印・lbrid が付いた予定を除き、カレンダーごとに候補がちょうど1つのときだけ当てる（0＝既に無い・2つ以上＝ambiguous で当てない・§4-1・関門② 重3）。
+//   当てた後に読み直して確かめる。返す true／false
+function _lbS3CancelLegacy(cals, rid, customerName, start, endMs, exact, free) {
+  function cands(c) {
+    var out = [], evs = c.cal.getEvents(start, new Date(endMs));
+    for (var i = 0; i < evs.length; i++) {
+      var ev = evs[i], t = String(ev.getTitle());
+      if (t.indexOf('[消化]') === 0) continue;
+      if (c.k === 'b1' && t.indexOf('✅') === 0) continue;
+      if (exact && ev.getStartTime().getTime() !== start.getTime()) continue;
+      if (t.indexOf(customerName) < 0) continue;
+      var ids = _lbS3EvRids(ev);
+      if ((ids.tag && ids.tag !== rid) || (ids.line && ids.line !== rid)) continue;   // 別の予約の予定
+      out.push(ev);
+    }
+    return out;
+  }
+  for (var a = 0; a < cals.length; a++) if (cands(cals[a]).length > 1) { _lbResvCount('apply_fail'); return false; }
+  for (var b = 0; b < cals.length; b++) {
+    var cs = cands(cals[b]);
+    if (!cs.length) continue;
+    var t0 = String(cs[0].getTitle());
+    if (!free && cals[b].k === 'b1') cs[0].setTitle('[消化] ' + t0.replace(/^\[RESERVED\]\s*/, ''));
+    else cs[0].deleteEvent();
+  }
+  for (var v = 0; v < cals.length; v++) if (cands(cals[v]).length) return false;
+  return true;
 }
 // ▲設計105 S3 の W ここまで

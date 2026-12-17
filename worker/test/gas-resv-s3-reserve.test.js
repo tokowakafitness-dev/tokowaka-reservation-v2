@@ -7,6 +7,7 @@
 //   R5 台帳が書けない → 予約は成功・ledger の job は拾い役へ（pending）・予定は消さない
 //   R6 GAS の残数が NG → Worker の確定は呼ばない・member-lag を聞く／追いついていなければ LEDGER_CATCHING_UP
 //   R7 GAS が OK・Worker が残数で断る → NO_REMAINING・何も書かない・remain_diff を数える
+//   R10 commit の ack が届かない → OUTCOME_PENDING
 //   R8 ledger のまま：今どおり（確定を呼ばない・台帳の ID は 'L'…）／freeze：RESV_FROZEN・何も書かない
 import { startD1 } from './_resv-bridge.mjs';
 import { makeWorld, shift, statOf, B1 } from './_gas-s3-world.mjs';
@@ -124,6 +125,14 @@ const reserve = (w, day, h, extra) => w.ctx._lbReserveCoreImpl(cust, Object.assi
   const r = reserve(w, 6, 10, { opId: 'Gtest-r4-0000000001' });
   ok('R4-1 ★void が届かない → OUTCOME_PENDING', r.success === false && r.code === 'OUTCOME_PENDING', JSON.stringify(r));
   ok('R4-2 D1 は confirmed のまま（拾い役が決める）', opRow('Gtest-r4-0000000001').phase === 'confirmed' && statOf(w.props).void_pending === 1);
+}
+// R10 commit の ack が届かない → 取れたと出さない（OUTCOME_PENDING・通知しない・D1 は confirmed のまま）
+{
+  const w = prep(16, 10, { remain: { ok: true, packKind: 'pair', consumeType: 'ticket' }, fetchHook: (p, b) => (p === '/resv/ack' && b.commit === true ? { throw: true } : null) });
+  const r = w.ctx._lbReserveCoreImpl(Object.assign({}, cust, { customerId: 'M003', contractType: 'ペア' }), { trainerId: 'B', startISO: iso(at(16, 10)), opId: 'Gtest-r10-000000001' }, 'line');
+  ok('R10-1 ★commit が届かない → OUTCOME_PENDING・通知しない', r.success === false && r.code === 'OUTCOME_PENDING' && w.st.notified === 0, JSON.stringify(r));
+  ok('R10-2 commit の ack は送り直した（1＋SYNC_RESEND 回）・D1 は confirmed', w.st.fetched.filter((f) => f.path === '/resv/ack' && f.body.commit === true).length === 3
+     && opRow('Gtest-r10-000000001').phase === 'confirmed');
 }
 // R9 説明欄の lbrid の行は1つ（他の行は変えない）
 {

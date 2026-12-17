@@ -71,6 +71,39 @@ function booked(w, day, h) {
      && jobs.filter((j) => /^cal_/.test(j.kind)).every((j) => j.status === 'pending') && jobs.filter((j) => !/^cal_/.test(j.kind)).every((j) => j.status === 'done')
      && opPhase('Gtest-c4-0000000001') === 'committed' && w.st.ledger[0][6] === 'cancelled', JSON.stringify([r, jobs]));
 }
+// C6〜C8 印の無い予定（切り替えの前に作られたもの）：名前の照合は候補がちょうど1つのときだけ・別の予約の印の予定は触らない
+const strip = (w) => { for (const id of [B1, 'tcalB']) for (const e of w.st.live(id)) { if (e.title === '出勤') continue; e.tags = {}; e.desc = e.desc.replace(/\nlbrid：.*$/, ''); } };
+{
+  const w = makeWorld({ d1, props: {} });
+  const rid = booked(w, 8, 10);
+  strip(w);
+  w.st.addEvent(B1, '[RESERVED] 通常_テスト_テスト 太郎様_line', at(8, 10), at(8, 11), { tags: { lbResId: 'Wother' } });   // 別の予約（印あり）
+  const r = w.ctx.cancelReservationLine(LUID, rid, { opId: 'Gtest-c6-0000000001', cxl: { expect: 'free' } });
+  const left = w.st.live(B1);
+  ok('C6-1 ★印の無い自分の予定は名前の照合で消す・別の予約の印の予定は残す', r.success === true && left.length === 1 && left[0].tags.lbResId === 'Wother'
+     && w.st.live('tcalB').filter((e) => e.title !== '出勤').length === 0
+     && d1.q("SELECT status FROM booking_outbox WHERE op_id = 'Gtest-c6-0000000001'").every((j) => j.status === 'done'), JSON.stringify([r, left]));
+}
+{
+  const w = makeWorld({ d1 });
+  const rid = booked(w, 9, 10);
+  strip(w);
+  w.st.addEvent(B1, '[RESERVED] 通常_テスト_テスト 太郎様_line', at(9, 10), at(9, 11));   // 印の無い同じ名前の予定がもう1つ
+  const r = w.ctx.cancelReservationLine(LUID, rid, { opId: 'Gtest-c7-0000000001', cxl: { expect: 'free' } });
+  const jobs = d1.q("SELECT kind, status FROM booking_outbox WHERE op_id = 'Gtest-c7-0000000001'");
+  ok('C7-1 ★候補が2つ（ambiguous）→ 予定は触らない・cal の job は拾い役へ・取消は成功', r.success === true && w.st.live(B1).length === 2
+     && w.st.live('tcalB').filter((e) => e.title !== '出勤').length === 1
+     && jobs.filter((j) => /^cal_/.test(j.kind)).every((j) => j.status === 'pending'), JSON.stringify([r, jobs]));
+}
+// C8 commit の ack が届かない → OUTCOME_PENDING（D1 は取消済み・段は confirmed のまま＝拾い役が決める）
+{
+  const w = makeWorld({ d1 });
+  const rid = booked(w, 18, 10);
+  const real = w.out.UrlFetchApp;
+  w.out.UrlFetchApp = { fetch: (url, opt) => { if (/\/resv\/ack$/.test(url) && JSON.parse(opt.payload).commit === true) throw new Error('net'); return real.fetch(url, opt); } };
+  const r = w.ctx.cancelReservationLine(LUID, rid, { opId: 'Gtest-c8-0000000001', cxl: { expect: 'free' } });
+  ok('C8-1 ★commit が届かない → OUTCOME_PENDING・段は confirmed', r.success === false && r.code === 'OUTCOME_PENDING' && opPhase('Gtest-c8-0000000001') === 'confirmed', JSON.stringify(r));
+}
 // C5
 {
   d1.exec("UPDATE booking_meta SET truth = 'ledger' WHERE id = 1");
