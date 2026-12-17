@@ -15757,7 +15757,9 @@ function _lbS3Hex(s) {
 function _lbS3Link(o) {
   if (!o.evId) return { ok: false, res: { success: false, code: 'EVENT_ID_MISSING', message: 'カレンダー予定との紐付け情報がありません。既存予約の再同期を実行してからもう一度お試しください。' } };
   var ev = null;
-  try { ev = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1).getEventById(String(o.evId)); } catch (e0) { ev = null; }
+  //   取り込みは B1 と 1F を走査する（syncExistingReservations）＝未紐付けの予定は 1F にもある（関門② 中2）
+  var _calIds = [CALENDAR_IDS.CAPACITY_B1, CALENDAR_IDS.CAPACITY_1F];
+  for (var _ci = 0; _ci < _calIds.length && !ev; _ci++) { try { var _c = CalendarApp.getCalendarById(_calIds[_ci]); ev = _c ? _c.getEventById(String(o.evId)) : null; } catch (e0) { ev = null; } }
   if (!ev) return { ok: false, res: { success: false, code: 'EVENT_NOT_FOUND', message: 'カレンダーの予定が見つかりません。予定が削除・再作成されていないか確認してください。' } };
   var opId = 'LK' + _lbS3Hex(String(o.evId)).slice(0, 40), endMs = ev.getEndTime().getTime();
   var c = _lbResvConfirm({ op: 'link', opId: opId, actor: 'trainer', customerId: String(o.customerId), rulesVer: LB_RESV_RULES_VER,

@@ -63,6 +63,15 @@ const link = (w) => w.ctx.linkUnlinkedReservation('Utr', w.ev.id, 'M001');
   const r = link(w);
   ok('K3-1 ★既に別の会員の予約 → 断る・台帳も未紐付けの行も変えない', r.success === false && r.code === 'ALREADY_LINKED' && w.st.ledger.length === 0 && w.un.length === 2, JSON.stringify(r));
 }
+// K5 1F の予定（取り込みは 1F も走査する）も紐付けられる（関門② 中2）
+{
+  const w = world(6);
+  w.ev.deleted = true;
+  const ev1 = w.st.addEvent('1fcal', '[RESERVED] 通常_テスト_テスト 太郎' + SAMA + '_line', at(6, 10), at(6, 11));
+  w.un[1][4] = ev1.id; w.ev = ev1;
+  const r = link(w);
+  ok('K5-1 ★1F の予定も紐付ける（lbrid・印）', r.success === true && w.st.ledger.length === 1 && ev1.tags.lbResId === w.st.ledger[0][8], JSON.stringify(r));
+}
 // K4
 {
   d1.exec("UPDATE booking_meta SET truth = 'ledger' WHERE id = 1");
