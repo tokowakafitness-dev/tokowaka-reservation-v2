@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-18a';
+  var NUMBERS_BUILD = '2026-12-18b';
   var TABS = [
     { id: 'mine', label: '自分', action: 'n_mine' },
     { id: 'store', label: '店舗', action: 'n_store' },
@@ -62,7 +62,7 @@
     '.num-band{display:flex;align-items:baseline;gap:8px;border-radius:10px;padding:8px 12px;margin:8px 0}',
     '.num-band .k{flex:1;min-width:0;white-space:nowrap;font-size:14px}.num-band .v{flex:none;white-space:nowrap;font-size:24px;font-weight:700}',
     '.num-band.ub{background:#fff0ea;color:#bb4630}',
-    '.num-band.zero{background:#243b66;color:#fff}',
+    '.num-band.zero{background:#edf2fb;color:#243b66}',
     '.num-est{border:1.5px dashed #8692a6;background:#fff}',
     '.num-est .num-tag{background:#edf2fb;color:#243b66}',
     '.num-est.num-chk{border-color:#243b66;background:#edf2fb}',
@@ -106,7 +106,7 @@
     var vv = el('span', 'v', v); d.appendChild(vv); if (key) d.setAttribute('data-num', key);
     parent.appendChild(d); return vv;
   }
-  /** 未予約の帯：1以上は注意の色、0 は紺の帯で「0回 取り切り」 */
+  /** 未予約の帯：1以上は注意の色、0 は淡い紺の帯に紺の字で「0回 取り切り」（塗りの紺は強すぎる＝2026-12-18 オーナーの実機） */
   function unbookedBand(parent, n) {
     var z = !(Number(n) > 0);
     var b = el('div', 'num-band ' + (z ? 'zero' : 'ub')); b.setAttribute('data-num', 'unbooked-band');
@@ -128,8 +128,9 @@
     if (tg.over > 0) parent.appendChild(el('span', 'num-chip', '超過 ' + tg.over + '回'));
   }
   /** 担当会員の契約の枠：セッションの総数（24px）→ 棒 → 予約済み（実施済み・予約〔これから〕）→ 未予約の帯 */
-  function frameBody(c, tg) {
-    c.appendChild(el('div', 'num-h2', '担当会員の契約の枠'));
+  //   noHead：カードの見出しが既に「〇月の合計（担当会員）」だけのとき（最初のページ）は小見出しを重ねない（2026-12-18）
+  function frameBody(c, tg, noHead) {
+    if (!noHead) c.appendChild(el('div', 'num-h2', '担当会員の契約の枠'));
     kv(c, 'セッションの総数（契約の枠）', tg.target + '回', 'top', 'target-total');
     c.appendChild(bar(tg));
     kv(c, '予約済み', tg.booked + '回', '', 'booked');
@@ -178,7 +179,7 @@
   function monthCard(r, tg) {
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'month'); c.setAttribute('data-num-entry', '1');
     c.appendChild(el('div', 'num-h', monthLabel(r.month) + 'の合計（担当会員）'));
-    frameBody(c, tg);
+    frameBody(c, tg, true);
     var m = el('button', 'num-more', '数値を詳しく ›'); m.type = 'button'; m.setAttribute('data-num-more', '1');
     m.onclick = function () { open('mine', r); };
     c.appendChild(m);

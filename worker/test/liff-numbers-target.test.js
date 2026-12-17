@@ -84,8 +84,9 @@ const listHtml = (doc) => doc.getElementById('tadminList').innerHTML;
   on.w.__t.renderCustomerList(); await settle();
   const box = on.doc.getElementById('tadminList');
   const card = box.querySelector('[data-num="month"]');
+  ok('最初のページのカードは見出し1つ（「担当会員の契約の枠」を重ねない・2026-12-18）', !!card && !card.querySelector('.num-h2') && card.querySelectorAll('.num-h').length === 1);
   ok('on：一番上に「12月の合計（担当会員）」のカード', card && box.firstChild === card && /12月の合計（担当会員）/.test(card.textContent));
-  ok('見出し「担当会員の契約の枠」・セッションの総数（契約の枠）', /担当会員の契約の枠/.test(card.textContent) && card.querySelector('[data-num="target-total"] .v').textContent === '12回');
+  ok('見出しは「〇月の合計（担当会員）」1つ・セッションの総数（契約の枠）', /の合計（担当会員）/.test(card.textContent) && !/担当会員の契約の枠/.test(card.textContent) && card.querySelector('[data-num="target-total"] .v').textContent === '12回');
   const seq = ['target-total', 'booked', 'done', 'upcoming', 'unbooked-band'].map((k) => card.querySelector('[data-num="' + k + '"]'));
   ok('並び：総数 → 予約済み → 実施済み・予約（これから）（字下げ）→ 未予約の帯', seq.every(Boolean) && seq.every((x, i) => i === 0 || (seq[i - 1].compareDocumentPosition(x) & on.w.Node.DOCUMENT_POSITION_FOLLOWING))
     && card.querySelector('[data-num="done"]').classList.contains('ind') && card.querySelector('[data-num="upcoming"]').classList.contains('ind'));
@@ -107,6 +108,7 @@ const listHtml = (doc) => doc.getElementById('tadminList').innerHTML;
   z.w.__t.renderCustomerList(); await settle();
   const zb = z.doc.querySelector('[data-num="unbooked-band"]');
   ok('未予約 0 は注意の色をやめて紺の帯「0回 取り切り」', zb && zb.classList.contains('zero') && !zb.classList.contains('ub') && zb.textContent.replace(/\s+/g, '') === '未予約0回取り切り');
+  ok('未予約 0 の帯は淡い紺の地に紺の字（塗りの紺にしない・2026-12-18）', /\.num-band\.zero\{background:#edf2fb;color:#243b66\}/.test(SRC));
 }
 
 // ================================================================ 自分のタブ（モック⑩）・担当会員の画面（モック⑧）
@@ -215,6 +217,6 @@ const SALES = { state: 'ok', total: 1200000, monthly: 1000000, ticket: 150000, o
   ok('「項目名 … 数字」の行は折り返さない（言葉は nowrap・名前の側だけ縮む）', /\.num-kv \.k\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/.test(css) && /\.num-kv \.v\{[^}]*white-space:nowrap/.test(css) && /\.num-band \.k\{[^}]*white-space:nowrap/.test(css));
   ok('押す場所は 44px 以上（入口・戻る・タブ・詳しく・担当の行・担当会員 ›・?）', /\.num-entry\{[^}]*min-height:48px/.test(css) && /\.num-back\{[^}]*min-height:44px/.test(css) && /\.num-tab\{[^}]*min-height:44px/.test(css) && /\.num-trow\{[^}]*min-height:44px/.test(css) && /\.num-go\{[^}]*min-height:44px/.test(css) && /\.num-q\{[^}]*min-height:44px/.test(css));
 }
-ok('index.html：一覧の後に NumbersUI.rows を呼ぶ・numbers.js の版を上げた', /if \(window\.NumbersUI && NumbersUI\.rows\) NumbersUI\.rows\(_cards, custList,/.test(HTML) && /numbers\.js\?v=2026-12-18a/.test(HTML) && /NUMBERS_BUILD = '2026-12-18a'/.test(SRC));
+ok('index.html：一覧の後に NumbersUI.rows を呼ぶ・numbers.js の版を上げた', /if \(window\.NumbersUI && NumbersUI\.rows\) NumbersUI\.rows\(_cards, custList,/.test(HTML) && /numbers\.js\?v=2026-12-18b/.test(HTML) && /NUMBERS_BUILD = '2026-12-18b'/.test(SRC));
 console.log(`liff-numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
