@@ -110,6 +110,28 @@ env.NUMBERS_TARGET = 'on';
   ok('n_all：担当ごとの行にあるべきと金額', r.trainers.find((t) => t.trainerId === 't1').target.yen.unbooked === 17000);
 }
 
+// ================================================================ 店舗の売上の見込み（店舗の合計だけ・決定0256／0299 追記）
+{
+  const o = await call('U_OWN', 'n_store');
+  const sa = o.sales || {};
+  ok('n_store（オーナー）：店舗の売上の見込み（合計＝月額＋回数券＋その他・確認中の件数・partial）', sa.state === 'ok' && sa.total > 0 && sa.total === sa.monthly + sa.ticket + sa.other && sa.unresolved > 0 && sa.partial === true, JSON.stringify(sa));
+  const t = await call('U_t1', 'n_store');
+  ok('n_store（トレーナー）：正本が台帳の間は売上を出さない（hidden）', t.sales && t.sales.state === 'hidden' && !('total' in t.sales), JSON.stringify(t.sales));
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('d1');
+  d.prepare(`INSERT INTO numbers_reconcile (month_key, kind, trainer_key, batch_id, state, match_n, worker_only_n, billing_only_n, amount_diff_n, no_key_n, worker_yen, billing_yen, diff_yen, blocked_json, last_checked_at, check_run)
+    VALUES (?, 'sales', '*', 1, 'ok', 1, 0, 0, 0, 0, 0, 0, 0, '{}', 1, 'x')`).run(addMonths(CUR, -1));
+  const t2 = await call('U_t1', 'n_store');
+  ok('n_store（トレーナー）：門を通れば店舗の合計だけ（鍵は state・total・unresolved・monthly・ticket・other）', t2.sales && t2.sales.state === 'ok' && Object.keys(t2.sales).sort().join(',') === 'monthly,other,state,ticket,total,unresolved', JSON.stringify(t2.sales));
+  ok('n_store：担当ごとの行に売上・報酬の鍵が無い（I-NUM19）', !/"yen"|"unit"|"rows"|"sales"|"total"/.test(JSON.stringify(t2.target.trainers)), JSON.stringify(t2.target.trainers));
+  ok('n_store：種別の分からない予定の件数（店舗）', 'unknown' in (t2.sessions || {}) || t2.sessions.state !== 'ok', JSON.stringify(t2.sessions));
+  const a = await call('U_OWN', 'n_all');
+  ok('n_all：店舗の売上の見込み・担当ごとの会員の行（オーナーだけ）', a.store.sales && a.store.sales.state === 'ok' && Array.isArray(a.trainers.find((x) => x.trainerId === 't2').target.rows) && a.trainers.find((x) => x.trainerId === 't2').target.rows[0].customerId === 'C2');
+  ok('n_all：担当なし（?）の行（オーナーだけ）', a.trainers.some((x) => x.trainerId === '?' && x.target && x.target.target === 4));
+  const m = await call('U_t1', 'n_mine');
+  ok('n_mine：自分タブに売上を返さない（報酬だけ）', !('sales' in m) && !/"sales"/.test(JSON.stringify(m)));
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('ledger');
+}
+
 // ================================================================ 純粋関数（TARGET_RULES の答えを1か所で変えられる）
 {
   const base = { status: '', quota: { quota: 8, used: 3, lent: 1, coverage: 'limited', as_of_month: CUR }, fresh: true, hasTicket: false, monthlyDone: 2, unit: 1000 };

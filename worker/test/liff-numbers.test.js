@@ -52,12 +52,12 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   ok('見込みは点線の部品・「見込み」の札・「〜」', est && est.classList.contains('num-est') && !est.classList.contains('num-fix') && /見込み/.test(est.textContent) && /〜¥412,000/.test(est.textContent), est && est.className);
   ok('確定は実線の部品・「確定 ✓」の札・締めた日', fix && fix.classList.contains('num-fix') && !fix.classList.contains('num-est') && /確定 ✓/.test(fix.textContent) && /12\/03 締め/.test(fix.textContent) && /¥380,000/.test(fix.textContent), fix && fix.textContent);
   ok('見込みが確定より上（位置で分ける）', est.compareDocumentPosition(fix) & w.Node.DOCUMENT_POSITION_FOLLOWING);
-  ok('種類別（通常＝通常＋モニター・体験＝体験＋HPB 体験・ペアは1回）', /通常 24 ・ 体験 4 ・ 振替 2 ・ ペア 2/.test(root.querySelector('[data-num="sessions"]').textContent));
-  ok('前月同日との差', /前月同日 29\s+\(\+3\)/.test(root.textContent));
+  ok('種類別（通常＝通常＋モニター・体験＝体験＋HPB 体験・ペアは1回）を1行に1つ', /通常24回体験4回振替2回ペア2回/.test(root.querySelector('[data-num="sessions"]').textContent.replace(/\s+/g, '')), root.querySelector('[data-num="sessions"]').textContent);
+  ok('前月の同じ日まで（実施）との差', /前月の同じ日まで（実施）29回（\+3）/.test(root.querySelector('[data-num="ss-prev"]').textContent));
   const amt = est.querySelector('[data-num="amount"]');
   ok('確認中があるときは金額と同じ行に「確認中 2件は含まず」', amt && /〜¥412,000/.test(amt.textContent) && /確認中 2件は含まず/.test(amt.textContent), amt && amt.textContent);
   ok('暫定の振替の数を見込みの金額の行に（関門② 2周目 4）', /暫定の振替 1件/.test(amt.textContent));
-  ok('確認中があるときは見込みの札が確認中の色（num-chk）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff0ea;color:#bb4630/.test(SRC));
+  ok('確認中があるときは見込みの札が確認中の色（num-chk・淡い紺＝注意の色は使わない）', est.classList.contains('num-chk') && /\.num-est\.num-chk \.num-tag\{background:#fff;color:#243b66/.test(SRC));
   ok('トレーナーには「全員」のタブを出さない', !root.querySelector('[data-num-tab="all"]') && !!root.querySelector('[data-num-tab="store"]'));
   root.querySelector('[data-num-tab="store"]').click(); await settle();
   ok('店舗のタブ：件数と会員だけ（金額の部品なし）', !doc.querySelector('[data-num="estimate"]') && !doc.querySelector('[data-num="closed"]') && /90/.test(doc.getElementById('numRoot').textContent));
