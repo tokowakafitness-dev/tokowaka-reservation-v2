@@ -114,6 +114,7 @@ async function proxyFor(w, name) {
   add.click(); await settle();
   return true;
 }
+async function toList(w) { const b = w.document.querySelector('#s-tadmin [data-back]'); if (b) { b.click(); await settle(); } }
 const names = (w) => [...w.document.querySelectorAll('#trainerList .trainer .tnm')].map((e) => e.textContent);
 const badges = (w) => [...w.document.querySelectorAll('#trainerList .trainer')].filter((d) => d.querySelector('.tbadge')).map((d) => d.querySelector('.tnm').textContent);
 
@@ -133,11 +134,13 @@ const badges = (w) => [...w.document.querySelectorAll('#trainerList .trainer')].
 {
   const w = bootT(); await settle();
   await proxyFor(w, '架空客A');
-  $(w, 'toHome').click(); await settle();   // 代行中の戻る → 顧客の一覧
-  ok('2-0 代行の戻る → 顧客の一覧', cur(w) === 's-tadmin', cur(w));
+  $(w, 'toHome').click(); await settle();   // 代行中の戻る → 一つ前＝その顧客の詳細（2026-12-18 戻る＝一つ前）
+  ok('2-0 代行の戻る → その顧客の詳細（一つ前・本番の index.html を丸ごと）', cur(w) === 's-tadmin' && w.document.getElementById('s-tadmin').classList.contains('sub') && w.document.getElementById('tadminList').textContent.includes('架空客A 様'), cur(w));
+  await toList(w);
+  ok('2-0b 詳細の戻る → 顧客の一覧', cur(w) === 's-tadmin' && !w.document.getElementById('s-tadmin').classList.contains('sub'));
   ok('2-1 別の顧客（担当 架空次郎）の代行', await proxyFor(w, '架空客B'));
   ok('2-2 ★担当が入れ替わる（先頭・印とも 架空次郎）', names(w)[0] === '架空次郎' && JSON.stringify(badges(w)) === JSON.stringify(['架空次郎']), names(w).join('|') + ' / ' + badges(w).join('|'));
-  $(w, 'toHome').click(); await settle();
+  $(w, 'toHome').click(); await settle(); await toList(w);
   await proxyFor(w, '架空客C');
   ok('2-3 ★担当なしの顧客：前の顧客の担当を引き継がず印なし・元の順', badges(w).length === 0 && JSON.stringify(names(w)) === JSON.stringify(['架空一郎', '架空次郎', '架空三郎']), names(w).join('|') + ' / ' + badges(w).join('|'));
 }
@@ -146,10 +149,10 @@ const badges = (w) => [...w.document.querySelectorAll('#trainerList .trainer')].
 {
   const w = bootT(); await settle();
   await proxyFor(w, '架空客A');
-  $(w, 'toHome').click(); await settle();
+  $(w, 'toHome').click(); await settle(); await toList(w);
   await proxyFor(w, '架空客D');
   ok('3-1 ★担当の鍵が無い（GAS の応答・写しが古い）→ 印なし（前の顧客の担当も出さない）', badges(w).length === 0 && names(w)[0] === '架空一郎', badges(w).join('|'));
-  $(w, 'toHome').click(); await settle();
+  $(w, 'toHome').click(); await settle(); await toList(w);
   await proxyFor(w, '架空客E');
   ok('3-2 担当が一覧に居ない → 印なし・全員並ぶ', badges(w).length === 0 && names(w).length === 3);
 }
