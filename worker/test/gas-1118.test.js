@@ -92,6 +92,7 @@ function world({ actor, assigned = 'T1' } = {}) {
     _lbSheet: () => sheet,
     //   設計47：ロックは共通関数 _lbTakeWriteLock（hasLock → tryLock）で取る。持っている間だけ hasLock が真（予約の芯は取り直さない）
     LockService: { getScriptLock: () => ({ waitLock: () => { nowMs += 10; }, tryLock: () => { nowMs += 10; lockHeld = true; return true; }, releaseLock: () => { lockHeld = false; }, hasLock: () => lockHeld }) },
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-*.test.js）
     SpreadsheetApp: { flush: () => {} },
     _lbParseResvDate: (v) => v,
     _lbTrainerById: () => ({ id: 'T1', name: '担当' }),

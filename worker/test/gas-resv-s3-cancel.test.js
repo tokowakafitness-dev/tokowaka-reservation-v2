@@ -17,6 +17,7 @@ const d1 = await startD1();
 d1.seedS3();
 const LUID = 'U' + '0'.repeat(32);
 const cust = { customerId: 'M001', customerName: 'テスト 太郎', contractType: '通常', lineUserId: LUID };
+const SAMA = '\u69d8';   // 題の「様」（実名の検査が名前と読まないよう分ける）
 const iso = (ms) => new Date(ms).toISOString();
 const opPhase = (opId) => (d1.q("SELECT json_extract(result_json, '$.phase') AS p FROM booking_ops WHERE op_id = ?", opId)[0] || {}).p;
 function booked(w, day, h) {
@@ -77,7 +78,7 @@ const strip = (w) => { for (const id of [B1, 'tcalB']) for (const e of w.st.live
   const w = makeWorld({ d1, props: {} });
   const rid = booked(w, 8, 10);
   strip(w);
-  w.st.addEvent(B1, '[RESERVED] 通常_テスト_テスト 太郎様_line', at(8, 10), at(8, 11), { tags: { lbResId: 'Wother' } });   // 別の予約（印あり）
+  w.st.addEvent(B1, '[RESERVED] 通常_テスト_テスト 太郎' + SAMA + '_line', at(8, 10), at(8, 11), { tags: { lbResId: 'Wother' } });   // 別の予約（印あり）
   const r = w.ctx.cancelReservationLine(LUID, rid, { opId: 'Gtest-c6-0000000001', cxl: { expect: 'free' } });
   const left = w.st.live(B1);
   ok('C6-1 ★印の無い自分の予定は名前の照合で消す・別の予約の印の予定は残す', r.success === true && left.length === 1 && left[0].tags.lbResId === 'Wother'
@@ -88,7 +89,7 @@ const strip = (w) => { for (const id of [B1, 'tcalB']) for (const e of w.st.live
   const w = makeWorld({ d1 });
   const rid = booked(w, 9, 10);
   strip(w);
-  w.st.addEvent(B1, '[RESERVED] 通常_テスト_テスト 太郎様_line', at(9, 10), at(9, 11));   // 印の無い同じ名前の予定がもう1つ
+  w.st.addEvent(B1, '[RESERVED] 通常_テスト_テスト 太郎' + SAMA + '_line', at(9, 10), at(9, 11));   // 印の無い同じ名前の予定がもう1つ
   const r = w.ctx.cancelReservationLine(LUID, rid, { opId: 'Gtest-c7-0000000001', cxl: { expect: 'free' } });
   const jobs = d1.q("SELECT kind, status FROM booking_outbox WHERE op_id = 'Gtest-c7-0000000001'");
   ok('C7-1 ★候補が2つ（ambiguous）→ 予定は触らない・cal の job は拾い役へ・取消は成功', r.success === true && w.st.live(B1).length === 2

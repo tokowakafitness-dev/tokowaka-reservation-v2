@@ -127,6 +127,7 @@ function changeWorld(ctype, made) {
     getTrainerByLine: () => ({ trainerId: 'T1', role: 'trainer' }),
     _lbSheet: () => sheet,
     LockService: { getScriptLock: () => ({ waitLock: () => {}, tryLock: () => { lockHeld = true; return true; }, releaseLock: () => { lockHeld = false; }, hasLock: () => lockHeld }) },
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-*.test.js）
     SpreadsheetApp: { flush: () => {} },
     _lbParseResvDate: (v) => v,
     _lbTrainerById: () => ({ id: 'T1', name: '担当' }),

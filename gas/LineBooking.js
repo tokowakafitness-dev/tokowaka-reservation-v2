@@ -8195,7 +8195,7 @@ function _lbReserveCoreImpl(custInfo, body, channel) {
     //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
     var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     var _rgMode = _rg.mode;
-    if (_rgMode === 'd1' && channel === 'change') return { success: false, code: 'BUSY', reason: 'busy_retry', message: LB_LC.BUSY_MESSAGE };   // d1 の変更は op change（changeReservationLine）が持つ。ここへ来たら配線の誤り＝書かない
+    if (_rgMode === 'd1' && channel === 'change' && !(body && body.s3Change)) return { success: false, code: 'BUSY', reason: 'busy_retry', message: LB_LC.BUSY_MESSAGE };   // d1 の変更は changeReservationLine が旧の行を渡す（op change）。渡さずに来たら配線の誤り＝書かない
     // 残数チェックをLock内で実施（TOCTOU解消・F2）。対象＝予約日時で判定（翌月先取り・チケット期限も正しく・C1）。
     //   振替＝当日消化済みの独立枠なのでスキップ。変更＝呼び出し側(changeReservationLine)が旧行を先に changed へ
     //   落として残数集合から除外済み＝ここで別途 exclude は渡さない（同時刻の別sessionを過剰除外しない・C3）。
@@ -8237,7 +8237,9 @@ function _lbReserveCoreImpl(custInfo, body, channel) {
     //   ★設計105 §4-1：d1 はカレンダーを読む前に Worker で確定する（GAS の残数・人数・消化先が決めた book_type を渡す）
     var _d1cf = null;
     if (_rgMode === 'd1') {
-      _d1cf = _lbS3ReserveConfirm(custInfo, body, channel, trainer, start, _sessMins, _lbRsvTypePrefix(custInfo, channel, _kind, rem), _att);
+      _d1cf = (channel === 'change')
+        ? _lbS3ChangeConfirm(custInfo, body, start, _sessMins, _lbRsvTypePrefix(custInfo, channel, _kind, rem))   // 旧→changed と新→booked を1つの batch（§4-2）
+        : _lbS3ReserveConfirm(custInfo, body, channel, trainer, start, _sessMins, _lbRsvTypePrefix(custInfo, channel, _kind, rem), _att);
       if (!_d1cf.ok) return _d1cf.res;
     }
     var _calNg = (_d1cf && _d1cf.committed) ? null : _lbRsvJudgeCal(custInfo, body, channel, trainer, start, end, calB1, _lap);   // 送り直しで既に committed＝判定は済んでいる
@@ -11461,6 +11463,8 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
   _lbWpMark('lock');
   var made;
   try {
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     // Lock内で旧行の現在statusを再検証（TOCTOU：別の変更/キャンセルが先行していれば中止）
     if (String(sh.getRange(row, 7).getValue()) !== 'confirmed') return { success: false, code: 'ALREADY', message: 'この予約は既に取消・変更済みです。' };
     // 旧行を先に changed（＝残数判定から除外＋二重confirmed防止）。以降 core コミット前の失敗は confirmed へ補償。
@@ -11480,11 +11484,21 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
           //   packKindを渡さないと月額＋ペア併存会員の「ペア1名」予約が変更で月額/通常packへ変質する。
           attendeeCount: ((r[14] === '' || r[14] == null) ? 1 : Number(r[14])),
           packKind: (String(r[13] || '').indexOf('ペア') >= 0 ? 'pair' : 'normal'),
-          wsOldRid: String(reservationId || '') },   // 問題2：自分の旧予定を空き判定から除外／設計54：変更前の予約ID（比べるときに Worker が外す）
+          wsOldRid: String(reservationId || ''),   // 問題2：自分の旧予定を空き判定から除外／設計54：変更前の予約ID（比べるときに Worker が外す）
+          //   設計105 S3：d1 は旧→changed と新→booked を Worker の1つの op（change）で確定する（ledger では使わない）
+          s3Change: _rg.mode === 'd1' ? { opId: opts && opts.opId, reservationId: reservationId, expectStart: oldStart.getTime(), outcome: _ownerAppliedC ? 'owner_free' : 'free',
+            actor: (_isOwner && !_ownerFreeReqC) ? 'customer' : (_lbIsOwnerRole(_actorTr) ? 'owner' : 'trainer') } : undefined },
         'change'
       );
     } catch (eC) { sh.getRange(row, 7).setValue('confirmed'); return { success: false, code: 'SERVER_ERROR', message: eC.message }; }  // core例外＝新行未コミット→旧復活
     if (!made.success) { sh.getRange(row, 7).setValue('confirmed'); return made; }   // 新行未コミット→旧復活（残数中立）
+    //   ★d1：新の予定・台帳・commit は済み。旧の予定・備考は Worker の値で（失敗は拾い役へ・変更は成立）
+    if (made._s3) {
+      _lbS3ChangeOld(made._s3, { reservationId: reservationId, customerName: customerName, trainer: trainer, oldStart: oldStart, sheet: sh, rowNo: row,
+        lenMin: ((typeof _lbResvLenCounted === 'function') ? _lbResvLenCounted(r, 'change_old') : undefined) });
+      _ownerAppliedC = made._s3.outcome === 'owner_free';
+      delete made._s3;
+    } else {
     // ここで新枠はコミット済み。以降の失敗は旧を changed のまま維持＝残数二重計上なし（旧カレンダー残置は再照合で回収）。
     //   新枠(made)のカレンダー予定を削除対象から除外する。渡さないと「10時→10時半」のような
     //   近接時刻への変更で、作ったばかりの新枠を旧枠の削除が巻き込む。
@@ -11495,6 +11509,7 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
     } catch (eD) { Logger.log('旧予定削除失敗（予約変更は確定済み）: ' + eD.message); }
     _lbWpMark('cal');
     try { sh.getRange(row, 9).setValue(reservationId + '|→' + made.reservationId + (_ownerAppliedC ? '|無料変更（オーナー権限 ' + Utilities.formatDate(new Date(), SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm') + '）' : (free ? '|無料変更' : '|当日消化変更'))); } catch (eN) {}
+    }
   } finally {
     if (_wl.owned) lock.releaseLock();   /* 設計47：自分で取ったときだけ放す */
     _lbWpMark('sheet');
@@ -15165,6 +15180,7 @@ function _lbS3ReserveApply(cf, o) {
   if (o.lap) o.lap('SS記録');
   var done = [], rel = [];
   for (var j = 0; j < cf.jobs.length; j++) {
+    if (cf.jobs[j].reservationId && String(cf.jobs[j].reservationId) !== rid) continue;   // 変更の旧の行の job は呼び手（changeReservationLine）が当てる
     var jb = { jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken };
     if (cf.jobs[j].kind === 'ledger' && !ledgerOk) rel.push(jb); else done.push(jb);
   }
@@ -15177,7 +15193,44 @@ function _lbS3ReserveApply(cf, o) {
   if (o.lap) o.lap('通知push');
   _LB_WRITE_CUST = { id: String(o.custInfo.customerId || '') };
   _LB_WS.at = 'ok';
-  return { success: true, reservationId: rid, trainerName: o.trainer.name, calendarEventId: b1Id, trainerEventId: trId, sessionMin: o.sessMin, isTrial: o.isTrial, opId: cf.opId };
+  var res = { success: true, reservationId: rid, trainerName: o.trainer.name, calendarEventId: b1Id, trainerEventId: trId, sessionMin: o.sessMin, isTrial: o.isTrial, opId: cf.opId };
+  if (cf.change) res._s3 = { opId: cf.opId, leaseToken: cf.leaseToken, jobs: cf.jobs, oldNoteSuffix: cf.oldNoteSuffix, outcome: cf.outcome };   // 変更の旧の行の後始末に使う（応答には出さない）
+  return res;
+}
+// ---- change（§4-1 の表）：旧の行が今も booked・期待の開始・free／owner_free・新の開始・長さ・book_type。担当・人数は Worker が旧の行から
+//   body.s3Change = { opId, actor, reservationId, expectStart, outcome }（changeReservationLine が台帳の旧の行から作る）
+function _lbS3ChangeConfirm(custInfo, body, start, sessMin, typePrefix) {
+  var x = body.s3Change, opId = _lbS3OpId(x.opId, 'G');
+  var r = _lbResvConfirm({ op: 'change', opId: opId, actor: x.actor, customerId: String(custInfo.customerId || ''), rulesVer: LB_RESV_RULES_VER,
+    reservationId: String(x.reservationId), expectStart: Number(x.expectStart), outcome: x.outcome,
+    item: { startAt: start.getTime(), sessionMin: sessMin, bookType: String(typePrefix || '').replace(/_$/, '') } });
+  if (!r.ok) {
+    if (r.code === 'NO_REMAIN' || r.code === 'REMAIN_DIFF') _lbResvCount('remain_diff');
+    if (r.code === 'OUTCOME_CHANGED') return { ok: false, res: { success: false, code: 'SAME_DAY', message: '当日の変更はできません。キャンセルのうえ振替セッションをお申し込みください。' } };
+    if (r.code === 'STATE_CONFLICT') return { ok: false, res: { success: false, code: 'ALREADY', message: 'この予約は既に取消・変更済みです。' } };
+    return { ok: false, res: _lbS3Ng(r.code) };
+  }
+  var b = r.body || {}, rv = b.reservation;
+  if (!rv || !rv.reservationId) { _lbResvCount('apply_fail'); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  return { ok: true, opId: opId, rv: rv, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync'), committed: b.replay === true,
+           change: true, oldNoteSuffix: String(b.oldNoteSuffix || ''), outcome: String(b.outcome || x.outcome) };
+}
+//   変更の旧の行の後始末（新の予定・台帳・commit は済み）：旧の予定を消す（新の予定は印が別の予約なので触らない）→ 旧の行の備考 → 旧の job を ack
+//   返す true＝全部済んだ／false＝一部を拾い役へ渡した（変更は成立している）
+function _lbS3ChangeOld(s3, o) {
+  var ok = { cal: _lbS3CancelEvents(o.reservationId, o.customerName, o.trainer, o.oldStart, o.lenMin, true) };
+  try { o.sheet.getRange(o.rowNo, 7).setValue('changed'); o.sheet.getRange(o.rowNo, 9).setValue(o.reservationId + s3.oldNoteSuffix); ok.ledger = true; }
+  catch (e) { ok.ledger = false; }
+  var done = [], rel = [];
+  for (var j = 0; j < (s3.jobs || []).length; j++) {
+    if (String(s3.jobs[j].reservationId) !== o.reservationId) continue;
+    var k = s3.jobs[j].kind, jb = { jobId: s3.jobs[j].jobId, leaseToken: s3.leaseToken };
+    if (((k === 'cal_b1' || k === 'cal_trainer') ? ok.cal : ok[k]) === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  if (done.length || rel.length) _lbS3Ack(s3.opId, { done: done, release: rel });
+  return !rel.length;
 }
 // ---- cancel・ownerFreeCancel（§4-1 の表）：Worker で確定 → 予定（消す／[消化]）→ 台帳の状態と備考 → 振替権 → キャンセルの記録 → ack commit
 //   o = { opId, row（台帳の行）, rowNo, sheet, reservationId, start, trainer, customerName, outcome, actor, cx（理由の正規化）, cn（記録のシート） }

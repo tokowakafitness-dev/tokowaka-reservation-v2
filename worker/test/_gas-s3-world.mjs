@@ -107,6 +107,9 @@ export function makeWorld(o = {}) {
     _lbTcreditSheet: () => ({ getLastRow: () => st.tc.length + 1, getRange: (r, c, nr, nc) => ({ getValues: () => st.tc.slice(r - 2, r - 2 + nr).map((x) => x.slice(c - 1, c - 1 + nc)) }),
       appendRow: (row) => { st.tc.push(row.slice()); } }),
   };
+  out.SpreadsheetApp = { flush: () => {} };
+  out._lbShownEndMs = (e) => e;
+  out._lbTrainerMaySeeCustomer = () => true;
   out.MAP_COL = { AUTH_STATE: 1, CUSTOMER_ID: 2, NAME: 3, CONTRACT_STAT: 4, CONTRACT_TYPE: 5 };
   Object.assign(out, o.extra || {});
   const ctx = new Proxy(out, {
@@ -122,7 +125,7 @@ export function makeWorld(o = {}) {
   const LB_FNS = ['_lbReserveCoreImpl', '_lbRsvJudgeCal', '_lbRsvTypePrefix', '_lbRsvTitles', '_lbRsvDesc', 'recordReservationLine', '_lbRecordLenCell',
     '_lbCheckTrainerAvailable', '_lbWithSama',
     'cancelReservationLine', '_lbCxlExpect', '_lbCxlNormalize', '_lbCxlNormText', '_lbCnRow', '_lbParseResvDate', '_lbIsFreeCancelWindow',
-    '_lbDeleteReservationEvents', '_lbConsumeReservationEvents', '_lbGrantTransferCredit'].concat(o.fns || []);
+    '_lbDeleteReservationEvents', '_lbConsumeReservationEvents', '_lbGrantTransferCredit', 'changeReservationLine', '_lbReserveCore'].concat(o.fns || []);
   let src = 'var _LB_WS = null;\nvar _LB_WRITE_CUST = null;\n' + writeLockSrc(LB) + pluckVar(BR, 'LB_RESV_RULES_VER') + pluckVar(LB, 'LB_CN')
     + pluckVar(LB, 'LB_CXL_KEYS') + pluckVar(LB, 'LB_CXL_TRAINER_KEYS') + pluckVar(LB, 'LB_CXL_NOTE_MAX') + pluckVar(LB, 'LB_TRANSFER_GRACE_DAYS')
     + ['_lbBookTypePrefix', '_lbOverlaps', '_lbEventOverlaps'].map((n) => pluckFn(BR, n)).join('\n')

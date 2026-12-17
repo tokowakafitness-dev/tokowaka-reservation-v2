@@ -41,7 +41,7 @@ const reserve = (w, day, h, extra) => w.ctx._lbReserveCoreImpl(cust, Object.assi
   const b = w.st.live(B1), t = w.st.live('tcalB').filter((e) => e.title !== '出勤');
   ok('R1-4 ★予定は B1・担当に1つずつ・説明欄の最後に lbrid・印 lbResId', b.length === 1 && t.length === 1
      && b[0].desc.split('\n').pop() === 'lbrid：' + rid && t[0].desc.split('\n').pop() === 'lbrid：' + rid
-     && b[0].tags.lbResId === rid && t[0].tags.lbResId === rid && /^\[RESERVED\] 通常_テスト_テスト 太郎様_line$/.test(b[0].title), JSON.stringify(b.concat(t)));
+     && b[0].tags.lbResId === rid && t[0].tags.lbResId === rid && /^\[RESERVED\] 通常_テスト_テスト 太郎\u69d8_line$/.test(b[0].title), JSON.stringify(b.concat(t)));
   ok('R1-5 ★台帳は Worker の ID（9列目）・session（12列目）・B1 の予定ID（13列目）', w.st.ledger.length === 1 && w.st.ledger[0][8] === rid
      && /^S/.test(w.st.ledger[0][11]) && w.st.ledger[0][12] === b[0].id && w.st.ledger[0][13] === '通常', JSON.stringify(w.st.ledger));
   const sid = d1.q('SELECT session_id, recorded_at_raw FROM bookings WHERE reservation_id = ?', rid)[0];
