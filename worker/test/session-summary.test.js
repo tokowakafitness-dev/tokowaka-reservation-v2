@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
-import { _sumDeps, buildSummary, buildFlex, milestoneOf, LIKE_TIERS, tierIndex, tierOf, nextTier, reachedTier, likeEq, SUMMARY_ALT, SUMMARY_URI, summaryStatus } from '../src/lib/session-summary.js';
+import { _sumDeps, buildSummary, buildFlex, milestoneOf, LIKE_TIERS, tierIndex, tierOf, nextTier, reachedTier, likeEq, SUMMARY_ALT, SUMMARY_URI, summaryStatus, sendSessionSummary } from '../src/lib/session-summary.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const W = join(HERE, '..');
@@ -337,7 +337,7 @@ const noMonthCount = (t) => !/今月\s*の?\s*\d+\s*回/.test(t) && !t.includes(
   if (early) {
     await add(env, 'C1', early, [{ exercise: 'スクワット', sets: [{ weight: 100, reps: 3 }, { weight: 120, reps: 5, forced: true }] }], { notifyMember: true });   // 今月 300kg（無理やり 600 は入らない）
     await add(env, 'C1', early, [{ exercise: 'スクワット', sets: [{ weight: 100, reps: 40 }] }], { notifyMember: true });   // 今月 4,000kg → 消す
-    const s2 = env._db.prepare(`SELECT session_id FROM karte_tr_sessions WHERE customer_id = 'C1' AND session_date = ? ORDER BY created_at DESC, session_id DESC LIMIT 1`).get(early);
+    const s2 = env._db.prepare(`SELECT s.session_id FROM karte_tr_sessions s JOIN karte_tr_sets t ON t.session_id = s.session_id WHERE s.customer_id = 'C1' AND s.session_date = ? AND t.reps = 40 LIMIT 1`).get(early);   // 4,000kg の回（作った時刻が同じでも取り違えない）
     env._db.prepare(`UPDATE karte_tr_sessions SET deleted_at = 1 WHERE session_id = ?`).run(s2.session_id);
   }
   sent = [];
@@ -369,6 +369,81 @@ const noMonthCount = (t) => !/今月\s*の?\s*\d+\s*回/.test(t) && !t.includes(
   await add(env4, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 4 }] }], { notifyMember: true });
   ok('S8-4 ★節目でない日は通い始めてからの合計を出さない', !allText(sent[0] && sent[0].body).includes('通い始めてから'));
   ok('S8-5 KARTE_SUMMARY_LIKE の切り替えは無い（表は1本）', !/env\s*&&\s*env\.KARTE_SUMMARY_LIKE|env\.KARTE_SUMMARY_LIKE/.test(readFileSync(join(W, 'src/lib/session-summary.js'), 'utf8')) && !/^KARTE_SUMMARY_LIKE\s*=/m.test(readFileSync(join(W, 'wrangler.toml'), 'utf8')));
+}
+
+// ================= S9 "owner"：オーナー本人の会員だけ（設計111 改訂6・試し） =================
+{
+  function ownerEnv(extra = {}, owner = { role: 'owner', active: 1, line: 'U_OWN' }) {
+    const env = fresh({ KARTE_SESSION_SUMMARY: 'owner', ...extra });
+    env._db.prepare(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ('T9', '見本オーナー', ?, ?, ?)`).run(owner.line, owner.role, owner.active);
+    env._db.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, contract_status, created_at, updated_at) VALUES ('C9', '見本九', 'U_OWN', 'T1', '在籍', 1, 1)`);
+    return env;
+  }
+  const items = [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 5 }] }];
+  const head = async (env, cid) => { env._db.exec('DELETE FROM karte_rate'); return call(env, 'U_T1', 'k_training', { customerId: cid }); };
+  {
+    const env = ownerEnv(); sent = [];
+    const h = await head(env, 'C9');
+    const r = await add(env, 'C9', TODAY, items, { notifyMember: true });
+    ok('S9-1 ★owner：オーナー本人の会員には送る（［お客様に送る］を出す・queued・台帳 sent）', h.sessionSummary === true && r.summary === 'queued' && sent.length === 1 && sent[0].body.to === 'U_OWN' && ledger(env).some((x) => x.customer_id === 'C9' && x.state === 'sent'), JSON.stringify({ h: h.sessionSummary, r: r.summary, n: sent.length, L: ledger(env) }));
+    sent = [];
+    await add(env, 'C9', TODAY, items, { notifyMember: true });
+    ok('S9-2 ★owner でも1人1日1通（同じ日の2回目は送らない）', sent.length === 0);
+    const h1 = await head(env, 'C1');
+    sent = [];
+    const r1 = await add(env, 'C1', TODAY, items, { notifyMember: true });
+    ok('S9-3 ★owner：他のお客様には送らない・台帳にも書かない・［お客様に送る］を出さない・queued を返さない', h1.sessionSummary === false && h1.summaryNote === false && sent.length === 0 && !ledger(env).some((x) => x.customer_id === 'C1') && r1.status === 200 && !('summary' in r1), JSON.stringify({ h: h1.sessionSummary, r: r1, L: ledger(env) }));
+  }
+  for (const [name, owner] of [['S9-4 オーナーが在籍でない（active=0）', { role: 'owner', active: 0, line: 'U_OWN' }], ['S9-5 一致する人が owner でない（trainer）', { role: 'trainer', active: 1, line: 'U_OWN' }], ['S9-6 オーナーに LINE が無い', { role: 'owner', active: 1, line: null }]]) {
+    const env = ownerEnv({}, owner); sent = [];
+    const h = await head(env, 'C9');
+    await add(env, 'C9', TODAY, items, { notifyMember: true });
+    ok(name + '：★送らない・台帳に書かない・ボタンを出さない', h.sessionSummary === false && sent.length === 0 && ledger(env).length === 0, JSON.stringify({ h: h.sessionSummary, L: ledger(env) }));
+  }
+  {
+    //   判定の読みが失敗＝送らない側
+    const env = ownerEnv(); sent = [];
+    env._hook = (q) => { if (/t\.role = 'owner'/.test(q)) throw new Error('db'); return null; };
+    const h = await head(env, 'C9');
+    const r = await add(env, 'C9', TODAY, items, { notifyMember: true });
+    env._hook = null;
+    ok('S9-7 ★判定が読めないときは送らない・ボタンを出さない（保存は通る）', h.success === true && h.sessionSummary === false && r.status === 200 && sent.length === 0 && ledger(env).length === 0, JSON.stringify({ h: h.sessionSummary, r: r.status, L: ledger(env) }));
+  }
+  {
+    //   関門② 重：判定の後・送る直前までにオーナーが在籍でなくなったら送らない（changed）
+    const env = ownerEnv(); sent = [];
+    env._hook = (q) => { if (/FROM karte_tr_sessions WHERE session_id = \? AND deleted_at IS NULL/.test(q)) env._db.exec(`UPDATE trainers SET active = 0 WHERE trainer_id = 'T9'`); return null; };
+    await add(env, 'C9', TODAY, items, { notifyMember: true });
+    env._hook = null;
+    ok('S9-12 ★送る直前にオーナーが在籍でなくなったら送らない（skipped changed）', sent.length === 0 && ledger(env).some((x) => x.customer_id === 'C9' && x.state === 'skipped' && x.reason === 'changed'), JSON.stringify(ledger(env)));
+  }
+  {
+    //   軽：会員の LINE が空・オーナーが2人（どちらかと一致すれば本人の会員）
+    const env = ownerEnv(); sent = [];
+    env._db.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ('T7', '見本空', '', 'owner', 1)`);   // C2 の LINE は ''
+    const h = await head(env, 'C2');
+    ok('S9-13 ★会員の LINE が空なら（オーナーの欄も空で一致しても）本人の会員としない', h.sessionSummary === false);
+    const env2 = ownerEnv(); sent = [];
+    env2._db.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ('T8', '見本オーナー二', 'U_OWN2', 'owner', 1)`);
+    env2._db.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, contract_status, created_at, updated_at) VALUES ('C8', '見本八', 'U_OWN2', 'T1', '在籍', 1, 1)`);
+    const a = await head(env2, 'C9'), b2 = await head(env2, 'C8'), c3 = await head(env2, 'C1');
+    ok('S9-14 オーナーが2人なら、それぞれの本人の会員だけ（他のお客様は出さない）', a.sessionSummary === true && b2.sessionSummary === true && c3.sessionSummary === false);
+  }
+  {
+    const env = ownerEnv({ KARTE_SESSION_SUMMARY: 'Owner' }); sent = [];
+    const h = await head(env, 'C9');
+    await add(env, 'C9', TODAY, items, { notifyMember: true });
+    ok('S9-8 値は厳密に "owner"（"Owner" は off）', h.sessionSummary === false && sent.length === 0 && ledger(env).length === 0);
+  }
+  {
+    const env = ownerEnv();
+    const st = await summaryStatus(env, NOW);
+    sent = [];
+    const rr = await sendSessionSummary(env, { cid: 'C1', sid: 'X', tid: 'T1', date: TODAY, notify: true });
+    ok('S9-11 ★送る関数そのものも本人の会員でなければ何もしない（入口の門の二重の守り）', rr === 'not_owner' && sent.length === 0 && ledger(env).length === 0, String(rr));
+    ok('S9-9 status に mode（owner）', st.mode === 'owner' && st.on === true, JSON.stringify(st));
+    ok('S9-10 ★ID を wrangler.toml・コードに書かない（userId の形 U＋32桁の16進が無い）', !/U[0-9a-f]{32}/.test(readFileSync(join(W, 'wrangler.toml'), 'utf8')) && !/U[0-9a-f]{32}/.test(readFileSync(join(W, 'src/lib/session-summary.js'), 'utf8')));
+  }
 }
 
 console.log(`${fail ? '❌' : '✅'} 今日のまとめの LINE（設計111） 検証: ${pass} passed / ${fail} failed`);

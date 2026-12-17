@@ -30,7 +30,25 @@ export const LIKE_TIERS = [
 const C = { navy: '#243b66', pale: '#edf2fb', border: '#dde3ea', line: '#e7ebf0', ink: '#1c2321', sub: '#5b6661',
   gold: '#f6efe0', up: '#2e7d4f', upPale: '#e7f6ec', white: '#FFFFFF' };
 
-export function summaryOn(env) { return String((env && env.KARTE_SESSION_SUMMARY) || '') === 'on'; }
+/** KARTE_SESSION_SUMMARY：'on'（全員）／'owner'（オーナー本人の会員だけ・試し）／それ以外は ''（送らない） */
+export function summaryMode(env) { const v = String((env && env.KARTE_SESSION_SUMMARY) || ''); return v === 'on' || v === 'owner' ? v : ''; }
+export function summaryOn(env) { return summaryMode(env) !== ''; }
+/**
+ * このお客様に送ってよいか（スイッチ・トレーニングの公開・owner のときは本人の会員か）。
+ *   owner：会員の LINE の userId が、トレーナー台帳で role='owner'・在籍（active=1）の人の LINE の userId と一致するときだけ
+ *   （trainers.line_user_id・customers.line_user_id はどちらも UNIQUE）。ID はコードにも設定にも書かない。読めない・空＝偽（送らない側）
+ */
+export async function summaryAllowed(env, cid) {
+  const m = summaryMode(env);
+  if (!m || !memberTrainingOn(env)) return false;
+  if (m === 'on') return true;
+  try {
+    const r = await env.DB.prepare(
+      `SELECT 1 AS ok FROM customers c JOIN trainers t ON t.line_user_id = c.line_user_id
+        WHERE c.customer_id = ? AND c.line_user_id IS NOT NULL AND c.line_user_id <> '' AND t.role = 'owner' AND t.active = 1 LIMIT 1`).bind(String(cid || '')).first();
+    return !!(r && Number(r.ok) === 1);
+  } catch (_) { return false; }
+}
 /** 画面に切り替えを出してよいか（k_training の頭の sessionSummary） */
 export function summaryReady(env) { return summaryOn(env) && memberTrainingOn(env); }
 /** お客様への文（お客様へ・次回までに）を出してよいか：MEMBER_KARTE_NOTES が on かつ MEMBER_SET_NOTE_SINCE が有効で以後（設計111 改訂1） */
@@ -341,6 +359,7 @@ async function pushOnce(env, to, msg, key) {
  */
 export async function sendSessionSummary(env, a) {
   if (!summaryOn(env) || !memberTrainingOn(env)) return 'off';   // I-SS3：何もしない
+  if (!(await summaryAllowed(env, a.cid))) return 'not_owner';   // owner の試し：本人の会員でなければ台帳にも書かない（I-SS3）
   const now = _sumDeps.now();
   const skip0 = a.notify === undefined ? 'old_client' : a.notify !== true ? 'trainer_off' : a.date !== jstDay(now) ? 'not_today' : null;
   let got;
@@ -366,6 +385,8 @@ export async function sendSessionSummary(env, a) {
     if (!live) return fin('skipped', 'gone', null);
     const c2 = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u, contract_status AS cs FROM customers WHERE customer_id = ?`).bind(a.cid).first();
     if (!c2 || String(c2.u || '') !== to || !lineBodyStatusOk(c2.cs)) return fin('skipped', 'changed', null);
+    //   改訂6 関門② 重：owner の試しは、送る直前にもう一度本人の会員か（オーナーの在籍・役割・LINE が変わったら送らない）。'on' は読まない
+    if (!(await summaryAllowed(env, a.cid))) return fin('skipped', 'changed', null);
     const kr = await env.DB.prepare(`SELECT retry_key AS k FROM karte_summary_sends WHERE customer_id = ? AND session_date = ?`).bind(a.cid, a.date).first();
     const key = String((kr && kr.k) || '');
     let code = await pushOnce(env, to, msg, key);
@@ -391,5 +412,5 @@ export async function summaryStatus(env, nowMs) {
        FROM karte_summary_sends GROUP BY day, state, reason HAVING day >= ? ORDER BY day, state, reason`).bind(from).all());
   const days = {};
   for (const x of r) { const k = x.state + (x.reason ? ':' + x.reason : ''); (days[x.day] = days[x.day] || {})[k] = Number(x.n); }
-  return { ok: true, on: summaryOn(env), ready: summaryReady(env), days };
+  return { ok: true, on: summaryOn(env), mode: summaryMode(env) || 'off', ready: summaryReady(env), days };
 }

@@ -429,7 +429,7 @@ trg_alloc_return_pack       同
 | I-Z3 | **set_no は同じ (session_id, ord) の本セットと回数0のセットを合わせて1からの連続**（trShape の set_no_seq・n_fails・fail_ex） | `karte-zero-rep.test.js` Z3-1・Z6 |
 | I-SS1 | **今日のまとめの LINE（設計111）は保存の batch（runWrite）に文を足さず、応答の後（waitUntil）に送る**。送る処理の失敗は保存の応答を変えない | `session-summary.test.js` S5-7・S5-8 |
 | I-SS2 | **送るのは k_addTraining の新しい書き込み（replay でない・sessionId が今回作った回）だけ・1人1日1行（`karte_summary_sends` の主キー）・行を取った1回だけが push する**。直す画面（k_editTraining）・同じ日の2回目・送り直しは送らない | `session-summary.test.js` S3-1〜S3-3 |
-| I-SS3 | **`KARTE_SESSION_SUMMARY` と `MEMBER_KARTE_TRAINING` が厳密に "on" でなければ台帳にも LINE にも何もしない・k_training の `sessionSummary` は偽**（画面は切り替えを出さず鍵も送らない） | `session-summary.test.js` S4-1・S4-2／`liff-karte-session-summary.test.js` SS3 |
+| I-SS3 | **`KARTE_SESSION_SUMMARY`（厳密に "on"＝全員／"owner"＝オーナー本人の会員だけ：会員の LINE の userId がトレーナー台帳の role=owner・active=1 の人と一致・読めなければ偽・改訂6）と `MEMBER_KARTE_TRAINING`（"on"）がそろわなければ台帳にも LINE にも何もしない・k_training の `sessionSummary` は偽**（画面は切り替えを出さず鍵も送らない） | `session-summary.test.js` S4-1・S4-2／`liff-karte-session-summary.test.js` SS3・`session-summary.test.js` S9-1〜S9-14（送る直前にも判定し直す） |
 | I-SS4 | **中身は本セットだけ（回数0・ドロップ・無理やり・重さ0 を自己ベスト・伸び・総挙上量に使わない）・下がった数字・社内メモ・体の注意・セット／種目のメモを入れない**。「トレーナーから」「次回までに」は MEMBER_KARTE_NOTES が on かつ MEMBER_SET_NOTE_SINCE が有効で以後のときだけ。代替テキストは中身を含まない固定の文 | `session-summary.test.js` S2-3〜S2-13・S6-1〜S6-3 |
 | I-SS5 | **次回の予約は写しの門（I79 `oneClosed(…,'resv')`）が閉じていれば出さない**（読めなければ出さない） | `session-summary.test.js` S6-4 |
 | I-SS6 | **送れなかったものは台帳に state と理由が残る（skipped／failed／lost）。5xx・通信の失敗だけ同じ X-Line-Retry-Key で1回だけ送り直す（400・429 は送り直さない）。sending のまま10分超は lost（送り直さない）**。日次点検の段「まとめのLINE」が前日の failed・lost を warn | `session-summary.test.js` S5-1〜S5-9／`gas-summary-check.test.js` |
