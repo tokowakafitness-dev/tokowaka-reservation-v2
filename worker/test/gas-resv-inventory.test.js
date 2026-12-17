@@ -37,6 +37,7 @@ export const TABLE = {
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
   //   設計105 S3 の W の部品（gas/LineBooking.js の節 ▼設計105 S3 の W。同期の経路と拾い役が同じ部品を呼ぶ）
   _lbS3EnsureEvent: 'H', _lbS3DeleteMine: 'H', _lbS3ReserveApply: 'H', _lbS3CancelEvents: 'H', _lbS3CancelLegacy: 'H', _lbS3UndoSdc: 'H', _lbS3Reassign: 'H', _lbS3Link: 'H', _lbS3MoveCredits: 'H',
+  _lbS3ManyApply: 'H',   // 設計105 改訂3：reserve_many の当てる（_lbBatchReserve・autoBookRecurringPatterns が芯の判定の後に呼ぶ）
   // 3-5 対象外
   closeAllocationMonth: '—', setupLineBookingSheets: '—', _lbEnsureResvSchema: '—', lbResvTagBackfill: '—',
   setupMetricsProtection: '—', doGet: '—', dailyHealthCheck: '—', _lbSelfHealRun: '—', setupCancelNotesSheet: '—',
