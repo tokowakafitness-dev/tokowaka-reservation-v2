@@ -11,7 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const GAS = join(HERE, '../../gas');
+const GAS = process.env.GAS_DIR || join(HERE, '../../gas');   // GAS_DIR＝他の枝の gas/ を当てて確かめるとき
 let pass = 0, fail = 0;
 function ok(name, cond, extra) { cond ? pass++ : (fail++, console.log(`❌ ${name}${extra ? '\n   ' + extra : ''}`)); }
 
@@ -30,6 +30,8 @@ export const TABLE = {
   repairReservationLineIds: 'R', backfillCalendarEventIds: 'R', backfillSessionIds: 'R',
   convertRecurringBookingsToSingles: 'R', deleteFutureRecurringOccurrences: 'R',
   renameSurnameTitlesToFullName: 'R', fixDoubleSamaTitles: 'R', seedShadowTest: 'R', migrateParkfitReservations: 'R',
+  //   設計82 §14（枝 claude/reassign-hardening・2026-12-17）：日次で元の担当の予定を消し B1 の説明欄を直す。断るのは呼び手 lbReassignDailyCheck の頭
+  _lbRaFixOne: 'R',
   // 部品（W の関数からだけ呼ばれる）
   recordReservationLine: 'H', _lbGrantTransferCredit: 'H', _lbUseTransferCredit: 'H', _lbRevertTransferCredit: 'H',
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
@@ -38,6 +40,8 @@ export const TABLE = {
   setupMetricsProtection: '—', doGet: '—', dailyHealthCheck: '—', _lbSelfHealRun: '—', setupCancelNotesSheet: '—',
   _lbTcreditSheet: '—',
 };
+// 他の枝で足されて、この枝の gas/ にはまだ無い書き手（main に入ったら消す）。表には先に載せておく
+const FUTURE = new Set(['_lbRaFixOne']);
 // 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
 const WIRED = new Set([]);
 
@@ -74,11 +78,13 @@ const names = [...found.keys()];
 const notInTable = names.filter((n) => !(n in TABLE) && n !== 'recordReservationLine');
 ok('T1-1 ★書く関数は全部 §3 の表にある（表に無い新しい書き手が増えていない）', notInTable.length === 0,
    '表に無い: ' + notInTable.map((n) => n + '@' + found.get(n)).join(', '));
-const gone = Object.keys(TABLE).filter((n) => !found.has(n));
+const gone = Object.keys(TABLE).filter((n) => !found.has(n) && !FUTURE.has(n));
 ok('T1-2 表の関数は今も書いている（消えた・名前が変わった関数を表に残さない）', gone.length === 0, '書いていない: ' + gone.join(', '));
+const stale = [...FUTURE].filter((n) => found.has(n));
+ok('T1-2b ★FUTURE の関数が gas/ に入ったら FUTURE から消す（消し忘れで欠落を見逃さない）', stale.length === 0, 'FUTURE に残っている: ' + stale.join(', '));
 ok('T1-3 振り分けは W・R・H・— のどれか', Object.values(TABLE).every((v) => ['W', 'R', 'H', '—'].includes(v)));
 ok('T1-4 振り分けの数（設計105 §3：W 26 の入口は関数にすると15）', Object.values(TABLE).filter((v) => v === 'W').length === 15
-   && Object.values(TABLE).filter((v) => v === 'R').length === 13, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
+   && Object.values(TABLE).filter((v) => v === 'R').length === 14, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
 //   WIRED に入った関数だけ、確定を先に呼ぶ（W）／頭で断る（R）を形で確かめる
 const SRC = readdirSync(GAS).filter((x) => x.endsWith('.js')).map((f) => readFileSync(join(GAS, f), 'utf8')).join('\n');
 for (const n of WIRED) {

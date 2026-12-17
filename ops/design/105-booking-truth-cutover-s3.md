@@ -150,6 +150,7 @@
 | convertRecurringBookingsToSingles（9532）・deleteFutureRecurringOccurrences（9601） | 繰り返しの予定を単発に・未来の回を消す | R | 枠を変える1回きりの移行 |
 | renameSurnameTitlesToFullName（9628）・fixDoubleSamaTitles（12734） | 予定の題の直し | R | 題は billing が読む（計画書 B7）。S3 の間に題の形を変えない |
 | seedShadowTest（9093）・migrateParkfitReservations（コード.js:1189） | 検証用の行・旧システムの移行 | R | 本番で使わない |
+| lbReassignDailyCheck → `_lbRaFixOne`（設計82 §14・**枝 claude/reassign-hardening 97dda15・main に未着**） | 日次で、担当替えのときに消せなかった元の担当の予定を消し、B1 の説明欄の担当の行を直す（記録 `LB_REASSIGN_FIX` をロックの中で台帳と照合してから） | R（lbReassignDailyCheck の頭で、モードが ledger でなければ何もしない） | **改訂2（2026-12-17）**。d1 の間は担当替えが op `reassign` を通り、元の予定の削除と B1 の題・説明欄は outbox の cal_trainer・cal_b1 として拾い役が当てる（§4-1・失敗は回数の表のとおりやり直し・dead は毎日要対応）＝同じ直しを**別の書き手**が台帳を見て行うと、D1 の trainer_id・op の段と食い違う直し方をしうる。だから d1 の間は日次の直し直しを止め、拾い役に一本化する。切り替えの前の条件に「`LB_REASSIGN_FIX` が空」を足す（§5-1）。`_lbRaFixOne` の説明欄の書き換えは `_lbRaSetTanto`（担当の行だけ替え、他の行は残す）なので、ledger の間に走っても説明欄の lbrid の行は消えない |
 
 ### 3-5. 対象外（拾ったが枠・予約を変えない）
 | 関数（行） | 理由 |
@@ -217,7 +218,7 @@
 | change（11312〜） | 旧の行が今も confirmed・変更の締め切り・新の残数 | 旧の reservation_id と旧の開始（期待の状態）・新の担当・開始・長さ | 新の B1・担当の空き（旧の予定は除く＝今の exStart と同じ） | 新の予定・台帳の新の行、旧の予定を消す・旧の行を changed | 新の行を cancelled・旧の行を booked に戻す（changed_to を消す） |
 | cancel・ownerFreeCancel（10636〜） | 状態・前日17時（free／consumed）・権限 | 行・期待の開始・free／consumed・actor | **なし**（取消はカレンダーで判定しない） | 予定を消す／[消化]・台帳の状態・振替権・キャンセルの記録 | void は使わない（カレンダーの判定が無い） |
 | undo_sdc（11224〜） | オーナー・当日取消の行 | 行・期待の状態 | なし | 予定（[消化] を消す 11169）・台帳・振替権の無効化 | 使わない |
-| reassign（11505〜・`_lbReassignCore` の読み 11563〜11619 と書き 11621〜 を分ける） | 権限・LB_REASSIGN・今の担当＝期待の担当 | 行・旧の担当・新の担当・旧の担当の予定ID | 新の担当の空き（11571〜11619 の相当） | 新の担当に予定（lbrid と印を付ける）・B1 の題と説明（lbrid を残す）・台帳・旧の予定を消す | trainer_id・trainer_event_id を旧へ |
+| reassign（11505〜・`_lbReassignCore` の読み 11563〜11619 と書き 11621〜 を分ける） | 権限・LB_REASSIGN・今の担当＝期待の担当・**ロックの中で開始前**（設計82 §14-4 の判定＝枝 claude/reassign-hardening の `startMs <= Date.now()` → PAST をロックの後にも置く。Worker の確定も `start_at > now` でなければ STATE で戻す）・改訂2 | 行・旧の担当・新の担当・旧の担当の予定ID | 新の担当の空き（11571〜11619 の相当） | 新の担当に予定（lbrid と印を付ける）・B1 の題と説明（lbrid を残す）・台帳・旧の予定を消す | trainer_id・trainer_event_id を旧へ |
 | admin_hold・block・trial_hold・trial（LP） | 権限・入力 | 担当・開始・終了・kind | B1・担当の重なり（今の `_lbAdminSlotGuard` 相当・LP は 683〜699） | 予定（lbrid・印） | 新しい行を cancelled |
 | release・trial_release・trial_noshow | 権限・予定が自分の作ったものか | 予定ID・期待の状態 | なし | 予定を消す | 使わない |
 | link・cal_session・move_customer | 今の判定 | 今の引数 | なし（既にある予定を相手にする） | 台帳・説明の書き換え（lbrid を足す） | 使わない |
@@ -265,7 +266,7 @@ Worker の応答コード → 画面（新しい文は §4-5）：
 | cancel | 1行 → cancelled／consumed（note_suffix は今の機械の文） | する | consumed で付与（source_reservation_id で冪等） | cal_b1・cal_trainer・ledger・transfer_credit・cancel_note |
 | change | 旧 → changed（changed_to）＋新1行 | する | — | 旧と新の cal・ledger |
 | undo_sdc | consumed → cancelled | する | 無効化（note に履歴） | cal_b1・ledger・transfer_credit |
-| reassign | trainer_id・trainer_event_id | しない（版だけ進める） | — | cal_trainer・cal_b1（題と説明の担当）・ledger（関門① 7回目 指摘5） |
+| reassign | trainer_id・trainer_event_id | しない（版だけ進める） | — | cal_trainer・cal_b1（題と説明の担当）・ledger（関門① 7回目 指摘5）。★元の担当の ID と元の担当の予定 ID は booking_ops の result_json の控え（元の状態）に入れ、cal_trainer の job は `/resv/outbox` がその控えを添えて返す＝拾い役の `_lbApplyReassign` が「新しい担当に作る（lbrid で既にあれば作らない）→ 元の担当の予定 ID の予定を消す（印か lbrid が同じ予約で、ちょうど1つのときだけ）」をやり直せる（改訂2 の関門 指摘1） |
 | admin_hold・block・trial_hold・trial（LP） | 新1行（customer NULL） | しない | — | cal_b1・cal_trainer |
 | release・trial_release・trial_noshow | → cancelled | しない | — | cal_b1・cal_trainer |
 | link | admin_hold → 会員の予約（または新1行） | する | — | cal_b1・ledger |
@@ -337,6 +338,7 @@ D1 の `booking_cancel_notes` のひとことを1年・ID を2年で消す処理
 1. S2：本番の取り込み→照合・比較・owncopy が全部 ok（data_rev・指紋・世代が今）。`overlap_future`・`no_trainer_future`・`dup_id` が0（設計69 Q-B・Q-C はオーナーが台帳を直して0にする。★担当の空きは**台帳の5・6列目**を直す＝カレンダーを直しても台帳は直らない・F8）。
 2. 一意の索引（12/1 以降の同じ枠）の形が決まり、別の migration が入っている（決定0218 Q-C・**S2 の結果で決める**）。
 3. `lbResvTagBackfill` 済み・`LB_CALSYNC_TAG` on・owncopy ok。
+3b. 担当替えの直し直しの記録 `LB_REASSIGN_FIX` が空（設計82 §14・日次で消し終えたか、オーナーが確かめて `lbReassignFixClear`）。d1 の後は日次の直し直しが止まるので、残った記録は拾い役に移らない（改訂2）。★前もって見るだけでなく、**§5-2 の⑥の直前（同じ実行・同じロック・freeze の後）にもう一度読み、空でなければ⑥に進まない**（①の後は担当替えも freeze で断られるので新しく積まれないが、①の前に積まれた分を取りこぼさない・改訂2 の関門 指摘1）。
 4. S3 の GAS が反映済み（`LB_RESV_MODE` は無い＝今と同じ）・S3 の Worker が main（truth=ledger＝確定は NOT_READY で何も書かない）。
 5. 訓練（§5-4）が合格。関門③が通っている。
 
@@ -437,6 +439,7 @@ GAS の作業依頼の中で順に進め、各段の結果を Script Property `L
 | T18 | Worker の同じ答え：GAS が free と送り Worker の判定が consumed（17時をまたぐ）→ OUTCOME_CHANGED・何も書かない／振替権が D1 に無い振替の予約 → 書かない／当日取消でない行の undo_sdc → STATE | 写しの判定を外す → 落ちる。drift 検査で GAS と Worker の関数が1文字違う → 落ちる |
 | T19 | 拾い役：同期の経路が台帳の前で落ちた確定を、/resv/outbox の行だけで当てて台帳・カレンダーがそろう | 添える行の1列を外す → 落ちる |
 | T20 | 切り替えのコマンドの印：別の実行（トリガー・画面）から syncExistingReservations を呼ぶと freeze で断られる／戻しの完了の後は値が無くても ledger | 実行中の変数の確かめを外す → 落ちる |
+| T32 | 担当替えの守り（改訂2）：d1 のとき lbReassignDailyCheck は何もしない（ledger のときだけ動く）／担当替えはロックの中で開始前でなければ PAST・Worker も開始を過ぎた行の reassign を STATE で戻す／`_lbRaFixOne` の説明欄の書き換えで lbrid の行が残る／書き手の棚卸しに `_lbRaFixOne` がある（T1） | それぞれ1行外す → 落ちる |
 | T31 | ⑦の例外：freeze の間、検査会員・決めた op・コマンドの実行の3つが合うときだけ通り、別の会員・別の op・別の実行（画面・トリガー）は RESV_FROZEN／検査会員の予約は⑦の中で取り消され、比べる時点の差が0／member-lag と拾い役が同じ時に同じ job を取り合っても1つしか動かない | それぞれ1行外す → 落ちる |
 | T30 | LEDGER_CATCHING_UP：ledger の job が残る会員で GAS が残数 NG→NO_REMAIN でなく LEDGER_CATCHING_UP・job が pending に戻る／残っていなければ NO_REMAIN／⑦の直後の比べ方は鍵ごと（置き換えを見つける）／book_type の往復（GAS の値→bookings→逆変換→13列目が1文字も変わらない） | それぞれ1行外す → 落ちる |
 | T29 | 残数の両方の判定：GAS NG→`/resv/confirm` は呼ばない（`/resv/member-lag` だけ呼ぶ）／GAS OK・Worker NO_REMAIN→書かない・remain_diff／ペア・月額からチケットへ・レンタル・消化先の指定で、GAS の book_type と Worker の引当の source・pack が D1・題・台帳13列目で一致 | book_type を渡さない → 落ちる |
@@ -499,6 +502,21 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 - 体験の券の表に列を足す（trial-schema・設計90）ときの migration の形。
 
 ---
+
+## 改訂2（2026-12-17）担当替えの守り（設計82 §14）を取り込む
+- 枝 claude/reassign-hardening（97dda15・main に未着）で GAS の書き手が1つ増える：`lbReassignDailyCheck` → `_lbRaFixOne`（元の担当の予定を消す・B1 の説明欄を書く）。§3-4 に R として足し、書き手の棚卸しの検査（`gas-resv-inventory.test.js`）にもその枝が main に入る前から載せた（その枝の gas/ を当てても通ることを確かめた）。
+- d1 の間の扱い：**拾い役に寄せて日次の直し直しを止める**（§3-4 の理由）。D1 の bookings で照合し直す案は採らない：同じ後始末を2つの書き手が持つことになり、拾い役の op の段・リースと排他が取れない。
+- 知らせ `_lbRaNotify` は op の確定の後（ロックの後）でそのまま使う。
+- 開始前の判定をロックの中にも置く（設計82 §14-4）を、reassign の確定の前の判定と Worker の見張りに入れた（§4-1 の表）。
+- 切り替えの前の条件に `LB_REASSIGN_FIX` が空を足した（§5-1 の3b）。T32。
+
+### 改訂2 の関門①（Codex・read-only・スレッド 01a2820d・2026-12-17）判定：直してから（高1・中2）→ 直した
+| # | 指摘 | 対処 |
+|---|---|---|
+| 高1 | LB_REASSIGN_FIX が空の確かめと⑥の間に積まれる窓／拾い役が元の担当・元の予定 ID をどこから得るか | 認める。⑥の直前に同じ実行・同じロックで読み直す（§5-1 の3b）。元の担当と元の予定 ID を op の控えに入れ、/resv/outbox が添える（§4-2 の reassign の行） |
+| — | `_lbRaSetTanto` は lbrid の行を消さない | 確認された（97dda15:gas/LineBooking.js:11536〜11539）。T32 に固定 |
+| 中3 | T32 は設計の文だけで、まだ実コードを落とす検査が無い | 実装と一緒に入れる（設計の段階のため）。GAS のロックの中の開始前・Worker の STATE・境界の時刻の3つを T32 に書いた |
+| 中4 | FUTURE に入れたまま main に入っても消し忘れに気づかない | 認める。FUTURE の関数が gas/ にあれば落ちる（T1-2b）。その枝の gas/ を当てると落ちることを確かめた（＝その枝を取り込んだら FUTURE を消すまで通らない） |
 
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
