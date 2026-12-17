@@ -68,6 +68,11 @@ export async function loadCalcInput(env, customerId, opts) {
   //   opts.patchBookings＝{ reservation_id: { 列: 値 } }（void・取消が batch で変える状態を先に当てた入力で計算する）
   let bks = fromD1 ? (resvRows.results || []).map((b) => (opts && opts.patchBookings && opts.patchBookings[b.reservation_id])
     ? Object.assign({}, b, opts.patchBookings[b.reservation_id]) : b) : null;
+  //   opts.dropBookings＝[reservation_id]（move_customer：この会員から外れる行を除いた入力で計算する）
+  if (fromD1 && opts && Array.isArray(opts.dropBookings) && opts.dropBookings.length) {
+    const drop = new Set(opts.dropBookings.map(String));
+    bks = bks.filter((b) => !drop.has(String(b.reservation_id)));
+  }
   if (fromD1 && opts && Array.isArray(opts.addBookings) && opts.addBookings.length) {
     bks = bks.concat(opts.addBookings).sort((x, y) => (Number(x.start_at) - Number(y.start_at))
       || (String(x.reservation_id) < String(y.reservation_id) ? -1 : String(x.reservation_id) > String(y.reservation_id) ? 1 : 0));

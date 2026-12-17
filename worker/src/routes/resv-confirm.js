@@ -23,23 +23,25 @@ import {
 import { OP_ID_RE, readOp, entryVerdict, phaseOf } from '../lib/resv-op.js';
 import { BOOKING_COLS } from '../lib/booking-import.js';
 import { LB_RESV_RULES_VER, _lbIsFreeCancelWindowAt, _lbTransferExpiryAt } from '../booking-rules.js';
+import { OP_SPECS, voidPlanOf } from './resv-ops.js';
 
 export const RESV_RULES_VER = LB_RESV_RULES_VER;   // 規則の版（§4-1「規則の版」）。GAS と同じ写し（booking-rules.js・違えば RULES_MISMATCH）
 export const CONFIRM_LEASE_MS = 10 * 60000;   // 同期の経路が持つリース（§4-1 ack とリース）
 export const MONTHS_AHEAD = 2;            // 作り直しの範囲の先（GAS の LB_DW.MONTHS_AHEAD と同じ・PushToEdge.js:4491）
 export const MANY_MAX = 20;               // reserve_many の1回の件数の上限（固定枠の月の回数×ペアの余裕）
 export const TRANSFER_PAYMENT_FLAG = '振替5500(手動請求)';   // 台帳 col7（recordReservationLine と同じ値）
-const SESSION_MIN = { 30: 1, 60: 1, 90: 1 };
-const ACTORS = { customer: 1, trainer: 1, owner: 1, system: 1 };
-const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
-const CHANNEL_RE = /^[a-z_]{1,24}$/;
-const DAY = 86400000;
+export const SESSION_MIN = { 30: 1, 60: 1, 90: 1 };
+export const ACTORS = { customer: 1, trainer: 1, owner: 1, system: 1 };
+export const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+export const RID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+export const CHANNEL_RE = /^[a-z_]{1,24}$/;
+export const DAY = 86400000;
 
-const json = (b, s = 200) => new Response(JSON.stringify(b), {
+export const json = (b, s = 200) => new Response(JSON.stringify(b), {
   status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
-const refuse = (code, extra) => json(Object.assign({ success: false, code }, extra || {}), 409);
-const bad = (code) => json({ success: false, code }, 400);
+export const refuse = (code, extra) => json(Object.assign({ success: false, code }, extra || {}), 409);
+export const bad = (code) => json({ success: false, code }, 400);
 
 // ---- 純粋な部品（検査から直接も呼ぶ）-----------------------------------------------
 
@@ -71,12 +73,12 @@ export function kindOf(bookType, channel) {
   if (String(bookType).indexOf('体験') >= 0) return 'trial';
   return channel === 'transfer' ? 'transfer' : 'normal';
 }
-function jstStamp(ms) {
+export function jstStamp(ms) {
   const d = new Date(Number(ms) + 9 * 3600000);
   const p = (n) => String(n).padStart(2, '0');
   return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds());
 }
-async function sha256hex(text) {
+export async function sha256hex(text) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -139,7 +141,7 @@ export function newBookingRow(n, it, opId, nowMs, uuid) {
     origin: 'worker', import_run: null, created_at: nowMs, updated_at: nowMs, write_token: opId,
   };
 }
-const INSERT_BOOKING_SQL = `INSERT INTO bookings (${BOOKING_COLS.join(', ')}) VALUES (${BOOKING_COLS.map(() => '?').join(', ')})`;
+export const INSERT_BOOKING_SQL = `INSERT INTO bookings (${BOOKING_COLS.join(', ')}) VALUES (${BOOKING_COLS.map(() => '?').join(', ')})`;
 export const OUTBOX_KINDS_RESERVE = ['cal_b1', 'cal_trainer', 'ledger'];
 
 /**
@@ -169,10 +171,11 @@ export function checkNewAllocs(rows, al) {
 export async function confirmRoute(env, body, now, deps) {
   const uuid = (deps && deps.uuid) || (() => crypto.randomUUID());
   if (Number(body.rulesVer) !== RESV_RULES_VER) return refuse('RULES_MISMATCH');
-  const isCancel = String(body.op || '') === 'cancel';
-  const n = isCancel ? normalizeCancel(body) : normalizeReserve(body, now);
+  const spec = opSpecOf(String(body.op || ''));
+  if (!spec) return bad('BAD_OP');
+  const n = spec.normalize(body, now);
   if (n.code) return bad(n.code);
-  const hash = isCancel ? await cancelHash(n) : await requestHash(n);
+  const hash = await spec.hash(n);
 
   for (let attempt = 0; attempt < 2; attempt++) {
     // ---- 入口：同じ op_id の行（墓標を含む）----
@@ -181,7 +184,7 @@ export async function confirmRoute(env, body, now, deps) {
     if (v === 'reused') return refuse('OP_REUSED');
     if (v === 'same') return replay(prev);
 
-    const r = isCancel ? await buildCancelPlan(env, n, hash, now) : await buildPlan(env, n, hash, now, uuid);
+    const r = await spec.build(env, n, hash, now, uuid);
     if (r.response) return r.response;
     try {
       await env.DB.batch(r.stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));
@@ -201,6 +204,13 @@ export async function confirmRoute(env, body, now, deps) {
     return json(r.okBody);
   }
   return refuse('REV_CONFLICT');
+}
+
+/** op の名前 → 検査・指紋・組み立て（reserve 系と cancel はこのファイル・他は resv-ops.js） */
+function opSpecOf(op) {
+  if (op === 'reserve' || op === 'reserve_many') return { normalize: normalizeReserve, hash: requestHash, build: buildPlan };
+  if (op === 'cancel') return { normalize: (b) => normalizeCancel(b), hash: cancelHash, build: (env, n, h, now) => buildCancelPlan(env, n, h, now) };
+  return Object.prototype.hasOwnProperty.call(OP_SPECS, op) ? OP_SPECS[op] : null;
 }
 
 function replay(row) {
@@ -293,7 +303,7 @@ async function buildPlan(env, n, hash, now, uuid) {
  *   opts.addBookings（これから書く行）・opts.patchBookings（batch で変える状態）を当てた入力で計算する
  *   返す：{ response }（書かずに返す）か { cb, range, ex }
  */
-async function readBuild(env, cid, now, opts) {
+export async function readBuild(env, cid, now, opts) {
   const input = await loadCalcInput(env, cid, Object.assign({ source: 'd1', withBookings: true }, opts || {}));
   if (!input.ok) return { response: refuse('NOT_READY', { why: 'input' }) };
   const range = rebuildRange(input.opening, input.bookings, now);
@@ -307,7 +317,7 @@ async function readBuild(env, cid, now, opts) {
   return { cb, range, ex };
 }
 /** 引当と枠の文と、その見張り（設計69 §3-4 (4)〜(6)）。世代は読んだ source_version（進めない） */
-function quotaStatements(cid, cb, range, ex, srcVer, now, changed) {
+export function quotaStatements(cid, cb, range, ex, srcVer, now, changed) {
   const out = [];
   for (const g of clearGenerationStatements(cid)) out.push([g.sql, g.args || []]);
   for (const g of quotaUpsertStatements(cb.built, now, srcVer)) out.push([g.sql, g.args || []]);
@@ -339,42 +349,62 @@ export async function voidRoute(env, body, now) {
     if (ph !== 'confirmed') return refuse('STATE_CONFLICT', { phase: ph });
     let res;
     try { res = JSON.parse(row.result_json); } catch (_) { return refuse('INTERNAL_MISMATCH', { why: 'result' }); }
-    if (res.op !== 'reserve' && res.op !== 'reserve_many') return refuse('NOT_VOIDABLE');
-    const created = (res.prev && Array.isArray(res.prev.created)) ? res.prev.created.map(String) : [];
-    const credit = res.prev && res.prev.credit ? String(res.prev.credit) : null;
-    const cid = row.customer_id == null ? null : String(row.customer_id);
-    if (!created.length || !cid) return refuse('INTERNAL_MISMATCH', { why: 'result' });
+    //   op ごとの「戻すもの」（resv-ops.js voidPlanOf・控え prev から作る）。void を受けない op は NOT_VOIDABLE
+    const vp = voidPlanOf(res, row);
+    if (vp.code) return refuse(vp.code, vp.why ? { why: vp.why } : undefined);
+    const cid = vp.cid;
 
     const meta = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
     if (!meta || meta.truth !== 'd1') return refuse('NOT_READY', { why: 'truth' });
-    const revRow = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(cid).first();
-    const rev = revRow ? Number(revRow.rev) : 0;
-    const ver = await readSyncVersion(env, cid);
-    const srcVer = Number(ver.sourceVersion || 0);
-    if (!(srcVer > 0)) return refuse('NOT_READY', { why: 'version' });
-    const patch = {};
-    for (const rid of created) patch[rid] = { status: 'cancelled' };
-    const rb = await readBuild(env, cid, now, { patchBookings: patch });
-    if (rb.response) return rb.response;
-
-    const inList = created.map((_, i) => '?' + (i + 3)).join(',');
-    const stmts = [
-      [guard('truth', `(SELECT truth FROM booking_meta WHERE id = 1) IS NOT 'd1'`), []],
-      ['INSERT INTO booking_member_rev (customer_id, rev, updated_at) VALUES (?1, 0, ?2) ON CONFLICT(customer_id) DO NOTHING', [cid, now]],
-      [guard('rev', `(SELECT rev FROM booking_member_rev WHERE customer_id = ?1) IS NOT ?2`), [cid, rev]],
-      ['UPDATE booking_member_rev SET rev = rev + 1, updated_at = ?2 WHERE customer_id = ?1 AND rev = ?3', [cid, now, rev]],
-      [guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed')`), [opId]],
-      //   全部か無か：控えの全部の行が今も op の書いたまま（booked・write_token=op）
-      [guard('state', `(SELECT COUNT(*) FROM bookings WHERE reservation_id IN (${inList}) AND write_token = ?1 AND status = 'booked' AND customer_id = ?2) IS NOT ${created.length}`),
-        [opId, cid, ...created]],
-      [`UPDATE bookings SET status = 'cancelled', updated_at = ?2 WHERE reservation_id IN (${created.map((_, i) => '?' + (i + 3)).join(',')}) AND write_token = ?1 AND status = 'booked'`,
-        [opId, now, ...created]],
-    ];
-    if (credit) {
-      stmts.push(['UPDATE booking_transfer_credits SET used_at = NULL, used_by_rid = NULL WHERE credit_id = ?1 AND used_by_rid IN (' + created.map((_, i) => '?' + (i + 2)).join(',') + ')', [credit, ...created]]);
-      stmts.push([guard('state', 'EXISTS (SELECT 1 FROM booking_transfer_credits WHERE credit_id = ?1 AND (used_at IS NOT NULL OR used_by_rid IS NOT NULL))'), [credit]]);
+    let rev = 0, srcVer = 0, rb = null;
+    if (cid) {
+      const revRow = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(cid).first();
+      rev = revRow ? Number(revRow.rev) : 0;
     }
-    stmts.push(...quotaStatements(cid, rb.cb, rb.range, rb.ex, srcVer, now, created));
+    if (cid && vp.rebuild) {
+      const ver = await readSyncVersion(env, cid);
+      srcVer = Number(ver.sourceVersion || 0);
+      if (!(srcVer > 0)) return refuse('NOT_READY', { why: 'version' });
+      const patch = {};
+      for (const rid of vp.created) patch[rid] = { status: 'cancelled' };
+      for (const x of vp.restore) patch[x.rid] = { status: x.status, note_suffix: x.note_suffix, changed_to: x.changed_to };
+      rb = await readBuild(env, cid, now, { patchBookings: patch });
+      if (rb.response) return rb.response;
+    }
+
+    const stmts = [[guard('truth', `(SELECT truth FROM booking_meta WHERE id = 1) IS NOT 'd1'`), []]];
+    if (cid) {
+      stmts.push(['INSERT INTO booking_member_rev (customer_id, rev, updated_at) VALUES (?1, 0, ?2) ON CONFLICT(customer_id) DO NOTHING', [cid, now]]);
+      stmts.push([guard('rev', `(SELECT rev FROM booking_member_rev WHERE customer_id = ?1) IS NOT ?2`), [cid, rev]]);
+      stmts.push(['UPDATE booking_member_rev SET rev = rev + 1, updated_at = ?2 WHERE customer_id = ?1 AND rev = ?3', [cid, now, rev]]);
+    }
+    stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed')`), [opId]]);
+    //   全部か無か：控えの全部の行が今も op の書いたまま（作った行＝booked・状態を変えた行＝changed・担当を替えた行＝新しい担当）
+    if (vp.created.length) {
+      const inList = vp.created.map((_, i) => '?' + (i + 3)).join(',');
+      stmts.push([guard('state', `(SELECT COUNT(*) FROM bookings WHERE reservation_id IN (${inList}) AND write_token = ?1 AND status = 'booked' AND customer_id IS ?2) IS NOT ${vp.created.length}`),
+        [opId, cid, ...vp.created]]);
+      stmts.push([`UPDATE bookings SET status = 'cancelled', updated_at = ?2 WHERE reservation_id IN (${inList}) AND write_token = ?1 AND status = 'booked'`,
+        [opId, now, ...vp.created]]);
+    }
+    for (const x of vp.restore) {
+      stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM bookings WHERE reservation_id = ?1 AND write_token = ?2 AND status = ?3 AND customer_id IS ?4)`),
+        [x.rid, opId, x.from, cid]]);
+      stmts.push([`UPDATE bookings SET status = ?3, note_suffix = ?4, changed_to = ?5, updated_at = ?6 WHERE reservation_id = ?1 AND write_token = ?2 AND status = ?7`,
+        [x.rid, opId, x.status, x.note_suffix, x.changed_to, now, x.from]]);
+    }
+    if (vp.reassign) {
+      const a = vp.reassign;
+      stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM bookings WHERE reservation_id = ?1 AND write_token = ?2 AND status = 'booked' AND trainer_id = ?3)`),
+        [a.rid, opId, a.to]]);
+      stmts.push([`UPDATE bookings SET trainer_id = ?3, trainer_event_id = ?4, updated_at = ?5 WHERE reservation_id = ?1 AND write_token = ?2 AND trainer_id = ?6 AND status = 'booked'`,
+        [a.rid, opId, a.trainer_id, a.trainer_event_id, now, a.to]]);
+    }
+    if (vp.credit && vp.created.length) {
+      stmts.push(['UPDATE booking_transfer_credits SET used_at = NULL, used_by_rid = NULL WHERE credit_id = ?1 AND used_by_rid IN (' + vp.created.map((_, i) => '?' + (i + 2)).join(',') + ')', [vp.credit, ...vp.created]]);
+      stmts.push([guard('state', 'EXISTS (SELECT 1 FROM booking_transfer_credits WHERE credit_id = ?1 AND (used_at IS NOT NULL OR used_by_rid IS NOT NULL))'), [vp.credit]]);
+    }
+    if (rb) stmts.push(...quotaStatements(cid, rb.cb, rb.range, rb.ex, srcVer, now, vp.created.concat(vp.restore.map((x) => x.rid))));
     stmts.push(["UPDATE booking_outbox SET status = 'done', last_code = 'voided', done_at = ?2, lease_until = NULL WHERE op_id = ?1 AND status IN ('pending','running')", [opId, now]]);
     stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.phase', 'voided', '$.voided', json_object('at', ?2))
       WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed'`, [opId, now]]);

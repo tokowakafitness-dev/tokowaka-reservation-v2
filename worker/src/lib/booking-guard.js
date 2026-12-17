@@ -100,8 +100,10 @@ export function confirmPendingGuard(cids, op) {
   const list = (cids || []).filter((x) => x != null && x !== '');
   if (!list.length) return [];
   const inList = list.map((_, i) => '?' + (i + 2)).join(',');
-  return [[guard('pending', `EXISTS (SELECT 1 FROM booking_ops WHERE customer_id IN (${inList}) AND op_id <> ?1
-      AND json_extract(result_json, '$.phase') IN ('confirmed','needs_owner'))`), [op, ...list]]];
+  //   move_customer の op の行は customer_id が移す先。移す元は控え（$.prev.moved.from）で見る（設計105 §4-1「移す元と先の2人とも」）
+  return [[guard('pending', `EXISTS (SELECT 1 FROM booking_ops WHERE op_id <> ?1
+      AND json_extract(result_json, '$.phase') IN ('confirmed','needs_owner')
+      AND (customer_id IN (${inList}) OR (op_kind = 'move_customer' AND json_extract(result_json, '$.prev.moved.from') IN (${inList}))))`), [op, ...list]]];
 }
 /** (2) 状態の変更と直後の確認。p = { oldRid, newStatus, suffix, toRid, now, op, cid, expectStart } */
 export function confirmStateChange(p) {
@@ -133,7 +135,7 @@ export function confirmAllocGuards(p) {
        WHERE b.reservation_id IN (${inList}) AND b.status = 'booked' AND b.consumes_quota = 1 AND b.payment_status = 'paid'
          AND NOT EXISTS (SELECT 1 FROM reservation_allocations a
                           WHERE a.reservation_id = b.alloc_key AND a.customer_id = b.customer_id AND a.source IN ('monthly','ticket','pair')))`),
-     [p.cid, ...ch]],
+     ch.length ? [p.cid, ...ch] : []],   // 変えた行が無い（move_customer の移す元）ときは引数なし（?1 を使わない文に渡すと bind が失敗する）
   ];
 }
 /** 期待の引当の要約（(5)(b) の ?4）。allocs = [{ reservationId, source, monthKey, packId, units }] */
