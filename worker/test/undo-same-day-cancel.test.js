@@ -84,6 +84,7 @@ function env(o) {
     LINE_BOOKING: { RESV_SHEET: 'line_reservations' }, LB_TCREDIT_SHEET: 'transfer_credits',
     CALENDAR_IDS: { CAPACITY_B1: 'b1' },
     _lbSheet: (n) => (n === 'line_reservations' ? R1 : n === 'transfer_credits' ? TC : null),
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-sdc.test.js）
     getTrainerByLine: () => (o.owner === false ? { role: 'trainer' } : { role: 'owner' }),
     LockService: { getScriptLock: () => ({ waitLock: () => { locked++; }, tryLock: () => { locked++; return true; }, releaseLock: () => {} }) },   // 設計47：tryLock で取る
     CalendarApp: { getCalendarById: () => cal.api },
@@ -227,7 +228,7 @@ console.log('=== ⑤ 一覧 ===');
 console.log('=== ⑥ 配線 ===');
 {
   ok('⑥-1 振り分けに2つの case', /case 'line_listSameDayCancels':\s*return listSameDayCancels\(lineUserId\);/.test(LB)
-     && /case 'line_undoSameDayCancel':\s*return undoSameDayCancel\(lineUserId, params\.reservationId\);/.test(LB));
+     && /case 'line_undoSameDayCancel':\s*return undoSameDayCancel\(lineUserId, params\.reservationId, \{ opId: params\.opId \}\);/.test(LB));
   const aw = PE.match(/var EDGE_AFTER_WRITE = \{([\s\S]*?)\};/)[1], cs = PE.match(/var EDGE_CALSYNC_AFTER = \{([\s\S]*?)\};/)[1];
   ok('⑥-2 ★D1の後始末（EDGE_AFTER_WRITE）に入っている', /line_undoSameDayCancel: 1/.test(aw));
   ok('⑥-3 カレンダー同期（EDGE_CALSYNC_AFTER）に入っている', /line_undoSameDayCancel: 1/.test(cs));
@@ -239,7 +240,7 @@ console.log('=== ⑥ 配線 ===');
   ok('⑥-7 ★ボタンはオーナーの枠の中だけ', owner && /loadSameDayCancels\(\)/.test(owner[0]) && (HTML.match(/loadSameDayCancels\(\)/g) || []).length === 3,
      '呼び出しが枠の外に増えていないか（定義1・ボタン1・再読込1）');
   ok('⑥-8 GAS の関数自身がオーナーを確かめる（画面の出し分けは権限ではない）',
-     /function undoSameDayCancel\(lineUserId, reservationId\) \{\n  var _tr = getTrainerByLine\(lineUserId\);\n  if \(!_lbIsOwnerRole\(_tr\)\)/.test(LB)
+     /function undoSameDayCancel\(lineUserId, reservationId, opts\) \{\n  var _tr = getTrainerByLine\(lineUserId\);\n  if \(!_lbIsOwnerRole\(_tr\)\)/.test(LB)
      && /function listSameDayCancels\(lineUserId\) \{\n  if \(!_lbIsOwnerRole\(getTrainerByLine\(lineUserId\)\)\)/.test(LB));
 }
 

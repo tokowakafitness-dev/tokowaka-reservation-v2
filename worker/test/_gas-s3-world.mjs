@@ -69,6 +69,14 @@ export function makeWorld(o = {}) {
     }),
     appendRow: (row) => { if (o.ledgerThrows) throw new Error('ledger'); st.ledger.push(row.slice()); },
   };
+  const tcSheet = {
+    getLastRow: () => st.tc.length + 1,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => st.tc.slice(r - 2, r - 2 + nr).map((row) => { const x = row.slice(c - 1, c - 1 + nc); while (x.length < nc) x.push(''); return x; }),
+      setValues: (vs) => { if (o.tcThrows) throw new Error('tc'); vs.forEach((row, i) => row.forEach((v, j) => { st.tc[r - 2 + i][c - 1 + j] = v; })); },
+    }),
+    appendRow: (row) => { st.tc.push(row.slice()); },
+  };
   const out = {
     String, Number, JSON, Math, Object, Array, Date, RegExp, Error, isFinite, isNaN, parseInt, parseFloat, console,
     Logger: { log: () => {} },
@@ -87,7 +95,7 @@ export function makeWorld(o = {}) {
     SETTINGS: { SESSION_MINUTES: 60, TRIAL_SESSION_MINUTES: 90, TIMEZONE: 'Asia/Tokyo', GYM_NAME: 'テストジム' },
     LINE_BOOKING: { RESV_SHEET: 'line_reservations' },
     _lbProp: (k) => (k in props ? props[k] : null),
-    _lbSheet: (n) => (n === 'line_reservations' ? ledgerSheet : null),
+    _lbSheet: (n) => (n === 'line_reservations' ? ledgerSheet : n === 'transfer_credits' ? tcSheet : null),
     _lbEnsureResvSchema: () => ledgerSheet,
     _lbTrainerById: (id) => TR[id] || null,
     _lbBookingGate: () => ({ ok: true }), _lbBookingOpen: () => true, _lbBookingCfg: () => ({}), _lbHorizonGate: () => null,
@@ -125,9 +133,10 @@ export function makeWorld(o = {}) {
   const LB_FNS = ['_lbReserveCoreImpl', '_lbRsvJudgeCal', '_lbRsvTypePrefix', '_lbRsvTitles', '_lbRsvDesc', 'recordReservationLine', '_lbRecordLenCell',
     '_lbCheckTrainerAvailable', '_lbWithSama',
     'cancelReservationLine', '_lbCxlExpect', '_lbCxlNormalize', '_lbCxlNormText', '_lbCnRow', '_lbParseResvDate', '_lbIsFreeCancelWindow',
-    '_lbDeleteReservationEvents', '_lbConsumeReservationEvents', '_lbGrantTransferCredit', 'changeReservationLine', '_lbReserveCore'].concat(o.fns || []);
+    '_lbDeleteReservationEvents', '_lbConsumeReservationEvents', '_lbGrantTransferCredit', 'changeReservationLine', '_lbReserveCore',
+    'undoSameDayCancel', '_lbSdcVerdict', '_lbSdcCreditRows', '_lbResIdOfNote', '_lbSdcDeleteConsumedEvent', '_lbNormName'].concat(o.fns || []);
   let src = 'var _LB_WS = null;\nvar _LB_WRITE_CUST = null;\n' + writeLockSrc(LB) + pluckVar(BR, 'LB_RESV_RULES_VER') + pluckVar(LB, 'LB_CN')
-    + pluckVar(LB, 'LB_CXL_KEYS') + pluckVar(LB, 'LB_CXL_TRAINER_KEYS') + pluckVar(LB, 'LB_CXL_NOTE_MAX') + pluckVar(LB, 'LB_TRANSFER_GRACE_DAYS')
+    + pluckVar(LB, 'LB_CXL_KEYS') + pluckVar(LB, 'LB_CXL_TRAINER_KEYS') + pluckVar(LB, 'LB_CXL_NOTE_MAX') + pluckVar(LB, 'LB_TRANSFER_GRACE_DAYS') + pluckVar(LB, 'LB_TCREDIT_SHEET') + pluckVar(LB, 'LB_SDC_TAG') + pluckVar(LB, 'LB_SDC_MSG')
     + ['_lbBookTypePrefix', '_lbOverlaps', '_lbEventOverlaps'].map((n) => pluckFn(BR, n)).join('\n')
     + ['_lbIsBusyTitle', 'isShiftEvent'].map((n) => pluckFn(CODE, n)).join('\n')
     + LB_FNS.concat(['_lbCnCol']).map((n) => pluck1(LB, n)).join('\n') + '\n' + S3_BASE + '\n' + S3_W + '\n';

@@ -722,7 +722,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     //   理由・ひとこと・同意した結果（設計36）。理由とひとことは「おまけ」＝壊れていても取消は成立する。cxlExpect だけは壊れていれば止める
     case 'line_cancelReservation':  return cancelReservationLine(lineUserId, params.reservationId, { cxl: { reason: params.cxlReason, note: params.cxlNote, expect: params.cxlExpect } });
     case 'line_listSameDayCancels': return listSameDayCancels(lineUserId);                             // オーナーのみ（設計24）
-    case 'line_undoSameDayCancel':  return undoSameDayCancel(lineUserId, params.reservationId);        // オーナーのみ（設計24）
+    case 'line_undoSameDayCancel':  return undoSameDayCancel(lineUserId, params.reservationId, { opId: params.opId });        // オーナーのみ（設計24）
     case 'line_changeReservation':  return changeReservationLine(lineUserId, params.reservationId, params.newStartISO);
     case 'line_ownerFreeCancel':    return cancelReservationLine(lineUserId, params.reservationId, { ownerFree: true });                    // オーナーのみ・当日でも無料（設計26）
     case 'line_ownerFreeChange':    return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { ownerFree: true }); // オーナーのみ・当日でも無料（設計26）
@@ -11316,9 +11316,10 @@ function listSameDayCancels(lineUserId) {
   return { success: true, items: out };
 }
 // 取り消しの本体（オーナーのみ）
-function undoSameDayCancel(lineUserId, reservationId) {
+function undoSameDayCancel(lineUserId, reservationId, opts) {
   var _tr = getTrainerByLine(lineUserId);
   if (!_lbIsOwnerRole(_tr)) return { success: false, code: 'FORBIDDEN', message: LB_SDC_MSG.FORBIDDEN };
+  var _sdcOpId = opts && opts.opId;   // 設計105 S3：画面の op_id（無ければ GAS が作る）
   reservationId = String(reservationId || '').trim();
   if (!reservationId || reservationId.indexOf('|') >= 0) return { success: false, code: 'BAD_REQUEST', message: '予約IDがありません。' };
   var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
@@ -11328,6 +11329,8 @@ function undoSameDayCancel(lineUserId, reservationId) {
   if (!_wl.got) { return _lbWlBusy(); }
   var lock = _wl.lock;
   try {
+    //   ★設計105 S3：モードを読む（ロックの後）
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     var last = sh.getLastRow();
     if (last < 2) return fail('NOT_FOUND');
     var v = sh.getRange(2, 1, last - 1, 16).getValues();   // 設計92：16列目まで（振替の訂正の範囲）
@@ -11353,6 +11356,8 @@ function undoSameDayCancel(lineUserId, reservationId) {
       if (credits[c].used) return fail('TRANSFER_USED');
       mine.push(credits[c]);
     }
+    //   ★設計105 S3：d1 は Worker で確定してから書く（元に戻す補償はしない＝D1 が正本・失敗は拾い役へ）
+    if (_rg.mode === 'd1') return _lbS3UndoSdc({ opId: _sdcOpId, cid: cid, reservationId: reservationId, row: row, r: r, sheet: sh, mine: mine, fail: fail });
     var tz = SETTINGS.TIMEZONE, now = new Date(), stamp = Utilities.formatDate(now, tz, 'yyyy/MM/dd HH:mm');
     //   ① 振替権を無効化（行は消さない）：C列（期限）を1分前に・F列に履歴。C〜F を1行1回で書く（D・E はそのまま）。
     //     全ての読み手（予約の入口・残数の写し・声かけ）が「期限切れ＝使えない」と読む。
@@ -15332,5 +15337,45 @@ function _lbS3CancelLegacy(cals, rid, customerName, start, endMs, exact, free) {
   }
   for (var v = 0; v < cals.length; v++) if (cands(cals[v]).length) return false;
   return true;
+}
+// ---- undo_sdc（§4-1 の表）：当日取消の訂正。Worker で確定 → 振替権の無効化（Worker と同じ時刻の文）→ 台帳 → B1 の [消化] を消す → ack commit
+function _lbS3UndoSdc(o) {
+  var opId = _lbS3OpId(o.opId, 'G'), start = _lbParseResvDate(o.r[0]);
+  var c = _lbResvConfirm({ op: 'undo_sdc', opId: opId, actor: 'owner', customerId: o.cid, rulesVer: LB_RESV_RULES_VER,
+    reservationId: o.reservationId, expectStart: start ? start.getTime() : 0 });
+  if (!c.ok) {
+    if (c.code === 'TRANSFER_USED') return o.fail('TRANSFER_USED');
+    if (c.code === 'STATE_CONFLICT') return o.fail('ALREADY');
+    return _lbS3Ng(c.code);
+  }
+  var b = c.body || {};
+  if (b.replay === true && b.phase !== 'committed') return _lbS3Ng('OUTCOME_PENDING');
+  var tz = SETTINGS.TIMEZONE, now = new Date(Number(b.at) || Date.now()), stamp = Utilities.formatDate(now, tz, 'yyyy/MM/dd HH:mm');
+  var past = Utilities.formatDate(new Date(now.getTime() - 60000), tz, 'yyyy/MM/dd HH:mm'), ok = {}, revoked = 0;
+  if (o.mine.length) {
+    try {
+      var csh = _lbSheet(LB_TCREDIT_SHEET);
+      for (var m = 0; m < o.mine.length; m++) {
+        var cur = csh.getRange(o.mine[m].row, 3, 1, 4).getValues()[0];
+        if (String(cur[3] || '').indexOf('無効化 ') === 0) continue;   // 既に無効化（同じ op の再送）
+        var ex = cur[0], exS = (ex instanceof Date) ? Utilities.formatDate(ex, tz, 'yyyy/MM/dd HH:mm') : String(ex || '');
+        csh.getRange(o.mine[m].row, 3, 1, 4).setValues([[past, cur[1], cur[2], '無効化 ' + stamp + '（オーナー訂正・元の期限 ' + exS + '）']]);
+        revoked++;
+      }
+      ok.transfer_credit = true;
+    } catch (e1) { ok.transfer_credit = false; }
+  }
+  try { o.sheet.getRange(o.row, 7, 1, 3).setValues([['cancelled', o.r[7], o.reservationId + String(b.noteSuffix || '')]]); ok.ledger = true; }
+  catch (e2) { ok.ledger = false; }
+  var calendarDeleted = _lbSdcDeleteConsumedEvent(o.r);
+  ok.cal_b1 = calendarDeleted > 0;   // 消せない・見つからない＝拾い役へ（何度も見つからなければ dead＝オーナーへ要対応）
+  var done = [], rel = [];
+  for (var j = 0; j < (b.jobs || []).length; j++) {
+    var jb = { jobId: b.jobs[j].jobId, leaseToken: b.leaseToken };
+    if (ok[b.jobs[j].kind] === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  if (!_lbS3Commit(opId, { done: done, release: rel })) return _lbS3Ng('OUTCOME_PENDING');
+  return { success: true, customerId: o.cid, creditsRevoked: revoked, calendarDeleted: calendarDeleted };
 }
 // ▲設計105 S3 の W ここまで

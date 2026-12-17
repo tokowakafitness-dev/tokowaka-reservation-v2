@@ -209,7 +209,7 @@ async function buildUndoSdc(env, n, hash, now) {
   if (revoked.length) list.push({ rid: n.rid, kind: 'transfer_credit', extra: { credit: revoked[0].creditId } });   // 1つの予約の振替権は1つ（ux_tc_source）
   const ob = outboxStatements(n.opId, now, list);
   stmts.push(...ob.stmts);
-  const reply = { opId: n.opId, leaseToken: ob.token, status: 'cancelled', noteSuffix: suffix, creditsRevoked: revoked.length, jobs: ob.jobs };
+  const reply = { opId: n.opId, leaseToken: ob.token, status: 'cancelled', noteSuffix: suffix, creditsRevoked: revoked.length, jobs: ob.jobs, at: now };   // at：GAS が振替権の無効化の文に同じ時刻を書く
   return done(n, 'undo_sdc', n.cid, n.rid, hash, now, stmts, reply,
     { changed: [{ rid: n.rid, status: 'consumed', note_suffix: SDC_SUFFIX, changed_to: null, from: 'cancelled' }], revoked });
 }
