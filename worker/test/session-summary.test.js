@@ -442,6 +442,11 @@ const noMonthCount = (t) => !/今月\s*の?\s*\d+\s*回/.test(t) && !t.includes(
     const rr = await sendSessionSummary(env, { cid: 'C1', sid: 'X', tid: 'T1', date: TODAY, notify: true });
     ok('S9-11 ★送る関数そのものも本人の会員でなければ何もしない（入口の門の二重の守り）', rr === 'not_owner' && sent.length === 0 && ledger(env).length === 0, String(rr));
     ok('S9-9 status に mode（owner）', st.mode === 'owner' && st.on === true, JSON.stringify(st));
+    {
+      const TOML = readFileSync(join(W, 'wrangler.toml'), 'utf8');
+      const vars = TOML.slice(TOML.indexOf('[vars]'), TOML.indexOf('[[d1_databases]]'));
+      ok('S9-15 ★wrangler.toml の [vars] は KARTE_SESSION_SUMMARY = "owner"（全員の "on" ではない・2026-12-17 オーナー決定）', /^KARTE_SESSION_SUMMARY = "owner"$/m.test(vars) && !/^KARTE_SESSION_SUMMARY = "on"$/m.test(vars));
+    }
     ok('S9-10 ★ID を wrangler.toml・コードに書かない（userId の形 U＋32桁の16進が無い）', !/U[0-9a-f]{32}/.test(readFileSync(join(W, 'wrangler.toml'), 'utf8')) && !/U[0-9a-f]{32}/.test(readFileSync(join(W, 'src/lib/session-summary.js'), 'utf8')));
   }
 }
