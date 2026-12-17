@@ -27,6 +27,23 @@ function monthKeyJst(ms) {
  */
 //   opts.source … 予約の入力の出どころ（設計69 §4・B-9）。'ledger'（既定・今と同じ＝calc_reservation_rows）／'d1'（bookings を逆変換）。
 //     ★S2 では本番のどの経路も 'd1' を渡さない（比べる窓口 /resv/compare-calc だけ）。切替は S3 の RESV_CALC_SOURCE
+/**
+ * bookings の行 → 割当器の予約の入力（calc_reservation_rows と同じ形 { row_json }）。loadCalcInput（d1）と /quota/rebuild（truth=d1）が同じ関数を通る
+ *   ★ID の列（col8・col11）が両方空だった取り込みの行（'N'…）は、割当器の鍵が 'row'+i になり、
+ *     引当の reservation_id が bookings.alloc_key と結び付かない（確定の見張り ALLOC が永久に戻す）。
+ *     割当器に渡すときだけ col11 に alloc_key を入れる（照合の逆変換 ledgerRowFromBooking は変えない）
+ */
+export function bookingsToResvIn(bks) {
+  return ledgerRowsFromBookings(bks).map((r, i) => {
+    if (r[11] === '' && String(r[8]).split('|')[0].trim() === '') r[11] = String(bks[i].alloc_key || bks[i].reservation_id);
+    return { row_json: JSON.stringify(r) };
+  });
+}
+/** /quota/rebuild（truth=d1）と同じ列で bookings を読む（並びも loadCalcInput と同じ） */
+export const D1_BOOKINGS_FOR_CALC_SQL = `SELECT reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
+                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin, session_min
+             FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`;
+
 export async function loadCalcInput(env, customerId, opts) {
   const fromD1 = !!(opts && opts.source === 'd1');
   const [meta, contractRows, resvRows, opening, sync] = await Promise.all([
@@ -36,11 +53,7 @@ export async function loadCalcInput(env, customerId, opts) {
         WHERE customer_id = ? ORDER BY idx`                      // ★行順が束の見分けに効く
     ).bind(customerId).all(),
     fromD1
-      ? env.DB.prepare(
-          `SELECT reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
-                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin, session_min
-             FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`
-        ).bind(customerId).all()
+      ? env.DB.prepare(D1_BOOKINGS_FOR_CALC_SQL).bind(customerId).all()
       : env.DB.prepare(
           'SELECT row_json FROM calc_reservation_rows WHERE customer_id = ?'
         ).bind(customerId).all(),
@@ -77,15 +90,7 @@ export async function loadCalcInput(env, customerId, opts) {
     bks = bks.concat(opts.addBookings).sort((x, y) => (Number(x.start_at) - Number(y.start_at))
       || (String(x.reservation_id) < String(y.reservation_id) ? -1 : String(x.reservation_id) > String(y.reservation_id) ? 1 : 0));
   }
-  const resvIn = fromD1
-    ? ledgerRowsFromBookings(bks).map((r, i) => {
-        //   ★ID の列（col8・col11）が両方空だった取り込みの行（'N'…）は、割当器の鍵が 'row'+i になり、
-        //     引当の reservation_id が bookings.alloc_key と結び付かない（確定の見張り ALLOC が永久に戻す）。
-        //     割当器に渡すときだけ col11 に alloc_key を入れる（照合の逆変換 ledgerRowFromBooking は変えない）
-        if (r[11] === '' && String(r[8]).split('|')[0].trim() === '') r[11] = String(bks[i].alloc_key || bks[i].reservation_id);
-        return { row_json: JSON.stringify(r) };
-      })
-    : (resvRows.results || []);
+  const resvIn = fromD1 ? bookingsToResvIn(bks) : (resvRows.results || []);
   const asm = assembleCalcInput(customerId, cols, contractRows.results || [], resvIn,
                                 opening ? opening.payload : null);
   if (!asm.ok) return asm;

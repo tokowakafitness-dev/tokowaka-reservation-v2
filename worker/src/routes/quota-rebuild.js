@@ -22,7 +22,8 @@
 
 import { noteFreshDelay } from '../lib/write-shadow.js';
 import { requireSecret, mask, computeCustomerBuild } from './quota.js';
-import { assembleCalcInput } from '../calc.js';
+import { assembleCalcInput, bookingsToResvIn, D1_BOOKINGS_FOR_CALC_SQL } from '../calc.js';
+import { guard } from '../lib/booking-guard.js';
 import { customerReplaceStatements } from './ingest.js';
 import { readSyncVersion, markBuiltStatement, bumpSourceStatement, overageJson } from '../lib/sync-version.js';
 import { quotaUpsertStatements, clearGenerationStatements } from '../lib/quota-build.js';
@@ -94,12 +95,28 @@ export async function quotaRebuild(request, env) {
     openingRows = [o];
   }
 
-  // ---- 読む（列の並び・いまの世代）----
-  let meta, ver0;
+  //   ★設計105 §2-2・§4-7：GAS のモード（resvMode：'d1' か、無い＝ledger）。truth=d1 なのに ledger の押し出しが来たら何も書かない（RESV_MODE_MISMATCH）
+  const resvMode = body.resvMode === 'd1' ? 'd1' : (body.resvMode == null || body.resvMode === 'ledger' ? 'ledger' : null);
+  if (!resvMode) return fail('BAD_MODE', 400);
+
+  // ---- 読む（列の並び・いまの世代・truth・会員の版）----
+  let meta, ver0, truth, rev0 = 0, bks = null;
   try {
     meta = await env.DB.prepare("SELECT payload FROM calc_meta WHERE key = 'contract_cols'").first();
     ver0 = await readSyncVersion(env, cid);
+    const tm = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+    truth = tm ? String(tm.truth) : 'ledger';
+    if (truth === 'd1') {
+      //   ★版を先に読み、予約の入力を bookings から（確定と同じ並び・同じ関数）。batch の頭で版を進めて見張る（設計69 §3-4「世代の契約」）
+      const rv = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(cid).first();
+      rev0 = rv ? Number(rv.rev) : 0;
+      bks = ((await env.DB.prepare(D1_BOOKINGS_FOR_CALC_SQL).bind(cid).all()).results) || [];
+    }
   } catch (_) { return fail('READ_FAILED', 503); }
+  if (truth === 'd1' && resvMode !== 'd1') {
+    console.error('quota-rebuild', 'RESV_MODE_MISMATCH');   // ★固定の語だけ（GAS は受けたら freeze に倒して知らせる・§2-2 ③）
+    return fail('RESV_MODE_MISMATCH', 409);
+  }
   //   ★列の並びが読めない・壊れているなら何も書かない（§7-1 の6）
   if (!meta) return fail('NO_META', 409);
   let cols;
@@ -107,7 +124,8 @@ export async function quotaRebuild(request, env) {
   if (!cols || cols.name == null) return fail('BAD_META', 409);
 
   // ---- 計算（/quota/build と同じ関数）----
-  const input = assembleCalcInput(cid, cols, contracts, reservations, openingRows.length ? openingRows[0].payload : null);
+  //   ★truth=d1：予約の入力は bookings（本文の reservations は calc_reservation_rows の写しとして入れ替えるだけ・計算には使わない）
+  const input = assembleCalcInput(cid, cols, contracts, truth === 'd1' ? bookingsToResvIn(bks) : reservations, openingRows.length ? openingRows[0].payload : null);
   if (!input.ok) return fail(String(input.reason || 'BAD_INPUT'), 400);
   const now = Date.now();
   let cb;
@@ -120,6 +138,14 @@ export async function quotaRebuild(request, env) {
   const batchId = now;
   const expected = Number(ver0.sourceVersion || 0) + 1;
   const stmts = [];
+  //   ★truth の見張り（読んだ truth のまま）：切り替えの瞬間に、ledger の入力で作った引当を d1 の後に書かない（逆も）。
+  //     truth=d1 なら会員の版を確定と同じ3文で進めて見張る（間に確定が入れば REV で戻る＝修復の巡回が次に拾う）
+  stmts.push(env.DB.prepare(guard('truth', `(SELECT truth FROM booking_meta WHERE id = 1) IS NOT ?1`)).bind(truth));
+  if (truth === 'd1') {
+    stmts.push(env.DB.prepare('INSERT INTO booking_member_rev (customer_id, rev, updated_at) VALUES (?1, 0, ?2) ON CONFLICT(customer_id) DO NOTHING').bind(cid, now));
+    stmts.push(env.DB.prepare(guard('rev', `(SELECT rev FROM booking_member_rev WHERE customer_id = ?1) IS NOT ?2`)).bind(cid, rev0));
+    stmts.push(env.DB.prepare('UPDATE booking_member_rev SET rev = rev + 1, updated_at = ?2 WHERE customer_id = ?1 AND rev = ?3').bind(cid, now, rev0));
+  }
   try {
     stmts.push(...customerReplaceStatements(env, 'calcContracts', cid, contracts, batchId));
     stmts.push(...customerReplaceStatements(env, 'calcReservations', cid, reservations, batchId));
@@ -150,8 +176,10 @@ export async function quotaRebuild(request, env) {
 
   try {
     await env.DB.batch(stmts);
-  } catch (_) {
+  } catch (e) {
     //   ★元の例外を出さない（行の中身が入りうる）。batch は全部か無しか
+    const m = String((e && e.message) || '').match(/BOOKING_GUARD_(REV|TRUTH)/);
+    if (m) return fail(m[1] === 'REV' ? 'REV_CONFLICT' : 'TRUTH_CHANGED', 409);
     return fail('WRITE_FAILED', 503);
   }
 
@@ -173,6 +201,7 @@ export async function quotaRebuild(request, env) {
     allocRows: cb.al ? cb.al.rows.length : 0,
     overflow: cb.al ? cb.al.skippedUnallocated : 0,
     expected,
+    truth,
     builtVersion: after ? after.builtVersion : null,
     coversSeq: after ? after.coversSeq : null,
     dirtySeq: after ? after.dirtySeq : null,
