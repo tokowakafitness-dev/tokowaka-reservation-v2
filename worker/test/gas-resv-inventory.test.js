@@ -43,7 +43,12 @@ export const TABLE = {
 // 他の枝で足されて、この枝の gas/ にはまだ無い書き手（main に入ったら消す）。表には先に載せておく
 const FUTURE = new Set(['_lbRaFixOne']);
 // 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
-const WIRED = new Set([]);
+const WIRED = new Set([
+  // R（2026-12-17・gas/LineBooking.js の _lbResvRefuseUnlessLedger を頭で。ロックを取る関数はロックの後の try の中）
+  'mergeMemberLink', 'runMergeDuplicates', 'runDedupeReservations', 'runSetCustomerTrainer', 'repairReservationLineIds',
+  'backfillCalendarEventIds', 'backfillSessionIds', 'convertRecurringBookingsToSingles', 'deleteFutureRecurringOccurrences',
+  'renameSurnameTitlesToFullName', 'fixDoubleSamaTitles', 'seedShadowTest', 'migrateParkfitReservations',
+]);
 
 const PATS = {
   resvSheet: /RESV_SHEET/,
@@ -91,9 +96,17 @@ for (const n of WIRED) {
   const i = SRC.search(new RegExp('^function ' + n + '\\s*\\(', 'm'));
   const body = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
   if (TABLE[n] === 'W') ok(`T1-5 ${n} は書く前に確定を呼ぶ`, /_lbResvConfirm\s*\(/.test(body));
-  if (TABLE[n] === 'R') ok(`T1-6 ${n} は頭で断る`, /_lbResvRefuseUnlessLedger\s*\(/.test(body.slice(0, 600)));
+  if (TABLE[n] === 'R') ok(`T1-6 ${n} は頭で断る（断りを返す）`, /var (\w+) = _lbResvRefuseUnlessLedger\(\); if \(\1\) \{[^}]*return \1; \}/.test(body.slice(0, 900)));
 }
 
+//   ★d1 にしてよい印（LB_RESV_D1_READY）は、W・R の全部が配線済みのときだけ真（関門② 重）
+{
+  const ready = /^var LB_RESV_D1_READY = true;/m.test(SRC);
+  const need = Object.keys(TABLE).filter((n) => (TABLE[n] === 'W' || TABLE[n] === 'R') && !FUTURE.has(n));
+  const missing = need.filter((n) => !WIRED.has(n));
+  ok('T1-7 ★LB_RESV_D1_READY を真にするのは W・R の全部が配線済みのときだけ', /^var LB_RESV_D1_READY = (true|false);/m.test(SRC) && (!ready || missing.length === 0),
+     '未配線: ' + missing.join(', '));
+}
 console.log('');
 console.log(`${fail ? '❌' : '✅'} 設計105 書き手の棚卸し 検証: ${pass} passed / ${fail} failed（確定の配線済み ${WIRED.size}／${Object.values(TABLE).filter((v) => v === 'W' || v === 'R').length}）`);
 process.exit(fail ? 1 : 0);

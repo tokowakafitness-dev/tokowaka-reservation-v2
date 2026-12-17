@@ -1187,6 +1187,7 @@ function sendReminderMails() {
 
 // ── parkfit予約一括移行（手動実行・1回のみ）──
 function migrateParkfitReservations() {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var PARKFIT_CALENDAR_ID = 'parkfit.kichijoji@gmail.com';
   var START_DATE = new Date('2026-02-01T00:00:00+09:00');
   var END_DATE   = new Date('2026-03-30T23:59:59+09:00');

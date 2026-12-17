@@ -87,6 +87,9 @@ const expire = (env, op) => env._db.prepare('UPDATE booking_outbox SET lease_unt
   ok('O-15b ★2回目の retry は、さっき戻した行を数えない（dead が無ければ0）', (await post(env, '/resv/outbox-retry', {})).retried === 0);
   // status
   const st = await post(env, '/resv/status', {});
+  const lt = await post(env, '/resv/status', { light: true });
+  ok('S-L1 ★軽い版は truth と版だけ（件数・s3・latest を返さない）', lt.success === true && typeof lt.truth === 'string' && lt.truth === st.truth
+     && Object.keys(lt).filter((k) => k !== '_status').sort().join(',') === 'build,success,truth', JSON.stringify(lt));
   ok('O-16 status の s3：outbox の数と op の段の数（件数だけ）', st.s3 && st.s3.outbox.pending === 3 && st.s3.ops.some((x) => x.kind === 'reserve' && x.phase === 'voided' && x.n === 1)
      && !/M001/.test(JSON.stringify(st.s3)), JSON.stringify(st.s3));
   // 戻し：outbox が残っていれば NOT_READY

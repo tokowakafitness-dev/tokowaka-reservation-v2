@@ -2344,6 +2344,7 @@ function refreshContractCache(warmNow) {
 //   ※ customer_line_map に verified で存在する会員だけを対象にする（勝手な推測はしない）。
 // ============================================================
 function repairReservationLineIds(dryRun) {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
   if (!sh || sh.getLastRow() < 2) { Logger.log('line_reservations が空です'); return { fixed: 0 }; }
   // customerId → lineUserId（verifiedのみ）
@@ -5296,6 +5297,7 @@ function mergeMemberLink(keepCid, dropCid) {
   if (!_wl.got) { return (_lbWlFlush(), { ok: false, code: 'BUSY' }); }
   var lock = _wl.lock;
   try {
+    var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
     var last = sh.getLastRow(); if (last < 2) return { ok: false, code: 'EMPTY' };
     var v = sh.getRange(2, 1, last - 1, MAP_COL.GOAL).getValues();
     var keepRow = -1, dropRow = -1, dLu = '', dPhone = '';
@@ -5390,6 +5392,7 @@ function debugCustomerReservations() {
 // 同一calendar_event_id+customerIdのconfirmed/consumed重複を、1件だけ残して他をchangedに是正（残数の多重消化を戻す）。
 //   GASエディタで customerId を設定して実行（空文字なら全会員が対象＝影響大なので通常は会員指定）。dryRunで先に確認。
 function runDedupeReservations() {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var customerId = 'C20260913112249';   // ← 是正したい会員のcustomerId（会員Bの例／''で全会員）
   var dryRun = true;                     // ← まずtrueで確認→問題なければfalseで実行
   var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
@@ -5416,6 +5419,7 @@ function runDedupeReservations() {
 // 指定会員の予約(line_reservations)とmapの担当を、1人のトレーナーに統一（表示/残数の担当を揃える）。
 //   ※カレンダー(トレーナーcal)側の予定移動やタイトルの担当姓修正は別途Google側で必要な場合がある。dryRun付。
 function runSetCustomerTrainer() {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var customerId = 'C20260913112249';   // ← 対象会員のcustomerId（会員B）
   var trainerId = 'B';                   // ← 統一する担当（A=中野／B=鈴木／C=沖）
   var dryRun = true;                     // ← まずtrueで確認→falseで実行
@@ -8914,6 +8918,7 @@ function recordReservationLine(o) {
 // 既存 line_reservations 行に calendar_event_id を後付け（決定0043・billing ID接合の前提）。
 //   B1イベントを開始時刻+氏名+'_line'で高信頼1件一致のみ採番。0件/複数はskip＋ログ（曖昧は自動確定しない）。冪等（col13空のみ）。
 function backfillCalendarEventIds() {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var sh = _lbSheet(LINE_BOOKING.RESV_SHEET); if (!sh || sh.getLastRow() < 2) return { ok: true, filled: 0, skipped: 0, note: '対象行なし' };
   if (String(sh.getRange(1, 13).getValue() || '') !== 'calendar_event_id') sh.getRange(1, 13).setValue('calendar_event_id');
   var tz = SETTINGS.TIMEZONE, n = sh.getLastRow() - 1;
@@ -9114,6 +9119,7 @@ function _lbVoidStagingRuns(sh, monthKey) {
 //   契約(フォームの回答1)＋会員(customer_line_map)＋7月予約(line_reservations)を作り、
 //   STAGING_CONTRACT_SS_ID を staging SS に向ける。実行後：closeAllocationMonth('2026-07',{cutover:true})→lineRevenueShadow('2026-07')。
 function seedShadowTest() {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   if (!_lbIsStaging()) { Logger.log('⛔ seedShadowTest は staging限定（STAGING_SPREADSHEET_ID未設定）'); return { success: false, code: 'NOT_STAGING' }; }
   var ss = _lbSs(), tz = SETTINGS.TIMEZONE;
   PropertiesService.getScriptProperties().setProperty('STAGING_CONTRACT_SS_ID', ss.getId());   // 契約もstaging SSから読む
@@ -9243,6 +9249,7 @@ function runMergeDuplicatesApproved() {
 function runMergeDuplicates(approvedHash) {
   var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) return { success: false, code: 'LOCKED' };
   try {
+    var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
     var plan = _lbBuildMergePlan();
     if (plan.incomplete.length) return { success: false, code: 'INCOMPLETE_IDENTITY', detail: plan.incomplete, message: '氏名/電話欠損のverified会員あり→補完後に再実行' };
     if (plan.conflict.length) return { success: false, code: 'CID_GROUP_CONFLICT', detail: plan.conflict, message: '同一cidが複数グループ＝データ矛盾→人手解消' };
@@ -9553,6 +9560,7 @@ function _lbCutoverMonthEnd() {
   return new Date(_lbFirstOfMonthMsJst(nm) - 1);
 }
 function convertRecurringBookingsToSingles(dryRun) {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var tz = SETTINGS.TIMEZONE, now = new Date(), endD = _lbCutoverMonthEnd();   // 点火月の月末まで＝9月内のみ
   var cals = [CALENDAR_IDS.CAPACITY_B1, CALENDAR_IDS.CAPACITY_1F];
   var KINDS = { '通常': 1, 'モニター': 1, 'オンライン': 1, 'チケット': 1, '振替': 1, 'レンタル': 1, '体験': 1, 'カウンセリング': 1, 'ペア': 1, '招待': 1, '単発': 1 };
@@ -9622,6 +9630,7 @@ function runDeleteRecurringSeries() { return deleteRecurringBookingSeries(false)
 // 【安全版】定期予約の「未来の該当回だけ」を個別に削除（deleteEvent=この予定のみ）。過去には一切触れない（今日以降のwindowのみ走査）。
 //   単発は作成済みなので作らない。isRecurringEventの回だけ消す＝作成した単発(非recurring)は残る。dryRunで対象確認。
 function deleteFutureRecurringOccurrences(dryRun) {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var tz = SETTINGS.TIMEZONE, now = new Date(), endD = _lbCutoverMonthEnd();   // 点火月の月末まで＝9月内のみ（10月以降の定期は残す）
   var cals = [CALENDAR_IDS.CAPACITY_B1, CALENDAR_IDS.CAPACITY_1F];
   var KINDS = { '通常': 1, 'モニター': 1, 'オンライン': 1, 'チケット': 1, '振替': 1, 'レンタル': 1, '体験': 1, 'カウンセリング': 1, 'ペア': 1, '招待': 1, '単発': 1 };
@@ -9649,6 +9658,7 @@ function runDeleteFutureRecurring() { return deleteFutureRecurringOccurrences(fa
 // 予約タイトルの顧客名が「姓のみ(会員D様)」の予約を、登録フルネーム(会員D)に一括改名（同期でマッチさせる為）。
 //   安全条件（Codex）：姓が【全verified会員中で一意】＋【担当も一致】の時だけ自動改名。曖昧は改名せずフラグ→手動。dryRunで必ず確認。
 function renameSurnameTitlesToFullName(dryRun) {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var tz = SETTINGS.TIMEZONE, now = new Date(), endD = new Date(now.getTime() + SETTINGS.SYNC_DAYS * 86400000);
   var cals = [CALENDAR_IDS.CAPACITY_B1, CALENDAR_IDS.CAPACITY_1F];
   var KINDS = { '通常': 1, 'モニター': 1, 'オンライン': 1, 'チケット': 1, '振替': 1, 'レンタル': 1, '体験': 1, 'カウンセリング': 1, 'ペア': 1, '招待': 1, '単発': 1 };
@@ -9871,6 +9881,7 @@ function approveMigrationBalance(monthKey, approver, expectedHash) {
 // cutover前に1回実行：line_reservationsの専用session_id列(col12)が空の既存行にUUIDを一括採番。
 //   これを実行しないと、旧行/sync行がresIdフォールバックのまま締めキーに使われる（不安定）。冪等（空行のみ採番）。
 function backfillSessionIds() {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
   if (!sh || sh.getLastRow() < 2) return { success: true, filled: 0, message: '対象なし' };
   var last = sh.getLastRow();
@@ -12755,6 +12766,7 @@ function _lbDumpStatusSheet(sheetName, rows, cols) {
 //   ※必ず runFixDoubleSamaDryRun() で一覧を確認してから runFixDoubleSama() を実行すること。
 // ============================================================
 function fixDoubleSamaTitles(dryRun, monthsBack, monthsForward) {
+  var _lbRng = _lbResvRefuseUnlessLedger(); if (_lbRng) { Logger.log('設計105 R：' + _lbRng.code); return _lbRng; }   // 設計105 §3 の R：D1 が正本の間（・切り替えの途中）は何もしない
   var back = (monthsBack == null) ? 3 : monthsBack;
   var fwd  = (monthsForward == null) ? 3 : monthsForward;
   var now = new Date();
@@ -14684,3 +14696,169 @@ function lbFriendGateReport() {
   return out;
 }
 // ▲設計108 友だちの関門ここまで
+
+// ▼設計105 S3 の土台（予約の正本を D1 へ切り替える・GAS 側）
+// 設計105 S3（予約の正本を D1 へ切り替える）の GAS 側の土台（2026-12-17）
+//   ・モード LB_RESV_MODE と切り替えの記録 LB_RESV_CUTOVER を読む（§2-2。読むのは書き込みのロックの後）
+//   ・ledger で書く前に Worker の truth を1回読む（§2-2 ⑥・/resv/status {light:true}）
+//   ・R の関数の頭で断る（§3 の R）
+//   ・Worker の確定の窓口へ送る（§4-1・回数の表 LB_RESV_RETRY）
+//   ★判定できないときは書かない側へ倒す（MODEL §0）。倒れた回数は LB_RESV_STAT に数える（Script Property は1つだけ足す）
+//   ★個人情報を数・記録に書かない（コードと件数だけ）
+
+// 回数の表（設計105 §4-1「回数の表」・ここだけが GAS 側の正。Worker 側は worker/src/routes/resv-outbox.js RESV_RETRY と同じ値＝検査で突き合わせる）
+var LB_RESV_RETRY = {
+  SYNC_RESEND: 2,                 // 同期の経路の Worker への送り直し（確定・void）
+  SYNC_BUDGET_MS: 20000,          //   予算
+  DECIDE_LEASE_MS: 10 * 60000,    // confirmed の op を決める（拾い役）：リース
+  DECIDE_MAX: 6,                  //   上限 → needs_owner
+  APPLY_LEASE_MS: 5 * 60000,      // committed の後の job を当てる（拾い役）
+  APPLY_MAX: 3,                   //   上限 → dead
+  LONG_RETRIES: 7                 // dead のやり直しが7回以上＝長期化
+};
+var LB_RESV_STAT_KEYS = ['ledger_truth_unknown', 'resv_mode_mismatch', 'mode_unreadable', 'refused_r', 'frozen', 'outcome_pending', 'confirm_ng', 'confirm_ok'];
+// ★W・R の全部の経路が配線済みになるまで d1 にしない（関門② 重：配線前に d1 にすると W の経路が D1 を通らずに書く）。
+//   true にするのは gas-resv-inventory の WIRED が W・R の全部を含むときだけ（同じ検査で突き合わせる）
+var LB_RESV_D1_READY = false;
+var _LB_RESV_TRUTH_SEEN = null;   // 1回の実行で1回だけ truth を読む（§2-2 ⑥）
+
+// モード（§2-2）：'ledger' | 'freeze' | 'd1'。★知らない値・読めない・記録と合わない＝freeze
+//   ledger になれるのは、切り替えの記録が無いか、記録が {dir:'ledger', step:'done'} のときだけ
+//   d1 になれるのは、値が 'd1' で記録が dir='d1' のときだけ（Worker の truth の見張りが最後の砦）
+function _lbResvModeOf(modeRaw, cutRaw) {
+  var mode = modeRaw == null ? null : String(modeRaw);
+  var cut = null;
+  if (cutRaw != null && cutRaw !== '') {
+    try { cut = JSON.parse(String(cutRaw)); } catch (e) { return 'freeze'; }
+    if (!cut || typeof cut !== 'object' || (cut.dir !== 'd1' && cut.dir !== 'ledger')) return 'freeze';
+  }
+  if (mode === 'freeze') return 'freeze';
+  if (mode === 'd1') return (LB_RESV_D1_READY === true && cut && cut.dir === 'd1') ? 'd1' : 'freeze';
+  if (mode === null || mode === 'ledger') {
+    if (!cut) return 'ledger';
+    return (cut.dir === 'ledger' && cut.step === 'done') ? 'ledger' : 'freeze';
+  }
+  return 'freeze';
+}
+function _lbResvMode() {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    return _lbResvModeOf(p.getProperty('LB_RESV_MODE'), p.getProperty('LB_RESV_CUTOVER'));
+  } catch (e) { _lbResvCount('mode_unreadable'); return 'freeze'; }
+}
+
+// 数える（コードごとの件数だけ・直近7日）
+function _lbResvCount(key) {
+  if (LB_RESV_STAT_KEYS.indexOf(key) < 0) return;
+  try {
+    var p = PropertiesService.getScriptProperties(), o = {};
+    try { o = JSON.parse(p.getProperty('LB_RESV_STAT') || '{}') || {}; } catch (e0) { o = {}; }
+    var day = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    var d = o[day] || (o[day] = {});
+    d[key] = Math.min(1e6, (Number(d[key]) || 0) + 1);
+    var days = Object.keys(o).sort();
+    while (days.length > 7) delete o[days.shift()];
+    p.setProperty('LB_RESV_STAT', JSON.stringify(o));
+  } catch (e) {}
+}
+
+// Worker の /resv/* へ送る。返す：{ http, body }（body は JSON か null）／送れなかった・例外＝null
+function _lbS3Post(path, payload) {
+  try {
+    var url = _lbProp('EDGE_URL'), secret = _lbProp('EDGE_SECRET');
+    if (!url || !secret) return null;
+    var res = UrlFetchApp.fetch(String(url).replace(/\/+$/, '') + path, {
+      method: 'post', contentType: 'application/json', headers: { 'X-Ingest-Secret': secret },
+      payload: JSON.stringify(payload || {}), muteHttpExceptions: true
+    });
+    var body = null;
+    try { body = JSON.parse(res.getContentText()); } catch (e1) { body = null; }
+    return { http: res.getResponseCode(), body: body };
+  } catch (e) { return null; }
+}
+
+// ledger で書く前に Worker の truth を確かめる（§2-2 ⑥）。返す：null＝書いてよい／{success:false, code} ＝書かない
+//   d1 なら書かずに freeze に倒して知らせる（RESV_MODE_MISMATCH）。読めなければ書かない（BUSY・ledger_truth_unknown）
+function _lbResvLedgerTruthCheck() {
+  //   ★読んだ結果は成功・失敗とも1回の実行の間覚える（同じ実行で2回目は Worker を読まない・関門② 中）
+  if (_LB_RESV_TRUTH_SEEN === 'ledger') return null;
+  if (_LB_RESV_TRUTH_SEEN === 'd1') return { success: false, code: 'RESV_FROZEN' };
+  if (_LB_RESV_TRUTH_SEEN === 'unknown') return { success: false, code: 'BUSY', reason: 'busy_retry' };
+  var r = _lbS3Post('/resv/status', { light: true });
+  var t = r && r.http === 200 && r.body && r.body.success === true ? r.body.truth : undefined;
+  if (t === 'ledger') { _LB_RESV_TRUTH_SEEN = 'ledger'; return null; }
+  if (t === 'd1') { _LB_RESV_TRUTH_SEEN = 'd1'; _lbResvMismatch(); return { success: false, code: 'RESV_FROZEN' }; }
+  _LB_RESV_TRUTH_SEEN = 'unknown';
+  _lbResvCount('ledger_truth_unknown');
+  return { success: false, code: 'BUSY', reason: 'busy_retry' };
+}
+// GAS が ledger なのに Worker が d1（§2-2 ③）：次の書き込みから止める＝freeze にしてオーナーへメール
+function _lbResvMismatch() {
+  _lbResvCount('resv_mode_mismatch');
+  try { PropertiesService.getScriptProperties().setProperty('LB_RESV_MODE', 'freeze'); } catch (e) {}
+  try { if (typeof _lbHealMail === 'function') _lbHealMail('【要対応】予約のモードの食い違い（RESV_MODE_MISMATCH）',
+    'GAS の予約のモードが ledger のまま、予約の正本（Worker）が d1 でした。GAS を freeze にし、新しい予約・変更を止めています。\n'
+    + '切り替えの記録（LB_RESV_CUTOVER）と Worker の truth を確かめてください（設計105 §2-2）。'); } catch (e2) {}
+}
+
+// 書く関数の頭（ロックの後）で呼ぶ。返す：{ mode:'ledger'|'d1' }＝進めてよい／{ refuse:{success:false, code} }＝何も書かずに返す
+function _lbResvGate() {
+  var m = _lbResvMode();
+  if (m === 'freeze') { _lbResvCount('frozen'); return { refuse: { success: false, code: 'RESV_FROZEN' } }; }
+  if (m === 'ledger') {
+    var ng = _lbResvLedgerTruthCheck();
+    return ng ? { refuse: ng } : { mode: 'ledger' };
+  }
+  return { mode: 'd1' };
+}
+
+// R の関数の頭（ロックを取る関数はロックの後）で呼ぶ（§3 の R）。返す：null＝進めてよい（ledger で Worker も ledger）／断りの結果
+function _lbResvRefuseUnlessLedger() {
+  var g = _lbResvGate();
+  if (g.refuse) { _lbResvCount('refused_r'); return g.refuse; }
+  if (g.mode !== 'ledger') { _lbResvCount('refused_r'); return { success: false, code: 'TRUTH_D1' }; }
+  return null;
+}
+//   R の関数で、断ったら例外で止める版（エディタ・作業依頼から人が実行する関数は戻り値を見ないことがあるため）
+function _lbResvRequireLedger(fn) {
+  var ng = _lbResvRefuseUnlessLedger();
+  if (ng) throw new Error((fn || 'この関数') + ' は予約の正本が D1 の間（または切り替えの途中）は実行できません（' + ng.code + '・設計105 §3）');
+}
+
+// Worker の確定の窓口（/resv/confirm・/resv/void など）へ、同じ op で送り直しつきで送る（§4-1・回数の表）
+//   返す：{ ok:true, body } ／ { ok:false, code, body }（Worker が断った＝何も書いていない）／ { ok:false, code:'OUTCOME_PENDING' }（分からない）
+//   ★断りと分からないの区別：JSON の success:false と code があれば断り（Worker はどの断りも書く前に返す）。それ以外（5xx・通信の失敗・読めない応答）は分からない
+function _lbResvSend(path, payload) {
+  var t0 = Date.now();
+  for (var i = 0; i <= LB_RESV_RETRY.SYNC_RESEND; i++) {
+    if (i > 0 && Date.now() - t0 > LB_RESV_RETRY.SYNC_BUDGET_MS) break;
+    var r = _lbS3Post(path, payload);
+    if (r && r.body && typeof r.body === 'object') {
+      if (r.http === 200 && r.body.success === true) { _lbResvCount('confirm_ok'); return { ok: true, body: r.body }; }
+      if (r.body.success === false && typeof r.body.code === 'string' && r.http >= 400 && r.http < 500) {
+        _lbResvCount('confirm_ng');
+        return { ok: false, code: r.body.code, body: r.body };
+      }
+    }
+  }
+  _lbResvCount('outcome_pending');
+  return { ok: false, code: 'OUTCOME_PENDING' };
+}
+function _lbResvConfirm(payload) { return _lbResvSend('/resv/confirm', payload); }
+function _lbResvVoid(opId) { return _lbResvSend('/resv/void', { opId: opId }); }
+
+// エディタから切り替える（§2-2）。画面からは足さない
+//   'freeze'：いつでも／'ledger'：Worker の truth が ledger で、切り替えの記録が ledger を許すときだけ／'d1'：Worker の truth が d1 で記録が dir='d1' のときだけ
+function lbResvModeSet(mode) {
+  var m = String(mode || '');
+  var p = PropertiesService.getScriptProperties();
+  if (m === 'freeze') { p.setProperty('LB_RESV_MODE', 'freeze'); return { success: true, mode: 'freeze' }; }
+  if (m !== 'ledger' && m !== 'd1') return { success: false, code: 'BAD_MODE' };
+  var r = _lbS3Post('/resv/status', { light: true });
+  var t = r && r.http === 200 && r.body && r.body.success === true ? r.body.truth : undefined;
+  if (t !== m) return { success: false, code: 'TRUTH_DIFFERS', truth: t === undefined ? null : t };
+  if (_lbResvModeOf(m, p.getProperty('LB_RESV_CUTOVER')) !== m) return { success: false, code: 'CUTOVER_RECORD' };
+  p.setProperty('LB_RESV_MODE', m);
+  return { success: true, mode: m };
+}
+// ▲設計105 S3 の土台ここまで
