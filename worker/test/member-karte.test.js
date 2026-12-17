@@ -576,7 +576,7 @@ let dayNote, addNote;
   ok('13-1 wrangler.toml の [vars] に MEMBER_KARTE を "on" か "off" で明示', /^MEMBER_KARTE = "(on|off)"$/m.test(vars));
   ok('13-1b ★MEMBER_KARTE_TRAINING は [vars] に "on" で明示（2026-12-12 オーナー決定：12/13 にお客様へ公開）・セットのメモは 2026-12-13 0時（日本時間）から',
      /^MEMBER_KARTE_TRAINING = "on"$/m.test(vars) && /^MEMBER_SET_NOTE_SINCE = "2026-12-17T00:00\+09:00"$/m.test(vars));
-  ok('13-1c ★MEMBER_KARTE_NOTES も [vars] に有効な行として書かない（指導の履歴は準備中・2026-12-01 オーナー決定）', !/^MEMBER_KARTE_NOTES\s*=/m.test(vars));
+  ok('13-1c ★MEMBER_KARTE_NOTES は [vars] に "on" で明示（2026-12-17 オーナー決定：指導の履歴をカルテにも）', /^MEMBER_KARTE_NOTES = "on"$/m.test(vars));
   const DOC = readFileSync(join(ROOT, 'ops/MODEL.md'), 'utf8');
   const rows = DOC.split('\n').filter((l) => /^\| I-M\d+ \|/.test(l));
   ok('13-2 地図の §3 に I-M1〜I-M14', rows.length === 14 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
