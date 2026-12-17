@@ -119,7 +119,7 @@ let t1w = null;
     rid3, rid3, start, start + 90 * MIN, ev3._id, NOW, NOW);
   ev3._deleted = true;   // 予定が外から消えた
   const r3 = w.ctx.trialResultSave(TR.A, { trialId: ev3._id, attended: 'no' });
-  ok('T6-3 ★予定が外から消えていても D1 は取り消す（関門② 重1）', r3.success === true && row(rid3).status === 'cancelled', JSON.stringify([r3, row(rid3)]));
+  ok('T6-3 ★予定が外から消えていても D1 は取り消す・元に戻せない・残したと言わない（関門②）', r3.success === true && row(rid3).status === 'cancelled' && r3.undoable === false && r3.kept === false, JSON.stringify([r3, row(rid3)]));
   ok('T6-2 ★D1 に行が無い → 予定は消さない・理由を残す', r2.success === true && ev2._deleted === false && /^D1_STATE_CONFLICT\|/.test(String(lg.noshow_kept)), JSON.stringify([r2, lg.noshow_kept]));
 }
 // T7

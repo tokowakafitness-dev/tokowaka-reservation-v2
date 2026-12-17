@@ -14305,10 +14305,11 @@ function trialResultSave(trainer, body) {
             _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', { b1EventId: String(row.trial_id) }, Number(row.start_at), true);
           if (!_ns.ok) { _nf = 'D1_' + String(_ns.res.code || 'BUSY'); ev = null; _ns = null; }
         }
-        var _hadEv = !!ev;
+        var _hadEv = !!ev, _d1Done = !!_ns;   // D1 で取り消した＝予定が残っても拾い役が消す・元に戻せない（関門② 再レビュー 中）
         if (ev) { try { ev.deleteEvent(); deleted = true; } catch (eD) { deleted = false; } }
         if (_ns && !_lbS3ReleaseApply(_ns, { cal_b1: deleted || !_hadEv, cal_trainer: true })) _nf = 'D1_OUTCOME_PENDING';   // 担当の予定は今も消さない（今のまま）
-        if (!deleted) f.noshow_kept = _nf + '|' + _lbTrialYm(Number(row.start_at));
+        if (!deleted && !_d1Done) f.noshow_kept = _nf + '|' + _lbTrialYm(Number(row.start_at));
+        if (_d1Done) deleted = true;
       } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
     }
     _lbTrialRowPut(lt, f);
