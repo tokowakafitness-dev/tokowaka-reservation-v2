@@ -388,3 +388,69 @@ export async function voidRoute(env, body, now) {
   }
   return refuse('REV_CONFLICT');
 }
+
+// ============================================================
+// /resv/ack（§4-1「ack とリース」・§4-3）：書けた job を done に・書けなかった job を pending に戻す・カレンダーの判定を通した op を committed に
+//   {opId, done:[{jobId, leaseToken}], release:[{jobId, leaseToken}], commit:true|false, events:[{reservationId, b1EventId, trainerEventId}]}
+//   ★done と commit は全部か無か：done の全部の job が「running かつ token が一致（済みなら同じ token で done）」で、
+//     commit なら op が confirmed（済みなら committed）でなければ、1つも変えない（STATE_CONFLICT）
+//     ＝void の後・拾い役が新しい token で借りた後に届いた古い ack は何も変えない
+//   ★release は書けなかった job を次の拾い役へすぐ渡すだけ（token が合うものだけ・合わなければ何もしない）
+//   ★events：GAS が作った予定の ID を、その op が書いた行（write_token=op）にだけ書く（台帳の col12 と照合が合うように・引当には効かない）
+// ============================================================
+const JOB_ID_RE = /^[A-Za-z0-9:#_-]{8,200}$/;
+const EV_ID_RE = /^[A-Za-z0-9@._:-]{1,200}$/;
+export const ACK_MAX = 60;
+function pairList(v) {
+  if (v == null) return [];
+  if (!Array.isArray(v) || v.length > ACK_MAX) return null;
+  const out = [];
+  for (const x of v) {
+    if (!x || !JOB_ID_RE.test(String(x.jobId || '')) || !JOB_ID_RE.test(String(x.leaseToken || ''))) return null;
+    out.push({ jobId: String(x.jobId), token: String(x.leaseToken) });
+  }
+  return out;
+}
+export async function ackRoute(env, body, now) {
+  const opId = String(body.opId || '');
+  if (!OP_ID_RE.test(opId)) return bad('BAD_OP_ID');
+  const done = pairList(body.done), rel = pairList(body.release);
+  if (!done || !rel) return bad('BAD_JOBS');
+  const commit = body.commit === true;
+  const events = Array.isArray(body.events) ? body.events : [];
+  if (events.length > ACK_MAX) return bad('BAD_EVENTS');
+  for (const e of events) {
+    if (!e || !/^[A-Za-z0-9_-]{1,80}$/.test(String(e.reservationId || ''))) return bad('BAD_EVENTS');
+    for (const k of ['b1EventId', 'trainerEventId']) if (e[k] != null && e[k] !== '' && !EV_ID_RE.test(String(e[k]))) return bad('BAD_EVENTS');
+  }
+  if (!done.length && !rel.length && !commit && !events.length) return bad('EMPTY');
+
+  const stmts = [];
+  for (const j of done) {
+    stmts.push([guard('state', 'NOT EXISTS (SELECT 1 FROM booking_outbox WHERE job_id = ?1 AND op_id = ?3 AND lease_token = ?2 AND (status = \'running\' OR (status = \'done\' AND last_code = \'ok\')))'), [j.jobId, j.token, opId]]);
+    stmts.push(["UPDATE booking_outbox SET status = 'done', done_at = ?3, lease_until = NULL, last_code = 'ok' WHERE job_id = ?1 AND status = 'running' AND lease_token = ?2", [j.jobId, j.token, now]]);
+  }
+  if (commit) {
+    stmts.push([`UPDATE booking_ops SET result_json = json_set(result_json, '$.phase', 'committed', '$.committed', json_object('at', ?2))
+      WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'confirmed'`, [opId, now]]);
+    stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM booking_ops WHERE op_id = ?1 AND json_extract(result_json, '$.phase') = 'committed')`), [opId]]);
+  }
+  for (const e of events) {
+    stmts.push([`UPDATE bookings SET b1_event_id = COALESCE(?3, b1_event_id), trainer_event_id = COALESCE(?4, trainer_event_id), updated_at = ?5
+      WHERE reservation_id = ?1 AND write_token = ?2`,
+      [String(e.reservationId), opId, e.b1EventId ? String(e.b1EventId) : null, e.trainerEventId ? String(e.trainerEventId) : null, now]]);
+  }
+  for (const j of rel) {
+    stmts.push(["UPDATE booking_outbox SET status = 'pending', lease_until = NULL, lease_token = NULL, next_at = ?3, last_code = 'released' WHERE job_id = ?1 AND status = 'running' AND lease_token = ?2 AND op_id = ?4",
+      [j.jobId, j.token, now, opId]]);
+  }
+  try {
+    await env.DB.batch(stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));
+  } catch (e) {
+    const g = guardNameOf(e);
+    if (g) return refuse(GUARD_TO_CODE[g] || 'GUARD', { guard: g });
+    console.error('resv-ack', 'WRITE_FAILED', constraintNameOf(e));
+    return refuse('INTERNAL_MISMATCH', { why: 'write' });
+  }
+  return json({ success: true, code: 'OK', done: done.length, released: rel.length, committed: commit });
+}

@@ -15,9 +15,10 @@
 //   POST /resv/op       {opId, settle?}（設計105）
 //   POST /resv/confirm  {op:'reserve'|'reserve_many', opId, actor, customerId, rulesVer, …}（設計105 S3・resv-confirm.js）
 //   POST /resv/void     {opId}（設計105 §4-1・confirmed の op だけ）
+//   POST /resv/ack      {opId, done, release, commit, events}（設計105 §4-1・全部か無か）
 
 import { OP_ID_RE, opStateOf, settleStatement, readOp } from '../lib/resv-op.js';
-import { confirmRoute, voidRoute } from './resv-confirm.js';
+import { confirmRoute, voidRoute, ackRoute } from './resv-confirm.js';
 import { safeEqual } from '../lib/safe-equal.js';
 import {
   ledgerToBooking, calendarToBooking, tcreditToRow, cnoteToRow, findFutureOverlaps, OVERLAP_FROM_MS,
@@ -79,6 +80,7 @@ export async function handleResv(request, env, path) {
       case '/resv/op': return await opRoute(env, body, now);
       case '/resv/confirm': return await confirmRoute(env, body, now);
       case '/resv/void': return await voidRoute(env, body, now);
+      case '/resv/ack': return await ackRoute(env, body, now);
       default: return fail('NOT_FOUND', 404);
     }
   } catch (e) {

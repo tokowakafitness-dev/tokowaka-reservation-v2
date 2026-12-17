@@ -503,6 +503,16 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 
 ---
 
+## 実装で設計から変えたこと（2026-12-17・Worker の確定・void・ack）
+| # | 設計 | 実装 | 理由 |
+|---|---|---|---|
+| 1 | §7 migration に「体験の券の表の D1 の reservation_id の列」 | 0053 に入れない | 体験の券（設計90 の entry_tickets）は GAS のシートで D1 の表ではない（gas/LineBooking.js:12979）。列は GAS のシートに足す（GAS の実装で） |
+| 2 | §2-4 引当は差分だけ入れ替える | 確定・void とも今の作り直しと同じ全部の入れ替え | 正しさは見張り（指紋・枠の used）が守る。差分は25日の書き込み量のための最適化として後で入れる（reserve_many は先に入れた）。MODEL I-BK19 に「未実装」と書いた |
+| 3 | 確定の範囲 | GAS の作り直し（_edgeRebuildOne）と同じ規則を Worker に写した `rebuildRange`（記録開始月〜当月+2・全部の予約の最も先の月）。記録開始月が無ければ NOT_READY | 設計69 §3-4「期間・範囲を確定の側で独自に作らない」。GAS の規則の写し＝MONTHS_AHEAD は PushToEdge.js:4491 と同じ値（写しの検査は GAS の実装のときに足す） |
+| 4 | ID の列が両方空の取り込みの行（'N'…） | 割当器に渡すときだけ col11 に alloc_key を入れる（loadCalcInput の d1 の経路・照合の逆変換は変えない） | 割当器の鍵が 'row'+i になり、引当が bookings.alloc_key と結び付かず、その会員の確定が見張り ALLOC で永久に戻るため |
+| 5 | §4-3 /resv/ack | 予定の ID（events：b1EventId・trainerEventId）を同じ ack で、その op が書いた行にだけ入れる | 台帳の col12 と D1 の b1_event_id が合わないと照合が食い違う。引当には効かない（版を進めない） |
+| 6 | §4-1 void の文 | 段の見張り（confirmed のときだけ）と全部か無か（控えの行の数）を頭に置き、job は done（voided）・段は voided（`$.voided.at` を足す・request_hash は変えない） | 設計のとおり。void の後の同じ op の確定の再送は VOIDED |
+
 ## 改訂2（2026-12-17）担当替えの守り（設計82 §14）を取り込む
 - 枝 claude/reassign-hardening（97dda15・main に未着）で GAS の書き手が1つ増える：`lbReassignDailyCheck` → `_lbRaFixOne`（元の担当の予定を消す・B1 の説明欄を書く）。§3-4 に R として足し、書き手の棚卸しの検査（`gas-resv-inventory.test.js`）にもその枝が main に入る前から載せた（その枝の gas/ を当てても通ることを確かめた）。
 - d1 の間の扱い：**拾い役に寄せて日次の直し直しを止める**（§3-4 の理由）。D1 の bookings で照合し直す案は採らない：同じ後始末を2つの書き手が持つことになり、拾い役の op の段・リースと排他が取れない。
