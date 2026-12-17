@@ -14,7 +14,7 @@
 //     この段階では、作った枠を読む処理は無い。GASが正本のまま動いている。
 //     ここで作るのは「本番の実データで、枠が正しく作れるか」を確かめるための土台。
 
-import { loadCalcInput } from '../calc.js';
+import { loadCalcInput, calcSourceNow } from '../calc.js';
 import { buildQuotaForCustomer, quotaUpsertStatements, clearGenerationStatements } from '../lib/quota-build.js';
 import { buildAllocationsForCustomer, allocationInsertStatements } from '../lib/alloc-build.js';
 import { readSyncVersion, markBuiltStatement, overageJson } from '../lib/sync-version.js';
@@ -140,13 +140,17 @@ export async function buildQuota(request, env) {
     issues: [],        // 枠を作れなかった月・パック（理由つき）
   };
 
+  //   ★設計105 §2-2：予約の入力は truth に従う。truth=d1 の間は書かない（書くのは版を進めて見張る /quota/rebuild と確定だけ・dry は通す）
+  const calcSrc = await calcSourceNow(env);
+  if (!calcSrc) return json({ ok: false, code: 'TRUTH_UNKNOWN' }, 503);
+  if (calcSrc === 'd1' && !dry) return json({ ok: false, code: 'TRUTH_IS_D1' }, 409);
   for (const cid of ids) {
     // ★世代は**入力を読む前**に取る（2026-10-09・段階3-b 手順1）。
     //   読んだあと・書くまでの間に押し出しが来たら、source_version が進んで
     //   built_version が追いつかない＝「作り直しが古い」と正しく判定される。
     //   逆に読んだあとに取ると、途中で来た変更を取り込んだことにしてしまう。
     const ver0 = await readSyncVersion(env, cid);
-    const input = await loadCalcInput(env, cid);
+    const input = await loadCalcInput(env, cid, { source: calcSrc });
     if (!input.ok) {
       // ★計算入力が揃っていなければ枠を作らない。
       //   古い契約で枠を作ると、そこから作られる引当も残数もずれる。

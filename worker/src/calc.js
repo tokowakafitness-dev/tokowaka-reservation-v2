@@ -44,8 +44,22 @@ export const D1_BOOKINGS_FOR_CALC_SQL = `SELECT reservation_id, session_id, allo
                   recorded_at_raw, b1_event_id, book_type, attendee_count, origin, session_min
              FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`;
 
+/** 予約の入力の出どころ（truth に従う）。'd1'／'ledger'／読めなければ null。会員ごとに回す呼び手は1回だけ読んで opts.source に渡す（問い合わせの数） */
+export async function calcSourceNow(env) {
+  try {
+    const tm = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+    return tm && tm.truth === 'd1' ? 'd1' : 'ledger';
+  } catch (_) { return null; }
+}
 export async function loadCalcInput(env, customerId, opts) {
-  const fromD1 = !!(opts && opts.source === 'd1');
+  //   ★出どころの指定が無いときは truth に従う（設計105 §2-2：truth=d1 なら bookings。環境変数で ledger に戻す非常口は置かない）。
+  //     truth が読めなければ答えない（TRUTH_UNKNOWN・呼び手は写しへ落ちる＝MODEL §0）
+  let src = opts && opts.source;
+  if (src == null) {
+    src = await calcSourceNow(env);
+    if (!src) return { ok: false, reason: 'TRUTH_UNKNOWN' };
+  }
+  const fromD1 = src === 'd1';
   const [meta, contractRows, resvRows, opening, sync] = await Promise.all([
     env.DB.prepare("SELECT payload FROM calc_meta WHERE key = 'contract_cols'").first(),
     env.DB.prepare(

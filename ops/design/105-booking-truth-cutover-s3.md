@@ -527,6 +527,13 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 | 16 | §4-3 /resv/truth {to:'ledger'} | outbox に pending／running／dead が無い・確認中の op が無い・最新の照合が ok（同じ時刻に ok=0 が無い）で、予約の最後の変更・キャンセルの記録・op の最後の確定・切り替えの時刻より後 | §5-3 ⑥の条件を D1 の中で確かめる（関門② 指摘6・7） |
 | 17 | §4-3 /resv/status | outbox の数と op の段の数を足した。断ったコード別の数と rows_written の分布は未実装（断った確定は何も書かないので数える場所が無い） | 訓練（§5-4 の5）までに要るかを決める |
 | 18 | §4-7 /quota/rebuild（truth=d1） | 本文に `resvMode`（'d1'／無い＝ledger）を足し、truth=d1 で d1 でなければ RESV_MODE_MISMATCH。truth の見張りは ledger の間の作り直しにも1文足した（読んだ truth と違えば TRUTH_CHANGED） | §2-2 ③の「台帳の形の押し出し」を見分ける印が要る。「ledger の間は1文字も変えない」から外れるが、切り替えの瞬間に ledger の入力で作った引当を d1 の後に書かないため（ledger の間は常に通る1文） |
+| 19 | §2-2「作り直しの予約の入力の出どころは truth に従わせる」 | loadCalcInput の出どころの既定を truth に（読めなければ TRUTH_UNKNOWN＝答えない）。`/quota/build` は truth=d1 の間は書かない（TRUTH_IS_D1・dry は通す）。会員ごとに回す呼び手（/quota/build・/quota/verify）は truth を1回だけ読む。`RESV_CALC_SOURCE`（resv-input.js resvCalcSource）はどこからも呼ばれていない＝非常口は無い | 関門② 指摘1：d1 の間に calc_reservation_rows（写し）から作る書き手が残ると、bookings が正本の枠・引当を上書きする |
+
+### 関門②（/quota/rebuild・Codex・read-only・スレッド 01a28262・2026-12-17）判定：直してから（高1・中1）→ 直した
+| # | 指摘 | 対処 |
+|---|---|---|
+| 1 高 | d1 の間に /quota/build が calc_reservation_rows から枠・引当を上書きできる | 認める。#19 |
+| 2 中 | booking_meta の行が無い環境で truth の見張りが戻す | 認める。見張りも行が無い＝ledger（RB-9） |
 
 ### 関門②（outbox 系・Codex・read-only・スレッド 01a28237→01a2825e・2026-12-17）判定：直してから（高4・中3 のうち 高1・中3 を認める）→ 直した → 再レビュー 指摘無し
 | # | 指摘 | 対処 |

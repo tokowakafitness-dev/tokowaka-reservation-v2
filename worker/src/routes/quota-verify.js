@@ -11,7 +11,7 @@
 //
 //   読み取りだけ。何も書き換えない。
 
-import { loadCalcInput } from '../calc.js';
+import { loadCalcInput, calcSourceNow } from '../calc.js';
 import { readSyncVersion, isFresh } from '../lib/sync-version.js';
 import { buildQuotaForCustomer } from '../lib/quota-build.js';
 import { _lbComputeRemaining } from '../allocate.js';
@@ -106,6 +106,7 @@ export async function verifyQuota(request, env) {
     next: null, done: false, pageVerdict: '',
   };
 
+  const calcSrc = await calcSourceNow(env);   // 設計105 §2-2：truth に従う（1回だけ読む・読めなければ会員ごとに TRUTH_UNKNOWN）
   for (const cid of ids) {
     //   ★世代を先に読む（2026-10-09・設計13）。
     //     読み取りをD1へ向けたあとは「いまの世代の行」だけが顧客に出る。
@@ -120,7 +121,7 @@ export async function verifyQuota(request, env) {
       continue;
     }
 
-    const input = await loadCalcInput(env, cid);
+    const input = calcSrc ? await loadCalcInput(env, cid, { source: calcSrc }) : { ok: false, reason: 'TRUTH_UNKNOWN' };
     if (!input.ok) { out.skipped++; out.skippedWhy[input.reason] = (out.skippedWhy[input.reason] || 0) + 1; continue; }
 
     // ---- ① 計算の答え ----

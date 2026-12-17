@@ -50,6 +50,21 @@ async function rebuild(env, b) {
   ok('RB-5 ★読んでから書くまでに truth が変われば TRUTH_CHANGED・何も書かない', t._status === 409 && t.code === 'TRUTH_CHANGED' && ver(env, 'M001').s === v1.s, JSON.stringify(t));
 }
 {
+  // 設計105 §2-2：入力の出どころは truth に従う（/quota/build の dry は bookings から計算・truth=d1 の間は書かない）
+  const env = fresh();
+  await post(env, '/resv/confirm', reserve({ startAt: at(5, 10) }));
+  commitAll(env);
+  const qb = async (dry) => { const r = await worker.fetch(new Request(`https://w.example/quota/build?dry=${dry}&alloc=1&customer=M001`, { headers: { 'X-Ingest-Secret': 's' } }), env, {}); return Object.assign({ _status: r.status }, await r.json()); };
+  const d = await qb(1);
+  ok('RB-7 ★truth=d1 の /quota/build（dry）は bookings から計算する（calc_reservation_rows は空）', d.ok && d.allocRows === 1, JSON.stringify(d));
+  const w = await qb(0);
+  ok('RB-8 ★truth=d1 の /quota/build（書く）は TRUTH_IS_D1・何も書かない', w._status === 409 && w.code === 'TRUTH_IS_D1', JSON.stringify(w));
+  // booking_meta の行が無い環境の作り直しは今と同じ（ledger）
+  env._db.exec('DELETE FROM booking_meta');
+  const r0 = await rebuild(env, body(env, 'M001'));
+  ok('RB-9 booking_meta の行が無いときは ledger として通る', r0.ok && r0.truth === 'ledger', JSON.stringify(r0));
+}
+{
   // truth=ledger：今の作り直しのまま（本文の予約から作る・版は進めない）
   const env = fresh();
   env._db.exec("UPDATE booking_meta SET truth = 'ledger'");

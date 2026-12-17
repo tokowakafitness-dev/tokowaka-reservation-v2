@@ -139,8 +139,8 @@ export async function quotaRebuild(request, env) {
   const expected = Number(ver0.sourceVersion || 0) + 1;
   const stmts = [];
   //   ★truth の見張り（読んだ truth のまま）：切り替えの瞬間に、ledger の入力で作った引当を d1 の後に書かない（逆も）。
-  //     truth=d1 なら会員の版を確定と同じ3文で進めて見張る（間に確定が入れば REV で戻る＝修復の巡回が次に拾う）
-  stmts.push(env.DB.prepare(guard('truth', `(SELECT truth FROM booking_meta WHERE id = 1) IS NOT ?1`)).bind(truth));
+  //     行が無い＝ledger（読みと同じ扱い・関門② 指摘2）。truth=d1 なら会員の版を確定と同じ3文で進めて見張る（間に確定が入れば REV で戻る＝修復の巡回が次に拾う）
+  stmts.push(env.DB.prepare(guard('truth', `IFNULL((SELECT truth FROM booking_meta WHERE id = 1), 'ledger') IS NOT ?1`)).bind(truth));
   if (truth === 'd1') {
     stmts.push(env.DB.prepare('INSERT INTO booking_member_rev (customer_id, rev, updated_at) VALUES (?1, 0, ?2) ON CONFLICT(customer_id) DO NOTHING').bind(cid, now));
     stmts.push(env.DB.prepare(guard('rev', `(SELECT rev FROM booking_member_rev WHERE customer_id = ?1) IS NOT ?2`)).bind(cid, rev0));

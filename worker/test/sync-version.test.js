@@ -298,7 +298,7 @@ ok('⑥-b★古い作り直しで built_at が動かない',
 {
   const Q = readFileSync(join(ROOT, 'worker/src/routes/quota.js'), 'utf8');
   ok('⑨★世代は入力を読む前に取る',
-     Q.indexOf('readSyncVersion(env, cid)') < Q.indexOf('loadCalcInput(env, cid)'),
+     Q.indexOf('readSyncVersion(env, cid)') < Q.indexOf('loadCalcInput(env, cid') && Q.indexOf('loadCalcInput(env, cid') > 0,
      'あとに取ると、途中で来た変更を取り込んだことにしてしまう');
   ok('⑨★引当も作ったときだけ世代を書く',
      /if \(withAlloc\) \{[\s\S]{0,400}?const mk = markBuiltStatement/.test(Q),
