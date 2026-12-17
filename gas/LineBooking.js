@@ -15642,4 +15642,50 @@ function _lbS3ReleaseApply(cf, ok) {
   if (rel.length) _lbResvCount('apply_fail');
   return _lbS3Commit(cf.opId, { done: done, release: rel });
 }
+// ---- trial（LP の体験予約・コード.js makeReservation・§4-1 の表）：担当は今の判定（カレンダーを読む）で決めてから Worker で確定 →
+//   B1・担当に予定（lbrid・印）→ 2回目の読み（B1 と担当の埋まり・自分の予定は除く）→ commit の形 → ack commit（予定 ID）
+//   o = { trainer, start, end, b1Title, b1Desc, trTitle, trDesc, opId }。返す {ok:true, b1Ev, rid}／{ok:false, res}
+//   ★担当のカレンダーが無ければ B1 だけ（今の makeReservation と同じ）
+function _lbS3LpTrial(o) {
+  var s = o.start.getTime(), e = o.end.getTime(), opId = _lbS3OpId(o.opId, 'G');
+  var c = _lbResvConfirm({ op: 'trial', opId: opId, actor: 'customer', rulesVer: LB_RESV_RULES_VER, trainerId: String(o.trainer.id), startAt: s, endAt: e, bookType: '体験', channel: 'trial' });
+  if (!c.ok) return { ok: false, res: _lbS3Ng(c.code) };
+  var b = c.body || {}, rid = String(b.reservationId || '');
+  if (!rid || (b.replay === true && b.phase !== 'committed')) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  var cf = { opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync') };
+  function pend() { _lbResvCount('apply_fail'); _lbS3ReleaseAll(cf); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  var cals, evB1 = null, evTr = null;
+  try {
+    cals = _lbS3Cals(o.trainer);
+    for (var i = 0; i < cals.length; i++) {
+      var ev = cals[i].k === 'b1' ? _lbS3EnsureEvent(cals[i].cal, rid, o.b1Title, s, e, o.b1Desc) : _lbS3EnsureEvent(cals[i].cal, rid, o.trTitle, s, e, o.trDesc);
+      if (cals[i].k === 'b1') evB1 = ev; else evTr = ev;
+    }
+  } catch (eMk) {
+    if (cals && _lbS3DeleteMine(cals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, _lbS3Ng('BUSY')) };
+    return pend();
+  }
+  var ov = _lbS3OthersOverlap(rid, o.trainer, s, e);
+  if (ov === true) {
+    _lbResvCount('recheck_conflict');
+    if (_lbS3DeleteMine(cals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, _lbS3Ng('SLOT_TAKEN')) };
+    return pend();
+  }
+  if (ov !== false || !_lbS3CommitShape(cals, rid, s, e)) return pend();
+  var b1Id = '', trId = '';
+  try { b1Id = String(evB1.getId()); } catch (x1) { b1Id = ''; }
+  try { trId = evTr ? String(evTr.getId()) : ''; } catch (x2) { trId = ''; }
+  var done = [];
+  for (var j = 0; j < cf.jobs.length; j++) done.push({ jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken });
+  if (!_lbS3Commit(opId, { done: done, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  return { ok: true, b1Ev: evB1, rid: rid };
+}
+//   LP（照会を持たない）の文（§4-5）：OUTCOME_PENDING は「店舗の LINE へ」・切り替え中・埋まり・それ以外は今の画面の文かもう一度
+function _lbS3LpMessage(res) {
+  var c = String((res && res.code) || '');
+  if (c === 'OUTCOME_PENDING') return '混み合っています。お手数ですが店舗の LINE にご連絡ください。';
+  if (c === 'RESV_FROZEN') return 'ただいまシステムの切り替えのため、予約・キャンセル・変更を数分間止めています（何も変更されていません）。少し時間をおいてお試しください。';
+  if (c === 'SLOT_TAKEN') return 'この時間帯はすでに予約が入りました。別の時間をお選びください。';
+  return (res && res.message) || '混み合っています。少し時間をおいてお試しください。';
+}
 // ▲設計105 S3 の W ここまで

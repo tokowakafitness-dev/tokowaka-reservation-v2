@@ -40,7 +40,7 @@ const jstFmt = (d, f) => {
 let WORLD_SEQ = 0;
 export function makeWorld(o = {}) {
   const st = { owner: null, seq: (WORLD_SEQ += 1000),   // 予定 ID は世界をまたいで重ねない（同じ D1 を使い回す検査で b1_event_id がぶつからない）
-    cals: { [B1]: [], tcalB: [], tcalA: [] }, ledger: [], fetched: [], notified: 0, cn: [], tc: [] };
+    cals: { [B1]: [], tcalB: [], tcalA: [], '1fcal': [] }, ledger: [], fetched: [], notified: 0, cn: [], tc: [] };
   const props = Object.assign({ EDGE_URL: 'https://edge.example', EDGE_SECRET: 'test-secret', LB_RESV_MODE: 'd1',
     LB_RESV_CUTOVER: JSON.stringify({ dir: 'd1', step: 'done' }) }, o.props || {});
   const wrap = (calId, e) => ({

@@ -679,6 +679,8 @@ function makeReservation(params) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す（文は §4-5）
+    var _rg = _lbResvGate(); if (_rg.refuse) return { success: false, message: _lbS3LpMessage(_rg.refuse) };
     var start = new Date(params.startISO);
     // 体験は表示60分・確保90分（2026-09-25）。end＝実際に押さえる終了（カレンダー・空き照合・台帳）。
     //   endShown＝お客様にお伝えする終了（60分）。混同すると「90分と案内してしまう」ので変数を分ける。
@@ -750,17 +752,24 @@ function makeReservation(params) {
     // ① キャパシティカレンダーに登録
     var reserveTitle = '[RESERVED] 体験_' + assigned.name.split(' ')[0] + '_' + _lbWithSama(params.customerName);   // 敬称は1つに畳む（2026-09-16）
     var reserveDesc  = '担当：' + assigned.name + '\nTEL：' + params.customerPhone + '\nEmail：' + params.customerEmail + (params.customerNote ? '\n備考：' + params.customerNote : '');
-    var _b1Ev = calB1.createEvent(reserveTitle, start, end, { description: reserveDesc });   // 設計90：B1 の予定 ID＝体験の記録の鍵
+    var trTitle = '✅ ' + params.customerName + '様｜カウンセリング';
+    var trDesc = '担当：' + assigned.name + '\nお客様：' + params.customerName + ' 様\nTEL：' + params.customerPhone + '\nEmail：' + params.customerEmail + (params.customerNote ? '\n備考：' + params.customerNote : '');
+    var _b1Ev;
+    if (_rg.mode === 'd1') {
+      //   ★設計105 §4-1：Worker で trial を確定 → B1・担当に予定（lbrid・印）→ 2回目の読み（NG は自分の予定を消して void）→ ack commit。1F は今どおり（判定に使わない）
+      var _lp = _lbS3LpTrial({ trainer: assigned, start: start, end: end, b1Title: reserveTitle, b1Desc: reserveDesc, trTitle: trTitle, trDesc: trDesc, opId: params.opId });
+      if (!_lp.ok) return { success: false, message: _lbS3LpMessage(_lp.res) };
+      _b1Ev = _lp.b1Ev;
+      try { cal1F.createEvent(reserveTitle, start, end, { description: _lbDescWithRid(reserveDesc, _lp.rid) }); } catch (e1F) { _lbResvCount('apply_fail'); }
+    } else {
+    _b1Ev = calB1.createEvent(reserveTitle, start, end, { description: reserveDesc });   // 設計90：B1 の予定 ID＝体験の記録の鍵
     cal1F.createEvent(reserveTitle, start, end, { description: reserveDesc });
 
     // ② トレーナーカレンダーに登録
     var trainerCal = CalendarApp.getCalendarById(assigned.email);
     if (trainerCal) {
-      trainerCal.createEvent(
-        '✅ ' + params.customerName + '様｜カウンセリング',
-        start, end,
-        { description: '担当：' + assigned.name + '\nお客様：' + params.customerName + ' 様\nTEL：' + params.customerPhone + '\nEmail：' + params.customerEmail + (params.customerNote ? '\n備考：' + params.customerNote : '') }
-      );
+      trainerCal.createEvent(trTitle, start, end, { description: trDesc });
+    }
     }
 
     // ③ スタッフLINEグループへ通知
