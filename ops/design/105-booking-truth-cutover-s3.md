@@ -546,6 +546,22 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 | 7 中 | 同じ時刻の ok=0 | 認める・O-17d |
 | 8 中 | data_rev を見ない | **却下**：data_rev は取り込みの数で d1 の間は進まない |
 
+## 実装で設計から変えたこと（2026-12-17・GAS の W：予約・取消・変更・当日取消の訂正）
+| # | 設計 | 実装 | 理由 |
+|---|---|---|---|
+| 20 | §4-1 ack の失敗は握りつぶして数える | **commit の ack** は回数の表で送り直し、届かなければ OUTCOME_PENDING（「取れた」と出さない・通知しない）。commit の無い ack（release・旧の job）は握りつぶして数える | 関門② 重1：commit されないまま「取れた」と出すと、拾い役の void と食い違う |
+| 21 | §4-1「印の無い予定は候補ちょうど1つで別の予約の印が無いときだけ」 | 取消・変更の旧の予定は _lbS3CancelLegacy（候補の条件は今の _lbDeleteReservationEvents／_lbConsumeReservationEvents と同じ＋別の予約の印・lbrid を除く・当てた後に読み直す）。2つ以上は当てずに cal の job を拾い役へ | 関門② 重2・3 |
+| 22 | §4-1 change | 予約の芯（_lbReserveCoreImpl）に旧の行（body.s3Change）を渡し、芯の d1 の分岐が op change を確定する（カレンダーを読まない判定・カレンダーの判定を予約と共有）。芯の ack は新の行の job だけ、旧の job は _lbS3ChangeOld | 判定の写しを作らない |
+| 23 | §4-1 change の失敗 | 確定の後の OUTCOME_PENDING（と再送で前の実行が途中）は台帳の旧を changed のまま返す（印 _s3Pending）。確定そのものが分からないときは今どおり confirmed に戻す | 関門② 重（2回）：D1 の旧が changed なのに台帳を戻すと二重に見える。★拾い役が change を void したら台帳の旧を confirmed に戻す（拾い役の実装で） |
+| 24 | §4-1 undo_sdc | ledger の「失敗したら振替権を戻す」補償は d1 ではしない。失敗した部分の job を拾い役へ | D1 が正本 |
+| 25 | 台帳・記録の時刻 | Worker の応答に recordedAt（reserve）・at（cancel・undo_sdc）・credit.grantedAt を足し、GAS は同じ時刻を書く | 照合で記録日時・取消の時刻・振替権の時刻が食い違わないように |
+| 26 | §3 の表の W の関数 | 予約の芯からカレンダーの判定を _lbRsvJudgeCal に、題・説明欄・種別の接頭辞を _lbRsvTitles・_lbRsvDesc・_lbRsvTypePrefix に切り出した（ledger の値は1文字も同じ） | ledger と d1 で同じ判定・同じ値 |
+
+### 関門②（予約・取消・Codex・read-only・スレッド 01a282ba→01a282bd・2026-12-17）判定：直してから（重3・中1）→ 直した → 再レビュー 指摘無し
+コミット 64389a6 → 40bb1f0。#20・#21。
+### 関門②（変更・当日取消の訂正・Codex・read-only・スレッド 01a282ce→01a282d3→01a282d5・2026-12-17）判定：直してから（重1→重1）→ 直した → 指摘無し
+コミット 22a0bdd・7b3fe3d → 35e5600。#23。
+
 ## 改訂2（2026-12-17）担当替えの守り（設計82 §14）を取り込む
 - 枝 claude/reassign-hardening（97dda15・main に未着）で GAS の書き手が1つ増える：`lbReassignDailyCheck` → `_lbRaFixOne`（元の担当の予定を消す・B1 の説明欄を書く）。§3-4 に R として足し、書き手の棚卸しの検査（`gas-resv-inventory.test.js`）にもその枝が main に入る前から載せた（その枝の gas/ を当てても通ることを確かめた）。
 - d1 の間の扱い：**拾い役に寄せて日次の直し直しを止める**（§3-4 の理由）。D1 の bookings で照合し直す案は採らない：同じ後始末を2つの書き手が持つことになり、拾い役の op の段・リースと排他が取れない。
