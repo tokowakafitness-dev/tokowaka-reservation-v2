@@ -16298,6 +16298,8 @@ function _lbS3CalConverge(op, kind, row, data) {
     var lr = _lbSheet(LINE_BOOKING.RESV_SHEET).getRange(ln, 1, 1, 16).getValues()[0];
     return _lbSdcDeleteConsumedEvent(lr) > 0;
   }
+  //   ★人が時刻をずらした自分の予定は当てない（_lbS3CancelEvents は予約の時間だけを探す＝ずれた予定を残したまま済みにしない・関門② 重）→ dead → オーナー
+  for (var w0 = 0; w0 < wide.length; w0++) if (wide[w0].getStartTime().getTime() !== s) return false;
   var nm = _lbS3PickName(String(row.customer_id), data), len = Math.round((e - s) / 60000);
   if (!nm) return false;   // 印の無い旧い予定の照合に氏名が要る（空の氏名で照合しない）
   return _lbS3CancelEvents(rid, nm.name, tr, new Date(s), (len === 30 || len === 60 || len === 90) ? len : null, st !== 'consumed');
@@ -16352,8 +16354,8 @@ function _lbS3CreditConverge(c) {
   var asText = function (x) { return x instanceof Date ? Utilities.formatDate(x, tz, 'yyyy/MM/dd HH:mm') : String(x == null ? '' : x); };
   if (c.customer_id && String(cur[0]) !== String(c.customer_id)) sh.getRange(n, 1).setValue(String(c.customer_id));
   if (asText(cur[2]) !== fmt(c.expires_at)) sh.getRange(n, 3).setValue(fmt(c.expires_at));
-  if (c.used_at != null && asText(cur[3]) === '') sh.getRange(n, 4).setValue(fmt(c.used_at));
-  if (c.note && String(cur[5] == null ? '' : cur[5]) !== String(c.note)) sh.getRange(n, 6).setValue(String(c.note));
+  if (asText(cur[3]) !== fmt(c.used_at)) sh.getRange(n, 4).setValue(fmt(c.used_at));   // NULL＝空（使っていない）も合わせる（関門② 中）
+  if (String(cur[5] == null ? '' : cur[5]) !== String(c.note == null ? '' : c.note)) sh.getRange(n, 6).setValue(String(c.note == null ? '' : c.note));
   return true;
 }
 //   cancel_note：記録のシートに res_id が無ければ D1 の値で足す（シートが無い・見出し違いは同期の経路と同じく済み）
@@ -16379,7 +16381,7 @@ function _lbS3PickDecide(op, jobs, data, rep) {
     return _lbS3PickApplyOp(op, jobs, data, rep);
   }
   var det = _lbS3Post('/resv/op-detail', { opId: op.opId });
-  if (!(det && det.http === 200 && det.body && det.body.success === true)) return _lbS3PickUndecided(op, data, rep, null);
+  if (!(det && det.http === 200 && det.body && det.body.success === true)) return _lbS3PickUndecided(op, data, rep, data.rows[jobs[0].reservationId] || null);   // 知らせの日時・担当は借りた行から（関門② 軽）
   var all = det.body.rows || [], rows = [], exStart = null, i, j;
   for (i = 0; i < all.length; i++) {
     if (all[i].writtenByOp && String(all[i].status) === 'booked') rows.push(all[i]);

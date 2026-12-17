@@ -1,7 +1,7 @@
 // 設計105 改訂4：後始末の拾い役（_lbS3Pickup・lbCalSyncTick の最後）を入口から通す（GAS は本物のソースを vm で・Worker は本物の SQLite）
 //   実行: node worker/test/gas-resv-s3-pickup.test.js
 //   K1 予約の commit が届かない（confirmed・予定はある）→ 拾い役が commit・job は done・/resv/op は done・知らせの数
-//   K2 予定を作る前に止まった（予定なし）→ void・台帳なし
+//   K2 予定が無い（作る前に止まった・人が消した）→ void・台帳があれば cancelled
 //   K3 B1 だけある → 消して void
 //   K4 予定はあるが他の埋まりが重なる → 消して void
 //   K5 committed で台帳が書けなかった（release）→ 拾い役が台帳を足す（Worker の ID・記録日時）／K12 2回目は増えない（冪等）
@@ -12,6 +12,8 @@
 //   K10 読めないまま上限 → needs_owner・メール1通（氏名なし）
 //   K11 モードが ledger → /resv/outbox を呼ばない
 //   K0 配線（lbCalSyncTick の最後）
+//   K15 取消で自分の予定が時刻をずらされている → 当てない（job は済みにしない・予定は残す）
+//   K16 振替権のシートの古い used_at・note を D1 に合わせる（NULL＝空も）
 //   K13 reserve_many 7件（job 21）の confirmed → 1回目は20件を借りて op 全体を判定・commit → 2回目で残りの job
 import vm from 'node:vm';
 import { startD1 } from './_resv-bridge.mjs';
@@ -234,6 +236,27 @@ const bkStatus = (rid) => (d1.q('SELECT status FROM bookings WHERE reservation_i
   ok('K13-1 ★1回目：op 全体（7行）を判定して commit・借りた20件は done', phase('Gpick-k13-00000001') === 'committed' && st1.filter((j) => j.status === 'done').length === 20, JSON.stringify([p1, st1]));
   const p2 = w.pick();
   ok('K13-2 ★2回目：残りの job を当てる・台帳7行', jobs('Gpick-k13-00000001').every((j) => j.status === 'done') && w.st.ledger.length === 7, JSON.stringify([p2, w.st.ledger.length]));
+}
+
+// K15
+{
+  const w = hookWorld(23);
+  const r = rsv(w, "M002", 23, 10, "Gpick-k15-00000001"); if (!r.success) console.log("K15 準備", JSON.stringify(r));
+  d1.post('/resv/confirm', { op: 'cancel', opId: 'Gpick-k15-00000002', actor: 'customer', customerId: 'M002', rulesVer: RESV_RULES_VER, reservationId: r.reservationId,
+    expectStart: at(23, 10), outcome: "free", cancelNote: { reasonKey: '', trainerReason: '', note: '', notified: 'slot' } });
+  const b = mine(w, B1)[0]; b.s += 2 * 3600000; b.e += 2 * 3600000;   // 人が B1 の予定を2時間ずらした
+  expire('Gpick-k15-00000002');
+  w.pick();
+  const j = jobs('Gpick-k15-00000002');
+  ok('K15-1 ★ずれた自分の予定は消さず、cal_b1 の job は済みにしない（他の job は済み）', mine(w, B1).length === 1 && j.find((x) => x.kind === 'cal_b1').status !== 'done'
+     && j.find((x) => x.kind === 'ledger').status === 'done', JSON.stringify(j));
+}
+// K16
+{
+  const w = world(24);
+  w.st.tc.push(['M001', '2026/01/01 10:00', '2026/01/07 23:59', '2026/01/03 10:00', 'Wsrc_k16', '古い備考']);
+  const okc = w.ctx._lbS3CreditConverge({ credit_id: 'C1', customer_id: 'M001', granted_at: Date.UTC(2026, 0, 1, 1), expires_at: Date.UTC(2026, 0, 7, 14, 59), used_at: null, source_reservation_id: 'Wsrc_k16', note: null });
+  ok('K16-1 ★D1 が使っていない・備考なし → シートの used_at・備考を空に', okc === true && w.st.tc[0][3] === '' && w.st.tc[0][5] === '' && w.st.tc[0][2] === '2026/01/07 23:59', JSON.stringify(w.st.tc[0]));
 }
 
 // K0 配線：lbCalSyncTick の最後（体験の知らせの後・return の前）で呼ぶ・例外を外へ出さない
