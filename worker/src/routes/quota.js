@@ -221,7 +221,7 @@ export async function buildQuota(request, env) {
       if (stmts.length) {
         try {
           await env.DB.batch(stmts.map((s) => env.DB.prepare(s.sql).bind(...s.args)));
-          summary.wrote += stmts.length;
+          summary.wrote += stmts.length - 1;   // 頭の truth の見張り（何も書かない文）は数えない
           //   ★書けてから数える。失敗したら何も書かれていない（batchは原子的）ので、
           //     先に数えると「作り直した会員の数」が実際より多く見える。
           if (withAlloc) summary.marked = (summary.marked || 0) + 1;
