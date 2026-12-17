@@ -562,6 +562,25 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 ### 関門②（変更・当日取消の訂正・Codex・read-only・スレッド 01a282ce→01a282d3→01a282d5・2026-12-17）判定：直してから（重1→重1）→ 直した → 指摘無し
 コミット 22a0bdd・7b3fe3d → 35e5600。#23。
 
+## 実装で設計から変えたこと（2026-12-17・GAS の W の残り11関数）
+| # | 設計 | 実装 | 理由 |
+|---|---|---|---|
+| 27 | §4-1 reassign | 並びは「確定 → 新しい担当の空き（NG は void）→ 新しい担当に予定 → 2回目の読み（新しい担当だけ・_lbS3OthersOverlap の trainerOnly）→ commit の形（新しい担当にちょうど1つ）→ B1 の題（書けなければ新しい予定を消して void）→ B1 の説明欄（lbrid）・印（書けなければ cal_b1 を拾い役へ）→ 台帳 E・F → 元の予定を消す → commit」。予約ID の形（LB_REASSIGN.ID_RE）に W を足した | B1 は予約自身で席は変わらない。ledger と違い台帳より B1 を先に＝void できる段で止める |
+| 28 | §4-1 admin_hold・block | _lbAdminSlotGuard をカレンダーを読まない判定（noCal）と B1 の重なり（_lbAdminB1Busy・ledger と同じ判定）に分けた。2回目の読みは B1 だけ（今の判定の範囲）。deleteAdminSlot にロック（tryLock）を足した（今まで無かった） | モードはロックの後に読む |
+| 29 | §3-3 体験の招待 | 券の表に resv_id（後から足す列・TICKET_LATE）。予定を消す部品 _lbTrialDeletePair がロックの中でモードを読み、d1 は券ごとに1つの op（'TR'+券ID・actor system）で trial_release してから消す（取り消し・Web へ・期限切れ・直しの全部）。再送は段を問わず当てに進む。**D1 で取り消した後は予定が消せなくても券を閉じる**（残りは outbox）。説明欄の lbrid は _lbTrialHoldDesc が残す | 関門② 中2：券が open のまま残ると D1 で空いた枠に招待を確定できる |
+| 30 | §3-3 trialResultSave | 仮押さえで作った体験（route admin・D1 は admin_hold）は release、Web・招待は trial_noshow（Worker の trial_noshow は kind=trial だけ）。op は 'TN'+体験の行の指紋。予定が外から消えていても D1 は取り消す。D1 で取り消したら元に戻せない・noshow_kept を付けない。D1 が断れば消さずに noshow_kept='D1_<コード>' | 関門② 重1・再レビュー 中 |
+| 31 | §3-3 LP makeReservation | 担当は今の判定（カレンダー）で決めてから確定し、確定の後に2回目の読み（B1・担当）。1F は commit の後に作る（判定に使わない）。OUTCOME_PENDING は「店舗の LINE へ」 | 担当を決めるのにカレンダーを読む必要がある（確定の前にも読む＝窓は今より狭い） |
+| 32 | §3-2 cal_session | op_id は 'CS'+予定 ID の SHA-256 の先頭40。断られた予定は台帳に足さず line_unlinked に 'D1:<コード>'。台帳が書けなければ ledger の job を拾い役へ。**Worker：link・cal_session・change の応答に recordedAt を足した**（#25 と同じ・Worker の反映が要る） | 台帳の記録日時を D1 と同じに |
+| 33 | §3-4 link | op は 'LK'+予定 ID の指紋。B1 と 1F の両方で予定を探す（取り込みは 1F も走査する） | 関門② 中2 |
+| 34 | §4-8 move_customer | 実行のときだけロックの後にモードを読む（下見は読まない）。Worker は体の記録の付け替え・支払いの保留の後・台帳を書く前。断られたら体の記録の付け替えを取り消して中止。d1 は振替権のシートの顧客IDも付け替える（ledger は今どおり触らない） | D1 は振替権も移す＝シートを合わせないと照合が食い違う |
+
+★未決（オーナー・COO に確かめる）：**オンラインの予約**（1F・種別「オンライン」）は Worker が断る（resv-confirm.js normalize の bookTypeOk・S2 の取り込みも unknown_occupancy・設計69 Q5「別に設計する」）。d1 の間、日次の取り込みでは line_unlinked に 'D1:BAD_BOOK_TYPE' で落ち、残数を数えない（関門② 中1）。今オンラインの予約が入るかで、切り替えの前に設計が要るかが決まる。
+
+### 関門②（担当替え・仮押さえ・体験・LP・Codex・read-only・スレッド 01a282f9→01a282ff・2026-12-17）判定：直してから（重1・中2）→ 直した → 再レビュー（中1）→ 直した
+コミット 948dbd6・e829f38・24d9e3a・687bec9 → a85730e・cb30491。#29・#30。中3（担当替えの B1 の説明欄）は cal_b1 を拾い役へ渡す形で認めた。
+### 関門②（日次の取り込み・紐付け・統合・Codex・read-only・スレッド 01a28317・2026-12-17）判定：重0・中2 → 中2 を直した・中1 は未決（上）
+コミット 9bce328・8cee081・0ec0f30 → a7ebbcd。
+
 ## 改訂2（2026-12-17）担当替えの守り（設計82 §14）を取り込む
 - 枝 claude/reassign-hardening（97dda15・main に未着）で GAS の書き手が1つ増える：`lbReassignDailyCheck` → `_lbRaFixOne`（元の担当の予定を消す・B1 の説明欄を書く）。§3-4 に R として足し、書き手の棚卸しの検査（`gas-resv-inventory.test.js`）にもその枝が main に入る前から載せた（その枝の gas/ を当てても通ることを確かめた）。
 - d1 の間の扱い：**拾い役に寄せて日次の直し直しを止める**（§3-4 の理由）。D1 の bookings で照合し直す案は採らない：同じ後始末を2つの書き手が持つことになり、拾い役の op の段・リースと排他が取れない。
