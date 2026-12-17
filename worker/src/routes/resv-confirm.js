@@ -1,0 +1,302 @@
+// 設計105 S3：予約の確定 /resv/confirm（GAS の合言葉だけ・I15）
+//
+//   ★GAS はロックの中で「カレンダーを読まない判定」を通した後にここを呼ぶ。Worker は D1 の不変条件（版・重なり・残数・鮮度・状態・確認中）だけを守る。
+//     締め切り・受付の関門・出勤・連続ルールは判定しない（GAS が判定し、通ったものだけを送る・§2-1 A）。
+//   ★1つの batch（設計69 §3-4 の並び）：
+//     confirmHead（印・版・鮮度）→ PENDING → 予約の INSERT（write_token＝op_id）→（振替権の使用）→ clearGenerationStatements
+//     → quotaUpsertStatements(gen=srcVer) → 引当（今の作り直しと同じ全部の入れ替え）→ markBuiltStatement(srcVer)
+//     → confirmAllocGuards・confirmQuotaGuards・confirmOverlapGuards → outbox（running・token＝op_id:sync）→ confirmOpsInsert（phase:'confirmed'）
+//   ★世代の契約：予約の変更は source_version を進めない。?gen＝読んだ source_version（頭の FRESH が「今も同じ・built も同じ」を確かめる）。
+//     同じ世代の使い回しは clearGenerationStatements（印を全部外してから付け直す）と markBuiltStatement（source が同じなら built は同じ値のまま・行数を書き直す）が扱う
+//   ★応答・ログに氏名・自由な文を出さない。予約ID は GAS（合言葉）にだけ返す
+//
+//   op：reserve（1件）／reserve_many（同じ会員の n 件・25日の自動予約・まとめて予約）。どちらも同じ経路（reserve は n=1）
+
+import { computeCustomerBuild } from './quota.js';
+import { loadCalcInput } from '../calc.js';
+import { readSyncVersion, markBuiltStatement, overageJson } from '../lib/sync-version.js';
+import { quotaUpsertStatements, clearGenerationStatements } from '../lib/quota-build.js';
+import {
+  confirmHead, confirmPendingGuard, confirmAllocGuards, confirmQuotaGuards, confirmOverlapGuards, confirmOpsInsert,
+  allocExpect, guard, guardNameOf, constraintNameOf, GUARD_TO_CODE,
+} from '../lib/booking-guard.js';
+import { OP_ID_RE, readOp, entryVerdict, phaseOf } from '../lib/resv-op.js';
+import { BOOKING_COLS } from '../lib/booking-import.js';
+
+export const RESV_RULES_VER = 1;          // 規則の版（§4-1「規則の版」）。GAS の LB_RESV_RULES_VER と同じ値（違えば RULES_MISMATCH）
+export const CONFIRM_LEASE_MS = 10 * 60000;   // 同期の経路が持つリース（§4-1 ack とリース）
+export const MONTHS_AHEAD = 2;            // 作り直しの範囲の先（GAS の LB_DW.MONTHS_AHEAD と同じ・PushToEdge.js:4491）
+export const MANY_MAX = 20;               // reserve_many の1回の件数の上限（固定枠の月の回数×ペアの余裕）
+export const TRANSFER_PAYMENT_FLAG = '振替5500(手動請求)';   // 台帳 col7（recordReservationLine と同じ値）
+const SESSION_MIN = { 30: 1, 60: 1, 90: 1 };
+const ACTORS = { customer: 1, trainer: 1, owner: 1, system: 1 };
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const CHANNEL_RE = /^[a-z_]{1,24}$/;
+const DAY = 86400000;
+
+const json = (b, s = 200) => new Response(JSON.stringify(b), {
+  status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+const refuse = (code, extra) => json(Object.assign({ success: false, code }, extra || {}), 409);
+const bad = (code) => json({ success: false, code }, 400);
+
+// ---- 純粋な部品（検査から直接も呼ぶ）-----------------------------------------------
+
+/** JST の 'YYYY-MM' */
+export function jstMonthKey(ms) {
+  const d = new Date(Number(ms) + 9 * 3600000);
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+}
+function monthAhead(nowMs, n) {
+  const d = new Date(Number(nowMs) + 9 * 3600000);
+  let y = d.getUTCFullYear(), m = d.getUTCMonth() + 1 + n;
+  y += Math.floor((m - 1) / 12); m = ((m - 1) % 12) + 1;
+  return y + '-' + String(m).padStart(2, '0');
+}
+/**
+ * 作り直しの範囲（GAS の _edgeRebuildOne と同じ規則・PushToEdge.js:5017〜5027）。
+ *   from＝棚卸しの記録開始月（無ければ null＝範囲が決まらない＝書かない）／to＝当月＋2 と、その会員の全部の予約（状態を問わない）の最も先の月の広いほう
+ */
+export function rebuildRange(opening, bookings, nowMs) {
+  const from = opening && opening.recordsFrom ? String(opening.recordsFrom) : null;
+  if (!from || !/^\d{4}-\d{2}$/.test(from)) return null;
+  let to = monthAhead(nowMs, MONTHS_AHEAD);
+  for (const b of bookings || []) { const mk = jstMonthKey(b.start_at); if (mk > to) to = mk; }
+  if (from > to) to = from;
+  return { from, to };
+}
+/** 台帳の行の種類と同じ規則（booking-import.js ledgerToBooking：体験＞振替＞通常） */
+export function kindOf(bookType, channel) {
+  if (String(bookType).indexOf('体験') >= 0) return 'trial';
+  return channel === 'transfer' ? 'transfer' : 'normal';
+}
+function jstStamp(ms) {
+  const d = new Date(Number(ms) + 9 * 3600000);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds());
+}
+async function sha256hex(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 要求を検査して正規の形にする。ダメなら { code } */
+export function normalizeReserve(body, nowMs) {
+  const op = String(body.op || '');
+  if (op !== 'reserve' && op !== 'reserve_many') return { code: 'BAD_OP' };
+  const opId = String(body.opId || '');
+  if (!OP_ID_RE.test(opId)) return { code: 'BAD_OP_ID' };
+  const actor = String(body.actor || '');
+  if (!ACTORS[actor]) return { code: 'BAD_ACTOR' };
+  const cid = String(body.customerId || '');
+  if (!ID_RE.test(cid)) return { code: 'BAD_CUSTOMER' };
+  const raw = op === 'reserve' ? [body] : body.items;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MANY_MAX || (op === 'reserve' && raw.length !== 1)) return { code: 'BAD_ITEMS' };
+  const items = [];
+  for (const it of raw) {
+    if (!it || typeof it !== 'object') return { code: 'BAD_ITEMS' };
+    const tid = String(it.trainerId || '');
+    if (!ID_RE.test(tid)) return { code: 'BAD_TRAINER' };
+    const startAt = it.startAt;
+    if (!(typeof startAt === 'number' && Number.isSafeInteger(startAt))) return { code: 'BAD_START' };
+    if (startAt <= nowMs || startAt > nowMs + 400 * DAY) return { code: 'BAD_START' };   // 過去・遠すぎる未来（GAS と同じ 400日）
+    const min = Number(it.sessionMin);
+    if (!SESSION_MIN[min]) return { code: 'BAD_LENGTH' };
+    const bookType = String(it.bookType == null ? '' : it.bookType);
+    if (bookType.length > 24 || /[|\n\r]/.test(bookType) || bookType.indexOf('オンライン') >= 0) return { code: 'BAD_BOOK_TYPE' };
+    const att = Number(it.attendeeCount == null ? 1 : it.attendeeCount);
+    if (att !== 1 && att !== 2) return { code: 'BAD_ATTENDEE' };
+    const channel = String(it.channel || '');
+    if (!CHANNEL_RE.test(channel)) return { code: 'BAD_CHANNEL' };
+    items.push({ trainerId: tid, startAt, sessionMin: min, bookType, attendeeCount: att, channel });
+  }
+  if (items.filter((x) => x.channel === 'transfer').length > 1) return { code: 'BAD_ITEMS' };   // 振替権は1回の確定で1枚まで
+  return { op, opId, actor, cid, items };
+}
+/** 要求の指紋（同じ op_id で中身が違えば OP_REUSED・§3-3）。鍵の並びを固定した JSON の SHA-256 */
+export async function requestHash(n) {
+  return sha256hex(JSON.stringify({ op: n.op, actor: n.actor, cid: n.cid,
+    items: n.items.map((x) => [x.trainerId, x.startAt, x.sessionMin, x.bookType, x.attendeeCount, x.channel]) }));
+}
+
+/** 書く予約の行（Worker が作る行・origin='worker'）。uuid は検査で固定できるよう引数 */
+export function newBookingRow(n, it, opId, nowMs, uuid) {
+  const rid = 'W' + jstStamp(it.startAt) + '_' + it.trainerId + '_' + uuid.slice(0, 8);
+  const sid = 'S' + uuid;
+  const kind = kindOf(it.bookType, it.channel);
+  return {
+    reservation_id: rid, session_id: sid, alloc_key: sid, customer_id: n.cid, guest_name: null,
+    trainer_id: it.trainerId, start_at: it.startAt, end_at: it.startAt + it.sessionMin * 60000, session_min: it.sessionMin,
+    kind, book_type: it.bookType, attendee_count: it.attendeeCount, status: 'booked',
+    occupies_facility: 1, occupies_trainer: 1,
+    consumes_quota: it.channel === 'transfer' ? 0 : 1,              // 台帳の規則と同じ（振替は残数を使わない）
+    payment_status: 'paid', legacy_derived: 0, channel: it.channel,
+    payment_flag: it.channel === 'transfer' ? TRANSFER_PAYMENT_FLAG : '',
+    note_suffix: '', changed_to: null,
+    recorded_at_raw: String(Math.floor(nowMs / 60000) * 60000),     // 台帳の記録日時は分まで（シートに書いて読み直しても同じ値）
+    b1_event_id: null, trainer_event_id: null, source_calendar_id: null, external_event_id: null,
+    origin: 'worker', import_run: null, created_at: nowMs, updated_at: nowMs, write_token: opId,
+  };
+}
+const INSERT_BOOKING_SQL = `INSERT INTO bookings (${BOOKING_COLS.join(', ')}) VALUES (${BOOKING_COLS.map(() => '?').join(', ')})`;
+export const OUTBOX_KINDS_RESERVE = ['cal_b1', 'cal_trainer', 'ledger'];
+
+/**
+ * 新しい予約の引当を確かめる（§4-1・設計69 §3-4「残数の超過」）。
+ *   ★残数を使う予約（consumes_quota=1・paid）に monthly／ticket／pair の引当が無ければ NO_REMAIN（何も書かない）。
+ *   ★book_type がペアなら引当もペア（GAS が決めた消化先と割当器の答えが違えば書かない＝REMAIN_DIFF）
+ *   返す：{ ok, noRemain:[i], diff:[i], src:[{source, monthKey, packId}] }
+ */
+export function checkNewAllocs(rows, al) {
+  const by = {};
+  for (const r of (al && al.rows) || []) by[r.reservationId] = r;
+  const out = { noRemain: [], diff: [], src: [] };
+  rows.forEach((b, i) => {
+    const a = by[b.alloc_key];
+    out.src.push(a ? { source: a.source, monthKey: a.monthKey || null, packId: a.packId || null } : null);
+    if (b.consumes_quota === 1) {
+      if (!a || !(a.source === 'monthly' || a.source === 'ticket' || a.source === 'pair')) { out.noRemain.push(i); return; }
+      if ((String(b.book_type).indexOf('ペア') >= 0) !== (a.source === 'pair')) out.diff.push(i);
+    } else if (b.kind === 'transfer' && (!a || a.source !== 'transfer')) out.diff.push(i);
+  });
+  out.ok = !out.noRemain.length && !out.diff.length;
+  return out;
+}
+
+// ---- 窓口 -------------------------------------------------------------------------
+
+export async function confirmRoute(env, body, now, deps) {
+  const uuid = (deps && deps.uuid) || (() => crypto.randomUUID());
+  if (Number(body.rulesVer) !== RESV_RULES_VER) return refuse('RULES_MISMATCH');
+  const n = normalizeReserve(body, now);
+  if (n.code) return bad(n.code);
+  const hash = await requestHash(n);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    // ---- 入口：同じ op_id の行（墓標を含む）----
+    const prev = await readOp(env, n.opId);
+    const v = entryVerdict(prev, hash);
+    if (v === 'reused') return refuse('OP_REUSED');
+    if (v === 'same') return replay(prev);
+
+    const r = await buildPlan(env, n, hash, now, uuid);
+    if (r.response) return r.response;
+    try {
+      await env.DB.batch(r.stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));
+    } catch (e) {
+      const g = guardNameOf(e);
+      if (g === 'REV' && attempt === 0) continue;                 // 版が動いた＝読み直して1回だけやり直す
+      if (g) return refuse(GUARD_TO_CODE[g] || 'GUARD', { guard: g });
+      if (constraintNameOf(e) === 'UNIQUE:booking_ops.op_id') {   // 同じ op_id が同時に通った・墓標がすれ違った＝読み直す
+        const again = await readOp(env, n.opId);
+        const v2 = entryVerdict(again, hash);
+        return v2 === 'same' ? replay(again) : refuse('OP_REUSED');
+      }
+      console.error('resv-confirm', 'WRITE_FAILED', constraintNameOf(e));   // ★名前だけ（行の値を出さない）
+      return refuse('INTERNAL_MISMATCH', { why: 'write' });
+    }
+    return json(r.okBody);
+  }
+  return refuse('REV_CONFLICT');
+}
+
+function replay(row) {
+  let res = {};
+  try { res = JSON.parse(row.result_json); } catch (_) { res = {}; }
+  const ph = phaseOf(row.result_json);
+  if (ph === 'voided') return refuse('VOIDED');
+  return json(Object.assign({}, res.reply || {}, { success: true, code: 'OK', phase: ph, replay: true }));
+}
+
+/** 読む → 計算する → 文を組み立てる。返す：{ response }（書かずに返す）か { stmts, okBody } */
+async function buildPlan(env, n, hash, now, uuid) {
+  // ---- 読む（版・世代・印は batch の見張りが確かめ直す）----
+  const meta = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+  if (!meta || meta.truth !== 'd1') return { response: refuse('NOT_READY', { why: 'truth' }) };
+  const revRow = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(n.cid).first();
+  const rev = revRow ? Number(revRow.rev) : 0;
+  const ver = await readSyncVersion(env, n.cid);
+  const srcVer = Number(ver.sourceVersion || 0);
+  if (!(srcVer > 0) || Number(ver.builtVersion || 0) !== srcVer) return { response: refuse('NOT_FRESH') };
+
+  const rows = n.items.map((it) => newBookingRow(n, it, n.opId, now, uuid()));
+  const input = await loadCalcInput(env, n.cid, { source: 'd1', addBookings: rows, withBookings: true });
+  if (!input.ok) return { response: refuse('NOT_READY', { why: 'input' }) };
+  const range = rebuildRange(input.opening, input.bookings, now);
+  if (!range) return { response: refuse('NOT_READY', { why: 'range' }) };
+  let cb;
+  try { cb = computeCustomerBuild(n.cid, input, { from: range.from, to: range.to, now, carryRate: 1 / 3, withAlloc: true }); }
+  catch (_) { return { response: refuse('NOT_READY', { why: 'calc' }) }; }
+  if (cb.built.issues.length || cb.allocIssues.length || !cb.al || cb.al.computed !== true) return { response: refuse('NOT_READY', { why: 'calc' }) };
+  const chk = checkNewAllocs(rows, cb.al);
+  if (chk.noRemain.length) return { response: refuse('NO_REMAIN', { items: chk.noRemain }) };
+  if (chk.diff.length) return { response: refuse('REMAIN_DIFF', { items: chk.diff }) };
+  const ex = allocExpect(cb, range);
+  if (!ex) return { response: refuse('NOT_READY', { why: 'calc' }) };
+
+  // ---- 振替権（振替の予約は D1 の権利を同じ batch で used に・_lbUseTransferCredit と同じ「最短失効」）----
+  const stmts = [];
+  const tIdx = rows.findIndex((b) => b.channel === 'transfer');
+  let creditId = null;
+  if (tIdx >= 0) {
+    const c = await env.DB.prepare(`SELECT credit_id FROM booking_transfer_credits
+        WHERE customer_id = ? AND used_at IS NULL AND expires_at >= ? ORDER BY expires_at, credit_id LIMIT 1`).bind(n.cid, now).first();
+    if (!c) return { response: refuse('NO_TRANSFER_CREDIT') };
+    creditId = String(c.credit_id);
+  }
+
+  // ---- 文を組み立てる（設計69 §3-4 の並び）----
+  stmts.push(...confirmHead({ cid: n.cid, rev, now, srcVer }));
+  stmts.push(...confirmPendingGuard([n.cid], n.opId));
+  for (const b of rows) stmts.push([INSERT_BOOKING_SQL, BOOKING_COLS.map((k) => (b[k] === undefined ? null : b[k]))]);
+  if (creditId) {
+    const rid = rows[tIdx].reservation_id;
+    stmts.push(['UPDATE booking_transfer_credits SET used_at = ?2, used_by_rid = ?3 WHERE credit_id = ?1 AND used_at IS NULL AND expires_at >= ?2', [creditId, now, rid]]);
+    stmts.push([guard('state', 'NOT EXISTS (SELECT 1 FROM booking_transfer_credits WHERE credit_id = ?1 AND used_by_rid = ?2 AND used_at = ?3)'), [creditId, rid, now]]);
+  }
+  for (const g of clearGenerationStatements(n.cid)) stmts.push([g.sql, g.args || []]);
+  for (const g of quotaUpsertStatements(cb.built, now, srcVer)) stmts.push([g.sql, g.args || []]);
+  for (const g of cb.allocStmts) stmts.push([g.sql, g.args || []]);
+  const mk = markBuiltStatement(n.cid, srcVer, now, {
+    quotaRows: cb.built.monthly.length, packRows: cb.built.packs.length, fromMonth: range.from, toMonth: range.to,
+    overageJson: overageJson(cb.al, jstMonthKey(now), range.from, range.to),
+  });
+  stmts.push([mk.sql, mk.args]);
+  const changed = rows.map((b) => b.reservation_id);
+  stmts.push(...confirmAllocGuards({ cid: n.cid, delFrom: ex.delFrom, delTo: ex.delTo, expectAllocDigest: ex.digest, changed }));
+  stmts.push(...confirmQuotaGuards({ cid: n.cid, gen: srcVer, months: ex.months, packs: ex.packs, quotaRows: ex.quotaRows, packRows: ex.packRows }));
+  stmts.push(...confirmOverlapGuards(changed));
+
+  // ---- outbox（同期の経路が持っている＝running・token は op_id:sync）----
+  const token = n.opId + ':sync';
+  const jobs = [];
+  for (const b of rows) {
+    for (const k of OUTBOX_KINDS_RESERVE) {
+      const jobId = n.opId + ':' + b.reservation_id + ':' + k;
+      jobs.push({ jobId, kind: k, reservationId: b.reservation_id });
+      stmts.push([`INSERT INTO booking_outbox (job_id, op_id, reservation_id, kind, payload_json, status, attempts, next_at, lease_until, lease_token, created_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, 'running', 0, ?6, ?7, ?8, ?6)`,
+        [jobId, n.opId, b.reservation_id, k, JSON.stringify({ rid: b.reservation_id, k }), now, now + CONFIRM_LEASE_MS, token]]);
+    }
+  }
+  if (creditId) {
+    const jobId = n.opId + ':' + rows[tIdx].reservation_id + ':transfer_credit';
+    jobs.push({ jobId, kind: 'transfer_credit', reservationId: rows[tIdx].reservation_id });
+    stmts.push([`INSERT INTO booking_outbox (job_id, op_id, reservation_id, kind, payload_json, status, attempts, next_at, lease_until, lease_token, created_at)
+      VALUES (?1, ?2, ?3, 'transfer_credit', ?4, 'running', 0, ?5, ?6, ?7, ?5)`,
+      [jobId, n.opId, rows[tIdx].reservation_id, JSON.stringify({ rid: rows[tIdx].reservation_id, k: 'transfer_credit', credit: creditId }), now, now + CONFIRM_LEASE_MS, token]]);
+  }
+
+  // ---- 最後の砦と結果（再送に返す応答・元の状態の控え）----
+  const reply = {
+    opId: n.opId, leaseToken: token,
+    reservations: rows.map((b, i) => ({ reservationId: b.reservation_id, sessionId: b.session_id, startAt: b.start_at, endAt: b.end_at,
+      kind: b.kind, alloc: chk.src[i] })),
+    jobs,
+  };
+  const result = { phase: 'confirmed', code: 'OK', op: n.op, at: now, reply,
+    prev: { created: changed, credit: creditId } };   // void で戻すための控え（作った行・使った振替権）
+  stmts.push(confirmOpsInsert({ op: n.opId, kind: n.op, actor: n.actor, cid: n.cid, primaryRid: rows[0].reservation_id,
+    hash, result: JSON.stringify(result), now }));
+  return { stmts, okBody: Object.assign({ success: true, code: 'OK', phase: 'confirmed' }, reply) };
+}

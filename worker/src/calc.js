@@ -37,8 +37,8 @@ export async function loadCalcInput(env, customerId, opts) {
     ).bind(customerId).all(),
     fromD1
       ? env.DB.prepare(
-          `SELECT reservation_id, session_id, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
-                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin
+          `SELECT reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
+                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin, session_min
              FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`
         ).bind(customerId).all()
       : env.DB.prepare(
@@ -63,13 +63,28 @@ export async function loadCalcInput(env, customerId, opts) {
     if (now - bykey[k] > 2 * 3600000) return { ok: false, reason: 'STALE:' + k };   // 2時間以上古い
   }
 
+  //   設計105 S3：確定（/resv/confirm）は、これから書く予約の行（opts.addBookings）を足した入力で計算する。
+  //     ★足す行も同じ並び（start_at → reservation_id）に入れる＝後で bookings から読み直したときと同じ入力になる
+  let bks = fromD1 ? (resvRows.results || []).slice() : null;
+  if (fromD1 && opts && Array.isArray(opts.addBookings) && opts.addBookings.length) {
+    bks = bks.concat(opts.addBookings).sort((x, y) => (Number(x.start_at) - Number(y.start_at))
+      || (String(x.reservation_id) < String(y.reservation_id) ? -1 : String(x.reservation_id) > String(y.reservation_id) ? 1 : 0));
+  }
   const resvIn = fromD1
-    ? ledgerRowsFromBookings(resvRows.results || []).map((r) => ({ row_json: JSON.stringify(r) }))
+    ? ledgerRowsFromBookings(bks).map((r, i) => {
+        //   ★ID の列（col8・col11）が両方空だった取り込みの行（'N'…）は、割当器の鍵が 'row'+i になり、
+        //     引当の reservation_id が bookings.alloc_key と結び付かない（確定の見張り ALLOC が永久に戻す）。
+        //     割当器に渡すときだけ col11 に alloc_key を入れる（照合の逆変換 ledgerRowFromBooking は変えない）
+        if (r[11] === '' && String(r[8]).split('|')[0].trim() === '') r[11] = String(bks[i].alloc_key || bks[i].reservation_id);
+        return { row_json: JSON.stringify(r) };
+      })
     : (resvRows.results || []);
   const asm = assembleCalcInput(customerId, cols, contractRows.results || [], resvIn,
                                 opening ? opening.payload : null);
   if (!asm.ok) return asm;
-  return { ...asm, syncedAt: Math.min(...Object.values(bykey)) };
+  const out = { ...asm, syncedAt: Math.min(...Object.values(bykey)) };
+  if (fromD1 && opts && opts.withBookings) out.bookings = bks;
+  return out;
 }
 
 /**
