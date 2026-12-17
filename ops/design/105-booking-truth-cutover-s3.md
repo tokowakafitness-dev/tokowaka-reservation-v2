@@ -811,6 +811,17 @@ COO に確かめたい点：トレーナー・オーナーが B1・トレーナ�
 ### 画面と GAS の入口の関門③（Codex・read-only・スレッド 01a283ce・2026-12-17）判定：ledger の今なら出してよい（条件つき）
 画面だけ・GAS だけ・両方の3通りで、ledger の今は挙動が変わらない（opId は今の GAS が無視・照会は UNKNOWN_ACTION／d1:false で今の照合へ・端末に覚えない）と確認。残った2つは却下：①LP の体験予約に opId・照会が無い＝§4-5 の決まり（LP は照会を持たず「店舗の LINE へ」）。d1 で分からないまま残った体験は拾い役が commit せず void する（改訂4）＝送り直しで二重にならない ②ledger の間に通信が切れて画面を離れて押し直す二重は今と同じ（この変更で増えない）。運用の条件：GAS を出す前に Worker の truth が ledger であること（§2-2 ⑥・読めなければ GAS は書かずに BUSY）。
 
+### main（#134 まで）との合流の関門②（Codex・read-only・スレッド 01a283db・2026-12-17）判定：指摘なし（軽1 → 直した）
+衝突は liff/index.html の script の版だけ（numbers.js＝main の 2026-12-18d・trial.js＝枝の 2026-12-17a）。数字の画面（NumbersUI.rows の open）と §4-5（帯・照会・showScreen のフック）は両方残ると確認。版の印：WORKER 2026-12-18b・LIFF 2026-12-18e・LB_HEALTH_BUILD 2026-12-18b（expected-builds.json）。軽「LIFF_BUILD の固定を履歴だけにすると版上げ忘れを見ない」→ 先頭が 2026-12-18d 以降・18d が履歴に残る、の2つに（壊して落ちることを確認）。_lbRaFixOne は main に未合流＝棚卸しは変えない。run-all 293本。
+
+### 枝の全体の関門③（Codex・read-only・スレッド 01a283dd・2026-12-17）判定：ledger の今なら Worker → PR のマージ → GAS の順で出してよい
+ledger の間に D1 の予約の正本へ書く経路は無い（Worker へ送るのは _lbResvLedgerTruthCheck の /resv/status {light} だけ）。順番が崩れた4通り（GAS が先・Worker が古い・liff だけ新しい・liff が古い）も害なし（旧い Worker も /resv/status は truth を返す・recordedAt は d1 の応答だけで使う・古い画面の opId なしは _lbScreenOpId で捨てて GAS が作る）。
+| 重さ | 指摘 | 対処 |
+|---|---|---|
+| 中 | 書く関数のロックの中で /resv/status を読む。UrlFetchApp に timeout が無く、Cloudflare が受けたまま返さないとロックを握って待ち、同時の操作が BUSY になる（LineBooking.js:8213-8217・15104-15127） | **受け入れる**。決定0296 Q-4（Cloudflare 停止中は予約も止まる）の範囲。顧客には busy_retry の文が出る（黙って落ちない）・ledger_truth_unknown を数える。ロックの前に読むと切り替えとすれ違う（§2-2 ⑥）。UrlFetchApp は timeout を指定できない。訓練（1/7〜1/8）で /resv/status の所要を実測する |
+| 重（d1 だけ） | trialInviteConfirm が Worker を呼ばない（13739-13783） | **却下**。設計どおり（§3 の表：仮押さえ→確定は枠を変えない・D1 は trial_hold の行のまま） |
+| 中（d1 だけ） | 画面の line_linkUnlinked が opId を送らない（liff/index.html:2722） | **却下**。_lbS3Link の op は予定 ID からの決まった値（'LK'+指紋）＝押し直しても同じ op で二重にならない |
+
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
 18回目の4点は成り立ち、二重予約・残数超過・予約の消失に直結する制御は広がっていないと確認された（高は18回目・19回目と続けて0）。

@@ -221,6 +221,6 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   ok('下のタブの切り替えに pushState を使わない', !/\.pushState\(|history\.(push|replace|back|go)/.test(SRC));
 }
 ok('大きい数字は 20px まで（会員カルテの mk-big と揃える・24px を使わない・2026-12-18）', !/font-size:2[1-9]px|font-size:[3-9][0-9]px/.test(SRC) && /\.num-kv\.top \.v\{font-size:20px/.test(SRC));
-ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（LIFF_BUILD は 2026-12-18d が履歴に残る・設計105 S3 の合流で 18e に進めた）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-18d/.test(HTML) && /NUMBERS_BUILD = '2026-12-18d'/.test(SRC) && /var LIFF_BUILD = '[^']*2026-12-18d /.test(HTML));
+ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（LIFF_BUILD は 2026-12-18d が履歴に残る・設計105 S3 の合流で 18e に進めた）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-18d/.test(HTML) && /NUMBERS_BUILD = '2026-12-18d'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[d-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18d /.test(HTML));
 console.log(`liff-numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
