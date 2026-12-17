@@ -228,7 +228,7 @@ console.log('=== ⑤ 一覧 ===');
 console.log('=== ⑥ 配線 ===');
 {
   ok('⑥-1 振り分けに2つの case', /case 'line_listSameDayCancels':\s*return listSameDayCancels\(lineUserId\);/.test(LB)
-     && /case 'line_undoSameDayCancel':\s*return undoSameDayCancel\(lineUserId, params\.reservationId, \{ opId: params\.opId \}\);/.test(LB));
+     && /case 'line_undoSameDayCancel':\s*return undoSameDayCancel\(lineUserId, params\.reservationId, \{ opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
   const aw = PE.match(/var EDGE_AFTER_WRITE = \{([\s\S]*?)\};/)[1], cs = PE.match(/var EDGE_CALSYNC_AFTER = \{([\s\S]*?)\};/)[1];
   ok('⑥-2 ★D1の後始末（EDGE_AFTER_WRITE）に入っている', /line_undoSameDayCancel: 1/.test(aw));
   ok('⑥-3 カレンダー同期（EDGE_CALSYNC_AFTER）に入っている', /line_undoSameDayCancel: 1/.test(cs));

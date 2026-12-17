@@ -105,7 +105,7 @@ function make(o = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(writeLockSrc(LB) + pluckVar(LB, 'LB_WP') + pluckVar(LB, 'LB_WP_CODES') + 'var _LB_WP = null;\n'
-    + ['_lbWpStart', '_lbWpMark', '_lbIsOwnerRole', '_lbTrainerById', '_lbCheckTrainerAvailable', '_lbOverlapsBusy', '_lbDispatch', 'getAllTrainers'].map((n) => pluckFn(LB, n)).join('\n')
+    + ['_lbWpStart', '_lbWpMark', '_lbIsOwnerRole', '_lbTrainerById', '_lbCheckTrainerAvailable', '_lbOverlapsBusy', '_lbDispatch', '_lbScreenOpId', 'getAllTrainers'].map((n) => pluckFn(LB, n)).join('\n')
     + BLOCK, ctx);
   const call = (p = {}) => ctx._lbDispatch(Object.assign({ reservationId: RID, newTrainerId: 'T2', expectTrainerId: 'T1' }, p), 'line_reassignTrainer', 'Uactor', { ok: true });
   const live = (c) => cals[c].filter((x) => !x.deleted && x.title !== '出勤' && x.title.indexOf(NAME) >= 0);

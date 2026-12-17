@@ -135,9 +135,16 @@ for (const n of WIRED) {
     const i = disp.indexOf("case '" + a + "'");
     if (i < 0) return true;
     const j = disp.indexOf('\n    case ', i + 10);
-    return !/opId: params\.opId/.test(disp.slice(i, j < 0 ? undefined : j));
+    return !/opId: _lbScreenOpId\(params\.opId\)/.test(disp.slice(i, j < 0 ? undefined : j));
   });
   ok('T1-8 ★画面の入口の15の case が opId を渡す', miss.length === 0, '渡していない: ' + miss.join(', '));
+}
+// T1-9 画面の op_id は UUID v4 だけ（短い・決まった値で他人の op を先取りして OP_REUSED にする妨害を防ぐ）
+{
+  const m = SRC.match(/function _lbScreenOpId\(v\) \{[\s\S]*?\n\}/);
+  const f = m ? new Function(m[0] + '; return _lbScreenOpId;')() : null;
+  ok('T1-9 ★UUID v4 は通す・短い値・決まった値・形の違う値は通さない', !!f && f('0f8fad5b-d9cb-469f-a165-70867728950e') === '0f8fad5b-d9cb-469f-a165-70867728950e'
+     && f('aaaaaaaa') === undefined && f('Gtest-r1-0000000001') === undefined && f('0f8fad5b-d9cb-169f-a165-70867728950e') === undefined && f(null) === undefined && f('0f8fad5b-d9cb-469f-a165-70867728950e#2') === undefined);
 }
 console.log('');
 console.log(`${fail ? '❌' : '✅'} 設計105 書き手の棚卸し 検証: ${pass} passed / ${fail} failed（確定の配線済み ${WIRED.size}／${Object.values(TABLE).filter((v) => v === 'W' || v === 'R').length}）`);
