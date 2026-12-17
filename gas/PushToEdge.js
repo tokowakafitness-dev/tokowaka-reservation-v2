@@ -2852,6 +2852,8 @@ function lbCalSyncTick() {
   //   ★設計90：予定と体験の記録の突き合わせ（LB_TRIAL_LOG）→ 結果の知らせ（LB_TRIAL_RESULT・いちばん最後・入る条件と独自の予算は中で）。例外を外へ出さない
   try { _lbTrialReconcile(_wsT0); } catch (eTr) {}
   try { lbTrialNoticeStage(_wsT0); } catch (eTn) {}
+  //   ★設計105 改訂4：後始末の拾い役（いちばん最後・d1 のときだけ・予算60秒・ロックが取れなければ次の回）。例外を外へ出さない
+  try { if (typeof _lbS3Pickup === 'function') _lbS3Pickup(_wsT0); } catch (eS3) {}
   return r;
 }
 

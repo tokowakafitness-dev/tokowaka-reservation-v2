@@ -106,7 +106,8 @@ console.log('=== tr_<slug> の対応（紹介 URL の唯一の定義と同じ）
 console.log('=== 配線（入口・トリガーの相乗り） ===');
 {
   const PE = readFileSync(join(ROOT, 'gas/PushToEdge.js'), 'utf8'), NU = readFileSync(join(ROOT, 'gas/Nudge.js'), 'utf8');
-  ok('R1 lbCalSyncTick の最後に突き合わせ→知らせ（例外を外へ出さない）', /try \{ _lbTrialReconcile\(_wsT0\); \} catch \(eTr\) \{\}\n  try \{ lbTrialNoticeStage\(_wsT0\); \} catch \(eTn\) \{\}\n  return r;\n\}/.test(pluck(PE, 'lbCalSyncTick')));
+  //   ★設計105 改訂4：拾い役（_lbS3Pickup）だけは知らせの後に置いてよい（知らせを遅らせない）
+  ok('R1 lbCalSyncTick の最後に突き合わせ→知らせ（例外を外へ出さない）', /try \{ _lbTrialReconcile\(_wsT0\); \} catch \(eTr\) \{\}\n  try \{ lbTrialNoticeStage\(_wsT0\); \} catch \(eTn\) \{\}\n(  \/\/[^\n]*\n  try \{ if \(typeof _lbS3Pickup === 'function'\) _lbS3Pickup\(_wsT0\); \} catch \(eS3\) \{\}\n)?  return r;\n\}/.test(pluck(PE, 'lbCalSyncTick')));
   ok('R2 warmupCache の末尾に掃除（スイッチを見ない）', /try \{ lbTrialSweepTick\(_wcStart\); \}/.test(pluck(CODE, 'warmupCache')));
   ok('R3 pushToEdgeLight の最後に写し', /try \{ lbTrialPushRows\(\); \}/.test(pluck(PE, 'pushToEdgeLight')));
   ok('R4 lbNudgeDaily に日次（自己修理の前）', /try \{ lbTrialDaily\(ms\); \}[\s\S]{0,200}_lbNudgeThenSelfHeal\(_t0\);/.test(NU));
