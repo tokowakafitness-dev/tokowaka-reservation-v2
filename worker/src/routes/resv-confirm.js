@@ -17,13 +17,14 @@ import { loadCalcInput } from '../calc.js';
 import { readSyncVersion, markBuiltStatement, overageJson } from '../lib/sync-version.js';
 import { quotaUpsertStatements, clearGenerationStatements } from '../lib/quota-build.js';
 import {
-  confirmHead, confirmPendingGuard, confirmAllocGuards, confirmQuotaGuards, confirmOverlapGuards, confirmOpsInsert,
+  confirmHead, confirmPendingGuard, confirmStateChange, confirmAllocGuards, confirmQuotaGuards, confirmOverlapGuards, confirmOpsInsert,
   allocExpect, guard, guardNameOf, constraintNameOf, GUARD_TO_CODE,
 } from '../lib/booking-guard.js';
 import { OP_ID_RE, readOp, entryVerdict, phaseOf } from '../lib/resv-op.js';
 import { BOOKING_COLS } from '../lib/booking-import.js';
+import { LB_RESV_RULES_VER, _lbIsFreeCancelWindowAt, _lbTransferExpiryAt } from '../booking-rules.js';
 
-export const RESV_RULES_VER = 1;          // 規則の版（§4-1「規則の版」）。GAS の LB_RESV_RULES_VER と同じ値（違えば RULES_MISMATCH）
+export const RESV_RULES_VER = LB_RESV_RULES_VER;   // 規則の版（§4-1「規則の版」）。GAS と同じ写し（booking-rules.js・違えば RULES_MISMATCH）
 export const CONFIRM_LEASE_MS = 10 * 60000;   // 同期の経路が持つリース（§4-1 ack とリース）
 export const MONTHS_AHEAD = 2;            // 作り直しの範囲の先（GAS の LB_DW.MONTHS_AHEAD と同じ・PushToEdge.js:4491）
 export const MANY_MAX = 20;               // reserve_many の1回の件数の上限（固定枠の月の回数×ペアの余裕）
@@ -168,9 +169,10 @@ export function checkNewAllocs(rows, al) {
 export async function confirmRoute(env, body, now, deps) {
   const uuid = (deps && deps.uuid) || (() => crypto.randomUUID());
   if (Number(body.rulesVer) !== RESV_RULES_VER) return refuse('RULES_MISMATCH');
-  const n = normalizeReserve(body, now);
+  const isCancel = String(body.op || '') === 'cancel';
+  const n = isCancel ? normalizeCancel(body) : normalizeReserve(body, now);
   if (n.code) return bad(n.code);
-  const hash = await requestHash(n);
+  const hash = isCancel ? await cancelHash(n) : await requestHash(n);
 
   for (let attempt = 0; attempt < 2; attempt++) {
     // ---- 入口：同じ op_id の行（墓標を含む）----
@@ -179,7 +181,7 @@ export async function confirmRoute(env, body, now, deps) {
     if (v === 'reused') return refuse('OP_REUSED');
     if (v === 'same') return replay(prev);
 
-    const r = await buildPlan(env, n, hash, now, uuid);
+    const r = isCancel ? await buildCancelPlan(env, n, hash, now) : await buildPlan(env, n, hash, now, uuid);
     if (r.response) return r.response;
     try {
       await env.DB.batch(r.stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));
@@ -195,6 +197,7 @@ export async function confirmRoute(env, body, now, deps) {
       console.error('resv-confirm', 'WRITE_FAILED', constraintNameOf(e));   // ★名前だけ（行の値を出さない）
       return refuse('INTERNAL_MISMATCH', { why: 'write' });
     }
+    if (r.after) await r.after();   // batch の後の別の文（キャンセルの記録・計画書 B4b）。失敗しても確定は成功のまま
     return json(r.okBody);
   }
   return refuse('REV_CONFLICT');
@@ -453,4 +456,111 @@ export async function ackRoute(env, body, now) {
     return refuse('INTERNAL_MISMATCH', { why: 'write' });
   }
   return json({ success: true, code: 'OK', done: done.length, released: rel.length, committed: commit });
+}
+
+// ============================================================
+// op cancel（§4-1・§4-2）：booked → cancelled（無料・オーナーの無料）／consumed（当日）。前日17時は Worker も同じ写しで判定し、違えば OUTCOME_CHANGED
+//   ★当日（consumed）で振替でない予約は振替権を同じ batch で付与（'TC'+予約ID＝取り込みと同じ ID・ux_tc_source で二重にならない）
+//   ★キャンセルの記録は batch の後に別の文（失敗しても取消は成功のまま・応答の recordSaved）
+//   ★カレンダーで判定しない＝void は使わない。GAS が後始末を書いて ack（commit）する
+// ============================================================
+const CN_REASON = { work: 1, family: 1, condition: 1, other: 1, '': 1 };
+const CN_TR = { trainer_convenience: 1, customer_proxy: 1, '': 1 };
+const CN_NOTIFIED = { slot: 1, 'slot+owner_trainer': 1, none: 1 };
+const CN_NOTE_MAX = 200;
+const CANCEL_ACTORS = { customer: 1, trainer: 1, owner: 1 };
+export function normalizeCancel(body) {
+  const opId = String(body.opId || '');
+  if (!OP_ID_RE.test(opId)) return { code: 'BAD_OP_ID' };
+  const actor = String(body.actor || '');
+  if (!CANCEL_ACTORS[actor]) return { code: 'BAD_ACTOR' };
+  const cid = String(body.customerId || '');
+  if (!ID_RE.test(cid)) return { code: 'BAD_CUSTOMER' };
+  const rid = String(body.reservationId || '');
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(rid)) return { code: 'BAD_RESERVATION' };
+  const expectStart = body.expectStart;
+  if (!(typeof expectStart === 'number' && Number.isSafeInteger(expectStart))) return { code: 'BAD_START' };
+  const outcome = String(body.outcome || '');
+  if (!(outcome === 'free' || outcome === 'consumed' || outcome === 'owner_free')) return { code: 'BAD_OUTCOME' };
+  if (outcome === 'owner_free' && actor !== 'owner') return { code: 'BAD_OUTCOME' };
+  const c = body.cancelNote || {};
+  const note = { reasonKey: String(c.reasonKey == null ? '' : c.reasonKey), trainerReason: String(c.trainerReason == null ? '' : c.trainerReason),
+    note: String(c.note == null ? '' : c.note), notified: String(c.notified == null ? 'none' : c.notified) };
+  if (!CN_REASON[note.reasonKey] || !CN_TR[note.trainerReason] || !CN_NOTIFIED[note.notified] || note.note.length > CN_NOTE_MAX) return { code: 'BAD_CANCEL_NOTE' };
+  return { op: 'cancel', opId, actor, cid, rid, expectStart, outcome, note };
+}
+export async function cancelHash(n) {
+  return sha256hex(JSON.stringify({ op: 'cancel', actor: n.actor, cid: n.cid, rid: n.rid, start: n.expectStart, outcome: n.outcome,
+    cn: [n.note.reasonKey, n.note.trainerReason, n.note.note, n.note.notified] }));
+}
+/** 取消の結果（Worker の判定）。GAS の判定と違えば呼び手が OUTCOME_CHANGED */
+export function cancelOutcomeAt(startMs, nowMs, requested) {
+  const freeWin = _lbIsFreeCancelWindowAt(startMs, nowMs);
+  if (freeWin) return 'free';
+  return requested === 'owner_free' ? 'owner_free' : 'consumed';
+}
+/** 台帳の備考の機械の文（LineBooking.js の cancelReservationLine と同じ・NOTE_SUFFIX_RE に合う） */
+export function cancelSuffix(outcome, nowMs) {
+  if (outcome === 'free') return '|無料取消';
+  if (outcome === 'consumed') return '|当日消化取消';
+  const j = new Date(Number(nowMs) + 9 * 3600000), p = (x) => String(x).padStart(2, '0');
+  return '|無料取消（オーナー権限 ' + j.getUTCFullYear() + '/' + p(j.getUTCMonth() + 1) + '/' + p(j.getUTCDate()) + ' ' + p(j.getUTCHours()) + ':' + p(j.getUTCMinutes()) + '）';
+}
+
+async function buildCancelPlan(env, n, hash, now) {
+  const meta = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+  if (!meta || meta.truth !== 'd1') return { response: refuse('NOT_READY', { why: 'truth' }) };
+  const b = await env.DB.prepare('SELECT reservation_id, customer_id, trainer_id, start_at, status, channel, kind FROM bookings WHERE reservation_id = ?').bind(n.rid).first();
+  if (!b || b.status !== 'booked' || String(b.customer_id) !== n.cid || Number(b.start_at) !== n.expectStart) return { response: refuse('STATE_CONFLICT') };
+  if (!(Number(b.start_at) > now)) return { response: refuse('STATE_CONFLICT', { why: 'past' }) };
+  const outcome = cancelOutcomeAt(Number(b.start_at), now, n.outcome);
+  if (outcome !== n.outcome) return { response: refuse('OUTCOME_CHANGED', { outcome }) };
+  const revRow = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(n.cid).first();
+  const rev = revRow ? Number(revRow.rev) : 0;
+  const ver = await readSyncVersion(env, n.cid);
+  const srcVer = Number(ver.sourceVersion || 0);
+  if (!(srcVer > 0) || Number(ver.builtVersion || 0) !== srcVer) return { response: refuse('NOT_FRESH') };
+  const newStatus = outcome === 'consumed' ? 'consumed' : 'cancelled';
+  const suffix = cancelSuffix(outcome, now);
+  const rb = await readBuild(env, n.cid, now, { patchBookings: { [n.rid]: { status: newStatus, note_suffix: suffix } } });
+  if (rb.response) return rb;
+  const grant = outcome === 'consumed' && String(b.channel) !== 'transfer';
+  const creditId = grant ? 'TC' + n.rid : null;
+
+  const stmts = [];
+  stmts.push(...confirmHead({ cid: n.cid, rev, now, srcVer }));
+  stmts.push(...confirmPendingGuard([n.cid], n.opId));
+  stmts.push(...confirmStateChange({ oldRid: n.rid, newStatus, suffix, toRid: null, now, op: n.opId, cid: n.cid, expectStart: n.expectStart }));
+  if (grant) {
+    stmts.push([`INSERT INTO booking_transfer_credits (credit_id, customer_id, granted_at, expires_at, used_at, used_by_rid, source_reservation_id, note, origin, import_run)
+      VALUES (?1, ?2, ?3, ?4, NULL, NULL, ?5, '', 'worker', NULL)`, [creditId, n.cid, Math.floor(now / 60000) * 60000, _lbTransferExpiryAt(now), n.rid]]);
+  }
+  stmts.push(...quotaStatements(n.cid, rb.cb, rb.range, rb.ex, srcVer, now, [n.rid]));
+  const token = n.opId + ':sync';
+  const kinds = ['cal_b1', 'cal_trainer', 'ledger'].concat(grant ? ['transfer_credit'] : [], ['cancel_note']);
+  const jobs = [];
+  for (const k of kinds) {
+    const jobId = n.opId + ':' + n.rid + ':' + k;
+    jobs.push({ jobId, kind: k, reservationId: n.rid });
+    stmts.push([`INSERT INTO booking_outbox (job_id, op_id, reservation_id, kind, payload_json, status, attempts, next_at, lease_until, lease_token, created_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, 'running', 0, ?6, ?7, ?8, ?6)`,
+      [jobId, n.opId, n.rid, k, JSON.stringify(Object.assign({ rid: n.rid, k }, k === 'transfer_credit' ? { credit: creditId } : {})), now, now + CONFIRM_LEASE_MS, token]]);
+  }
+  const reply = { opId: n.opId, leaseToken: token, outcome, status: newStatus, noteSuffix: suffix, credit: creditId ? { creditId, expiresAt: _lbTransferExpiryAt(now) } : null, jobs };
+  const result = { phase: 'confirmed', code: 'OK', op: 'cancel', at: now, reply,
+    prev: { changed: [{ rid: n.rid, status: 'booked', note_suffix: '', changed_to: null }], granted: creditId } };
+  stmts.push(confirmOpsInsert({ op: n.opId, kind: 'cancel', actor: n.actor, cid: n.cid, primaryRid: n.rid, hash, result: JSON.stringify(result), now }));
+  const okBody = Object.assign({ success: true, code: 'OK', phase: 'confirmed' }, reply);
+  const after = async () => {
+    try {
+      const r = await env.DB.prepare(`INSERT INTO booking_cancel_notes (res_id, cancelled_at, start_at, trainer_id, customer_id, actor, outcome, transfer, reason_key,
+          trainer_reason, note, note_purged_at, notified, ids_purged_at, origin, import_run)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, '', 'worker', NULL) ON CONFLICT(res_id) DO NOTHING`)
+        .bind(n.rid, now, Number(b.start_at), String(b.trainer_id || ''), n.cid, n.actor, outcome, String(String(b.channel) === 'transfer'),
+          n.note.reasonKey, n.note.trainerReason, n.note.note || null, n.note.note ? '' : '-', n.note.notified).run();
+      okBody.recordSaved = true;
+      void r;
+    } catch (_) { okBody.recordSaved = false; }
+  };
+  return { stmts, okBody, after };
 }
