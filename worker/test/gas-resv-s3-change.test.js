@@ -79,6 +79,33 @@ const live = (w, id) => w.st.live(id).filter((e) => e.title !== '出勤');
      && jobs.filter((j) => j.reservation_id === rid && /^cal_/.test(j.kind)).every((j) => j.status === 'pending')
      && jobs.filter((j) => !(j.reservation_id === rid && /^cal_/.test(j.kind))).every((j) => j.status === 'done'), JSON.stringify([r, jobs]));
 }
+// H6 確定の後に commit が届かない → OUTCOME_PENDING・台帳の旧は changed のまま（D1 の旧も changed）・新の行は残る
+{
+  const w = makeWorld({ d1 });
+  const c3 = { customerId: 'M003', customerName: 'テスト 次郎', contractType: 'ペア', lineUserId: LUID };
+  const w0 = makeWorld({ d1, remain: { ok: true, packKind: 'pair', consumeType: 'ticket' } });
+  shift(w0.st, 'tcalB', at(8, 7), at(8, 23));
+  const rid = w0.ctx._lbReserveCoreImpl(c3, { trainerId: 'B', startISO: iso(at(8, 10)) }, 'line').reservationId;
+  const w2 = makeWorld({ d1, remain: { ok: true, packKind: 'pair', consumeType: 'ticket' }, fetchHook: (p, b) => (p === '/resv/ack' && b.commit === true ? { throw: true } : null) });
+  w2.st.ledger = w0.st.ledger; w2.st.cals = w0.st.cals; w2.st.live = w0.st.live;
+  const r = w2.ctx.changeReservationLine(LUID, rid, iso(at(8, 14)), { opId: 'Gtest-h6-0000000001' });
+  ok('H6-1 ★OUTCOME_PENDING・台帳の旧は changed のまま・D1 の旧も changed・op は confirmed', r.code === 'OUTCOME_PENDING' && w0.st.ledger[0][6] === 'changed'
+     && st(rid).status === 'changed' && opPhase('Gtest-h6-0000000001') === 'confirmed' && r._s3Pending === undefined, JSON.stringify([r, w0.st.ledger.map((x) => x[6])]));
+  void w; void c3;
+}
+// H7 同じ op の再送で前の実行が confirmed のまま → OUTCOME_PENDING・台帳の旧は changed のまま
+{
+  const w = makeWorld({ d1, remain: { ok: true, packKind: 'pair', consumeType: 'ticket' } });
+  const c3 = { customerId: 'M003', customerName: 'テスト 次郎', contractType: 'ペア', lineUserId: LUID };
+  //   H6 の op（confirmed のまま）を同じ op_id で送り直す：H6 の変更後の台帳を作り直して使う
+  shift(w.st, 'tcalB', at(8, 7), at(8, 23));
+  const rid = d1.q("SELECT primary_rid AS p FROM booking_ops WHERE op_id = 'Gtest-h6-0000000001'")[0];
+  const old = d1.q("SELECT reservation_id FROM bookings WHERE changed_to IS NOT NULL AND customer_id = 'M003'")[0].reservation_id;
+  w.st.ledger.push([new Date(at(8, 10)), 'テスト 次郎', 'M003', LUID, 'B', 'テスト 二郎', 'confirmed', '', old, 'line', '', 'S1', '', 'ペア', 1, 60]);
+  const r = w.ctx.changeReservationLine(LUID, old, iso(at(8, 14)), { opId: 'Gtest-h6-0000000001' });
+  ok('H7-1 ★再送で前の実行が途中 → OUTCOME_PENDING・台帳の旧は changed のまま', r.code === 'OUTCOME_PENDING' && w.st.ledger[0][6] === 'changed', JSON.stringify([r, w.st.ledger[0][6], rid]));
+  void c3;
+}
 // H4
 {
   d1.exec("UPDATE booking_meta SET truth = 'ledger' WHERE id = 1");

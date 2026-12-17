@@ -8044,6 +8044,7 @@ function _lbNotifyReservation(customerLineUserId, trainer, start, end, customerN
 //   薄いラッパで成否を実測ログに1行記録する（軽量・非致命）。ログ失敗は予約に影響させない。
 function _lbReserveCore(custInfo, body, channel) {
   var r = _lbReserveCoreImpl(custInfo, body, channel);
+  if (r && r._s3Pending && channel !== 'change') delete r._s3Pending;   // 設計105 S3：変更の呼び手だけが使う印（応答に出さない）
   if (r && r._skipOutcome) delete r._skipOutcome;   // 連続ルールで弾いた分は CONSEC_ で記録済み（二重に数えない）
   else {
     //   ★設計54 S1a：比べる材料は outcome の行の6列目に相乗りする（新しい書き込み・ロック・Script Property は足さない）。
@@ -8243,11 +8244,19 @@ function _lbReserveCoreImpl(custInfo, body, channel) {
       if (!_d1cf.ok) return _d1cf.res;
     }
     var _calNg = (_d1cf && _d1cf.committed) ? null : _lbRsvJudgeCal(custInfo, body, channel, trainer, start, end, calB1, _lap);   // 送り直しで既に committed＝判定は済んでいる
-    if (_calNg) return _d1cf ? _lbS3VoidThen(_d1cf.opId, _calNg) : _calNg;
+    //   ★確定の後の OUTCOME_PENDING には印 _s3Pending（D1 は confirmed のまま＝変更なら旧の行は D1 で changed）。変更の呼び手が台帳の旧の行を戻さないため（関門② 重）
+    if (_calNg) {
+      if (!_d1cf) return _calNg;
+      var _vr = _lbS3VoidThen(_d1cf.opId, _calNg);
+      if (_vr.code === 'OUTCOME_PENDING') _vr._s3Pending = true;
+      return _vr;
+    }
     if (_d1cf) {
       _LB_WS.at = 'write';
-      return _lbS3ReserveApply(_d1cf, { custInfo: custInfo, body: body, channel: channel, trainer: trainer, start: start, end: end, sessMin: _sessMins,
+      var _ar = _lbS3ReserveApply(_d1cf, { custInfo: custInfo, body: body, channel: channel, trainer: trainer, start: start, end: end, sessMin: _sessMins,
         isTrial: _isTrial, att: _att, kind: _kind, typePrefix: _lbRsvTypePrefix(custInfo, channel, _kind, rem), calB1: calB1, lap: _lap });
+      if (!_ar.success && _ar.code === 'OUTCOME_PENDING') _ar._s3Pending = true;
+      return _ar;
     }
     _LB_WS.at = 'write';
     // カレンダー登録（TECH_SPEC §5・末尾 _line で billingパーサ非破壊）※B1のみ＋トレーナーカレンダー
@@ -11496,6 +11505,12 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
         'change'
       );
     } catch (eC) { sh.getRange(row, 7).setValue('confirmed'); return { success: false, code: 'SERVER_ERROR', message: eC.message }; }  // core例外＝新行未コミット→旧復活
+    //   ★d1 で確定の後に分からなくなった（_s3Pending）：D1 の旧は changed のまま＝台帳の旧も changed のまま（戻すと旧と新が二重に見える・関門② 重）。
+    //     拾い役が commit なら旧の後始末を当て、void なら旧を confirmed に戻す
+    if (!made.success && made._s3Pending) {
+      delete made._s3Pending;
+      return made;
+    }
     if (!made.success) { sh.getRange(row, 7).setValue('confirmed'); return made; }   // 新行未コミット→旧復活（残数中立）
     //   ★d1：新の予定・台帳・commit は済み。旧の予定・備考は Worker の値で（失敗は拾い役へ・変更は成立）
     if (made._s3) {
@@ -15217,7 +15232,9 @@ function _lbS3ChangeConfirm(custInfo, body, start, sessMin, typePrefix) {
   }
   var b = r.body || {}, rv = b.reservation;
   if (!rv || !rv.reservationId) { _lbResvCount('apply_fail'); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
-  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  //   同じ op の再送で前の実行が途中（confirmed 等）：D1 の旧は changed＝台帳の旧も changed のまま（印 _s3Pending・関門② 再レビュー 重）。
+  //   確定そのものの結果が分からない（送れない・5xx）ときは印を付けない＝旧を confirmed に戻す（D1 が書いていれば拾い役が commit で changed に・void なら confirmed のまま）
+  if (b.replay === true && b.phase !== 'committed') { var _pr = _lbS3Ng('OUTCOME_PENDING'); _pr._s3Pending = true; return { ok: false, res: _pr }; }
   return { ok: true, opId: opId, rv: rv, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync'), committed: b.replay === true,
            change: true, oldNoteSuffix: String(b.oldNoteSuffix || ''), outcome: String(b.outcome || x.outcome) };
 }
