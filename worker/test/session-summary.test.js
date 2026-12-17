@@ -150,6 +150,8 @@ const allText = (m) => JSON.stringify(m);
   ok('S2-11 ★次回は booked だけ（取消は出さない）・担当の名前', t.includes('担当 一郎') && (t.match(/〜/g) || []).length === 1, t);
   ok('S2-12 カルテのトレーニングのタブへのボタン', t.includes(SUMMARY_URI) && SUMMARY_URI.endsWith('?tab=training') && t.includes('カルテで今日の記録を見る'));
   ok('S2-13 ★出さない：回数0・社内メモ・セットのメモ・体の注意', !t.includes('62.5') && !t.includes('社内秘') && !t.includes('セットの秘密メモ') && !t.includes('挙がらず'), t);
+  ok('S2-16 ★Flex に空の contents・margin "none" が無い（LINE に弾かれる形を作らない）', !/"contents":\[\]/.test(t) && !/"margin":"none"/.test(t));
+  ok('S2-17 Flex の大きさは LINE の上限（30KB）より十分小さい', Buffer.byteLength(t) < 20000, String(Buffer.byteLength(t)));
   ok('S2-14 台帳：sent 200', JSON.stringify(ledger(env).filter((x) => x.session_date === TODAY)) === JSON.stringify([{ customer_id: 'C1', session_date: TODAY, state: 'sent', reason: null, http: 200 }]), JSON.stringify(ledger(env)));
   ok('S2-15 ★台帳に LINE ID・文面の列が無い', !Object.keys(env._db.prepare('SELECT * FROM karte_summary_sends LIMIT 1').get()).some((k) => /line|message|text|body/.test(k)));
 
@@ -235,6 +237,15 @@ const allText = (m) => JSON.stringify(m);
   ok('S5-9 ★10分超の sending は lost（stale）として数える・状態の口は数だけ', st.ok && st.days[TODAY]['lost:stale'] === 1 && st.days[TODAY]['failed:read'] === 1 && !JSON.stringify(st).includes('C2'), JSON.stringify(st));
 }
 
+{
+  //   読んだ後・送る前に宛先が変わった（統合・付け替え・退会）→ 送らない
+  const env = fresh(); sent = [];
+  let n = 0;
+  env._hook = (q) => { if (/SELECT COALESCE\(line_user_id, ''\) AS u, contract_status AS cs FROM customers/.test(q) && ++n === 2) env._db.exec(`UPDATE customers SET contract_status = '統合済み' WHERE customer_id = 'C1'`); return null; };
+  await add(env, 'C1', TODAY, [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 5 }] }], { notifyMember: true });
+  env._hook = null;
+  ok('S5-10 ★送る直前に宛先・契約の状態が変わっていたら送らない（changed）', sent.length === 0 && ledger(env)[0].reason === 'changed', JSON.stringify(ledger(env)));
+}
 // ================= S6 お客様への文の切り替え・写しの門 =================
 {
   const items = [{ exercise: 'ベンチプレス', sets: [{ weight: 50, reps: 5 }] }];

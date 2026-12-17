@@ -1103,8 +1103,9 @@ async function addTraining(c) {
   if (res && !res._error && res.replayed !== true && res.sessionId === sid && summaryOn(c.env) && memberTrainingOn(c.env)) {
     const job = sendSessionSummary(c.env, { cid, sid, tid, date, notify: has(b, 'notifyMember') ? b.notifyMember === true : undefined })
       .catch(() => { try { console.error('summary FAILED'); } catch (_) {} });
-    if (c.ctx && typeof c.ctx.waitUntil === 'function') c.ctx.waitUntil(job);
-    if (b.notifyMember === true && date === sumJstDay(Date.now())) return { ...res, summary: 'queued' };
+    const held = !!(c.ctx && typeof c.ctx.waitUntil === 'function');
+    if (held) c.ctx.waitUntil(job);
+    if (held && b.notifyMember === true && date === sumJstDay(Date.now())) return { ...res, summary: 'queued' };   // 関門②：積めたときだけ「送ります」
   }
   return res;
 }

@@ -168,12 +168,13 @@ export function buildFlex(s) {
   }
   if (s.month > 0) {
     const on = Math.min(s.month, SUMMARY_LIMITS.DOTS);
+    //   点は文字の ● で描く（空の box・margin の値に頼らない＝LINE に弾かれる形を作らない・関門② 重1）
     const dots = [];
-    for (let i = 0; i < SUMMARY_LIMITS.DOTS; i++) dots.push(box('vertical', [], { width: '12px', height: '12px', cornerRadius: '6px', backgroundColor: i < on ? C.dotOn : C.dotOff, margin: i ? '4px' : 'none' }));
+    for (let i = 0; i < SUMMARY_LIMITS.DOTS; i++) dots.push(T('●', { flex: 0, size: 'sm', wrap: false, color: i < on ? C.dotOn : C.dotOff }));
     body.push(sep());
     body.push(box('vertical', [
       lab('続けている回数'),
-      box('horizontal', dots, { margin: 'sm' }),
+      box('horizontal', dots, { margin: 'sm', spacing: 'xs' }),
       T('今月 ' + s.month + '回目・記録 通算 ' + s.total + '回目', { size: 'sm', color: C.ink, margin: 'sm' }),
     ], { paddingAll: '14px' }));
   }
@@ -218,17 +219,17 @@ export async function collectSummary(env, cid, sid, nowMs) {
   if (names.length) {
     const ph = names.map(() => '?').join(',');
     //   他の生きた回の最高（重さ>0・無理やりを除く・この回を除く・この回より後の日付を除く）
-    const prior = `s.customer_id = ? AND s.deleted_at IS NULL AND s.session_id <> ? AND (s.session_date < ? OR (s.session_date = ? AND s.created_at < ?))`;
+    const prior = `s.customer_id = ? AND s.deleted_at IS NULL AND s.session_id <> ? AND (s.session_date < ? OR (s.session_date = ? AND (s.created_at < ? OR (s.created_at = ? AND s.session_id < ?))))`;
     const pb = rows(await db.prepare(
       `SELECT t.exercise AS ex, t.weight_kg AS w, t.reps AS r FROM karte_tr_sets t JOIN karte_tr_sessions s ON s.session_id = t.session_id
          LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
-        WHERE ${prior} AND e.forced IS NULL AND t.weight_kg > 0 AND t.exercise IN (${ph})`).bind(cid, sid, date, date, created, ...names).all());
+        WHERE ${prior} AND e.forced IS NULL AND t.weight_kg > 0 AND t.exercise IN (${ph})`).bind(cid, sid, date, date, created, created, sid, ...names).all());
     for (const x of pb) { const c = { w: Number(x.w), r: Number(x.r) }; const o = bestPrev[x.ex]; if (!o || better(c, o)) bestPrev[x.ex] = c; }
     //   直前の回（その種目の重さ>0 の本セットがある回のうち、日付→作った時刻→ID が一番新しい回）の最高
     const lp = rows(await db.prepare(
       `SELECT t.exercise AS ex, t.weight_kg AS w, t.reps AS r, s.session_date AS d, s.created_at AS c, s.session_id AS sid FROM karte_tr_sets t JOIN karte_tr_sessions s ON s.session_id = t.session_id
          LEFT JOIN karte_tr_set_ext e ON e.set_id = t.set_id
-        WHERE ${prior} AND e.forced IS NULL AND t.weight_kg > 0 AND t.exercise IN (${ph})`).bind(cid, sid, date, date, created, ...names).all());
+        WHERE ${prior} AND e.forced IS NULL AND t.weight_kg > 0 AND t.exercise IN (${ph})`).bind(cid, sid, date, date, created, created, sid, ...names).all());
     const latest = {};
     for (const x of lp) {
       const k = [String(x.d), String(x.c).padStart(16, '0'), String(x.sid)].join('|');
@@ -321,9 +322,11 @@ export async function sendSessionSummary(env, a) {
     if (!col) return fin('skipped', 'gone', null);
     if (!col.input.sets.length) return fin('skipped', 'empty', null);
     const msg = buildFlex(buildSummary(col.input));
-    //   ★送る直前にもう一度、回が生きているか（直す画面の置き換え・削除の後に古い数字を送らない）
+    //   ★送る直前にもう一度、回が生きているか（直す画面の置き換え・削除の後に古い数字を送らない）・宛先と契約の状態が変わっていないか（統合・退会・付け替え・関門② 重2）
     const live = await env.DB.prepare(`SELECT 1 AS x FROM karte_tr_sessions WHERE session_id = ? AND deleted_at IS NULL`).bind(a.sid).first();
     if (!live) return fin('skipped', 'gone', null);
+    const c2 = await env.DB.prepare(`SELECT COALESCE(line_user_id, '') AS u, contract_status AS cs FROM customers WHERE customer_id = ?`).bind(a.cid).first();
+    if (!c2 || String(c2.u || '') !== to || !lineBodyStatusOk(c2.cs)) return fin('skipped', 'changed', null);
     const kr = await env.DB.prepare(`SELECT retry_key AS k FROM karte_summary_sends WHERE customer_id = ? AND session_date = ?`).bind(a.cid, a.date).first();
     const key = String((kr && kr.k) || '');
     let code = await pushOnce(env, to, msg, key);
