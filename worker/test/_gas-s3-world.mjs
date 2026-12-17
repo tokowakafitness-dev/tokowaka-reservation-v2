@@ -78,6 +78,7 @@ export function makeWorld(o = {}) {
     getRange: (r, c, nr, nc) => ({
       getValues: () => st.tc.slice(r - 2, r - 2 + nr).map((row) => { const x = row.slice(c - 1, c - 1 + nc); while (x.length < nc) x.push(''); return x; }),
       setValues: (vs) => { if (o.tcThrows) throw new Error('tc'); vs.forEach((row, i) => row.forEach((v, j) => { st.tc[r - 2 + i][c - 1 + j] = v; })); },
+      setValue: (v) => { if (o.tcThrows) throw new Error('tc'); st.tc[r - 2][c - 1] = v; },
     }),
     appendRow: (row) => { st.tc.push(row.slice()); },
   };

@@ -15788,4 +15788,33 @@ function _lbS3Link(o) {
   if (rel.length) _lbResvCount('apply_fail');
   return { ok: true, committed: _lbS3Commit(opId, { done: done, release: rel }) };
 }
+// ---- move_customer（§4-8・mergeMembers）：二重登録の統合。Worker で2人の行・振替権を付け替える（移す行の数は台帳で数えた値＝食い違えば STATE）
+//   op_id は2人の ID から決まる（同じ統合の再実行は同じ op）。返す {ok:true, opId, jobs, leaseToken}／{ok:false, code}
+function _lbS3Move(keepId, dropId, count) {
+  var opId = 'MV' + _lbS3Hex(String(dropId) + '|' + String(keepId)).slice(0, 40);
+  var c = _lbResvConfirm({ op: 'move_customer', opId: opId, actor: 'owner', rulesVer: LB_RESV_RULES_VER, fromCustomerId: String(dropId), toCustomerId: String(keepId), expectCount: count });
+  if (!c.ok) return { ok: false, code: String(c.code || 'BUSY') };
+  var b = c.body || {};
+  return { ok: true, opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync') };
+}
+//   振替権のシート（1列目＝顧客ID）を from → to。返す true／false（書けなければ transfer_credit の job を拾い役へ）
+function _lbS3MoveCredits(fromId, toId) {
+  try {
+    var sh = _lbSheet(LB_TCREDIT_SHEET);
+    if (!sh || sh.getLastRow() < 2) return true;
+    var v = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    for (var i = 0; i < v.length; i++) if (String(v[i][0]) === String(fromId)) sh.getRange(i + 2, 1).setValue(String(toId));
+    return true;
+  } catch (e) { return false; }
+}
+//   書けた job を done・書けなかった job を拾い役へ・commit（カレンダーの判定は無い）
+function _lbS3MoveAck(mv, ok) {
+  var done = [], rel = [];
+  for (var j = 0; j < mv.jobs.length; j++) {
+    var jb = { jobId: mv.jobs[j].jobId, leaseToken: mv.leaseToken };
+    if (ok[mv.jobs[j].kind] === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  return _lbS3Commit(mv.opId, { done: done, release: rel });
+}
 // ▲設計105 S3 の W ここまで

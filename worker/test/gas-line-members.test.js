@@ -73,6 +73,7 @@ function worldMerge(reassignAns, opt = {}) {
     Utilities: { formatDate: () => '2026/12/01' }, SETTINGS: { TIMEZONE: 'Asia/Tokyo' },
   };
   vm.createContext(ctx);
+  ctx._lbResvGate = () => ({ mode: 'ledger' });   // 設計105 S3：ledger の経路
   vm.runInContext(MAP_COL_DEF + '\n' + pluck(LBK, 'mergeMemberLink') + '\n' + pluck(MM, 'mergeMembers'), ctx);
   return { ctx, log, sent, MAP, RESV };
 }

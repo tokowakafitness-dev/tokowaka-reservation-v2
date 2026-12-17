@@ -143,6 +143,9 @@ function mergeMembers(keepId, dropId, apply) {
   var lock = LockService.getScriptLock();
   if (apply && !lock.tryLock(10000)) { Logger.log('ほかの処理が動いています。少し待って再実行してください。'); return; }
   try {
+    //   ★設計105 S3：実行のときはモードを読む（ロックの後）。下見は書かないので読まない
+    var _rg = apply ? _lbResvGate() : { mode: 'preview' };
+    if (_rg.refuse) { say('❌ 予約の正本の切り替え中か、確かめられません（' + _rg.refuse.code + '）。何も書き換えていません。'); Logger.log(log.join('\n')); return _rg.refuse; }
     // --- 会員名簿の確認 ---
     var msh = _lbSheet(LINE_BOOKING.MAP_SHEET);
     if (!msh || msh.getLastRow() < 2) { say('❌ 会員名簿が読めません'); Logger.log(log.join('\n')); return; }
@@ -206,10 +209,30 @@ function mergeMembers(keepId, dropId, apply) {
       Logger.log(log.join('\n')); return;
     }
 
+    //   ★設計105 §4-8：d1 は台帳を書く前に Worker で move_customer（2人の版・引当・振替権を同じ batch で）。断られたら台帳・名簿を書かない
+    var _mv = null;
+    if (_rg.mode === 'd1' && targets.length) {
+      _mv = _lbS3Move(keepId, dropId, targets.length);
+      if (!_mv.ok) {
+        if (!rq.skip) { try { _edgeBodyReassign({ cancel: true, from: dropId, to: keepId }); } catch (eC2) {} }
+        say('❌ 予約の正本（D1）で付け替えられませんでした（' + _mv.code + '）。統合を中止しました（予約・名簿は書き換えていません）。'
+            + (pr.payOff ? '' : '支払いの記録には統合の保留が残っています。少し待って同じ mergeMembers をもう一度実行してください。'));
+        Logger.log(log.join('\n')); return;
+      }
+    }
+
     // --- ここから書き換え ---
-    for (var u = 0; u < targets.length; u++) {
-      rsh.getRange(targets[u].row, 3).setValue(keepId);   // C列＝customer_id
-      moved++;
+    var _mvOk = { ledger: true, transfer_credit: true };
+    try {
+      for (var u = 0; u < targets.length; u++) {
+        rsh.getRange(targets[u].row, 3).setValue(keepId);   // C列＝customer_id
+        moved++;
+      }
+    } catch (eW) { _mvOk.ledger = false; if (!_mv) throw eW; }
+    if (_mv) {
+      _mvOk.transfer_credit = _lbS3MoveCredits(dropId, keepId);   // 振替権のシートの顧客IDも D1 と同じく付け替える（ledger では今どおり触らない）
+      _lbS3MoveAck(_mv, _mvOk);
+      if (!_mvOk.ledger) throw new Error('予約台帳の付け替えが途中で止まりました（D1 は付け替え済み・拾い役が台帳を合わせます）');
     }
     // 寄せた側は行を消さず、無効にして経緯を残す
     msh.getRange(dropRow, MAP_COL.CONTRACT_STAT).setValue('統合済み');
