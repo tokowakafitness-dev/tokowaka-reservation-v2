@@ -709,24 +709,24 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_getTrainers':        return getTrainers(lineUserId);
     case 'line_getAllTrainers':     return requireTrainer(lineUserId) ? getAllTrainers(lineUserId) : { success: false, code: 'FORBIDDEN' };   // 未登録客枠の担当選択用（全トレーナー・越権はmakeAdminBookingが遮断）
     case 'line_getTrainerSlots':    return getTrainerSlots({ trainerId: params.trainerId, excludeStartISO: params.excludeStartISO, forCustomerId: params.forCustomerId }, lineUserId);   // ★検証済みの lineUserId（設計18）
-    case 'line_makeReservationLine':return makeReservationLine(lineUserId, { trainerId: params.trainerId, startISO: params.startISO, attendeeCount: params.attendeeCount, packKind: params.packKind });   // packKind＝消化先の明示（併存会員用・省略時は実体から自動）
+    case 'line_makeReservationLine':return makeReservationLine(lineUserId, { trainerId: params.trainerId, startISO: params.startISO, attendeeCount: params.attendeeCount, packKind: params.packKind, opId: params.opId });   // packKind＝消化先の明示（併存会員用・省略時は実体から自動）
     case 'line_makeRecurringReservation':return makeRecurringReservationLine(lineUserId, { trainerId: params.trainerId, startISO: params.startISO, repeatCount: params.repeatCount });
-    case 'line_makeBatchReservation':   return makeBatchReservationLine(lineUserId, { items: _lbParseItems(params.items) });   // まとめて予約（会員本人・items=JSON配列[{trainerId,startISO}]）
+    case 'line_makeBatchReservation':   return makeBatchReservationLine(lineUserId, { items: _lbParseItems(params.items), opId: params.opId });   // まとめて予約（会員本人・items=JSON配列[{trainerId,startISO}]）
     case 'line_makeBatchReservationProxy': {
       var _bptr = requireTrainer(lineUserId);
-      return _bptr ? makeBatchReservationLineProxy(_bptr, { customerId: params.customerId, items: _lbParseItems(params.items) }) : { success: false, code: 'FORBIDDEN' };
+      return _bptr ? makeBatchReservationLineProxy(_bptr, { customerId: params.customerId, items: _lbParseItems(params.items), opId: params.opId }) : { success: false, code: 'FORBIDDEN' };
     }
-    case 'line_makeTransferReservation':return makeTransferReservationLine(lineUserId, { trainerId: params.trainerId, startISO: params.startISO });
+    case 'line_makeTransferReservation':return makeTransferReservationLine(lineUserId, { trainerId: params.trainerId, startISO: params.startISO, opId: params.opId });
     case 'line_getBookingOptions':  return getBookingOptions(lineUserId, params.startISO, params.customerId);   // 予約対象日時ベースの選択肢（ペア残・通常経路）
     case 'line_getMyReservations':  return getMyReservations(lineUserId);
     //   理由・ひとこと・同意した結果（設計36）。理由とひとことは「おまけ」＝壊れていても取消は成立する。cxlExpect だけは壊れていれば止める
-    case 'line_cancelReservation':  return cancelReservationLine(lineUserId, params.reservationId, { cxl: { reason: params.cxlReason, note: params.cxlNote, expect: params.cxlExpect } });
+    case 'line_cancelReservation':  return cancelReservationLine(lineUserId, params.reservationId, { cxl: { reason: params.cxlReason, note: params.cxlNote, expect: params.cxlExpect }, opId: params.opId });
     case 'line_listSameDayCancels': return listSameDayCancels(lineUserId);                             // オーナーのみ（設計24）
     case 'line_undoSameDayCancel':  return undoSameDayCancel(lineUserId, params.reservationId, { opId: params.opId });        // オーナーのみ（設計24）
-    case 'line_changeReservation':  return changeReservationLine(lineUserId, params.reservationId, params.newStartISO);
-    case 'line_ownerFreeCancel':    return cancelReservationLine(lineUserId, params.reservationId, { ownerFree: true });                    // オーナーのみ・当日でも無料（設計26）
-    case 'line_ownerFreeChange':    return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { ownerFree: true }); // オーナーのみ・当日でも無料（設計26）
-    case 'line_reassignTrainer':    return reassignReservationTrainer(lineUserId, params.reservationId, params.newTrainerId, params.expectTrainerId);   // 設計82：担当だけを替える（オーナー・今の担当・LB_REASSIGN）
+    case 'line_changeReservation':  return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { opId: params.opId });
+    case 'line_ownerFreeCancel':    return cancelReservationLine(lineUserId, params.reservationId, { ownerFree: true, opId: params.opId });                    // オーナーのみ・当日でも無料（設計26）
+    case 'line_ownerFreeChange':    return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { ownerFree: true, opId: params.opId }); // オーナーのみ・当日でも無料（設計26）
+    case 'line_reassignTrainer':    return reassignReservationTrainer(lineUserId, params.reservationId, params.newTrainerId, params.expectTrainerId, { opId: params.opId });   // 設計82：担当だけを替える（オーナー・今の担当・LB_REASSIGN）
     case 'line_getTrainerReservations': return getTrainerReservations(lineUserId);
     case 'line_getPaceBoard':       return getPaceBoard(lineUserId);
     case 'line_getHealthBoard':     return getHealthBoard(lineUserId);
@@ -737,18 +737,18 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_addTicketRefill':    return addTicketRefill(lineUserId, params.customerId, params.tickets, params.unitPrice, params.expireISO, params.pair, params.normalUnitPrice, params.rental);
     case 'line_makeReservationLineProxy': {
       var _ptr = requireTrainer(lineUserId);
-      return _ptr ? makeReservationLineProxy(_ptr, { customerId: params.customerId, trainerId: params.trainerId, startISO: params.startISO, attendeeCount: params.attendeeCount, packKind: params.packKind }) : { success: false, code: 'FORBIDDEN' };   // ペア代行時の来店人数（未指定=1名）
+      return _ptr ? makeReservationLineProxy(_ptr, { customerId: params.customerId, trainerId: params.trainerId, startISO: params.startISO, attendeeCount: params.attendeeCount, packKind: params.packKind, opId: params.opId }) : { success: false, code: 'FORBIDDEN' };   // ペア代行時の来店人数（未指定=1名）
     }
     case 'line_makeAdminBooking': {
       var _pab = requireTrainer(lineUserId);
-      return _pab ? makeAdminBooking(_pab, { trainerId: params.trainerId, startISO: params.startISO, customerName: params.customerName, kind: params.kind }) : { success: false, code: 'FORBIDDEN' };   // 未登録客の予約枠（本予約書式・登録後に同期で計上）
+      return _pab ? makeAdminBooking(_pab, { trainerId: params.trainerId, startISO: params.startISO, customerName: params.customerName, kind: params.kind, opId: params.opId }) : { success: false, code: 'FORBIDDEN' };   // 未登録客の予約枠（本予約書式・登録後に同期で計上）
     }
     case 'line_makeBlock': {
       var _pbk = requireTrainer(lineUserId);
-      return _pbk ? makeBlock(_pbk, { trainerId: params.trainerId, startISO: params.startISO, label: params.label }) : { success: false, code: 'FORBIDDEN' };   // ブロック枠（施設/担当を塞ぐ）
+      return _pbk ? makeBlock(_pbk, { trainerId: params.trainerId, startISO: params.startISO, label: params.label, opId: params.opId }) : { success: false, code: 'FORBIDDEN' };   // ブロック枠（施設/担当を塞ぐ）
     }
     case 'line_listAdminSlots':     return listAdminSlots(lineUserId);          // 自分が作った枠/ブロックの一覧
-    case 'line_deleteAdminSlot':    return deleteAdminSlot(lineUserId, params.eventId);   // 同上の削除（本予約は対象外）
+    case 'line_deleteAdminSlot':    return deleteAdminSlot(lineUserId, params.eventId, { opId: params.opId });   // 同上の削除（本予約は対象外）
     case 'line_deleteRecurringPattern': return deleteRecurringPattern(lineUserId, params.patternId);   // 固定枠の設定/登録/削除はトレーナー限定（顧客本人アクションは非公開）
     case 'line_addRecurringPatternByTrainer':  return addRecurringPatternByTrainer(lineUserId, params.customerId, { weekday: params.weekday, time: params.time, trainerId: params.trainerId });
     case 'line_listRecurringPatternsByTrainer':return listRecurringPatternsByTrainer(lineUserId, params.customerId);
@@ -775,7 +775,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     }
     // ── 設計90：体験の紹介（招待 URL）と体験の記録（LineBooking.js の TRIAL_BEGIN〜TRIAL_END）。招待を開く・確定は LINE でログインした人なら誰でも（Q8）
     case 'line_trialHome':          return trialHome(requireTrainer(lineUserId));
-    case 'line_trialInviteCreate':  return trialInviteCreate(requireTrainer(lineUserId), { trainerId: params.trainerId, startISO: params.startISO });
+    case 'line_trialInviteCreate':  return trialInviteCreate(requireTrainer(lineUserId), { trainerId: params.trainerId, startISO: params.startISO, opId: params.opId });
     case 'line_trialInviteList':    return trialInviteList(requireTrainer(lineUserId));
     case 'line_trialInviteRevoke':  return trialInviteRevoke(requireTrainer(lineUserId), params.ticketId);
     case 'line_trialInviteOpen':    return trialInviteOpen(lineUserId, params.inv);
@@ -15033,7 +15033,7 @@ var LB_RESV_STAT_KEYS = ['ledger_truth_unknown', 'resv_mode_mismatch', 'mode_unr
   'pickup_busy', 'pickup_applied', 'pickup_apply_fail', 'pickup_commit', 'pickup_void', 'pickup_needs_owner', 'notify_maybe_lost'];
 // ★W・R の全部の経路が配線済みになるまで d1 にしない（関門② 重：配線前に d1 にすると W の経路が D1 を通らずに書く）。
 //   true にするのは gas-resv-inventory の WIRED が W・R の全部を含むときだけ（同じ検査で突き合わせる）
-var LB_RESV_D1_READY = false;
+var LB_RESV_D1_READY = true;
 var _LB_RESV_TRUTH_SEEN = null;   // 1回の実行で1回だけ truth を読む（§2-2 ⑥）
 
 // モード（§2-2）：'ledger' | 'freeze' | 'd1'。★知らない値・読めない・記録と合わない＝freeze

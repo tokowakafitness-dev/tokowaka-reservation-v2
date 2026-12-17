@@ -142,13 +142,13 @@ console.log('=== ② 変更 ===');
 
 console.log('=== ③ 配線 ===');
 {
-  ok('③-1 ★専用の入口：取消は ownerFree を付けて呼ぶ', /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true \}\);/.test(LB));
-  ok('③-2 ★専用の入口：変更も同じ', /case 'line_ownerFreeChange':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ ownerFree: true \}\);/.test(LB));
+  ok('③-1 ★専用の入口：取消は ownerFree を付けて呼ぶ', /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true, opId: params\.opId \}\);/.test(LB));
+  ok('③-2 ★専用の入口：変更も同じ', /case 'line_ownerFreeChange':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ ownerFree: true, opId: params\.opId \}\);/.test(LB));
   //   ★設計36：普通の取消の入口は理由・ひとこと・同意した結果（cxl）だけを渡す。ownerFree は付けない
   ok('③-3 ★普通の入口は ownerFree を付けない（クライアントの値で無料にならない）',
-    /case 'line_cancelReservation':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ cxl: \{ reason: params\.cxlReason, note: params\.cxlNote, expect: params\.cxlExpect \} \}\);/.test(LB)
+    /case 'line_cancelReservation':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ cxl: \{ reason: params\.cxlReason, note: params\.cxlNote, expect: params\.cxlExpect \}, opId: params\.opId \}\);/.test(LB)
     && !/case 'line_cancelReservation':[^\n]*ownerFree/.test(LB)
-    && /case 'line_changeReservation':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO\);/.test(LB));
+    && /case 'line_changeReservation':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ opId: params\.opId \}\);/.test(LB));
   const ew = (PE.match(/var EDGE_AFTER_WRITE = \{([\s\S]*?)\};/) || [])[1] || '';
   const ec = (PE.match(/var EDGE_CALSYNC_AFTER = \{([\s\S]*?)\};/) || [])[1] || '';
   ok('③-4 D1 の後始末（EDGE_AFTER_WRITE）に2つとも', /line_ownerFreeCancel: 1/.test(ew) && /line_ownerFreeChange: 1/.test(ew));

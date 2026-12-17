@@ -125,6 +125,20 @@ for (const n of WIRED) {
   ok('T1-7 ★LB_RESV_D1_READY を真にするのは W・R の全部が配線済みのときだけ', /^var LB_RESV_D1_READY = (true|false);/m.test(SRC) && (!ready || missing.length === 0),
      '未配線: ' + missing.join(', '));
 }
+// T1-8 画面の入口（_lbDispatch の case）から op_id を渡す（§4-5・同じ op の送り直しで二重にしない）。壊し：どれか1つから opId を外すと落ちる
+{
+  const disp = SRC.slice(SRC.indexOf('function _lbDispatch('), SRC.indexOf('function _lbRequireAdmin('));
+  const ACT = ['line_makeReservationLine', 'line_makeBatchReservation', 'line_makeBatchReservationProxy', 'line_makeTransferReservation', 'line_cancelReservation',
+    'line_undoSameDayCancel', 'line_changeReservation', 'line_ownerFreeCancel', 'line_ownerFreeChange', 'line_reassignTrainer', 'line_makeReservationLineProxy',
+    'line_makeAdminBooking', 'line_makeBlock', 'line_deleteAdminSlot', 'line_trialInviteCreate'];
+  const miss = ACT.filter((a) => {
+    const i = disp.indexOf("case '" + a + "'");
+    if (i < 0) return true;
+    const j = disp.indexOf('\n    case ', i + 10);
+    return !/opId: params\.opId/.test(disp.slice(i, j < 0 ? undefined : j));
+  });
+  ok('T1-8 ★画面の入口の15の case が opId を渡す', miss.length === 0, '渡していない: ' + miss.join(', '));
+}
 console.log('');
 console.log(`${fail ? '❌' : '✅'} 設計105 書き手の棚卸し 検証: ${pass} passed / ${fail} failed（確定の配線済み ${WIRED.size}／${Object.values(TABLE).filter((v) => v === 'W' || v === 'R').length}）`);
 process.exit(fail ? 1 : 0);

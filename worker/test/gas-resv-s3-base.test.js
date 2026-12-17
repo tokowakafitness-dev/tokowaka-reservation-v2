@@ -57,7 +57,8 @@ const truthIs = (t) => ({ http: 200, body: { success: true, truth: t } });
   ok('M1-2 ★知らない値＝freeze', M('LEDGER', null) === 'freeze' && M(' ledger', null) === 'freeze' && M('on', null) === 'freeze');
   ok('M1-3 ★記録が d1 なのに値が ledger／空＝freeze（手で書き換えた・消えた）', M('ledger', D1) === 'freeze' && M(null, D1) === 'freeze');
   ok('M1-4 戻しが完了した記録なら ledger・途中なら freeze', M('ledger', LD) === 'ledger' && M('ledger', LH) === 'freeze');
-  ok('M1-5a ★W・R の配線が済むまで（LB_RESV_D1_READY が偽）d1 にならない', w.ctx.LB_RESV_D1_READY === false && M('d1', D1) === 'freeze');
+  w.ctx.LB_RESV_D1_READY = false;   // 2026-12-17 W・R の配線が済み本物は true（gas-resv-inventory T1-7）。偽のときの倒れ方はここで確かめ続ける
+  ok('M1-5a ★LB_RESV_D1_READY が偽なら d1 にならない', M('d1', D1) === 'freeze');
   w.ctx.LB_RESV_D1_READY = true;
   ok('M1-5 ★d1 は記録が dir=d1 のときだけ', M('d1', D1) === 'd1' && M('d1', null) === 'freeze' && M('d1', LD) === 'freeze');
   ok('M1-6 ★記録が読めない・形が違う＝freeze', M('ledger', '{壊れ') === 'freeze' && M(null, '{"dir":"x"}') === 'freeze' && M(null, 'null') === 'freeze');

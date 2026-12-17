@@ -542,8 +542,8 @@ console.log('=== 11. ひとことの整え方が画面と同じ・ログ・配�
   ok('11-3 ★ログ（Logger）にひとことの本文が1回も出ない', w.logs.every((l) => l.indexOf('ZQX') < 0), w.logs.filter((l) => l.indexOf('ZQX') >= 0).join(' | '));
   ok('11-4 記録（booking_metrics）にも出ない', w.metrics.every((m) => m.detail.indexOf('ZQX') < 0));
   ok('11-5 ★入口：普通の取消は cxl（理由・ひとこと・同意）を渡す・オーナーの無料の入口は渡さない',
-     /case 'line_cancelReservation':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ cxl: \{ reason: params\.cxlReason, note: params\.cxlNote, expect: params\.cxlExpect \} \}\);/.test(LB)
-     && /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true \}\);/.test(LB));
+     /case 'line_cancelReservation':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ cxl: \{ reason: params\.cxlReason, note: params\.cxlNote, expect: params\.cxlExpect \}, opId: params\.opId \}\);/.test(LB)
+     && /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true, opId: params\.opId \}\);/.test(LB));
   ok('11-6 ★handleLineGet は action 名しかログに出さない（本文を出さない）', /Logger\.log\('\[perf\] verifyLineIdToken: ' \+ \(new Date\(\)\.getTime\(\) - _tv\) \+ 'ms \(' \+ action \+ '\)'\);/.test(LB));
   ok('11-7 ★cancel_notes からカルテへ写す処理が無い（I-C3）', !/cancel_notes[\s\S]{0,200}karte|karte[\s\S]{0,200}cancel_notes/.test(LB.replace(/\/\/[^\n]*/g, '')));
   ok('11-8 ★判定の関数は1文字も変えていない', /function _lbIsFreeCancelWindow\(start\) \{\n  var deadline = new Date\(start\.getFullYear\(\), start\.getMonth\(\), start\.getDate\(\) - 1, 17, 0, 0\);\n  return new Date\(\)\.getTime\(\) < deadline\.getTime\(\);\n\}/.test(LB));
