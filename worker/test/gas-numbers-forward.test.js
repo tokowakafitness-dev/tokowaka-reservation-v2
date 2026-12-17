@@ -5,6 +5,7 @@
 //   F3 締め：同じ回は送らない・行の数が1行目と違えば（書きかけ）送らない・まとめの行は担当 '?'
 //   F4 送り元が未登録なら何もしない・開始から3分を過ぎたら見送り（数える）・失敗は数えて外へ出さない
 //   F5 warmupCache の末尾から呼ぶ（トリガーを増やさない）・日次点検の段（key と数）
+//   F6 シートの月の欄が日付で返っても 'YYYY-MM' で送る（billing の '2026-12' をスプレッドシートが日付に変える・2026-12-15 本番で毎回失敗）
 //   ★値は架空（個人情報を書かない）
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -36,11 +37,11 @@ function world(opt = {}) {
       return { getResponseCode: () => code, getContentText: () => JSON.stringify(code === 200 ? (opt.reply ? opt.reply(url, body) : { success: true }) : { success: false, code: 'X' }) }; } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props[k] == null ? null : props[k]), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) },
     Utilities: { computeDigest: (_a, raw) => [...createHash('sha256').update(raw, 'utf8').digest()].map((v) => (v > 127 ? v - 256 : v)),
-      DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, formatDate: (d) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 10) },
+      DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, formatDate: (d, _tz, f) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, f === 'yyyy-MM' ? 7 : 10) },
     Logger: { log: () => {} }, Date, JSON,
   };
   vm.createContext(ctx);
-  vm.runInContext(pluckVar(PE, 'LB_NUMBERS') + '\n' + ['lbNumbersSetSource', '_lbNumbersTrainerMap', '_lbNumbersTid', '_lbNumbersPost', '_lbNumbersFp', '_lbNumbersCountRows',
+  vm.runInContext(pluckVar(PE, 'LB_NUMBERS') + '\n' + ['lbNumbersSetSource', '_lbNumbersTrainerMap', '_lbNumbersTid', '_lbNumbersMonthKey', '_lbNumbersPost', '_lbNumbersFp', '_lbNumbersCountRows',
     '_lbNumbersClosedRows', '_lbNumbersStat', '_lbNumbersForward_', 'lbNumbersDailyCheck'].map((n) => pluckFn(PE, n)).join('\n'), ctx);
   return { ctx, posts, props };
 }
@@ -117,6 +118,18 @@ const CLOSED = [['numbers_closed', '2026-11', 5000, 'v1', '', 0, '', 3, 'close']
   ok('F5 billing の件数が2時間より古ければ warn（numbersTick のトリガーが無い・止まった）・2時間以内なら出さない', st2(121) && !st2(120));
   ok('F5 一度も届いていなければ warn', ctx.lbNumbersDailyCheck({ stat: {}, counts: null, reconcile: [] }, Date.now(), (k) => (k === 'NUMBERS_SRC_SS_ID' ? 'SS1' : null)).some((x) => x.key === 'numbers_stale'));
   ok('F5 倒れた回数と母数を1行に', /開いた 8 回・件数が古い\/無い 2 回・billing へ倒れた 1 回/.test(items[0].detail), items[0].detail);
+}
+// F6
+{
+  const jst = (y, m) => new Date(Date.UTC(y, m - 1, 1) - 9 * 3600000);   // シートが返す日付＝日本時間のその月の1日 0:00
+  const counts = COUNTS.map((r, i) => (i >= 2 ? [jst(2026, 12)].concat(r.slice(1)) : r));
+  const closed = CLOSED.map((r, i) => (i === 0 ? [r[0], jst(2026, 11)].concat(r.slice(2)) : r));
+  const { ctx, posts } = world({ sheets: { numbers_counts: sheet(counts), numbers_closed: sheet(closed) } });
+  ctx._lbNumbersForward_(Date.now());
+  const c = posts.find((p) => p.url.endsWith('/numbers/counts')), d = posts.find((p) => p.url.endsWith('/numbers/closed'));
+  ok('F6 件数の月が日付でも YYYY-MM で送る', !!c && c.body.rows.length > 0 && c.body.rows.every((r) => r.mk === '2026-12'), c && JSON.stringify(c.body.rows.map((r) => r.mk)));
+  ok('F6 締めの月が日付でも YYYY-MM で送る', !!d && d.body.monthKey === '2026-11' && d.body.cutover === '', d && JSON.stringify([d.body.monthKey, d.body.cutover]));
+  ok('F6 文字の月はそのまま', ctx._lbNumbersMonthKey('2026-12') === '2026-12' && ctx._lbNumbersMonthKey('') === '' && ctx._lbNumbersMonthKey(null) === '');
 }
 console.log(`gas-numbers-forward: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

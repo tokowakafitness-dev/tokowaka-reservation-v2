@@ -122,7 +122,7 @@ export function world(o = {}) {
     },
     CalendarApp: { getCalendarById: (id) => w.cals[id] || null },
     SpreadsheetApp: { openById: (id) => { if (w.fail.contractOpen) throw new Error('open failed'); return w.contractSs; } },
-    UrlFetchApp: { fetch: (url, opt) => { const b = JSON.parse(opt.payload); w.fetches.push({ url, to: b.to, text: (b.messages && b.messages[0] && b.messages[0].text) || '' }); const c = w.pushCode(b.to); return { getResponseCode: () => c, getContentText: () => (c === 200 ? '{}' : '{"message":"x"}') }; } },
+    UrlFetchApp: { fetch: (url, opt) => { const b = JSON.parse(opt.payload); w.fetches.push({ url, to: b.to, text: (b.messages && b.messages[0] && b.messages[0].text) || '', n: (b.messages || []).length }); const c = w.pushCode(b.to); return { getResponseCode: () => c, getContentText: () => (c === 200 ? '{}' : '{"message":"x"}') }; } },
     SETTINGS: { SESSION_MINUTES: 60, TRIAL_SESSION_MINUTES: 90, TIMEZONE: 'Asia/Tokyo', GYM_NAME: 'テストジム', GYM_ADDRESS: '架空の住所1-2-3' },
     CALENDAR_IDS: { CAPACITY_B1: 'B1', CAPACITY_1F: 'F1', TRAINERS },
     LINE_CONFIG: { TOKEN: 'tok-legacy', GROUP_ID: 'Cgroup0000' },

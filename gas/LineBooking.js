@@ -184,6 +184,9 @@ function doPost(e) {
     //   `edgeAfterWrite` を通らないため予約してもD1に伝わらなかった。
     //   case ごとに return せず、1つの出口にまとめる。
     var _res;
+    //   設計108：友だちの関門（旧経路にも置く・止めるときだけ答えがある）
+    var _fgP = (typeof _lbFriendGate === 'function') ? _lbFriendGate('line_' + action, lineUserId) : null;
+    if (_fgP) return _lbJson(_fgP);
     switch (action) {
       case 'verifyMembership':   _res = verifyMembership(lineUserId, body.code); break;
       case 'getMemberStatus':    _res = getMemberStatus(lineUserId); break;
@@ -226,6 +229,9 @@ function liffApi(payloadJson) {
     if (!auth.ok) return JSON.stringify({ success: false, code: 'UNAUTHORIZED' });
     var lineUserId = auth.lineUserId;
     var res;
+    //   設計108：友だちの関門（旧経路にも置く）
+    var _fgL = (typeof _lbFriendGate === 'function') ? _lbFriendGate('line_' + action, lineUserId) : null;
+    if (_fgL) return JSON.stringify(_fgL);
     switch (action) {
       case 'getMemberStatus':    res = getMemberStatus(lineUserId); break;
       case 'verifyMembership':   res = verifyMembership(lineUserId, body.code); break;
@@ -325,7 +331,7 @@ var LB_WP = {
   //   ★設計82 の付け替え（line_reassignTrainer）は入れない（EDGE_SLOTS_ONLY_LAG と同じ9つ＝write-perf ⑤-9）。所要 ms は booking_metrics の REASSIGN_* に残す
 };
 //   予約・取消・変更が返すコード（このファイルの return 文から集めた）。ここに無いものは OTHER
-var LB_WP_CODES = { UNAUTHORIZED: 1, UNKNOWN_ACTION: 1, BAD_REQUEST: 1, NOT_VERIFIED: 1, NO_SHEET: 1, NOT_FOUND: 1, BAD_EXPECTATION: 1,
+var LB_WP_CODES = { NOT_FRIEND: 1, UNAUTHORIZED: 1, UNKNOWN_ACTION: 1, BAD_REQUEST: 1, NOT_VERIFIED: 1, NO_SHEET: 1, NOT_FOUND: 1, BAD_EXPECTATION: 1,
   AMBIGUOUS_RESERVATION_ID: 1, FORBIDDEN: 1, ALREADY: 1, SERVER_ERROR: 1, PAST: 1, OUTCOME_CHANGED: 1, NO_TRANSFER_CHANGE: 1, SAME_DAY: 1,
   CONTRACT_INACTIVE: 1, SLOT_TAKEN: 1, SLOT_CHECK_UNAVAILABLE: 1, TOO_SOON: 1, NO_REMAINING: 1, REVIEW_REQUIRED: 1, INVALID_ATTENDEE_COUNT: 1,
   BALANCE_NOT_APPROVED: 1, BOOKING_FROZEN: 1, NOT_LIVE: 1, RESERVATION_SOURCE_UNAVAILABLE: 1, NOT_OPEN_YET: 1, BUSY: 1,
@@ -688,6 +694,9 @@ function writePerfText() {
 }
 
 function _lbDispatch(params, action, lineUserId, auth) {
+  //   設計108：友だちの関門。会員本人の登録・新しい予約だけ（LB_FRIEND_OPS）。止めるときだけ答えがある（ロックの前・書く前）
+  var _fg = (typeof _lbFriendGate === 'function') ? _lbFriendGate(action, lineUserId) : null;
+  if (_fg) return _fg;
   switch (action) {
     // ★まとめ取得。起動時の複数回を1回にする（LbBatch.js）。
     //   中身は下の個別の case と同じ関数を呼ぶ。答えの形も変えていない。
@@ -773,7 +782,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_trialInviteConfirm': return trialInviteConfirm(lineUserId, { inv: params.inv, lastName: params.lastName, firstName: params.firstName, phone: params.phone });
     case 'line_trialInviteWeb':     return trialInviteWeb(lineUserId, params.inv);
     case 'line_trialResultList':    return trialResultList(requireTrainer(lineUserId));
-    case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, recheckDays: params.recheckDays, rev: params.rev });
+    case 'line_trialResultSave':    return trialResultSave(requireTrainer(lineUserId), { trialId: params.trialId, attended: params.attended, outcome: params.outcome, reason: params.reason, reasons: params.reasons, reasonNote: params.reasonNote, recheckDays: params.recheckDays, rev: params.rev });
     case 'line_trialResultUndo':    return trialResultUndo(requireTrainer(lineUserId), { trialId: params.trialId, rev: params.rev });
     case 'line_whoami':             return { success: true, lineUserId: lineUserId, name: auth.name || '' };
     default: return { success: false, code: 'UNKNOWN_ACTION' };
@@ -2540,7 +2549,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -3420,6 +3429,18 @@ function dailyHealthCheck(dryRunArg) {
   }
   _done('ライト');
 
+  _step('まとめのLINE');
+  // ---- 設計111 今日のまとめの LINE：前日に送れなかった（failed）・届いたか分からない（lost）の数（Worker の karte_summary_sends）。数と理由だけ ----
+  try {
+    var sm = [];
+    if (typeof lbSummaryDailyCheck === 'function') sm = lbSummaryDailyCheck(_edgeQuotaStatus('?summary=1'), Date.now());
+    //   ★key はここに字で書く（LB_TRIAGE と表の一致の検査が add('key' を読む）
+    for (var smi = 0; smi < sm.length; smi++) add('summary_send_fail', 'まとめのLINE', 'warn', sm[smi].count, sm[smi].detail);
+  } catch (e) {
+    add('summary_check_fail', 'まとめのLINE', 'warn', 1, '点検そのものが失敗しました: ' + String((e && e.name) || 'Error'));
+  }
+  _done('まとめのLINE');
+
   _step('カルテのAI');
   // ---- カルテの AI 振り分け（設計39・2026-11-12）----
   //   ★切替が off で0件は「未使用」（info）。失敗が続いた・上限・鍵なし・読みの未登録（切替が開いているとき）は warn
@@ -3712,7 +3733,9 @@ var LB_TRIAGE = {
   trial_notice_stuck: ['B', '体験の記録'], trial_notice_late: ['B', '体験の記録'], trial_late_noshow: ['C', '体験の記録'], trial_recon_added: ['info', '体験の記録'],
   trial_push_many: ['B', '体験の記録'], trial_schema_bad: ['B', '体験の記録'], trial_check_fail: ['AB', '体験の記録'],
   //   設計92：ライトコース（入力の誤り・倒れた回数）。倒れた向きは60分＝顧客に誤った数字は出ない＝B
-  light_input_bad: ['B', 'ライト'], light_check_fail: ['AB', 'ライト']
+  light_input_bad: ['B', 'ライト'], light_check_fail: ['AB', 'ライト'],
+  //   設計111：今日のまとめの LINE が送れなかった（お客様に届かないだけ・数字の誤りは出ない）＝B
+  summary_send_fail: ['B', 'まとめのLINE'], summary_check_fail: ['AB', 'まとめのLINE']
 };
 function _lbTriage(key) {
   var t = LB_TRIAGE.hasOwnProperty(key) ? LB_TRIAGE[key] : null;
@@ -12970,10 +12993,10 @@ function debugCarryRangeImpact() {
 //   ★段4（HPB の取り込み）はここに無い。HPB の予定には行を作らず数えもしない（改訂7）
 //   ★氏名・電話・LINE ID を Logger・応答（許可した欄の外）・通知の固定の語・例外の本文に出さない（I-TRI7・I-TRI14）
 //   ★書き込みは全部 _lbTrialWithLock（_lbTakeWriteLock の同じロック）を通る（I-TRI11）
-//   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI20
+//   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI24
 // ============================================================
 
-var LB_TRIAL_BUILD = '2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
+var LB_TRIAL_BUILD = '2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
 
 var LB_TRIAL = {
   LOG_SHEET: 'trial_log', TICKET_SHEET: 'entry_tickets', NOTICE_SHEET: 'trial_notices',
@@ -12981,26 +13004,33 @@ var LB_TRIAL = {
   LOG_HEAD: ['trial_id', 'route', 'basis', 'hpb_id', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
     'name', 'phone', 'line_user_id', 'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
     'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'sent_rev',
-    'created_at', 'line_ng', 'noshow_kept'],
-  //   ★D1 へ送る列（許可リスト）。name・phone・line_user_id・hpb_id・sent_rev・line_ng・noshow_kept は送らない（I-TRI7）
+    'created_at', 'line_ng', 'noshow_kept', 'reason_note'],
+  //   ★後から足した列（末尾だけ）。今のシートの見出しに無くても読める・最初に書くときに見出しを足す（_lbTrialTable）
+  LOG_LATE: ['reason_note'],
+  //   ★D1 へ送る列（許可リスト）。name・phone・line_user_id・hpb_id・sent_rev・line_ng・noshow_kept・reason_note は送らない（I-TRI7・I-TRI22）
   D1_COLS: ['trial_id', 'route', 'basis', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
     'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
     'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at'],
   TICKET_HEAD: ['ticket_id', 'kind', 'token_hash', 'created_by', 'trainer_id', 'start_at', 'end_at', 'expires_at', 'hold_b1_id', 'hold_tr_id',
     'status', 'used_line_hash', 'used_at', 'closed_at', 'notified_at', 'trial_id', 'repair_at', 'alerted_at', 'created_at'],
   NOTICE_HEAD: ['notice_key', 'trial_id', 'kind', 'target_day', 'trainer_id', 'status', 'attempts', 'created_at', 'sending_at', 'sent_at', 'last_code',
-    'resend_at', 'resend_by', 'resend_key', 'closed_by', 'closed_at'],
+    'resend_at', 'resend_by', 'resend_key', 'closed_by', 'closed_at', 'alerted_at'],
+  //   ★後から足した列（末尾だけ）。alerted_at＝担当宛ての確定の知らせが dead／stuck になってオーナーへ知らせた時刻（1行に1回・I-TRI23）
+  NOTICE_LATE: ['alerted_at'],
   BASIS: { coupon: 1, amount_only: 1, none: 1 },
   KINDS: { '体験': 1, 'カウンセリング': 1 },
   //   見送りの理由（決定0253）。鍵は変えない・表示名と並びだけ変えられる。鍵を消すときも古い行の表示のため残す
+  //   ★複数選べる（2026-12-15 オーナー決定）。decline_reason に鍵をこの並びでカンマ区切り（例 'price,other'）。1つだけの古い行はそのまま読める
+  //   ★［その他］を選んだときだけ、ひとこと（reason_note・NOTE_MAX 字まで・シートだけ＝D1・Logger・応答に出さない＝I-TRI22）
   REASONS: [['price', '料金'], ['access', '時間・距離'], ['schedule', '日程'], ['effect', '効果に不安'], ['other_gym', '他を検討'], ['family', '家族と相談'], ['other', 'その他']],
+  REASON_OTHER: 'other', NOTE_MAX: 100,
   RECHECK_DAYS: [3, 7, 14], RECHECK_DEFAULT: 7, AUTO_DAYS: 30, MORNING_HOUR: 9,
   //   紹介 URL の slug（唯一の定義は worker/test/utm-referral.test.js・ここはその写し＝gas-trial-log.test.js が一致を見る）
   SLUGS: { A: 'tr_nakano', B: 'tr_suzuki', C: 'tr_oki' },
   HOLD_TITLE: 'ブロック_招待の仮押さえ', REPAIR_TITLE: 'ブロック_直し中',
   MARK_HOLD: 'channel：invite_hold', MARK_DONE: 'channel：trial_invite',
   RECON_MAX: 20, RECON_PAST_DAYS: 7, RECON_FUTURE_DAYS: 60,
-  NOTICE_ENTER_MS: 210000, NOTICE_BUDGET_MS: 30000, NOTICE_MAX: 20, STUCK_MS: 600000, FAIL_MAX: 3,
+  NOTICE_ENTER_MS: 210000, NOTICE_BUDGET_MS: 30000, NOTICE_MAX: 20, STUCK_MS: 600000, FAIL_MAX: 3, CONFIRM_RECOVER_MS: 30 * 60000,
   SWEEP_ENTER_MS: 180000, PUSH_MAX: 50, RATE_N: 20, RATE_WIN_S: 600,
   REPAIR_HOURS: 24, LEAD_MS: 3 * 3600000, SHORT_MS: 10 * 60000
 };
@@ -13017,6 +13047,7 @@ var LB_TRIAL_TEXT = {
   expired: '【招待の期限が切れました】\n{when} の仮押さえを外しました。',
   resultNudge: '【体験の結果を入れてください】\n{list}\n{link}',
   recheckNudge: '【検討中の方の確かめ直し】\n{list}\n{link}',
+  confirmStaffFail: '【招待の確定の知らせが担当に{state}】\n日時：{when}\n宛先：{to}\n担当へ直接お伝えください。',
   repairAlert: '【招待の予定の直しが必要です】\n券 …{tail}：{what}\nカレンダーを確かめてください。',
   overlapAlert: '【招待の体験の枠が重なっている恐れ】\n券 …{tail}：置き直す時間に別の予定があります。どちらかを動かしてください。'
 };
@@ -13049,6 +13080,12 @@ function lbTrialInviteSetList(ids) {
   if (!s) { Logger.log('trainer_id を渡してください'); return; }
   PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_INVITE, 'list:' + s); Logger.log('LB_TRIAL_INVITE=list:' + s);
 }
+/** 段3：招待を沖さんだけに開く（エディタから引数なしで押せる版。C＝沖さん＝LB_TRIAL.SLUGS の C: 'tr_oki'）。スクリプト プロパティの画面が50個超で読み取り専用のため（2026-12-15） */
+function lbTrialInviteSetOki() { lbTrialInviteSetList('C'); }
+/** 段3：招待をオーナーだけに開く（A＝中野＝オーナー＝LB_TRIAL.SLUGS の A: 'tr_nakano'）。オーナーが先に自分で URL を発行して中身を確かめる（2026-12-15） */
+function lbTrialInviteSetOwner() { lbTrialInviteSetList('A'); }
+/** 段3：オーナーが確かめた後に沖さんも開く（A＝中野・C＝沖さん＝LB_TRIAL.SLUGS の A: 'tr_nakano'・C: 'tr_oki'） */
+function lbTrialInviteSetOwnerOki() { lbTrialInviteSetList('A,C'); }
 function lbTrialInviteSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_INVITE, 'on'); Logger.log('LB_TRIAL_INVITE=on'); }
 function lbTrialInviteSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_INVITE); Logger.log('LB_TRIAL_INVITE=off'); }
 
@@ -13102,23 +13139,39 @@ function _lbTrialWithLock(fn) {
 
 // ------------------------------------------------------------ シート（見出しが決めた形と違えば読まない＝例外）
 //   ★無ければ作らない（読むだけの処理・日次点検・掃除が本番のブックにシートを足さない）。最初に書くときに見出しを書いて作る
-function _lbTrialTable(name, head) {
+//   ★late＝後から末尾に足した列の数。今のシートにその見出しが無ければ（空・列そのものが無い）空として読み、最初に書くときに見出しを足す
+//     途中の列が違う・後の列だけ在って前が無い、は今までどおり読まない（例外）
+function _lbTrialTable(name, head, late) {
   var ss = _lbSs(), sh = ss.getSheetByName(name);
   if (!sh) return { sh: null, name: name, head: head, rows: [] };
-  var h = sh.getRange(1, 1, 1, head.length).getValues()[0];
-  for (var i = 0; i < head.length; i++) if (String(h[i]) !== head[i]) throw new Error('TRIAL_BAD_HEAD');
-  var rows = [], last = sh.getLastRow();
-  if (last >= 2) {
-    var v = sh.getRange(2, 1, last - 1, head.length).getValues();
-    for (var r = 0; r < v.length; r++) { var o = { _r: r + 2 }; for (var c = 0; c < head.length; c++) o[head[c]] = v[r][c]; rows.push(o); }
+  var nc = head.length;
+  if (typeof sh.getMaxColumns === 'function') nc = Math.min(nc, Number(sh.getMaxColumns()) || 0);
+  var h = nc > 0 ? sh.getRange(1, 1, 1, nc).getValues()[0] : [];
+  var base = head.length - (late || 0), short = false;
+  for (var i = 0; i < head.length; i++) {
+    var hv = i < nc ? String(h[i]) : '';
+    if (hv === head[i]) { if (short) throw new Error('TRIAL_BAD_HEAD'); continue; }
+    if (i >= base && hv === '') { short = true; continue; }
+    throw new Error('TRIAL_BAD_HEAD');
   }
-  return { sh: sh, name: name, head: head, rows: rows };
+  var rows = [], last = sh.getLastRow();
+  if (last >= 2 && nc > 0) {
+    var v = sh.getRange(2, 1, last - 1, nc).getValues();
+    for (var r = 0; r < v.length; r++) { var o = { _r: r + 2 }; for (var c = 0; c < head.length; c++) o[head[c]] = c < nc ? v[r][c] : ''; rows.push(o); }
+  }
+  return { sh: sh, name: name, head: head, rows: rows, headShort: short };
 }
 function _lbTrialSave(t, o) {
   if (!t.sh) {
     var ss = _lbSs();
     t.sh = ss.getSheetByName(t.name) || ss.insertSheet(t.name);
     if (t.sh.getLastRow() < 1) t.sh.getRange(1, 1, 1, t.head.length).setValues([t.head]);
+  }
+  if (t.headShort) {
+    //   後から足した列の見出しを書く（列が足りなければ足す）。前の列の見出しは読んだときに一致を確かめてある
+    if (typeof t.sh.getMaxColumns === 'function') { var mc = Number(t.sh.getMaxColumns()) || 0; if (mc < t.head.length) t.sh.insertColumnsAfter(Math.max(mc, 1), t.head.length - mc); }
+    t.sh.getRange(1, 1, 1, t.head.length).setValues([t.head]);
+    t.headShort = false;
   }
   var arr = [];
   for (var c = 0; c < t.head.length; c++) arr.push(o.hasOwnProperty(t.head[c]) && o[t.head[c]] != null ? o[t.head[c]] : '');
@@ -13132,9 +13185,9 @@ function _lbTrialFind(t, col, val) {
   for (var i = 0; i < t.rows.length; i++) if (String(t.rows[i][col]) === String(val) && String(val) !== '') return t.rows[i];
   return null;
 }
-function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD); }
+function _lbTrialLogT() { return _lbTrialTable(LB_TRIAL.LOG_SHEET, LB_TRIAL.LOG_HEAD, LB_TRIAL.LOG_LATE.length); }
 function _lbTrialTicketT() { return _lbTrialTable(LB_TRIAL.TICKET_SHEET, LB_TRIAL.TICKET_HEAD); }
-function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD); }
+function _lbTrialNoticeT() { return _lbTrialTable(LB_TRIAL.NOTICE_SHEET, LB_TRIAL.NOTICE_HEAD, LB_TRIAL.NOTICE_LATE.length); }
 
 // ------------------------------------------------------------ 数の記録（LB_TRIAL_SWEEP・数と時刻だけ）
 function _lbTrialStat(section, o) {
@@ -13412,30 +13465,176 @@ function trialInviteConfirm(lineUserId, body) {
   }
   return _lbTrialPick(res, ['success', 'code', 'already', 'pending']);
 }
-/** 確定の LINE：本人・担当と紹介者（同じなら1通）・スタッフグループ。ロックの外で送る（I19） */
+/** 確定の LINE：本人・担当と紹介者（同じなら1通）・スタッフグループ。宛先ごとに最大1回（I-TRI23・設計90 §15）
+ *   ①ロックの中で宛先ごとの作業（trial_notices・鍵＝<trial_id>|c_cust|日・c_staff.<id>・c_group）を sending で置く。鍵が在る宛先は送らない
+ *   ②ロックの外で送る ③ロックの中で結果を書く（書けなければ sending のまま＝10分で stuck・送り直さない）
+ *   ★印（作業の行）を送る前に置くので、送った直後に落ちても2通目は出ない。①が取れなければ送らない（見回りが拾う） */
 function _lbTrialSendConfirm(tk, name, lineUserId) {
-  var when = _lbTrialWhenRange(Number(tk.start_at)), trainer = _lbTrialTrainerName(tk.trainer_id);
-  var cr = { ok: false };
-  try { cr = _lbPushOnce(lineUserId, _lbTrialFill(LB_TRIAL_TEXT.confirmCustomer, { name: name, when: when, trainer: trainer }), { purpose: 'trial_confirm' }); } catch (e) { cr = { ok: false, code: 'EXCEPTION' }; }
-  var ng = !cr.ok && typeof cr.code === 'number' && cr.code >= 400 && cr.code < 500;
-  if (ng) {
-    try { _lbTrialWithLock(function () { var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', tk.trial_id); if (row) { row.line_ng = 'line_ng'; _lbTrialSave(lt, row); } return true; }); } catch (e1) {}
-    _lbTrialStatAdd('notify', 'lineNg');
-  }
-  var ids = [String(tk.trainer_id)]; if (String(tk.created_by) && ids.indexOf(String(tk.created_by)) < 0) ids.push(String(tk.created_by));
-  for (var i = 0; i < ids.length; i++) {
-    var to = getTrainerLineId(ids[i]); if (!to) continue;
-    _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.confirmStaff, { when: when, trainer: trainer, name: name, link: _lbTrialLink('invite') }), 'trial_staff_line');
-    if (ng) _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.confirmNoLine, { when: when, name: name }), 'trial_staff_line');
-  }
-  try { _lbTrialStaffGroup(tk, name, when, trainer); } catch (e2) {}
-  try { _lbTrialWithLock(function () { var tt = _lbTrialTicketT(), x = _lbTrialFind(tt, 'ticket_id', tk.ticket_id); if (x && !x.notified_at) { x.notified_at = _lbTrialNow(); _lbTrialSave(tt, x); } return true; }); } catch (e3) {}
+  var picked = [];
+  var r;
+  try {
+    r = _lbTrialWithLock(function () {
+      var nt = _lbTrialNoticeT(), now = _lbTrialNow();
+      picked = _lbTrialConfirmReserve(nt, tk, now, 'sending');
+      var tt = _lbTrialTicketT(), x = _lbTrialFind(tt, 'ticket_id', tk.ticket_id);
+      if (x && !x.notified_at) { x.notified_at = now; _lbTrialSave(tt, x); }
+      return true;
+    });
+  } catch (e) { _lbTrialStatAdd('confirm', 'readFail'); return; }
+  if (r.busy) { _lbTrialStatAdd('confirm', 'lockMiss'); return; }
+  var info = { name: name, line: String(lineUserId), start_at: Number(tk.start_at), trainer_id: String(tk.trainer_id), referrer_id: String(tk.created_by), ng: false };
+  _lbTrialConfirmFinish(_lbTrialConfirmDeliver(picked.map(function (p) { p.info = info; return p; }), 0));
 }
-function _lbTrialStaffGroup(tk, name, when, trainer) {
-  if (!LINE_CONFIG || !LINE_CONFIG.TOKEN) return;
-  var text = _lbTrialFill(LB_TRIAL_TEXT.staffGroup, { name: name, when: when, trainer: trainer, referrer: _lbTrialTrainerName(tk.created_by) || String(tk.created_by), source: _lbTrialSlugOf(tk.created_by) || 'unknown' });
-  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + LINE_CONFIG.TOKEN },
-    payload: JSON.stringify({ to: LINE_CONFIG.GROUP_ID, messages: [{ type: 'text', text: text }] }), muteHttpExceptions: true });
+/** 確定の知らせの宛先（本人・担当と紹介者・スタッフグループ）。鍵が無い宛先だけ status で置いて返す。ロックの中で呼ぶ */
+function _lbTrialConfirmReserve(nt, tk, now, status) {
+  var day = _lbTrialYmd(Number(tk.start_at)), tid = String(tk.trial_id), out = [];
+  var tg = [{ kind: 'c_cust', rid: '' }];
+  var ids = [String(tk.trainer_id)]; if (String(tk.created_by) && ids.indexOf(String(tk.created_by)) < 0) ids.push(String(tk.created_by));
+  for (var i = 0; i < ids.length; i++) tg.push({ kind: 'c_staff', rid: ids[i] });
+  tg.push({ kind: 'c_group', rid: '' });
+  for (var j = 0; j < tg.length; j++) {
+    var key = tid + '|' + tg[j].kind + (tg[j].rid ? '.' + tg[j].rid : '') + '|' + day;
+    if (_lbTrialFind(nt, 'notice_key', key)) continue;
+    _lbTrialSave(nt, { notice_key: key, trial_id: tid, kind: tg[j].kind, target_day: day, trainer_id: tg[j].rid, status: status, attempts: 0, created_at: now, sending_at: status === 'sending' ? now : '' });
+    out.push({ key: key, kind: tg[j].kind, rid: tg[j].rid, trial_id: tid });
+  }
+  return out;
+}
+/** 送った結果を作業の状態に：届いた sent／届かないと決まった（400番台）dead／届いたか分からない（例外・応答が読めない）stuck／ほか failed */
+function _lbTrialConfirmVerdict(pr) {
+  if (pr.ok) return 'sent';
+  var c = String(pr.code);
+  if (pr.uncertain || pr.code === 'EXCEPTION') return 'stuck:' + c;
+  if (typeof pr.code === 'number' && pr.code >= 400 && pr.code < 500 && pr.code !== 429) return 'dead:' + c;
+  return 'fail:' + c;
+}
+/** ロックの外で送る。本人を先に（400番台なら担当への知らせに「届いていない」を添える）。t0 があれば予算を過ぎた分は送らずに戻す */
+function _lbTrialConfirmDeliver(picked, t0) {
+  var order = { c_cust: 0, c_staff: 1, c_group: 2 };
+  picked = picked.slice().sort(function (a, b) { return order[a.kind] - order[b.kind]; });
+  var res = { results: {}, ng: [], meta: {} };
+  for (var i = 0; i < picked.length; i++) {
+    var p = picked[i], f = p.info, pr;
+    if (t0 && _lbTrialNow() - t0 > LB_TRIAL.NOTICE_BUDGET_MS) { res.results[p.key] = 'unsent'; continue; }
+    var when = _lbTrialWhenRange(f.start_at), trainer = _lbTrialTrainerName(f.trainer_id);
+    try {
+      if (p.kind === 'c_cust') {
+        pr = f.line ? _lbPushOnce(f.line, _lbTrialFill(LB_TRIAL_TEXT.confirmCustomer, { name: f.name, when: when, trainer: trainer }), { purpose: 'trial_confirm' }) : { ok: false, code: 'NO_TO' };
+        if (!pr.ok && typeof pr.code === 'number' && pr.code >= 400 && pr.code < 500) { f.ng = true; res.ng.push(p.trial_id || String(p.key).split('|')[0]); }
+      } else if (p.kind === 'c_staff') {
+        var to = getTrainerLineId(p.rid);
+        if (!to) pr = { ok: false, code: 'NO_TO' };
+        else {
+          var msgs = [{ type: 'text', text: _lbTrialFill(LB_TRIAL_TEXT.confirmStaff, { when: when, trainer: trainer, name: f.name, link: _lbTrialLink('invite') }) }];
+          if (f.ng) msgs.push({ type: 'text', text: _lbTrialFill(LB_TRIAL_TEXT.confirmNoLine, { when: when, name: f.name }) });
+          pr = _lbPushOnce(to, msgs[0].text, { purpose: 'trial_staff_line', messages: msgs });
+        }
+      } else {
+        pr = _lbTrialStaffGroup(f, when, trainer);
+      }
+    } catch (e) { pr = { ok: false, code: 'EXCEPTION', uncertain: true }; }
+    res.results[p.key] = pr.code === 'NO_TO' ? 'skip:no_to' : _lbTrialConfirmVerdict(pr);
+    res.meta[p.key] = { kind: p.kind, rid: p.rid, at: f.start_at };
+  }
+  return res;
+}
+/** ロックの中で結果を書く（sending の行だけ）。失敗は3回で dead（I-TRI20 と同じ）。印を書けなければ sending のまま＝stuck */
+function _lbTrialConfirmFinish(res) {
+  var r, owner = [];
+  try {
+    r = _lbTrialWithLock(function () {
+      var nt = _lbTrialNoticeT(), now = _lbTrialNow();
+      for (var key in res.results) {
+        if (!res.results.hasOwnProperty(key)) continue;
+        var n = _lbTrialFind(nt, 'notice_key', key); if (!n || String(n.status) !== 'sending') continue;
+        var v = res.results[key], code = v.indexOf(':') >= 0 ? v.slice(v.indexOf(':') + 1, 40) : '';
+        if (v === 'sent') { n.status = 'sent'; n.sent_at = now; n.last_code = '200'; }
+        else if (v === 'unsent') { n.status = 'pending'; n.sending_at = ''; }
+        else if (/^skip:/.test(v)) { n.status = 'skipped'; n.last_code = code; }
+        else if (/^stuck:/.test(v)) { n.status = 'stuck'; n.last_code = code; }
+        else if (/^dead:/.test(v)) { n.attempts = Number(n.attempts || 0) + 1; n.status = 'dead'; n.last_code = code; }
+        else { n.attempts = Number(n.attempts || 0) + 1; n.last_code = code; n.status = n.attempts >= LB_TRIAL.FAIL_MAX ? 'dead' : 'failed'; }
+        var m = res.meta[key];
+        _lbTrialConfirmStaffAlert(n, m ? m.at : null, now, owner);
+        _lbTrialSave(nt, n);
+      }
+      if (res.ng.length) { var lt = _lbTrialLogT(); for (var i = 0; i < res.ng.length; i++) { var row = _lbTrialFind(lt, 'trial_id', res.ng[i]); if (row && !row.line_ng) { row.line_ng = 'line_ng'; _lbTrialSave(lt, row); } } }
+      return true;
+    });
+  } catch (e) { r = { busy: true }; }
+  for (var k = 0; k < res.ng.length; k++) _lbTrialStatAdd('notify', 'lineNg');
+  if (r.busy) _lbTrialStatAdd('confirm', 'markLockMiss');
+  _lbTrialConfirmOwnerSend(owner);
+}
+/** 担当宛て（c_staff）が dead／stuck になったら、印（alerted_at）を書いてオーナーへの知らせを1件積む。印が在れば積まない（同じ行で2回知らせない）。ロックの中で呼び、行の保存は呼び手 */
+function _lbTrialConfirmStaffAlert(n, startAt, now, owner) {
+  if (String(n.kind) !== 'c_staff' || n.alerted_at) return;
+  var st = String(n.status);
+  if (st !== 'dead' && st !== 'stuck') return;
+  n.alerted_at = now;
+  owner.push({ state: st === 'dead' ? '届きませんでした' : '届いたか分かりません', at: startAt, to: String(n.trainer_id) });
+}
+/** ロックの外でオーナーへ（既存の _lbTrialOwnerPush＝届かなければ通知の待ち行列へ） */
+function _lbTrialConfirmOwnerSend(owner) {
+  for (var i = 0; i < owner.length; i++) {
+    var o = owner[i];
+    _lbTrialOwnerPush(_lbTrialFill(LB_TRIAL_TEXT.confirmStaffFail, { state: o.state, when: o.at ? _lbTrialWhenRange(Number(o.at)) : '不明', to: _lbTrialTrainerName(o.to) || o.to }));
+    _lbTrialStatAdd('confirm', 'staffAlert');
+  }
+}
+/** 確定の知らせの送り直し（lbTrialSweepTick の末尾・スイッチが off でも動く）。結果の知らせ（lbTrialNoticeStage）と同じ規則：
+ *   sending のまま10分で stuck（送り直さない）・failed は3回で dead・pending（手の送り直し <元>|resend）を送る。
+ *   確定済みで知らせの作業を置けなかった券（notified_at が空・確定から30分以内）はここで置く。体験の開始を過ぎた・取り消した分は送らない（skipped） */
+function lbTrialConfirmRetry(t0) {
+  var picked = [], owner = [];
+  var r;
+  try {
+    r = _lbTrialWithLock(function () {
+      var nt = _lbTrialNoticeT(), tt = _lbTrialTicketT(), now = _lbTrialNow(), add = 0;
+      for (var a = 0; a < tt.rows.length; a++) {
+        var tk = tt.rows[a];
+        if (String(tk.status) !== 'used' || tk.notified_at || !tk.trial_id || Number(tk.start_at) <= now || !(now - Number(tk.used_at) <= LB_TRIAL.CONFIRM_RECOVER_MS)) continue;
+        add += _lbTrialConfirmReserve(nt, tk, now, 'pending').length; tk.notified_at = now; _lbTrialSave(tt, tk);
+      }
+      if (!nt.sh) return { add: 0 };
+      var lt = _lbTrialLogT();
+      for (var s0 = 0; s0 < nt.rows.length; s0++) {
+        var x0 = nt.rows[s0];
+        if (/^c_/.test(String(x0.kind)) && String(x0.status) === 'sending' && now - Number(x0.sending_at || 0) > LB_TRIAL.STUCK_MS) {
+          x0.status = 'stuck';
+          var lr0 = _lbTrialFind(lt, 'trial_id', x0.trial_id);
+          _lbTrialConfirmStaffAlert(x0, lr0 ? lr0.start_at : null, now, owner);
+          _lbTrialSave(nt, x0);
+        }
+      }
+      var q = nt.rows.filter(function (x) { return /^c_/.test(String(x.kind)) && (String(x.status) === 'pending' || (String(x.status) === 'failed' && Number(x.attempts) < LB_TRIAL.FAIL_MAX)); })
+        .sort(function (a, b) { return Number(a.created_at) - Number(b.created_at); }).slice(0, LB_TRIAL.NOTICE_MAX);
+      for (var k = 0; k < q.length; k++) {
+        var n = q[k], row = _lbTrialFind(lt, 'trial_id', n.trial_id), tk2 = _lbTrialFind(tt, 'trial_id', n.trial_id);
+        if (!row || !tk2 || String(tk2.status) !== 'used' || String(row.attended) === 'cancelled' || Number(row.start_at) <= now) { n.status = 'skipped'; n.last_code = 'not_target'; _lbTrialSave(nt, n); continue; }
+        n.status = 'sending'; n.sending_at = now; _lbTrialSave(nt, n);
+        picked.push({ key: String(n.notice_key), kind: String(n.kind), rid: String(n.trainer_id || ''), trial_id: String(n.trial_id),
+          info: { name: String(row.name || ''), line: String(row.line_user_id || ''), start_at: Number(row.start_at), trainer_id: String(row.trainer_id), referrer_id: String(row.referrer_id || ''), ng: String(row.line_ng) === 'line_ng' } });
+      }
+      return { add: add };
+    });
+  } catch (e) { _lbTrialStatAdd('confirm', 'readFail'); return 'read_fail'; }
+  if (r.busy) { _lbTrialStatAdd('confirm', 'lockMiss'); return 'lock_miss'; }
+  _lbTrialConfirmOwnerSend(owner);
+  if (r.value && r.value.add) _lbTrialStatAdd('confirm', 'recovered', r.value.add);
+  if (picked.length) _lbTrialConfirmFinish(_lbTrialConfirmDeliver(picked, t0 || _lbTrialNow()));
+  return 'done';
+}
+function _lbTrialStaffGroup(f, when, trainer) {
+  if (!LINE_CONFIG || !LINE_CONFIG.TOKEN || !LINE_CONFIG.GROUP_ID) return { ok: false, code: 'NO_TO' };
+  var text = _lbTrialFill(LB_TRIAL_TEXT.staffGroup, { name: f.name, when: when, trainer: trainer, referrer: _lbTrialTrainerName(f.referrer_id) || String(f.referrer_id), source: _lbTrialSlugOf(f.referrer_id) || 'unknown' });
+  var res;
+  try {
+    res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + LINE_CONFIG.TOKEN },
+      payload: JSON.stringify({ to: LINE_CONFIG.GROUP_ID, messages: [{ type: 'text', text: text }] }), muteHttpExceptions: true });
+  } catch (e) { return { ok: false, code: 'EXCEPTION', uncertain: true }; }
+  var c = _lbPushCode(res);
+  return { ok: c === 200, code: c, uncertain: c === 0 };
 }
 function _lbTrialMemberTried(inv) {
   try {
@@ -13566,6 +13765,8 @@ function lbTrialSweepTick(startMs) {
     if (to) _lbPush(to, _lbTrialFill(LB_TRIAL_TEXT.expired, { when: _lbTrialWhen(notify[n].at) }), 'trial_staff_line');
   }
   for (var a = 0; a < alerts.length; a++) { try { alerts[a](); } catch (eA) {} }
+  //   確定の知らせの送り直し（宛先ごとに最大1回・I-TRI23）。予算は掃除の開始から
+  try { lbTrialConfirmRetry(t0); } catch (eC) { _lbTrialStatAdd('confirm', 'retryErr'); }
   return r.value;
 }
 /** 直し中の券を1件直す（券を正とする）。直せたら true。期限を過ぎて直らなければオーナーへ1回（I-TRI12） */
@@ -13743,7 +13944,8 @@ function lbTrialNoticeStage(tickStartMs) {
       }
     }
     //   ③送る分を選ぶ（pending と failed<3・作った順に最大20件）→ 読み直して対象でなければ skipped
-    var q = nt.rows.filter(function (x) { return String(x.status) === 'pending' || (String(x.status) === 'failed' && Number(x.attempts) < LB_TRIAL.FAIL_MAX); })
+    //   ★確定の知らせ（kind c_*）はここで送らない（lbTrialConfirmRetry が送る・I-TRI23）
+    var q = nt.rows.filter(function (x) { return !/^c_/.test(String(x.kind)) && (String(x.status) === 'pending' || (String(x.status) === 'failed' && Number(x.attempts) < LB_TRIAL.FAIL_MAX)); })
       .sort(function (a, b) { return Number(a.created_at) - Number(b.created_at); }).slice(0, LB_TRIAL.NOTICE_MAX);
     for (var k = 0; k < q.length; k++) {
       var n = q[k], row = _lbTrialFind(lt, 'trial_id', n.trial_id);
@@ -13789,7 +13991,7 @@ function lbTrialNoticeStage(tickStartMs) {
       else { n.attempts = Number(n.attempts || 0) + 1; n.last_code = v.slice(5, 40); n.status = n.attempts >= LB_TRIAL.FAIL_MAX ? 'dead' : 'failed'; }
       _lbTrialSave(nt, n);
     }
-    for (var i = 0; i < nt.rows.length; i++) { var s = String(nt.rows[i].status); if (st.hasOwnProperty(s)) st[s]++; }
+    for (var i = 0; i < nt.rows.length; i++) { if (/^c_/.test(String(nt.rows[i].kind))) continue; var s = String(nt.rows[i].status); if (st.hasOwnProperty(s)) st[s]++; }
     _lbTrialStat('notice', st);
     return true;
   });
@@ -13846,15 +14048,44 @@ function trialResultList(trainer) {
   return { success: true, items: out, reasons: LB_TRIAL.REASONS.map(function (x) { return { key: x[0], label: x[1] }; }) };
 }
 function _lbTrialReasonOk(k) { for (var i = 0; i < LB_TRIAL.REASONS.length; i++) if (LB_TRIAL.REASONS[i][0] === k) return true; return false; }
+/** 見送りの理由（複数）を許す鍵だけの並びにする。配列でもカンマ区切りの文字でも受ける（JSONP は配列を 'a,b' で送る）。
+ *   古い画面の reason（1つ）も受ける。重なりは1つに・並びは REASONS の順。許さない鍵が1つでもあれば null（保存しない） */
+function _lbTrialReasonList(reasons, reason) {
+  var src = reasons != null && reasons !== '' ? reasons : reason;
+  var a = Array.isArray(src) ? src : String(src == null ? '' : src).split(',');
+  var seen = {};
+  for (var i = 0; i < a.length; i++) {
+    var k = String(a[i] == null ? '' : a[i]).replace(/^\s+|\s+$/g, '');
+    if (!k) continue;
+    if (!_lbTrialReasonOk(k)) return null;
+    seen[k] = 1;
+  }
+  var out = [];
+  for (var j = 0; j < LB_TRIAL.REASONS.length; j++) if (seen[LB_TRIAL.REASONS[j][0]]) out.push(LB_TRIAL.REASONS[j][0]);
+  return out;
+}
+/** ひとこと：前後の空白（全角も）を落とす・改行などは空白に・空白だけは空。長さは文字（サロゲートを1字）で数え、超えたら null。
+ *   ★シートの式にならないよう sanitizeCell を通す。値は Logger・応答・D1 に出さない（I-TRI22） */
+function _lbTrialNote(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+  if (!s) return '';
+  if (Array.from(s).length > LB_TRIAL.NOTE_MAX) return null;
+  return sanitizeCell(s);
+}
 function trialResultSave(trainer, body) {
   if (!trainer) return { success: false, code: 'FORBIDDEN' };
   if (!_lbTrialResultOn()) return { success: false, code: 'NOT_OPEN' };
-  var att = String(body.attended || ''), oc = String(body.outcome || ''), reason = String(body.reason || ''), days = Number(body.recheckDays || 0);
+  var att = String(body.attended || ''), oc = String(body.outcome || ''), days = Number(body.recheckDays || 0);
+  var rs = _lbTrialReasonList(body.reasons, body.reason), note = _lbTrialNote(body.reasonNote);
   if (att !== 'yes' && att !== 'no') return { success: false, code: 'BAD_REQUEST' };
   if (att === 'no' && oc) return { success: false, code: 'BAD_REQUEST' };
   if (oc && !({ joined: 1, considering: 1, declined: 1 })[oc]) return { success: false, code: 'BAD_REQUEST' };
-  if (oc === 'declined' && !_lbTrialReasonOk(reason)) return { success: false, code: 'BAD_REQUEST' };
-  if (oc !== 'declined' && reason) return { success: false, code: 'BAD_REQUEST' };
+  if (rs === null) return { success: false, code: 'BAD_REQUEST' };                                    // 許さない理由
+  if (oc === 'declined' && !rs.length) return { success: false, code: 'BAD_REQUEST' };               // 見送りは1つ以上
+  if (oc !== 'declined' && rs.length) return { success: false, code: 'BAD_REQUEST' };
+  if (note === null) return { success: false, code: 'NOTE_TOO_LONG' };
+  if (note && rs.indexOf(LB_TRIAL.REASON_OTHER) < 0) return { success: false, code: 'BAD_REQUEST' }; // ひとことは［その他］のときだけ
+  var reason = rs.join(',');
   var monthState = null;
   var r = _lbTrialWithLock(function () {
     var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
@@ -13863,8 +14094,8 @@ function trialResultSave(trainer, body) {
     if (body.rev != null && body.rev !== '' && Number(body.rev) !== Number(row.rev)) return { success: false, code: 'OUTCOME_CHANGED' };
     var now = _lbTrialNow();
     if (Number(row.start_at) > now) return { success: false, code: 'NOT_YET' };
-    var prev = {}; ['attended', 'outcome', 'decline_reason', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
-    var f = { trial_id: row.trial_id, attended: att, outcome: oc, decline_reason: oc === 'declined' ? reason : '', outcome_by: oc ? 'trainer' : '', result_at: now, recheck_on: '' };
+    var prev = {}; ['attended', 'outcome', 'decline_reason', 'reason_note', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
+    var f = { trial_id: row.trial_id, attended: att, outcome: oc, decline_reason: oc === 'declined' ? reason : '', reason_note: oc === 'declined' ? note : '', outcome_by: oc ? 'trainer' : '', result_at: now, recheck_on: '' };
     if (oc === 'considering') {
       var ch = _lbTrialRecheckChoices(Number(row.start_at), now), pick = null;
       for (var i = 0; i < ch.length; i++) if (ch[i].days === (days || LB_TRIAL.RECHECK_DEFAULT)) pick = ch[i];
@@ -14059,7 +14290,7 @@ function lbTrialDailyCheck(nowMs, get, st, rows) {
   if (!anyOn) return out;
   var ns = rows && rows.notices ? rows.notices : null, lg = rows && rows.log ? rows.log : null;
   if (get(LB_TRIAL.PROP_RESULT) === 'on' && ns && lg) {
-    var bad = ns.filter(function (n) { return String(n.status) === 'stuck' || String(n.status) === 'dead'; }).length;
+    var bad = ns.filter(function (n) { return !/^c_/.test(String(n.kind)) && (String(n.status) === 'stuck' || String(n.status) === 'dead'); }).length;
     if (bad) out.push({ key: 'trial_notice_stuck', severity: 'warn', count: bad, detail: '送ったか分からない（stuck）・送れなかった（dead）知らせ ' + bad + ' 件' });
     var late = lg.filter(function (r) {
       if (r.attended || Number(r.end_at) > nowMs - 30 * 60000 || Number(r.start_at) < nowMs - LB_TRIAL.RECON_PAST_DAYS * 86400000) return false;
@@ -14067,6 +14298,11 @@ function lbTrialDailyCheck(nowMs, get, st, rows) {
       return !n1 || String(n1.status) !== 'sent';
     }).length;
     if (late) out.push({ key: 'trial_notice_late', severity: 'warn', count: late, detail: '予定の終わりから30分たっても結果の知らせが送れていない体験 ' + late + ' 件' });
+  }
+  //   確定の知らせ（I-TRI23）：送ったか分からない（stuck）・送れなかった（dead）。招待が誰かに開いていれば見る
+  if (get(LB_TRIAL.PROP_INVITE) && ns) {
+    var cbad = ns.filter(function (n) { return /^c_/.test(String(n.kind)) && (String(n.status) === 'stuck' || String(n.status) === 'dead'); }).length;
+    if (cbad) out.push({ key: 'trial_confirm_stuck', severity: 'warn', count: cbad, detail: '招待の確定の知らせ：送ったか分からない（stuck）・送れなかった（dead） ' + cbad + ' 件（送り直しは lbTrialNoticeResendStuck の1回だけ）' });
   }
   if (lg) {
     var keep = {}, nk = 0;
@@ -14243,6 +14479,20 @@ function _lbLightRefillCourse(rows, dayMs) {
 
 // ---- 日次点検の段「ライト」（数と鍵だけ・氏名と顧客IDは出さない）-----------------------
 //   getProp を渡す（純粋）。昨日と今日の 0 でない鍵を並べる
+// 設計111 今日のまとめの LINE の日次点検（純関数）。st＝/quota/status?summary=1 の応答 { ok, on, days:{ 'YYYY-MM-DD': { 'failed:http': n, 'lost:stale': n, … } } }
+//   返り値 [{ count, detail }]。前日（JST）の failed・lost を数える。0件・スイッチ off で0件は何も返さない。読めない形は投げる（呼ぶ側が check_fail）
+function lbSummaryDailyCheck(st, nowMs) {
+  if (!st || st.ok !== true || typeof st.days !== 'object' || !st.days) throw new Error('SummaryUnreadable');
+  var y = new Date(Number(nowMs) + 9 * 3600000 - 86400000).toISOString().slice(0, 10);
+  var d = st.days[y] || {}, n = 0, parts = [];
+  for (var k in d) {
+    if (!d.hasOwnProperty(k)) continue;
+    if (/^(failed|lost)(:|$)/.test(k) && Number(d[k]) > 0) { n += Number(d[k]); parts.push(k + ' ' + Number(d[k])); }
+  }
+  if (!n) return [];
+  return [{ count: n, detail: '今日のまとめの LINE を送れなかった（' + y + '）：' + parts.join('・') + '（http＝LINE の断り・429 は月の通数の上限の疑い／lost＝届いたか分からない・送り直していない）' }];
+}
+
 function lbLightDailyCheck(nowMs, getProp, workerStatus) {
   var raw = getProp(LB_LIGHT.STAT_PROP);
   var o = {};
@@ -14345,3 +14595,92 @@ function _lbLightLenOfFn(cust) {
   };
 }
 // ==== 設計92 ライトコース（GAS の入口） 終わり ====
+
+// ============================================================
+// ▼設計108 友だちの関門（2026-12-15）★新しいファイルにしない（反映の許可一覧＝.github/workflows の gas-deploy に無いと反映が止まる）
+//   会員本人の登録・新しい予約の前に、顧客向けの公式LINE（Messaging API）の友だちかを確かめる。
+//   ★友だちでないと確定したとき（profile が 404）だけ止める。確かめられないときは通して数える（MODEL §0 の例外 E-FRIEND1）
+//   ★スイッチ LB_FRIEND_GATE：厳密に 'log'＝数えるだけ／厳密に 'on'＝止める／それ以外＝何もしない（LINE へ問い合わせない）
+//   ★LINE のユーザーID は検証済みの ID トークンからのものだけ。数・ログ・応答に書かない
+// ============================================================
+var LB_FRIEND_OPS = {
+  line_selfRegister: 1, line_verifyMembership: 1, line_makeReservationLine: 1,
+  line_makeRecurringReservation: 1, line_makeBatchReservation: 1, line_makeTransferReservation: 1
+};
+var LB_FRIEND = { PROP: 'LB_FRIEND_GATE', STAT: 'LB_FRIEND_STAT', CACHE_SEC: 3600, DAYS: 7,
+  MESSAGE: '公式LINEの友だち追加（ブロック中の方はブロック解除）をしてから、もう一度お試しください。' };
+
+function _lbFriendMode() {
+  var v = '';
+  try { v = String(PropertiesService.getScriptProperties().getProperty(LB_FRIEND.PROP) || ''); } catch (e) { return 'off'; }
+  return (v === 'on' || v === 'log') ? v : 'off';
+}
+
+// 'friend' | 'not_friend' | 'unknown'
+function _lbFriendState(lineUserId) {
+  var uid = String(lineUserId || '');
+  if (!/^U[0-9a-f]{32}$/.test(uid)) return 'unknown';
+  var token = '';
+  try { token = PropertiesService.getScriptProperties().getProperty('LINE_MESSAGING_TOKEN') || ''; } catch (e) { return 'unknown'; }
+  if (!token) return 'unknown';
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); if (cache.get('lbfg:' + uid) === '1') return 'friend'; } catch (e) { cache = null; }
+  var code = 0;
+  try {
+    var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/' + uid, {
+      method: 'get', headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    code = Number(res.getResponseCode());
+  } catch (e) { return 'unknown'; }
+  if (code === 200) {
+    //   ★友だちである答えだけ控える（友だちでない答えは控えない＝追加した直後に通る）
+    try { if (cache) cache.put('lbfg:' + uid, '1', LB_FRIEND.CACHE_SEC); } catch (e) {}
+    return 'friend';
+  }
+  if (code === 404) return 'not_friend';
+  return 'unknown';
+}
+
+// 数（JST の日ごと・直近7日・ID は持たない）。ロックを取らない＝同時の回が落ちることがある（下限）。失敗しても結果を変えない
+function _lbFriendTally(st, blocked) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var all = {};
+    try { all = JSON.parse(props.getProperty(LB_FRIEND.STAT) || '{}') || {}; } catch (e) { all = {}; }
+    var day = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    var d = all[day] || { friend: 0, not_friend: 0, unknown: 0, blocked: 0 };
+    if (st === 'friend' || st === 'not_friend' || st === 'unknown') d[st] = (Number(d[st]) || 0) + 1;
+    if (blocked) d.blocked = (Number(d.blocked) || 0) + 1;
+    all[day] = d;
+    var keys = Object.keys(all).sort();
+    while (keys.length > LB_FRIEND.DAYS) delete all[keys.shift()];
+    props.setProperty(LB_FRIEND.STAT, JSON.stringify(all));
+  } catch (e) {}
+}
+
+// 対象の操作で、止めるときだけ答えを返す。それ以外は null（今までどおり進む）
+function _lbFriendGate(action, lineUserId) {
+  try {
+    if (!LB_FRIEND_OPS[String(action || '')]) return null;
+    var mode = _lbFriendMode();
+    if (mode === 'off') return null;
+    var st = _lbFriendState(lineUserId);
+    var block = (mode === 'on' && st === 'not_friend');
+    _lbFriendTally(st, block);
+    if (!block) return null;
+    return { success: false, code: 'NOT_FRIEND', message: LB_FRIEND.MESSAGE };
+  } catch (e) {
+    return null;   // 関門の中の例外で登録・予約を止めない（E-FRIEND1）
+  }
+}
+
+// ── エディタから押す（引数なし） ──
+function lbFriendGateSetLog() { PropertiesService.getScriptProperties().setProperty(LB_FRIEND.PROP, 'log'); return 'LB_FRIEND_GATE=log（数えるだけ）'; }
+function lbFriendGateSetOn()  { PropertiesService.getScriptProperties().setProperty(LB_FRIEND.PROP, 'on');  return 'LB_FRIEND_GATE=on（友だちでない登録・予約を止める）'; }
+function lbFriendGateSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_FRIEND.PROP);      return 'LB_FRIEND_GATE を外した（何もしない）'; }
+function lbFriendGateReport() {
+  var p = PropertiesService.getScriptProperties();
+  var out = 'LB_FRIEND_GATE=' + _lbFriendMode() + '\n' + (p.getProperty(LB_FRIEND.STAT) || '{}');
+  Logger.log(out);
+  return out;
+}
+// ▲設計108 友だちの関門ここまで

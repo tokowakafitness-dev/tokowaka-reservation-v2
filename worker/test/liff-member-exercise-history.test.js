@@ -141,7 +141,7 @@ const w = await openTr(KARTE);
   const pl = row(w, 'プランク');
   ok('3-6 実施のみ：帯「実施のみ・2回・最後 m/d」・開かない（ボタンでない・線なし）', pl.classList.contains('shut') && pl.textContent.includes('実施のみ・2回') && pl.textContent.includes('最後 ' + mdOf(D)) && !pl.querySelector('button') && !pl.querySelector('svg'), pl.textContent);
   const pu = row(w, '腕立て伏せ');
-  ok('3-7 自重：回数（×15）・単位「回・自重」・0kg と出さない', pu.textContent.includes('×15') && pu.querySelector('.mk-ehunit').textContent === '回・自重' && !pu.textContent.includes('0kg') && !pu.textContent.includes('0×'), pu.textContent);
+  ok('3-7 自重：回数（×15）・単位「回・自重」・0kg と出さない', pu.textContent.includes('×15') && pu.querySelector('.mk-ehunit').textContent === '回・自重' && !/(^|[^0-9.])0kg/.test(pu.textContent) && !/(^|[^0-9.])0×/.test(pu.textContent), pu.textContent);
   ok('3-8 凡例（最大重量）：● その日の値・★ 自己ベストの日・— 記録なし（推定は出さない）', EH(w).querySelector('.mk-ehlegend').textContent === '● その日の値　★ 自己ベストの日　— 記録なし');
   ok('3-9 印字の日付は一番下に（全部の行で同じ横軸）', [...EH(w).querySelectorAll('.mk-xd')].map((x) => x.textContent).includes(mdOf(D)));
   ok('3-10 押す場所は44px（行の名前・値・部位・期間・?）', /\.mk-bhlab \{[^}]*min-height:44px/.test(STYLE) && /\.mk-pill \{[^}]*min-height:44px/.test(STYLE) && /\.mk-ehq \{[^}]*min-height:44px/.test(STYLE));

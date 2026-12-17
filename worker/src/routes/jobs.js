@@ -23,6 +23,7 @@ const WORKER_OPS_SQL = [...WORKER_OPS].map((o) => `'${o}'`).join(', ');
 //   ★quotaBuild は args.write を付けたときだけ書く。付けなければ試すだけ。
 //     「書くかもしれない」ものはここに入れておく（安全側）。
 const WRITE_OPS = new Set(['pushAll', 'quotaBuild', 'bodyImport', 'bodyImportUndo']);
+const WRITE_OPS_SQL = [...WRITE_OPS].map((o) => `'${o}'`).join(', ');
 
 const MAX_RESULT = 60000;      // 返す文字数の上限。途中で切れたことが分かるようにする
 const JOB_TTL_MS = 24 * 3600000;
@@ -126,8 +127,17 @@ export async function handleJobs(request, env) {
     if (action === 'claim') {
       const now = Date.now();
       // 受け取ったまま落ちた作業を戻す
+      //   ★書き込みを伴う作業（WRITE_OPS）は戻さず失敗で閉じる（2026-12-15）。
+      //     GAS の実行が切れた（または10分を超えてまだ動いている）作業をもう一度渡すと、
+      //     ①まだ動いている1回目と2回目が同時に書く ②2回目の結果（例：取り込みの RUN_BUSY）が
+      //     1回目の結果を上書きし、続きの手がかりが消える（2026-12-14 の quotaBuild {resv:export} で起きた）。
+      //     書き込みの作業はやり直すかを人が決める（同じ依頼を出し直す）。読み取りの作業は今どおり戻す。
       await env.DB.prepare(
-        "UPDATE jobs SET status = 'pending', claimed_at = NULL WHERE status = 'running' AND claimed_at < ?"
+        `UPDATE jobs SET status = 'failed', finished_at = ?, error = 'CLAIM_TIMEOUT'
+          WHERE status = 'running' AND claimed_at < ? AND op IN (${WRITE_OPS_SQL})`
+      ).bind(now, now - CLAIM_TIMEOUT_MS).run();
+      await env.DB.prepare(
+        `UPDATE jobs SET status = 'pending', claimed_at = NULL WHERE status = 'running' AND claimed_at < ? AND op NOT IN (${WRITE_OPS_SQL})`
       ).bind(now - CLAIM_TIMEOUT_MS).run();
 
       const row = await env.DB.prepare(
@@ -157,10 +167,12 @@ export async function handleJobs(request, env) {
       let truncated = false;
       if (result.length > MAX_RESULT) { result = result.slice(0, MAX_RESULT); truncated = true; }
       const err = body.error == null ? null : String(body.error).slice(0, 1000);
+      //   ★10分を超えて動いていた書き込みの作業（CLAIM_TIMEOUT で閉じたもの）の報告も受ける（2026-12-15）。
+      //     やり直してはいないので、遅れて届いた1回目の結果が唯一の結果（続きの手がかりを失わない）
 
       await env.DB.prepare(
         `UPDATE jobs SET status = ?, finished_at = ?, result = ?, error = ?
-          WHERE request_id = ? AND status = 'running'`
+          WHERE request_id = ? AND (status = 'running' OR (status = 'failed' AND error = 'CLAIM_TIMEOUT' AND result IS NULL))`
       ).bind(okFlag ? 'done' : 'failed', Date.now(),
              result + (truncated ? '\n…（長すぎるため途中で切りました）' : ''), err, id).run();
       return json({ success: true, truncated });

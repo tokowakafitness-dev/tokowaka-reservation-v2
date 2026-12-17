@@ -97,6 +97,24 @@ console.log('=== スイッチ・期限・押さえが無い・会員 ===');
   ok('S4 開始まで3時間を切ったら TOO_LATE・押さえを置かない', tl.code === 'TOO_LATE' && w.live('B1').length === 1);
 }
 {
+  //   段3：エディタから引数なしで押す lbTrialInviteSetOki（スクリプト プロパティの画面が読み取り専用のため）
+  const w = world();
+  w.props.delete('LB_TRIAL_INVITE');
+  w.ctx.lbTrialInviteSetOki();
+  ok('S5 lbTrialInviteSetOki で LB_TRIAL_INVITE＝list:C・C は沖さん（tr_oki）', w.props.get('LB_TRIAL_INVITE') === 'list:C' && w.ctx.LB_TRIAL.SLUGS.C === 'tr_oki', String(w.props.get('LB_TRIAL_INVITE')));
+}
+{
+  //   段3（2026-12-15 オーナー指示）：オーナー（A）だけ → オーナー＋沖さん（A,C）→ 全員（on）。どれもエディタから引数なしで押す
+  const w = world();
+  w.props.delete('LB_TRIAL_INVITE');
+  w.ctx.lbTrialInviteSetOwner();
+  ok('S6 lbTrialInviteSetOwner で LB_TRIAL_INVITE＝list:A・A はオーナー（tr_nakano）', w.props.get('LB_TRIAL_INVITE') === 'list:A' && w.ctx.LB_TRIAL.SLUGS.A === 'tr_nakano', String(w.props.get('LB_TRIAL_INVITE')));
+  ok('S6b list:A のとき A は作れる・C は作れない', w.ctx._lbTrialInviteAllowed('A') === true && w.ctx._lbTrialInviteAllowed('C') === false);
+  w.ctx.lbTrialInviteSetOwnerOki();
+  ok('S7 lbTrialInviteSetOwnerOki で LB_TRIAL_INVITE＝list:A,C', w.props.get('LB_TRIAL_INVITE') === 'list:A,C', String(w.props.get('LB_TRIAL_INVITE')));
+  ok('S7b list:A,C のとき A と C は作れる・B は作れない', w.ctx._lbTrialInviteAllowed('A') === true && w.ctx._lbTrialInviteAllowed('C') === true && w.ctx._lbTrialInviteAllowed('B') === false);
+}
+{
   const w = world();
   const { inv, res } = makeInvite(w);
   w.now = res.expiresAt;

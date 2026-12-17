@@ -31,7 +31,11 @@ const I = await calcInputs(env, '2026-11', NOW);
 ok('月の範囲は JST', I.bookings.state === 'ok' && I.bookings.rows.map((r) => r.reservation_id).join(',') === 'R1,R2', JSON.stringify(I.bookings.rows.map((r) => r.reservation_id)));
 ok('truth を返す（既定 ledger）', I.truth === 'ledger');
 ok('契約の写し：行と見出し・鮮度 ok', I.contracts.state === 'ok' && I.contracts.rows.length === 1 && I.contracts.rows[0].row[1] === '通常' && I.contracts.headers.length === 4);
-ok('氏名の列を読まない（customers を引かない）', !/FROM customers/.test(src('calc-inputs.js')));
+{
+  //   ★設計84 §23：あるべきの入力（targetInputs）は customers から担当・状態・ID だけを読む（氏名・読み・電話・メールの列を読まない）
+  const sels = [...src('calc-inputs.js').matchAll(/SELECT ([^`]*?) FROM customers/g)].map((m) => m[1]);
+  ok('氏名の列を読まない（customers から引くのは customer_id・担当・状態だけ）', sels.length > 0 && sels.every((c) => c.replace(/COALESCE\((\w+),\s*''\)/g, '$1').split(',').map((x) => x.trim().replace(/\s+AS\s+\w+$/, '')).every((x) => ['customer_id', 'default_trainer_id', 'contract_status'].includes(x))), JSON.stringify(sels));
+}
 {
   const I2 = await calcInputs(env, '2026-11', NOW + 46 * 60000);
   ok('契約の写しが45分以上前なら state は I53 の理由', I2.contracts.state === 'calc_input_stale', I2.contracts.state);

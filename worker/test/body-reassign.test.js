@@ -126,6 +126,17 @@ async function call(env, body, secret = 'TEST-INGEST') {
   const r = await runReassignCron(env, T);
   ok('R3-4 ★証拠を満たしても from に有効な LINE が紐付いていれば移さない（見張り①）', r.moved === 0 && cnt(env, 'A') === 1);
 }
+for (const [cs, want, label] of [['expired', 0, 'R3-5 ★from が契約終了（expired）でも LINE が紐付いていれば移さない（2026-12-15 から契約終了の会員にも LINE の書き込みが着地する）'],
+                                 ['休会', 0, 'R3-6 from が休会でも同じく移さない'],
+                                 ['退会', 1, 'R3-7 from が退会なら LINE の書き込みは着地しない＝移す']]) {
+  const env = fresh();
+  meas(env, 'A', 'd1', 1);
+  await call(env, { kind: 'link', from: 'A', to: 'B', lineUserId: 'U_LINE_A' });
+  env._db.exec(`UPDATE customers SET line_user_id = 'U_LINE_A2', contract_status = '${cs}' WHERE customer_id = 'A'`);
+  env._db.exec(`UPDATE customers SET line_user_id = 'U_LINE_A' WHERE customer_id = 'B'`);
+  const r = await runReassignCron(env, T);
+  ok(label, r.moved === want, JSON.stringify(r));
+}
 
 // ---------------- R4 並行・連鎖
 {

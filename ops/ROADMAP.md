@@ -4,6 +4,9 @@
 > オーナーから「いまどこ？」と聞かれたら、まずこれを見せる。
 > 最終更新：2026-12-10（設計98 口頭の同意の実装・claude/consent-verbal・未 push）
 
+> 2026-12-15：公式LINEの友だちでない会員は登録・予約を終えられないように（設計108・claude/friend-gate・画面＋GAS・どちらも既定 off）🔄 関門②待ち → 反映（Pages＋GAS 1回）→ Developers の設定（リンク・Aggressive）★オーナー → ?fg=1 で実機 → lbFriendGateSetLog で数える → 関門③ → FRIEND_GATE_ON=true＋lbFriendGateSetOn
+> 2026-12-15：未登録客の予約枠の日時を担当の週の空き枠の表から（設計107・claude/admin-hold-week-grid・画面だけ・GAS 反映なし）🔄 関門②待ち
+
 ## ■ 全体像（2026-11-24・まずここを見る）
 ```
 ★ブランチはすべて main に入っている（未マージ0）。GAS は 11/23 の反映で main の gas/ が全部入った（566a31f）
@@ -31,6 +34,7 @@
   🔄 記入中（自前のキーパッドの間）もセットの行を左へ滑らせて消せる（設計101・2026-12-12 オーナー要望・版 2026-12-12a）：実装・検査・関門②（2周・重0）済み（claude/set-delete-typing・未 push）→ 実機（iPhone・Android・iPad）⬜ ★オーナー → マージ ⬜ ★オーナー
   🔄 トレーナーのメモの読み方を全トレーナー共通に（設計102・2026-12-12 オーナー決定・版 karte 2026-12-12b／AI 2026-12-12a）：規則の表 M1〜M15 の正本 worker/src/lib/memo-rules.js・AI の指示文と parseMemo が同じ表・架空のメモ 13/63→63/63・関門①②（重2→直した）③（重0）済み（claude/memo-rules・未 push）→ push・PR ⬜ → 元のメモ3回分で AI を実機で試す ⬜ ★オーナー → マージ ⬜ ★オーナー
   🔄 読んで確かめた文だけをお客様に（設計103・2026-12-12 オーナー決定・公開前の点検 4 の中）：読み取る・AI の文は「未確認」（✎ に橙の点）・✎ を開くと外れ noteOk:true・未確認は時刻を作らない・直す画面は noteAt で印を戻す・重さを小数第2位まで受ける・関門②（重1 は該当行と検査 C4b で裏取りし却下）・run-all 249 本合格（claude/member-note-confirm・束 claude/bundle-1212 の上・未 push）→ 公開の1行（MEMBER_KARTE_TRAINING=on・MEMBER_SET_NOTE_SINCE=2026-12-13T00:00+09:00）は同じ枝の最後の別コミット → push・PR ⬜ → マージ ⬜ ★オーナー
+  🔄 「100×0」（挙がらなかったセット）をセットとして記録（設計105・2026-12-15 オーナー要望・版 karte 2026-12-15a／Worker 2026-12-15c）：読み取り M16・新しい表 karte_tr_fails（0053・自己ベスト・推移・推定1RM・総挙上量に入らない）・「100kg × 0（挙がらず）」・今日の合計のセットに数える・実装・検査（karte-zero-rep Z1〜Z8・liff-karte-zero-rep LZ1〜LZ7）（claude/zero-rep・未 push）→ オーナーの決定（セットに数えるか・会員に出すか）⬜ ★オーナー → マージ（Pages・Worker）⬜ → KARTE_ZERO_REP="on" の単独 PR ⬜
   🔄 読み取り・AI の結果を記録の画面に「札」で（設計104・2026-12-13 オーナー決定・見本3）＋数字のある種目にも種目のメモ：実装・検査（liff-karte-memo-fuda F1〜F15・karte-exnote-all X1〜X6・run-all 251 本合格）・関門①②③済み（③ 穴なし）（claude/memo-drag・設計103 a1a8558 の上・公開の1行とは別の枝・未 push）→ 実機 ⬜ ★オーナー → 反映（Worker が先・Pages）⬜
   🔄 録音・AI の同意を店頭で口頭で記録（設計98・2026-12-10 オーナー決定）：12/10 実装・検査・関門②③済み（claude/consent-verbal・未 push）→ マージ ⬜ ★オーナー → KARTE_CONSENT_VERBAL="on" の push ⬜
   🔄 トレーナーの数値タブ（設計84 段1）＋売上の答え合わせ（設計85 §1〜13）：12/5 実装・検査（claude/trainer-numbers-impl・未 push）→ 関門② ⬜ CEO
@@ -96,11 +100,17 @@ GAS の反映（数値タブと1回）・Worker のマージ ⬜ オーナー
 本番の D1 に同名の表が無いか（作業依頼）     ⬜（無くても trialSchemaOk が受け口を止める）
 相乗りするトリガーの所要時間（作業依頼）     ⬜
 段1 LB_TRIAL_LOG を on → 2週間「予定の数＝行の数」 ⬜
-段2 LB_TRIAL_RESULT（文案の確認の後）        ⬜
+段2 LB_TRIAL_RESULT（文案の確認の後）        ✅ 12/8 on（オーナーの実行ログで確認）
 お客様の文面の直し（場所＝店名・地図のリンク）    ✅ 12/8 オーナー確認済み・枝 claude/trial-messages-ok（未 push）→ GAS の反映は段3（招待）を入れる前の反映にまとめる ⬜
 段3 の前の画面の直し：招待の画面と Web の体験予約の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名に（決定0258/0259）  🔄 12/8 実装・検査（枝 claude/trial-stage3-prep・未 push）→ 関門② ⬜ CEO
   ★LP のポリシーの改定（会社 repo の枝 claude/privacy-trial・publish.sh）を先に公開してから、この枝をマージ
-段3 LB_TRIAL_INVITE=list:<1名> → 関門③ → on ⬜（LINE Developers で shareTargetPicker を有効に＝無くてもコピーで進む）
+段3 GAS エディタで lbTrialInviteSetOwner（list:A＝オーナーが自分で URL を確かめる）→ lbTrialInviteSetOwnerOki（list:A,C＝沖さんも）→ 関門③ → lbTrialInviteSetOn（全員） ⬜
+  （12/15 オーナー指示で順を直した・関数は枝 claude/trial-reasons-multi。lbTrialInviteSetOki＝list:C は main に入っている。LINE Developers で shareTargetPicker を有効に＝無くてもコピーで進む）
+見送りの理由を複数・［その他］のときだけひとこと（12/15 オーナー決定・設計90 §24・I-TRI22）  🔄 12/15 実装・検査（枝 claude/trial-reasons-multi・未 push）→ 関門② ⬜ CEO → GAS の反映（段3 の前の反映にまとめる）⬜ オーナー
+  ★LB_TRIAL_RESULT は on。画面は reasons と reason（1つ目）を両方送る＝LIFF が先に出ても古い GAS は1つ目を保存（断らない）。新しい GAS は reasons を正にする
+  ★ひとことはシートだけ（D1 に送らない）。D1 の列は変えない（decline_reason にカンマ区切り）＝Worker のマージは数値の数え方だけ
+確定の知らせを宛先ごとに最大1回（関門③ Codex の指摘・設計90 §25・I-TRI23）＋招待の画面に料金は担当へ確認の1行・確定済みの取り消しだけ確かめる（12/16 オーナー決定・I-TRI24）  🔄 12/16 実装・検査（枝 claude/trial-confirm-once・未 push）→ 関門② ⬜ CEO → GAS の反映 ⬜ オーナー
+  ★画面（trial.js）は main に入るとすぐ出る。GAS は反映まで旧い作り（反映の順に依らない）
 段4 HPB の取り込み                            ⬜ 別に関門①（HPB の同期にシートの権限＝CEO の §10）
 ```
 
@@ -222,6 +232,7 @@ PAY を on に戻す                   ⬜ §16-7 の4段（単独 PR → 次の
   └ 作業依頼 {body:'testers'}（CEO）→ claude/line-body-worker-on のマージ（テスター＝オーナーだけ） ✅ 11/29
   └ オーナーが体重を送って速さを見る／?linewh=1 の中央値                               ⬜
   └ 日次点検 line_webhook（見回りの停止・テスター数の不一致）                         ⬜ 後続
+  会員登録済みの全員へ（休会・契約終了・空も記録／退会・統合済みだけ断る・オーナー決定 12/15） 🔄 12/15 claude/body-any-member（Worker 2026-12-15c・GAS の反映は要らない）→ オーナーのマージ ⬜
   戻し方：LINE Developers の Webhook URL を GAS の URL（GAS_WEBHOOK_URL の値）へ戻す（1分・GAS は何も変えていない）
 ```
 

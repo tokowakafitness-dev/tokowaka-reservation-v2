@@ -10,7 +10,7 @@ import { freshSqlFor } from './fresh.js';
 export const LEASE_MS = 15 * 60000;            // 取り込みの借りる印（GAS の6分の実行の2回分＋余裕）
 export const TRUTH_MAX_AGE_MS = 60 * 60000;    // truth を d1 に変えてよいのは最新の回の final から60分以内
 
-/** 見張りの1文。col は booking_guard の列（rev/facility/trainer/state/alloc/quota/truth/ledger/ready/run/fresh/pending〔0053〕） */
+/** 見張りの1文。col は booking_guard の列（rev/facility/trainer/state/alloc/quota/truth/ledger/ready/run/fresh/pending〔0055〕） */
 export function guard(col, cond) {
   if (!/^(rev|facility|trainer|state|alloc|quota|truth|ledger|ready|run|fresh|pending)$/.test(col)) throw new Error('GUARD_COL');
   return `INSERT INTO booking_guard (${col}) SELECT 1 WHERE ${cond}`;

@@ -289,7 +289,7 @@ let p1sid;
   const probe = (q, args) => {
     if (!/INSERT INTO karte_guard \(state\) SELECT 1 FROM p/.test(q)) return;
     for (const [key, cond] of TR_SHAPE_CONDS) {
-      const v = d.prepare(`WITH p AS (SELECT ? AS sid, ? AS n_sets, ? AS n_drops, ? AS n_ex, ? AS n_notes) SELECT (${cond}) AS v FROM p`).get(...args).v;
+      const v = d.prepare(`WITH p AS (SELECT ? AS sid, ? AS n_sets, ? AS n_drops, ? AS n_ex, ? AS n_notes, ? AS n_fails) SELECT (${cond}) AS v FROM p`).get(...args.concat([0, 0, 0, 0, 0, 0]).slice(0, 6)).v;
       if (v) fired.add(key);
     }
   };
@@ -357,13 +357,14 @@ let p1sid;
       d.prepare(`INSERT INTO karte_tr_sets (session_id, exercise, set_no, weight_kg, reps) VALUES (?, 'x', ?, 1, 1)`).run(sid, ((i - 1) % 10) + 1);
       d.prepare(`INSERT INTO karte_tr_set_ext (set_id, session_id, ord) SELECT MAX(set_id), ?, 1 FROM karte_tr_sets WHERE session_id = ?`).run(sid, sid);
     }
-    probe(`INSERT INTO karte_guard (state) SELECT 1 FROM p`, [sid, 61, 0, 1, 0]);
+    probe(`INSERT INTO karte_guard (state) SELECT 1 FROM p`, [sid, 61, 0, 1, 0, 0]);
     d.exec('ROLLBACK');
   }
   const ALL = TR_SHAPE_CONDS.map((x) => x[0]);
-  const never = ALL.filter((k) => !fired.has(k) && k !== 'ord_max');
+  //   設計105 の n_fails・fail_ex は回数0のセットで壊す karte-zero-rep.test.js Z6 が当てる
+  const never = ALL.filter((k) => !fired.has(k) && k !== 'ord_max' && k !== 'n_fails' && k !== 'fail_ex');
   ok('T16c ★見張りのどの条件も、壊した状態のどれかで実際に当たる（当たらない条件＝飾りが無い。ord_max は CHECK で作れない）', never.length === 0, '当たらなかった条件: ' + never.join(','));
-  ok('T16c 条件の一覧（設計38 §3-3 の7条件＋数の照合）が欠けていない', same(ALL, ['n_sets', 'n_drops', 'n_ex', 'n_notes', 'note_without_ex', 'ext_count', 'set_without_ext', 'ext_without_parent', 'ext_other_session',
+  ok('T16c 条件の一覧（設計38 §3-3 の7条件＋数の照合）が欠けていない', same(ALL, ['n_sets', 'n_drops', 'n_ex', 'n_notes', 'note_without_ex', 'n_fails', 'fail_ex', 'ext_count', 'set_without_ext', 'ext_without_parent', 'ext_other_session',
      'ext_exercise', 'ord_seq', 'set_no_seq', 'done_with_sets', 'sets_missing', 'drop_seq', 'total', 'ord_max']), ALL.join(','));
   ok('T16d 見張りは batch の最後（karte_requests の直前）・NULL 比較に = を使わない', /G\.trShape\(sid, \{[^}]*\}\),\n\s*\],\n\s*result:/.test(KSRC)
      && TR_SHAPE_CONDS.every(([, c]) => !/session_id\s*=\s*p\.sid|\.ord\s*=\s*e\.ord|\.set_id\s*=\s*/.test(c)));

@@ -4,6 +4,9 @@
 //   ★契約の写しの鮮度は I53 と同じ判定（材料4つの回が揃い45分未満）＝readCalcInputStatus を使う（書き直さない）
 import { readCalcInputStatus } from './remain-read-on.js';
 import { monthStartMs, addMonths } from './pay-due.js';
+import { FRESH_SQL } from './fresh.js';
+import { masterCols, masterByCustomer, findHeader, cellNum, cellDate } from './contract-pick.js';
+import { TARGET_RULES, memberTarget, unitRewardOf } from './target.js';
 
 const BOOKING_COLS = 'reservation_id, session_id, customer_id, trainer_id, start_at, kind, book_type, attendee_count, status, b1_event_id, external_event_id, origin';
 
@@ -45,3 +48,85 @@ export async function calcInputs(env, monthKey, nowMs, opts) {
   } catch (_) { out.contracts = { state: 'none', rows: [], headers: [] }; }
   return out;
 }
+
+// ================================================================ 設計84 §23：あるべきセッションの入力（I-NUM11 の1か所・I-NUM18）
+//   ★読むだけ（monthly_quota・reservation_allocations・ticket_packs に書かない＝0009 の「used を触るのはトリガーだけ」）
+//   ★opts.trainerId を渡すと、どの表も SQL で担当の会員に絞る（customers.default_trainer_id = ?・I-NUM1）。顧客の氏名は読まない
+//   ★新しさは fresh.js の FRESH_SQL（会員の残数と同じ門）。複製しない
+
+const JST_MS = 9 * 3600000;
+function ymdJst(ms) { const d = new Date(ms + JST_MS); return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0'); }
+
+/**
+ * 返り値 { state: 'ok'|'none', monthKey, rows: [{ customerId, trainerKey, ...memberTarget }] }
+ *   contracts：calcInputs の contracts（同じ回の写しを使い回す）。state が ok でなければ単価は全員 null（金額だけ外す）
+ */
+export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
+  const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
+  const from = monthStartMs(monthKey), to = monthStartMs(addMonths(monthKey, 1));
+  const ex = TARGET_RULES.excludedStatuses;
+  const scope = tid != null
+    ? { sql: `customer_id IN (SELECT customer_id FROM customers WHERE default_trainer_id = ? AND COALESCE(contract_status, '') NOT IN (${ex.map(() => '?').join(', ')}))`, args: [tid, ...ex] }
+    : { sql: `customer_id IN (SELECT customer_id FROM customers WHERE COALESCE(contract_status, '') NOT IN (${ex.map(() => '?').join(', ')}))`, args: [...ex] };
+  let cs, qs, fs, ps, as;
+  try {
+    [cs, qs, fs, ps, as] = await Promise.all([
+      env.DB.prepare(`SELECT customer_id, COALESCE(default_trainer_id, '') AS t, COALESCE(contract_status, '') AS st FROM customers WHERE ${scope.sql}`).bind(...scope.args).all(),
+      env.DB.prepare(`SELECT customer_id, quota, used, lent, coverage, as_of_month FROM monthly_quota WHERE month_key = ? AND ${scope.sql}`).bind(monthKey, ...scope.args).all(),
+      env.DB.prepare(`SELECT customer_id, CASE WHEN ${FRESH_SQL} THEN 1 ELSE 0 END AS f FROM customer_sync_version WHERE ${scope.sql}`).bind(...scope.args).all(),
+      env.DB.prepare(`SELECT customer_id, COUNT(*) AS n FROM ticket_packs WHERE valid_from < ? AND valid_to >= ? AND ${scope.sql} GROUP BY customer_id`).bind(to, from, ...scope.args).all(),
+      env.DB.prepare(`SELECT a.customer_id, a.source, (SELECT MIN(b.start_at) FROM bookings b WHERE b.alloc_key = a.reservation_id) AS start_at
+          FROM reservation_allocations a
+         WHERE ((a.source = 'monthly' AND a.month_key = ?) OR (a.source IN ('ticket', 'pair', 'transfer') AND a.resv_month = ?)) AND a.${scope.sql}`).bind(monthKey, monthKey, ...scope.args).all(),
+    ]);
+  } catch (_) { return { state: 'none', monthKey, rows: [] }; }
+  const res = (x) => ((x && x.results) || []);
+  const quota = new Map(res(qs).map((r) => [r.customer_id, r]));
+  const fresh = new Map(res(fs).map((r) => [r.customer_id, Number(r.f) === 1]));
+  const packs = new Map(res(ps).map((r) => [r.customer_id, Number(r.n)]));
+  const al = new Map();
+  for (const a of res(as)) {
+    const o = al.get(a.customer_id) || { monthlyDone: 0, ticketUsed: 0, ticketDone: 0, transfer: 0 };
+    const past = a.start_at != null && Number(a.start_at) < nowMs;   // 時刻の分からない引当は済みに数えない（予定に入る）
+    if (a.source === 'monthly') { if (past) o.monthlyDone++; }
+    else if (a.source === 'transfer') o.transfer++;
+    else { o.ticketUsed++; if (past) o.ticketDone++; }
+    al.set(a.customer_id, o);
+  }
+  // 契約の写し → 単価（1回あたりの報酬）と理想の来店頻度（Q4）
+  const C = contracts || { state: 'none', rows: [], headers: [] };
+  const mc = C.state === 'ok' ? masterCols(C.headers) : { ok: false };
+  const byCust = mc.ok ? masterByCustomer(C.rows, mc.cols) : new Map();
+  const fCol = C.headers && C.headers.length ? findHeader(C.headers, TARGET_RULES.idealFreqHeaders) : -1;
+  const sCol = mc.ok ? mc.cols.start : -1, eCol = mc.ok ? mc.cols.end : -1, tCol = mc.ok ? mc.cols.type : -1;
+  const first = ymdJst(from), last = ymdJst(to - 1), today = ymdJst(nowMs);
+  const dates = (today >= first && today <= last) ? [today, last, first] : [last, first];
+  function idealFreqOf(cid) {
+    if (fCol < 0) return null;
+    let best = null;
+    for (const x of (C.rows || [])) {
+      if (x.customer_id !== cid || !Array.isArray(x.row)) continue;
+      if (tCol >= 0 && String(x.row[tCol] == null ? '' : x.row[tCol]).trim() !== 'チケット') continue;
+      const s = sCol >= 0 ? cellDate(x.row[sCol], false) : '', e = eCol >= 0 ? cellDate(x.row[eCol], true) : '';
+      if ((s && s > last) || (e && e < first)) continue;
+      const raw = x.row[fCol];
+      if (raw === '' || raw == null) continue;
+      const v = cellNum(raw);
+      if (!best || s > best.s) best = { s, v };
+    }
+    return best ? best.v : null;
+  }
+  const rows = [];
+  for (const c of res(cs)) {
+    const cid = c.customer_id;
+    const a = al.get(cid) || { monthlyDone: 0, ticketUsed: 0, ticketDone: 0, transfer: 0 };
+    const m = { customerId: cid, status: c.st, quota: quota.get(cid) || null, fresh: fresh.get(cid) === true, hasTicket: (packs.get(cid) || 0) > 0,
+      monthlyDone: a.monthlyDone, ticketUsed: a.ticketUsed, ticketDone: a.ticketDone, transfer: a.transfer, idealFreq: idealFreqOf(cid), unit: null };
+    const pre = memberTarget(m, monthKeyOfMs(nowMs));
+    if (pre.kind && pre.state === 'ok') { m.unit = unitRewardOf(byCust.get(cid) || [], pre.kind, dates).unit; }
+    const r = m.unit == null ? pre : memberTarget(m, monthKeyOfMs(nowMs));
+    rows.push({ customerId: cid, trainerKey: c.t || '?', ...r });
+  }
+  return { state: 'ok', monthKey, rows };
+}
+function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }

@@ -16,6 +16,7 @@ const { JSDOM } = require('jsdom');
 const SRC = readFileSync(join(ROOT, 'liff/trial.js'), 'utf8');
 const NUM = readFileSync(join(ROOT, 'liff/numbers.js'), 'utf8');
 const HTML = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
+const GAS = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
 let pass = 0, fail = 0;
 function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -45,7 +46,11 @@ console.log('=== 招待の1画面（お客様） ===');
   w.TrialUI.openInvite(INV); await settle();
   ok('F1 日時・担当・入力欄・ボタン', /12\/9（水）14:00〜15:00/.test(doc.body.textContent) && doc.getElementById('triLast') && doc.getElementById('triFirst') && doc.getElementById('triPhone') && doc.querySelector('[data-tri="confirm"]'));
   ok('F2 友だちでなければ友だち追加を出す', /友だち追加/.test(doc.querySelector('[data-tri="friend"]').textContent));
-  ok('F3 料金を書かない', !/円|無料|料金/.test(doc.body.textContent));
+  ok('F3 金額を書かない', !/円|無料|[0-9０-９]+\s*(円|yen)/.test(doc.body.textContent));
+  // 2026-12-16 オーナー決定：［この日時で予約する］の近くに料金は担当へ確認の1行（金額は書かない）
+  const fee = doc.querySelector('[data-tri="fee"]');
+  ok('FE1 ★料金は担当へ確認の1行が在る（文はオーナー決定のとおり）', fee && fee.textContent === '体験の料金は、担当トレーナーにご確認ください。', fee && fee.textContent);
+  ok('FE2 ★その1行は［この日時で予約する］の近く（プライバシーの1行の直前＝ボタンの2つ上）', fee && fee.nextElementSibling === doc.querySelector('[data-tri="privacy"]') && fee.nextElementSibling.nextElementSibling === doc.querySelector('[data-tri="confirm"]'));
   // 決定0258/0259：確定のボタンのすぐ上に1行とリンク（同意のチェックは付けない）
   const pp = doc.querySelector('[data-tri="privacy"]');
   ok('PP1 ★プライバシーポリシーの1行が［この日時で予約する］のすぐ上にある', pp && pp.nextElementSibling === doc.querySelector('[data-tri="confirm"]'), pp ? String(pp.nextElementSibling && pp.nextElementSibling.outerHTML).slice(0, 80) : '1行が無い');
@@ -132,6 +137,60 @@ console.log('=== 招待URLを作る（枠を作るの画面） ===');
   ok('H6 無いボタン名［お名前で押さえる］を出さない', !/お名前で押さえる/.test(SRC));
 }
 
+console.log('=== 招待URLの［コピー］の反応（2026-12-15 オーナー指示） ===');
+async function urlScreen() {
+  const URL1 = 'https://liff.line.me/x?inv=' + INV;
+  const { w, doc } = win({ reply: (p) => (p.action === 'line_trialHome' ? { success: true, invite: true, result: false, inviting: 0, results: 0 } : { success: true, url: URL1, expiresLabel: '12/9（水）11:00', startLabel: '12/9（水）14:00〜15:15' }) });
+  w.TrialUI.entry(doc.getElementById('box')); await settle();
+  doc.body.insertAdjacentHTML('beforeend', '<div id="card"><select id="ahKind"><option value="体験">体験</option></select><input id="ahDate" value="2026-12-09"><input id="ahTime" value="14:00"><select id="ahTrainer"><option value="A">A</option></select></div><div id="bar"></div>');
+  w.TrialUI.holdAddon(doc.getElementById('card'), doc.getElementById('bar'));
+  doc.querySelector('[data-tri="invite-make"]').click(); await settle();
+  // 画面の中の setTimeout を手で進める（2秒を待たない）
+  const timers = []; w.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; w.clearTimeout = () => {};
+  return { w, doc, URL1, timers, copy: () => doc.querySelector('[data-tri="copy"]') };
+}
+function setClipboard(w, impl) { Object.defineProperty(w.navigator, 'clipboard', { value: impl, configurable: true }); }
+{
+  const { w, doc, URL1, timers, copy } = await urlScreen();
+  const wrote = []; setClipboard(w, { writeText: (t) => { wrote.push(t); return Promise.resolve(); } });
+  ok('C0 ［コピー］がある・押す前は「コピー」', copy() && copy().textContent === 'コピー');
+  copy().click(); await settle();
+  ok('C1 ★押すと URL を書き込み、文字が「✓ コピーしました」・色が変わる', wrote[0] === URL1 && copy().textContent === '✓ コピーしました' && copy().classList.contains('tri-copied'), JSON.stringify({ wrote, t: copy().textContent, c: copy().className }));
+  const t = doc.getElementById('triToast');
+  ok('C2 ★画面の下に知らせ「URLをコピーしました」', t && t.textContent === 'URLをコピーしました' && /\.tri-toast\{position:fixed;[^}]*bottom:16px/.test(SRC));
+  ok('C3 色は CSS に在る（緑の地・白い字）', /button\.tri-copied\{background:#1f7a4d/.test(SRC));
+  const back = timers.filter((x) => x.ms === 2000);
+  ok('C4 戻すのは2秒後', back.length === 2, JSON.stringify(timers.map((x) => x.ms)));
+  back.forEach((x) => x.fn());
+  ok('C5 ★2秒で「コピー」に戻り・色も戻り・知らせも消える', copy().textContent === 'コピー' && !copy().classList.contains('tri-copied') && !doc.getElementById('triToast'));
+  ok('C6 成功では長押しの案内を出さない', !doc.querySelector('[data-tri="copy-fail"]'));
+}
+{
+  // clipboard が断られた → execCommand('copy') で成功
+  const { w, doc, copy } = await urlScreen();
+  setClipboard(w, { writeText: () => Promise.reject(new Error('NotAllowed')) });
+  const ex = []; doc.execCommand = (c) => { ex.push(c); return true; };
+  copy().click(); await settle();
+  ok('C7 ★clipboard が断られたら execCommand で写して成功の反応', ex[0] === 'copy' && copy().textContent === '✓ コピーしました' && !doc.querySelector('textarea'), JSON.stringify(ex));
+}
+{
+  // clipboard が無い・execCommand も失敗 → URL を全部選んで「長押しでコピーしてください」
+  const { w, doc, URL1, copy } = await urlScreen();
+  setClipboard(w, undefined);
+  doc.execCommand = () => false;
+  copy().click(); await settle();
+  const f = doc.querySelector('[data-tri="copy-fail"]');
+  ok('C8 ★コピーできないときは「長押しでコピーしてください」', f && f.textContent === '長押しでコピーしてください');
+  ok('C9 ★URL の文字が全部選ばれている', String(w.getSelection()) === URL1, String(w.getSelection()));
+  ok('C10 失敗で「✓ コピーしました」を出さない・知らせも出さない', copy().textContent === 'コピー' && !doc.getElementById('triToast'));
+  copy().click(); await settle();
+  ok('C11 続けて押しても案内は1つ', doc.querySelectorAll('[data-tri="copy-fail"]').length === 1);
+  setClipboard(w, { writeText: () => Promise.resolve() });
+  copy().click(); await settle();
+  ok('C12 後で写せたら案内を消して成功の反応', !doc.querySelector('[data-tri="copy-fail"]') && copy().textContent === '✓ コピーしました');
+  ok('C13 URL は長押しで全部選べる（user-select:all）', /\.tri-url\{[^}]*user-select:all/.test(SRC));
+}
+
 console.log('=== 結果の入力（最大3タップ） ===');
 {
   const saves = [];
@@ -147,8 +206,21 @@ console.log('=== 結果の入力（最大3タップ） ===');
   ok('R1 1件＝1枚・［来た］［来なかった］', card && btns('[data-tri="attend"]').map((b) => b.textContent).join('|') === '来た|来なかった');
   btns('[data-tri="attend"]')[0].click();
   btns('[data-tri="outcome"]')[2].click();
-  card.querySelector('[data-reason="price"]').click(); await settle();
-  ok('R2 ★来た→見送り→理由＝3タップで保存', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reason === 'price', JSON.stringify(saves));
+  const saveBtn = () => card.querySelector('[data-tri="reason-save"]');
+  const note = () => card.querySelector('[data-tri="note"]');
+  ok('RM1 ★理由を選ぶ前は［保存］を押せない（0個は保存できない）・ひとことの欄は出ない', saveBtn() && saveBtn().disabled === true && note().style.display === 'none');
+  saveBtn().click(); await settle();
+  ok('RM2 0個で押しても送らない', saves.length === 0);
+  card.querySelector('[data-reason="price"]').click();
+  ok('RM3 理由を押しただけでは保存しない・［保存］が押せる', saves.length === 0 && saveBtn().disabled === false && card.querySelector('[data-reason="price"]').className === 'on');
+  card.querySelector('[data-reason="other"]').click();
+  ok('RM4 ★［その他］を選んだときだけひとことの欄（最大100字）', note().style.display === '' && note().maxLength === 100);
+  card.querySelector('[data-reason="other"]').click();
+  ok('RM5 もう一度押すと外れる・ひとことの欄も消える', card.querySelector('[data-reason="other"]').className === '' && note().style.display === 'none');
+  card.querySelector('[data-reason="other"]').click();
+  note().value = '架空のひとこと';
+  saveBtn().click(); await settle();
+  ok('R2 ★来た→見送り→理由（複数）→［保存］で1回送る・送る鍵は GAS が読む鍵（reasons・reasonNote）', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reasons === 'price,other' && saves[0].reasonNote === '架空のひとこと' && saves[0].reason === 'price', JSON.stringify(saves));
   ok('R3 保存後に［元に戻す］', /元に戻す/.test(doc.getElementById('triUndo').textContent));
   btns('[data-tri="outcome"]')[1].click(); await settle();
   ok('R4 検討中は押した時点で1週間後で保存', saves.length === 2 && saves[1].outcome === 'considering' && Number(saves[1].recheckDays) === 7);
@@ -156,10 +228,62 @@ console.log('=== 結果の入力（最大3タップ） ===');
   ok('R5 ★チップは渡された選択肢だけ（30日を超える2週間後は出ない）・1週間後が選ばれた状態', chips.map((b) => b.textContent).join('|') === '3日後|1週間後' && chips[1].className === 'on');
   chips[0].click(); await settle();
   ok('R6 チップで選び直して保存', saves.length === 3 && Number(saves[2].recheckDays) === 3);
+  ok('R7 検討中を押すと見送りの理由と［保存］は隠れる', card.querySelector('[data-tri="reasons"]').style.display === 'none' && !saveBtn());
+}
+{
+  //   ［その他］を外したらひとことは送らない
+  const saves = [];
+  const items = [{ trialId: 'EV2', name: '', startLabel: 'x', attended: 'yes', outcome: '', rev: 1, choices: [] }];
+  const { w, doc } = win({ reply: (p) => {
+    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [{ key: 'price', label: '料金' }, { key: 'other', label: 'その他' }] };
+    if (p.action === 'line_trialResultSave') { saves.push(p); return { success: false, code: 'NOTE_TOO_LONG' }; }
+    return { success: true };
+  } });
+  const alerts = []; w.alert = (m) => alerts.push(m);
+  w.TrialUI.openResults(); await settle();
+  const card = doc.querySelector('[data-tri-item="EV2"]');
+  card.querySelectorAll('[data-tri="outcome"] button')[2].click();
+  card.querySelector('[data-reason="other"]').click();
+  card.querySelector('[data-tri="note"]').value = '残っている文';
+  card.querySelector('[data-reason="other"]').click();
+  card.querySelector('[data-reason="price"]').click();
+  card.querySelector('[data-tri="reason-save"]').click(); await settle();
+  ok('RM6 ［その他］を外したらひとことは送らない', saves.length === 1 && saves[0].reasons === 'price' && saves[0].reasonNote === '', JSON.stringify(saves));
+  //   ★反映の順の両立：古い GAS（main 7380f50 の trialResultSave の受け方の身代わり＝reason だけを読み、許す鍵1つでなければ BAD_REQUEST）
+  const OLD_KEYS = ['price', 'access', 'schedule', 'effect', 'other_gym', 'family', 'other'];
+  const oldGas = (p) => { const reason = String(p.reason || ''); if (p.outcome === 'declined' && !OLD_KEYS.includes(reason)) return { success: false, code: 'BAD_REQUEST' }; return { success: true, saved: reason }; };
+  ok('RM8 ★古い GAS でも見送りを断られず、選んだうちの1つ目が保存される', oldGas(saves[0]).success === true && oldGas(saves[0]).saved === 'price', JSON.stringify(saves[0]));
+  ok('RM7 上限を超えたと断られたら字数を案内し、［保存］をまた押せる', alerts.length === 1 && /100字まで/.test(alerts[0]) && card.querySelector('[data-tri="reason-save"]').disabled === false, JSON.stringify(alerts));
+}
+
+console.log('=== 招待の一覧の［取り消す］：確定済みだけ押す前に確かめる（2026-12-16 オーナー決定） ===');
+async function inviteList(answer) {
+  const asks = [];
+  const { w, doc, calls } = win({ reply: (p) => (p.action === 'line_trialInviteList' ? { success: true, invites: [
+    { ticketId: 'T-open', status: 'open', startLabel: '12/17（木）10:00〜11:30', expiresLabel: '12/16（水）17:00', trainerName: 'テスト 一郎' },
+    { ticketId: 'T-used', status: 'used', startLabel: '12/16（水）16:45〜18:15', name: '甲野 太郎', trainerName: 'テスト 一郎' }] } : (p.action === 'line_trialInviteRevoke' ? { success: true, status: 'cancelled' } : {})) });
+  w.confirm = (m) => { asks.push(m); return answer; };
+  w.TrialUI.openInviteList(); await settle();
+  const del = (id) => [...doc.querySelector('[data-tri-ticket="' + id + '"]').querySelectorAll('button')].find((b) => b.textContent === '取り消す');
+  return { w, doc, calls, asks, del };
+}
+{
+  const { doc, calls, asks, del } = await inviteList(false);
+  del('T-used').click(); await settle();
+  ok('RV1 ★確定済みは押す前に確かめる（名前・開始の日時・LINE が届く）', asks.length === 1 && asks[0] === '甲野 太郎様 12/16（水）16:45 の体験を取り消します。お客様に取り消しの LINE が届きます。', JSON.stringify(asks));
+  ok('RV2 ★確かめでやめたら何も送らない・カードは残る', !calls.some((c) => c.action === 'line_trialInviteRevoke') && !!doc.querySelector('[data-tri-ticket="T-used"]') && del('T-used').disabled === false);
+  del('T-open').click(); await settle();
+  ok('RV3 ★確定前の招待は今どおり確かめない（そのまま取り消す）', asks.length === 1 && calls.filter((c) => c.action === 'line_trialInviteRevoke').length === 1 && calls.find((c) => c.action === 'line_trialInviteRevoke').ticketId === 'T-open');
+}
+{
+  const { calls, asks, del } = await inviteList(true);
+  del('T-used').click(); await settle();
+  ok('RV4 確かめで［OK］なら取り消しを送る', asks.length === 1 && calls.filter((c) => c.action === 'line_trialInviteRevoke').length === 1 && calls.find((c) => c.action === 'line_trialInviteRevoke').ticketId === 'T-used');
 }
 
 console.log('=== 押す場所・配線 ===');
 {
+  ok('P0 画面の上限・［その他］の鍵が GAS と同じ', (SRC.match(/NOTE_MAX = (\d+)/) || [])[1] === (GAS.match(/NOTE_MAX: (\d+)/) || [])[1] && (SRC.match(/REASON_OTHER = '(\w+)'/) || [])[1] === (GAS.match(/REASON_OTHER: '(\w+)'/) || [])[1]);
   ok('P1 押す場所は 44px 以上', /\.tri-main\{[^}]*min-height:52px/.test(SRC) && /\.tri-seg button\{[^}]*min-height:48px/.test(SRC) && /\.tri-chips button\{[^}]*min-height:44px/.test(SRC) && /\.tri-back\{[^}]*min-height:44px/.test(SRC));
   ok('P2 名前は textContent で入れる（innerHTML に値を入れない）', !/innerHTML\s*=\s*[^'"]/.test(SRC.replace(/innerHTML = ''/g, '')));
   ok('P3 index.html：trial.js を読む', /<script src="trial\.js\?v=[^"]+"><\/script>/.test(HTML));
@@ -183,7 +307,7 @@ console.log('=== 数値の「体験」のタブ（numbers.js） ===');
   reply.n_trial = { success: true, state: 'ok', now: 1, months: [{ month: '2026-12', total: t, by: { source: { tr_nakano: t }, trainer: {}, referrer: {} } }] };
   w.NumbersUI.close(); w.NumbersUI.open('trial'); await settle();
   const card = w.document.querySelector('[data-num="trial"]');
-  ok('N2 体験・来店・入会と内訳・HPB は含まないの注記', card && /12月の体験（HPB は含まない）/.test(card.textContent) && /4体験3来店1入会/.test(card.textContent.replace(/\s+/g, '')) && /見送りの理由 料金 1/.test(card.textContent) && /未結合 1/.test(card.textContent) && /流入元 tr_nakano/.test(card.textContent), card && card.textContent);
+  ok('N2 体験・来店・入会と内訳・HPB は含まないの注記', card && /12月の体験（HPB は含まない）/.test(card.textContent) && /4体験3来店1入会/.test(card.textContent.replace(/\s+/g, '')) && /見送りの理由（見送り 1 件・重ねて数える） 料金 1/.test(card.textContent) && /未結合 1/.test(card.textContent) && /流入元 tr_nakano/.test(card.textContent), card && card.textContent);
 }
 
 console.log(`${fail ? '❌' : '✅'} 設計90 画面: ${pass} passed / ${fail} failed`);

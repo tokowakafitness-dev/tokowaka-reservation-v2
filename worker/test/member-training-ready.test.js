@@ -232,6 +232,101 @@ ok('2-12 前回の見出しは新しい日の回（' + D2 + '）・5種目・6�
   ok('4-4 Worker はその回を返している（画面で外す＝応答の形は変えない）', k.training.sessions.some((s) => s.date === DM && s.items.length === 0));
 }
 
+// ---------------- 5c. 12/12 の後に入った変更の再点検（2026-12-16・設計102〜105） ----------------
+//   設計103：未確認の文（noteOk:false＝読み取り・AI で入り ✎ を開いていない）は出さない
+//   設計104：数字のある種目にも種目のメモ（会員には set_no 0 の remark）
+//   設計105：回数0（karte_tr_fails）は「挙がらず」で出し、自己ベスト・推移に入らない
+//   取り込み（k_importDay）の文・体の注意（karte_health_notes）・社内メモ・他のお客様の記録は出さない
+async function openKarte(json, dayText) {
+  const dom = new JSDOM('<!doctype html><html><head><style>' + STYLE + '</style></head>' + BODY + '</html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  const w = dom.window;
+  w.Element.prototype.getClientRects = function () { return [{}]; };
+  const st = w.setTimeout.bind(w); w.setTimeout = (f, ms) => st(f, Math.min(ms || 0, 3));
+  try { w.localStorage.setItem('tkw_lang', 'ja'); } catch (e) {}
+  const H = { line_getMyReservations: { success: true, reservations: [], history: [] }, line_setLang: { success: true }, line_getMemberStatus: HOME };
+  w.__api = (p) => Promise.resolve(JSON.parse(JSON.stringify(H[p.action] || { success: true })));
+  w.__boot = () => Promise.resolve(JSON.parse(JSON.stringify(HOME)));
+  w.fetch = async () => ({ json: async () => JSON.parse(json) });
+  w.liff = { init: () => Promise.resolve(), isLoggedIn: () => true, getIDToken: () => 'tok', getAppLanguage: () => 'ja', getLanguage: () => 'ja', closeWindow() {}, isInClient: () => true };
+  w.confirm = () => true; w.alert = () => {};
+  w.eval(SRC); w.eval(KSRC); await settle();
+  w.document.querySelector('#mkTabs [data-mk="training"]').click(); await settle();
+  if (dayText) { const b = [...w.document.querySelectorAll('#mkBody .mk-day')].filter((x) => x.textContent.includes(dayText))[0]; if (b) { b.click(); await settle(); } }
+  return w;
+}
+{
+  env.KARTE_ZERO_REP = 'on';
+  const D4 = dayOffset(-4), D4L = (+D4.slice(5, 7)) + '/' + (+D4.slice(8));
+  const rz = await add('U_T1', 'C1', D4, [
+    { exercise: 'ベンチプレス', note: '肩甲骨を寄せる', noteOk: true, sets: [
+      { weight: 50, reps: 8, note: '確かめた文', noteOk: true },
+      { weight: 52.5, reps: 0, note: '最後は挙がらず', noteOk: true },
+      { weight: 50, reps: 6, note: 'AIの未確認のセットの文', noteOk: false }] },
+    { exercise: 'ショルダープレス', note: 'AIの未確認の種目の文', noteOk: false, sets: [{ weight: 20, reps: 10 }] },
+    { exercise: 'チェストプレス', sets: [{ weight: 200, reps: 0 }] },
+    { exercise: 'モビリティ', sets: [], doneOnly: true, note: 'AIの未確認の数字の無い種目の文', noteOk: false },
+  ], { noteMember: true, zeroRep: true });
+  ok('5-0 回数0・種目のメモ・未確認の文を含む回を保存', rz.status === 200 && rz.success, JSON.stringify(rz).slice(0, 200));
+  //   過去分の取り込み（文に時刻を作らない）
+  const ri = await call('U_T1', 'k_importDay', { customerId: 'C1', sessionDate: dayOffset(-20), clientReqId: crid(),
+    items: [{ exercise: '取り込みの種目', note: '取り込みの種目の文', sets: [{ weight: 30, reps: 10, note: '取り込みのセットの文' }] }], note: { body: '取り込みの社内メモ' } });
+  ok('5-0b 過去分の取り込みを保存', ri.status === 200 && ri.success, JSON.stringify(ri).slice(0, 200));
+  //   体の注意（取り込みでしか入らない表）・別のお客様の回数0と確かめた文
+  d.prepare(`INSERT INTO karte_health_notes (hnote_id, customer_id, note_date, body, origin, created_by, created_at) VALUES ('H1', 'C1', ?, '腰椎ヘルニアの既往', 'import', 'T1', 1)`).run(dayOffset(-2));
+  const rc2 = await add('U_T2', 'C2', dayOffset(-4), [{ exercise: '他人の種目B', note: '他人の確かめた文', noteOk: true, sets: [{ weight: 77, reps: 0, note: '他人の挙がらず', noteOk: true }] }], { noteMember: true, zeroRep: true });
+  ok('5-0c 別のお客様の回を保存', rc2.status === 200 && rc2.success, JSON.stringify(rc2).slice(0, 200));
+
+  const k = await call('U_C1', 'c_myKarte', {});
+  const JK = JSON.stringify(k);
+  const s4 = k.training.sessions.filter((s) => s.date === D4)[0] || { items: [] };
+  const bp = s4.items.filter((it) => it.exercise === 'ベンチプレス')[0] || { sets: [] };
+  ok('5-1 ★数字のある種目の種目のメモ（確かめた文）が種目の remark に載る', bp.remark === '肩甲骨を寄せる', JSON.stringify(bp).slice(0, 300));
+  ok('5-2 ★回数0のセットは日別に reps 0 で入り、確かめた文が付く', bp.sets.length === 3 && bp.sets[1].reps === 0 && bp.sets[1].weight === 52.5 && bp.sets[1].remark === '最後は挙がらず', JSON.stringify(bp.sets));
+  ok('5-3 ★未確認の文（noteOk:false・セット／数字のある種目／数字の無い種目）は応答に無い', !JK.includes('AIの未確認'), JK.slice(0, 200));
+  ok('5-4 ★取り込みの文・取り込みの社内メモは応答に無い（取り込んだ数字は出てよい）', !JK.includes('取り込みの種目の文') && !JK.includes('取り込みのセットの文') && !JK.includes('取り込みの社内メモ'), '');
+  ok('5-5 ★体の注意・他のお客様の回数0と文は応答に無い', !JK.includes('ヘルニア') && !JK.includes('他人') && !JK.includes('77'), '');
+  ok('5-6 ★回数0は自己ベストに入らない（ベンチは 50・チェストプレスの 200 は無い）',
+     !k.training.best.some((b) => b.weight === 200 || b.weight === 52.5) && (k.training.best.filter((b) => b.exercise === 'ベンチプレス')[0] || {}).weight === 50,
+     JSON.stringify(k.training.best));
+  const ser = JSON.stringify(k.training.history);
+  ok('5-7 ★回数0は種目ごとの推移に入らない（200・52.5 が無い）', !/"w":(200|52\.5)\b/.test(ser) && !ser.includes('チェストプレス'), ser.slice(0, 300));
+  ok('5-8 鍵の名前に noteOk・nq・note が無い', !/"(noteOk|nq|note)":/.test(JSON.stringify(k.training)), '');
+
+  //   画面：その日を閉じている間（前回・推移・自己ベスト）に 200kg も「挙がらず」も無い／開くと日別に出る
+  const wc = await openKarte(JK, null);
+  const TC = body(wc).textContent;
+  ok('5-9 ★日を閉じた画面（前回・推移・自己ベスト）に 200 と「挙がらず」が無い', !/200/.test(TC) && !TC.includes('挙がらず'), TC.slice(0, 300));
+  const wo = await openKarte(JK, D4L);
+  const BO = body(wo), TO = BO.textContent;
+  const RO = [...BO.querySelectorAll('.mk-exrow')].map((r) => r.firstChild.textContent + '｜' + r.lastChild.textContent);
+  ok('5-10 ★日別：「ベンチプレス｜50kg×8・52.5kg×0（挙がらず）・50kg×6」', RO.includes('ベンチプレス｜50kg×8・52.5kg×0（挙がらず）・50kg×6'), JSON.stringify(RO));
+  ok('5-11 ★回数0だけの種目：「チェストプレス｜200kg×0（挙がらず）」', RO.includes('チェストプレス｜200kg×0（挙がらず）'), JSON.stringify(RO));
+  const RMO = [...BO.querySelectorAll('.mk-remark')].map((e) => e.textContent);
+  ok('5-12 ★文は確かめたものだけ：種目のメモ・1セット目・2セット目（挙がらず）', RMO.includes('肩甲骨を寄せる') && RMO.includes('1セット目：確かめた文') && RMO.includes('2セット目：最後は挙がらず'), JSON.stringify(RMO));
+  ok('5-13 ★画面に未確認の文・取り込みの文・体の注意・他人が無い・NaN／undefined／null と出ない',
+     !TO.includes('AIの未確認') && !TO.includes('取り込みの種目の文') && !TO.includes('取り込みのセットの文') && !TO.includes('ヘルニア') && !TO.includes('他人') && !/NaN|undefined|null/.test(TO), TO.slice(0, 300));
+  ok('5-14 数字の無い未確認の種目は「実施」だけ', RO.includes('モビリティ｜実施'), JSON.stringify(RO));
+
+  //   直す：未確認のまま（noteOk:false）直しても出ない／✎ を開いて確かめた（noteOk:true）ら出る（設計103 の決まり）
+  const cur = (await call('U_T1', 'k_training', { customerId: 'C1', zeroRep: true })).sessions.filter((s) => s.session_id === rz.sessionId)[0];
+  const editItems = (ok3) => [
+    { exercise: 'ベンチプレス', note: '肩甲骨を寄せる', noteOk: true, sets: [
+      { weight: 50, reps: 8, note: '確かめた文', noteOk: true },
+      { weight: 52.5, reps: 0, note: '最後は挙がらず', noteOk: true },
+      { weight: 50, reps: 7, note: 'AIの未確認のセットの文', noteOk: ok3 }] },
+    { exercise: 'ショルダープレス', note: 'AIの未確認の種目の文', noteOk: false, sets: [{ weight: 20, reps: 10 }] },
+    { exercise: 'チェストプレス', sets: [{ weight: 200, reps: 0 }] },
+    { exercise: 'モビリティ', sets: [], doneOnly: true, note: 'AIの未確認の数字の無い種目の文', noteOk: false }];
+  const re1 = await call('U_T1', 'k_editTraining', { sessionId: rz.sessionId, rev: cur && cur.rev, sessionDate: D4, items: editItems(false), clientReqId: crid(), noteMember: true, zeroRep: true, exNoteAll: true });
+  ok('5-15 直す（未確認のまま）', re1.status === 200 && re1.success, JSON.stringify(re1).slice(0, 200));
+  const k2 = JSON.stringify(await call('U_C1', 'c_myKarte', {}));
+  ok('5-16 ★未確認のまま数字だけ直しても文は出ない・確かめた文は残る', !k2.includes('AIの未確認') && k2.includes('肩甲骨を寄せる') && k2.includes('最後は挙がらず'), '');
+  const cur2 = (await call('U_T1', 'k_training', { customerId: 'C1', zeroRep: true })).sessions.filter((s) => s.session_id === re1.sessionId)[0];
+  const re2 = await call('U_T1', 'k_editTraining', { sessionId: re1.sessionId, rev: cur2 && cur2.rev, sessionDate: D4, items: editItems(true), clientReqId: crid(), noteMember: true, zeroRep: true, exNoteAll: true });
+  const k3 = JSON.stringify(await call('U_C1', 'c_myKarte', {}));
+  ok('5-17 （決まりの確認）✎ を開いて確かめた文は出る・ほかの未確認は出ない', re2.success && k3.includes('AIの未確認のセットの文') && !k3.includes('AIの未確認の種目の文'), '');
+}
+
 // ---------------- 6. 切り替えの日時が未設定に戻ったら文は1つも出ない ----------------
 delete env.MEMBER_SET_NOTE_SINCE;
 const mk2 = await call('U_C1', 'c_myKarte', {});

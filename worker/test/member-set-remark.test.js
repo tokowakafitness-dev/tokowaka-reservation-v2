@@ -244,7 +244,7 @@ let sNew;
   const SRC = readFileSync(join(W, 'src/lib/member-set-remark.js'), 'utf8');
   const sql = SRC.slice(SRC.indexOf('db.prepare('), SRC.indexOf('.bind(...ids'));
   const parts = sql.split('UNION ALL');
-  ok('S9-1 ★メモを読む SQL は2つとも karte_tr_note_at から INNER JOIN・written_at >= ?', parts.length === 2
+  ok('S9-1 ★メモを読む SQL は3つとも（本セット・回数0のセット〔設計105〕・種目）karte_tr_note_at から INNER JOIN・written_at >= ?', parts.length === 3
      && parts.every((p) => /FROM karte_tr_note_at a/.test(p) && /a\.written_at >= \?/.test(p) && !/LEFT JOIN/.test(p)));
   const MK = readFileSync(join(W, 'src/lib/member-karte.js'), 'utf8');
   ok('S9-2 member-karte.js 本体はメモの列を読まない', !/\bnote\b/.test(MK) && !/karte_tr_note_at|karte_tr_ex_notes/.test(MK));

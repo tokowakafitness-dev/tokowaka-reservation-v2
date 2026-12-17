@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -7095,12 +7095,18 @@ function _lbNumbersFp(rows) {
   var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
   return b.map(function (v) { var h = ((v < 0 ? v + 256 : v)).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
 }
+/** シートの月の欄を 'YYYY-MM' に。★billing が書いた '2026-12' はスプレッドシートが日付に変えて返す（2026-12-15・12/9 から中継が毎回 BAD_ROW／BAD_HEAD で失敗していた）。
+ *  日付なら日本時間の年月に・それ以外は文字のまま（形の検査は Worker が行う） */
+function _lbNumbersMonthKey(v) {
+  if (v && typeof v.getTime === 'function') return Utilities.formatDate(v, 'Asia/Tokyo', 'yyyy-MM');
+  return v == null ? '' : String(v);
+}
 /** 件数の行：担当を置き換えてから同じ (月・担当・種別) を足し合わせる（当たらない担当は '?' にまとまる） */
 function _lbNumbersCountRows(vals, map) {
   var by = {}, out = [];
   for (var i = 0; i < vals.length; i++) {
     var v = vals[i]; if (!v[0]) continue;
-    var r = { mk: String(v[0]), t: _lbNumbersTid(map, v[1]), ty: String(v[2]), d: Number(v[3]) || 0, u: Number(v[4]) || 0, sd: Number(v[5]) || 0 };
+    var r = { mk: _lbNumbersMonthKey(v[0]), t: _lbNumbersTid(map, v[1]), ty: String(v[2]), d: Number(v[3]) || 0, u: Number(v[4]) || 0, sd: Number(v[5]) || 0 };
     var k = r.mk + '|' + r.t + '|' + r.ty;
     if (by[k]) { by[k].d += r.d; by[k].u += r.u; by[k].sd += r.sd; } else { by[k] = r; out.push(r); }
   }
@@ -7159,13 +7165,13 @@ function _lbNumbersForward_(startMs) {
     var ch = ss.getSheetByName(LB_NUMBERS.CLOSED_SHEET);
     if (ch && ch.getLastRow() >= 2) {
       var hd = ch.getRange(1, 1, 1, 9).getValues()[0];
-      var mark = String(hd[1]) + '|' + String(hd[2]);
+      var mark = _lbNumbersMonthKey(hd[1]) + '|' + String(hd[2]);
       if (String(hd[0]) === 'numbers_closed' && Number(hd[2]) > 0 && mark !== String(sent.closed || '')) {
         var want = Number(hd[7]), m = ch.getLastRow() - 2;
         if (m !== want) { _lbNumbersStat('closed_partial'); }   // 書きかけ（行の数が1行目と違う）＝次の回にもう一度読む
         else {
           var crow = _lbNumbersClosedRows(m > 0 ? ch.getRange(3, 1, m, 9).getValues() : [], map);
-          _lbNumbersPost('/numbers/closed', { monthKey: String(hd[1]), batchId: Number(hd[2]), billingVersion: String(hd[3]), cutover: String(hd[4] || ''),
+          _lbNumbersPost('/numbers/closed', { monthKey: _lbNumbersMonthKey(hd[1]), batchId: Number(hd[2]), billingVersion: String(hd[3]), cutover: _lbNumbersMonthKey(hd[4] || ''),
             apply: Number(hd[5]) === 1 ? 1 : 0, closeId: String(hd[6] || ''), source: String(hd[8]) === 'export' ? 'export' : 'close', rows: crow });
           sent.closed = mark;
           _lbNumbersStat('closed_sent');

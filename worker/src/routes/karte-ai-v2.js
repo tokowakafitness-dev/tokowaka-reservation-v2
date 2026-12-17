@@ -216,7 +216,7 @@ function list(v, maxN, maxLen) {
 }
 const tenthOk = (w) => { const x = Number(w) * 10; return Number.isFinite(x) && Math.abs(x - Math.round(x)) < 1e-6; };
 const wOk = (w) => typeof w === 'number' && w > 0 && w <= 500 && tenthOk(w);
-const rOk = (r) => Number.isInteger(r) && r >= 1 && r <= 100;
+const rOk = (r) => Number.isInteger(r) && r >= 0 && r <= 100;   // 設計105：0＝挙がらなかったセット（100×0）
 
 // ---------------------------------------------------------------- 根拠の探し方（設計50 §4-4）
 //   空白と句読点の違いだけを無視して位置を探す。語の置き換え（聞き違いの語⇄正しい語）は緩めない。
