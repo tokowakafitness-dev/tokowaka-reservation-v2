@@ -8818,6 +8818,8 @@ function syncExistingReservations(dryRun) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return { success: false, message: 'ロック取得失敗（他の処理が実行中）' };   // Codex#3：並行実行の二重取込を防止
   try {
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
     var resvSh = _lbSheet(LINE_BOOKING.RESV_SHEET);
     if (!resvSh) return { success: false, message: 'line_reservations未作成' };
     _lbEnsureResvSchema();   // 15列スキーマを保証（旧12列シートに col13-15 のヘッダを補う）
@@ -8852,7 +8854,7 @@ function syncExistingReservations(dryRun) {
     var now = new Date(), endD = _lbBookingHorizonEnd(now);
     var scanFrom = new Date(now.getFullYear(), now.getMonth(), 1);
     var scanTargets = [CALENDAR_IDS.CAPACITY_B1, CALENDAR_IDS.CAPACITY_1F];
-    var appendRows = [], unlinked = [], synced = 0, scanned = 0, skippedNonSession = 0, badSur = 0, anomalies = 0, dupInWindow = 0, dupCrossCal = 0;
+    var appendRows = [], appendEvs = [], unlinked = [], synced = 0, scanned = 0, skippedNonSession = 0, badSur = 0, anomalies = 0, dupInWindow = 0, dupCrossCal = 0;
     var seenEv = {}, seenKey = {}, dupList = [];   // seenEv=同一evId(定期) / seenKey=B1↔1Fの別evID同一予約（日時+顧客+担当+種別）二次dedup（Codex#5）／dupList=定期の疑い一覧
     for (var s = 0; s < scanTargets.length; s++) {
       var cal = CalendarApp.getCalendarById(scanTargets[s]); if (!cal) continue;
@@ -8893,6 +8895,7 @@ function syncExistingReservations(dryRun) {
             (_isTransfer ? 'transfer' : 'calendar_sync'), Utilities.formatDate(new Date(), tz, 'yyyy/MM/dd HH:mm'), 'S' + Utilities.getUuid(), evId, cls.kind, 1,   // col15=来店人数（ペアはここに来ない＝常に1）
             ((typeof _lbLenCellFromEvent === 'function') ? _lbLenCellFromEvent(evs[e]) : '')   // col16=session_min（設計92：予定の長さが30/60ならその値・他は空欄＝今と同じ60・E-LIGHT1）
           ]);
+          appendEvs.push({ evId: evId, startMs: start.getTime(), endMs: evs[e].getEndTime().getTime(), sur: cls.sur, kind: cls.kind });
           existing[evId] = true; synced++;
         } else if (isRental && mm.length === 0 && !unverifiedNames[nmk]) {
           skippedNonSession++;   // 純レンタル（契約/登録なし）＝非会員の場所貸し→unlinkせずskip（ノイズにしない）
@@ -8911,7 +8914,14 @@ function syncExistingReservations(dryRun) {
       return { success: false, code: 'DUP_EVENT_IN_WINDOW', dupInWindow: dupInWindow, scanned: scanned, dupSamples: dupList };
     }
     if (!dryRun) {
-      if (appendRows.length) resvSh.getRange(resvSh.getLastRow() + 1, 1, appendRows.length, 16).setValues(appendRows);   // まとめてsetValues（Codex#3）※col16=session_min まで（設計92）
+      //   ★設計105 §3-2：d1 は予定1件ずつ Worker で cal_session を確定してから台帳に足す（ID・記録日時は Worker の値）。断られた予定は台帳に足さず line_unlinked に理由つきで
+      var _cs = (_rg.mode === 'd1') ? _lbS3CalSessions(appendRows, appendEvs, unlinked) : null;
+      if (_cs) { appendRows = _cs.rows; synced = appendRows.length; }
+      var _csWrote = false;
+      try {
+        if (appendRows.length) resvSh.getRange(resvSh.getLastRow() + 1, 1, appendRows.length, 16).setValues(appendRows);   // まとめてsetValues（Codex#3）※col16=session_min まで（設計92）
+        _csWrote = true;
+      } finally { if (_cs) _lbS3CalSessionsAck(_cs.cfs, _csWrote); }   // 書けなかった ledger の job は拾い役へ（D1 は確定済み）
       // ★二重書き（2026-10-08・段階3-a・Codex関門①で判明した漏れ）。
       //   カレンダー取込は中央出口（handleLineGet → edgeAfterWrite）を通らないため、
       //   ここで足した予約はD1の引当に反映されない（翌日の完全同期まで）。
@@ -15693,5 +15703,41 @@ function _lbS3LpMessage(res) {
   if (c === 'RESV_FROZEN') return 'ただいまシステムの切り替えのため、予約・キャンセル・変更を数分間止めています（何も変更されていません）。少し時間をおいてお試しください。';
   if (c === 'SLOT_TAKEN') return 'この時間帯はすでに予約が入りました。別の時間をお選びください。';
   return (res && res.message) || '混み合っています。少し時間をおいてお試しください。';
+}
+// ---- cal_session（§3-2・syncExistingReservations）：取り込む予定1件ずつ Worker で確定（op_id は予定 ID から決まる＝毎日の再実行は同じ op の再送）
+//   rows＝台帳に足す行（今の形）・evs＝同じ並びの予定の情報。返す { rows（Worker の ID・記録日時に替えた行だけ）, cfs }。断られた予定は unlinked へ
+function _lbS3CalSessions(rows, evs, unlinked) {
+  var out = [], cfs = [], tz = SETTINGS.TIMEZONE;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i], x = evs[i], opId = 'CS' + _lbS3Hex(String(x.evId)).slice(0, 40);
+    var c = _lbResvConfirm({ op: 'cal_session', opId: opId, actor: 'system', customerId: String(r[2]), rulesVer: LB_RESV_RULES_VER,
+      item: { trainerId: String(r[4]), startAt: x.startMs, endAt: x.endMs, sessionMin: r[15] === '' ? null : Number(r[15]), bookType: String(r[13] || ''),
+        attendeeCount: 1, channel: String(r[9]), b1EventId: String(x.evId) } });
+    var rv = c.ok && c.body && c.body.reservation;
+    if (!rv || !rv.reservationId) {
+      unlinked.push([r[0], r[1], x.sur, x.kind, x.evId, '', 'D1:' + (c.ok ? 'OUTCOME_PENDING' : String(c.code || 'BUSY'))]);
+      continue;
+    }
+    r[8] = String(rv.reservationId); r[11] = String(rv.sessionId || '');
+    if (rv.recordedAt) r[10] = Utilities.formatDate(new Date(Number(rv.recordedAt)), tz, 'yyyy/MM/dd HH:mm');
+    out.push(r);
+    cfs.push({ opId: opId, jobs: c.body.jobs || [], leaseToken: c.body.leaseToken || (opId + ':sync') });
+  }
+  return { rows: out, cfs: cfs };
+}
+//   台帳に書けた（wrote）→ ledger の job を done にして commit（カレンダーの判定は無い）／書けなかった → job を拾い役へ（commit しない）
+function _lbS3CalSessionsAck(cfs, wrote) {
+  for (var i = 0; i < cfs.length; i++) {
+    var cf = cfs[i], list = [];
+    for (var j = 0; j < cf.jobs.length; j++) list.push({ jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken });
+    if (wrote) { if (!_lbS3Commit(cf.opId, { done: list })) _lbResvCount('ack_fail'); }
+    else { _lbResvCount('apply_fail'); _lbS3Ack(cf.opId, { release: list }); }
+  }
+}
+//   op_id を予定 ID などの文字から決める（op_id の形に合う16進）
+function _lbS3Hex(s) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8), hex = '';
+  for (var i = 0; i < b.length; i++) { var h = ((b[i] < 0 ? b[i] + 256 : b[i])).toString(16); hex += (h.length < 2 ? '0' : '') + h; }
+  return hex;
 }
 // ▲設計105 S3 の W ここまで

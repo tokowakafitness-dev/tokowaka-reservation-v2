@@ -146,7 +146,8 @@ async function buildChange(env, n, hash, now, uuid) {
   const ob = outboxStatements(n.opId, now, kinds3(n.rid).concat(kinds3(nb.reservation_id)));
   stmts.push(...ob.stmts);
   const reply = { opId: n.opId, leaseToken: ob.token, outcome, oldNoteSuffix: suffix,
-    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0] },
+    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0],
+      recordedAt: Number(nb.recorded_at_raw) },   // GAS が台帳の記録日時（11列目）に同じ値を書く（#25 と同じ）
     jobs: ob.jobs };
   return done(n, 'change', n.cid, nb.reservation_id, hash, now, stmts, reply,
     { created: [nb.reservation_id], changed: [{ rid: n.rid, status: 'booked', note_suffix: String(old.note_suffix || ''), changed_to: old.changed_to == null ? null : String(old.changed_to), from: 'changed' }] });
@@ -414,7 +415,8 @@ async function buildLink(env, n, hash, now, uuid) {
   const ob = outboxStatements(n.opId, now, list);
   stmts.push(...ob.stmts);
   const reply = { opId: n.opId, leaseToken: ob.token,
-    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0] },
+    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0],
+      recordedAt: Number(nb.recorded_at_raw) },   // GAS が台帳の記録日時（11列目）に同じ値を書く（#25 と同じ）
     releasedHold: hold ? String(hold.reservation_id) : null, jobs: ob.jobs };
   return done(n, n.op, n.cid, nb.reservation_id, hash, now, stmts, reply,
     { created: [nb.reservation_id], changed: hold ? [{ rid: String(hold.reservation_id), status: 'booked', note_suffix: String(hold.note_suffix || ''), changed_to: null, from: 'cancelled' }] : [] });

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { pluckFnFrom as pluckFn, pluckVarFrom as pluckVar, writeLockSrc } from './_gas-lock-src.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -31,6 +31,7 @@ const jstFmt = (d, f) => {
   const Y = j.getUTCFullYear(), M = p(j.getUTCMonth() + 1), D = p(j.getUTCDate()), h = p(j.getUTCHours()), m = p(j.getUTCMinutes()), s = p(j.getUTCSeconds());
   if (f === 'yyyyMMddHHmmss') return `${Y}${M}${D}${h}${m}${s}`;
   if (f === 'yyyy/MM/dd HH:mm') return `${Y}/${M}/${D} ${h}:${m}`;
+  if (f === 'yyyyMMddHHmm') return `${Y}${M}${D}${h}${m}`;
   return `${Y}-${M}-${D}`;
 };
 
@@ -68,7 +69,7 @@ export function makeWorld(o = {}) {
       getValues: () => st.ledger.slice(r - 2, r - 2 + nr).map((row) => { const x = row.slice(c - 1, c - 1 + nc); while (x.length < nc) x.push(''); return x; }),
       getValue: () => (st.ledger[r - 2] || [])[c - 1],
       setValue: (v) => { st.ledger[r - 2][c - 1] = v; },
-      setValues: (vs) => { vs.forEach((row, i) => row.forEach((v, j) => { st.ledger[r - 2 + i][c - 1 + j] = v; })); },
+      setValues: (vs) => { if (o.ledgerThrows) throw new Error('ledger'); vs.forEach((row, i) => { if (!st.ledger[r - 2 + i]) st.ledger[r - 2 + i] = []; row.forEach((v, j) => { st.ledger[r - 2 + i][c - 1 + j] = v; }); }); },
     }),
     appendRow: (row) => { if (o.ledgerThrows) throw new Error('ledger'); st.ledger.push(row.slice()); },
   };
@@ -86,7 +87,8 @@ export function makeWorld(o = {}) {
     LockService: { getScriptLock: () => ({ hasLock: () => st.owner === 'me', tryLock: () => { if (st.owner) return false; st.owner = 'me'; return true; },
       waitLock: () => { if (st.owner) throw new Error('timeout'); st.owner = 'me'; }, releaseLock: () => { if (st.owner === 'me') st.owner = null; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) },
-    Utilities: { formatDate: (d, tz, f) => jstFmt(d, f), getUuid: () => randomUUID() },
+    Utilities: { formatDate: (d, tz, f) => jstFmt(d, f), getUuid: () => randomUUID(), DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (alg, s) => Array.from(createHash('sha256').update(String(s), 'utf8').digest()).map((b) => (b > 127 ? b - 256 : b)) },
     UrlFetchApp: { fetch: (url, opt) => {
       const path = String(url).replace(/^https?:\/\/[^/]+/, '');
       st.fetched.push({ path, body: JSON.parse(opt.payload) });
