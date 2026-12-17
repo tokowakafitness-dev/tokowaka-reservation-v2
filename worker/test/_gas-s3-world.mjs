@@ -37,8 +37,10 @@ const jstFmt = (d, f) => {
 /**
  * o = { d1（startD1 の戻り）, props, remain（getBookableRemaining の戻り）, onCreate(calId, ev, world), ledgerThrows, fns:[足す関数名] }
  */
+let WORLD_SEQ = 0;
 export function makeWorld(o = {}) {
-  const st = { owner: null, seq: 0, cals: { [B1]: [], tcalB: [], tcalA: [] }, ledger: [], fetched: [], notified: 0, cn: [], tc: [] };
+  const st = { owner: null, seq: (WORLD_SEQ += 1000),   // 予定 ID は世界をまたいで重ねない（同じ D1 を使い回す検査で b1_event_id がぶつからない）
+    cals: { [B1]: [], tcalB: [], tcalA: [] }, ledger: [], fetched: [], notified: 0, cn: [], tc: [] };
   const props = Object.assign({ EDGE_URL: 'https://edge.example', EDGE_SECRET: 'test-secret', LB_RESV_MODE: 'd1',
     LB_RESV_CUTOVER: JSON.stringify({ dir: 'd1', step: 'done' }) }, o.props || {});
   const wrap = (calId, e) => ({
@@ -50,6 +52,7 @@ export function makeWorld(o = {}) {
   });
   const cal = (id) => (st.cals[id] ? {
     getEvents: (f, t) => st.cals[id].filter((e) => !e.deleted && e.s < t.getTime() && e.e > f.getTime()).map((e) => wrap(id, e)),
+    getEventById: (eid) => { const e = st.cals[id].find((x) => x.id === eid && !x.deleted); return e ? wrap(id, e) : null; },
     createEvent: (title, s, e, opt) => {
       const ev = { id: id + '_ev' + (++st.seq), title: String(title), s: s.getTime(), e: e.getTime(), desc: String((opt && opt.description) || ''), tags: {} };
       st.cals[id].push(ev);

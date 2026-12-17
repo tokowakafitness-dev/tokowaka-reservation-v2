@@ -135,13 +135,14 @@ export function world(o = {}) {
     _lbPush: (to, text, purpose) => { const r = ctx._lbPushOnce(to, text, { purpose }); w.pushes.push({ to, text, purpose, ok: r.ok }); return r.ok; },
     _lbNumbersPost: (path, body) => { w.posts.push({ path, body }); if (w.fail.post) throw new Error('post failed'); return w.postReply ? w.postReply(body) : { success: true, accepted: body.rows.map((r) => ({ id: r.trial_id, rev: r.rev })) }; },
     getCustomerByLine: (line) => { const r = members.find((m) => m[0] === line); return r ? { row: 2, data: r } : null; },
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger の経路（d1 は gas-resv-s3-*.test.js）
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   const parts = [
-    pluckVar(LB, 'LINE_BOOKING'), pluckVar(LB, 'MAP_COL'), pluckVar(LB, '_LB_PUSH_LAST_MS'), pluckVar(LB, 'LB_PUSH_MIN_GAP_MS'),
+    pluckVar(LB, 'LINE_BOOKING'), pluckVar(LB, 'MAP_COL'), pluckVar(LB, '_LB_PUSH_LAST_MS'), pluckVar(LB, 'LB_PUSH_MIN_GAP_MS'), pluckVar(LB, 'LB_ADMIN_TAKEN'),
     writeLockSrc(LB),
-    ...['_lbProp', '_lbNormPhone', '_lbWithSama', '_lbStripSama', '_lbTrainerById', '_lbIsOwnerRole', '_lbAdminSlotGuard', '_lbAdminSlotKind', '_lbPushOnce', '_lbPushCode', '_lbPushBody', '_lbAdminSanitize'].map((n) => pluck(LB, n)),
+    ...['_lbProp', '_lbNormPhone', '_lbWithSama', '_lbStripSama', '_lbTrainerById', '_lbIsOwnerRole', '_lbAdminSlotGuard', '_lbAdminB1Busy', '_lbAdminSlotKind', '_lbPushOnce', '_lbPushCode', '_lbPushBody', '_lbAdminSanitize'].map((n) => pluck(LB, n)),
     ...['_lbJstParts', '_lbJstMs', '_lbNormTok', '_lbOverlaps', '_lbEventOverlaps', '_lbClassifyBooking'].map((n) => pluck(RULES, n)),
     pluck(CODE, 'sanitizeCell'), pluck(CODE, '_lbIsBusyTitle'),
     pluck(NUDGE, '_lbNudgeLiffUrl'),

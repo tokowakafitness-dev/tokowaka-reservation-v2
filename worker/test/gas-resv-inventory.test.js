@@ -47,7 +47,7 @@ const FUTURE = new Set(['_lbRaFixOne']);
 // 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
 const WIRED = new Set([
   // W（設計105 §4-1。gas-resv-s3-*.test.js が入口から通す）
-  '_lbReserveCoreImpl', 'cancelReservationLine', 'changeReservationLine', 'undoSameDayCancel', '_lbReassignCore',
+  '_lbReserveCoreImpl', 'cancelReservationLine', 'changeReservationLine', 'undoSameDayCancel', '_lbReassignCore', 'makeAdminBooking', 'makeBlock', 'deleteAdminSlot',
   // R（2026-12-17・gas/LineBooking.js の _lbResvRefuseUnlessLedger を頭で。ロックを取る関数はロックの後の try の中）
   'mergeMemberLink', 'runMergeDuplicates', 'runDedupeReservations', 'runSetCustomerTrainer', 'repairReservationLineIds',
   'backfillCalendarEventIds', 'backfillSessionIds', 'convertRecurringBookingsToSingles', 'deleteFutureRecurringOccurrences',

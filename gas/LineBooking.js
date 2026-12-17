@@ -8601,7 +8601,8 @@ function _lbAdminSanitize(s) {
 // kind＝枠の種別。'体験' は実際に TRIAL_SESSION_MINUTES（90分）押さえる。
 //   表示・案内は60分のままだが、カウンセリングと館内案内で実際は60分で終わらないため（2026-09-26）。
 //   体験サイト(コード.js)だけに入れていたので、トレーナーが管理画面から取る枠が60分のままだった。
-function _lbAdminSlotGuard(trainer, trainerId, startISO, kind) {
+//   noCal：カレンダーを読まない（設計105 S3 の d1：B1 の重なりは Worker の確定の後に _lbAdminB1Busy で読む）
+function _lbAdminSlotGuard(trainer, trainerId, startISO, kind, noCal) {
   var tr = _lbTrainerById(String(trainerId || ''));
   if (!tr) return { ok:false, code:'BAD_REQUEST', message:'担当が正しくありません。' };
   // 権限：オーナーは任意トレーナー可／一般トレーナーは自分の担当枠のみ（水平越権を遮断）
@@ -8618,14 +8619,19 @@ function _lbAdminSlotGuard(trainer, trainerId, startISO, kind) {
   var end = new Date(start.getTime() + _mins * 60000);
   var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
   if (!calB1) return { ok:false, code:'NO_CALENDAR', message:'カレンダーを取得できませんでした。' };
-  // 施設B1(capacity-1)の競合のみで二重予約を防ぐ。出勤シフト内外は問わない＝トレーナーの意図的な枠確保
-  //   （翌月シフト提出前の先取り・特別対応も許可）。[消化]は席開放で除外。
+  if (!noCal && _lbAdminB1Busy(calB1, start, end)) return { ok:false, code:'SLOT_TAKEN', message:LB_ADMIN_TAKEN };
+  return { ok:true, start:start, end:end, tr:tr, calB1:calB1 };
+}
+var LB_ADMIN_TAKEN = 'この時間帯はすでに予定が入っています。別の時間をお選びください。';
+// 施設B1(capacity-1)の競合のみで二重予約を防ぐ。出勤シフト内外は問わない＝トレーナーの意図的な枠確保
+//   （翌月シフト提出前の先取り・特別対応も許可）。[消化]は席開放で除外。rid（設計105 S3）の自分の予定は除く
+function _lbAdminB1Busy(calB1, start, end, rid) {
   var b1busy = calB1.getEvents(start, end).filter(function (ev) {
     if (String(ev.getTitle()).indexOf('[消化]') === 0) return false;
+    if (rid && _lbS3IsMine(ev, rid)) return false;
     return _lbEventOverlaps(ev, start.getTime(), end.getTime());   // 接するだけの予定は競合にしない（2026-09-26）
   });
-  if (b1busy.length > 0) return { ok:false, code:'SLOT_TAKEN', message:'この時間帯はすでに予定が入っています。別の時間をお選びください。' };
-  return { ok:true, start:start, end:end, tr:tr, calB1:calB1 };
+  return b1busy.length > 0;
 }
 
 function makeAdminBooking(trainer, body) {
@@ -8635,7 +8641,9 @@ function makeAdminBooking(trainer, body) {
   if (!LB_ADMIN_KINDS[kind]) return { success:false, code:'BAD_KIND', message:'種別が正しくありません。' };
   var lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return { success:false, code:'BUSY', message:'混み合っています。少し待って再度お試しください。' };
   try {
-    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO, kind);   // 体験は90分押さえる
+    //   ★設計105 S3：モードを読む（ロックの後）。freeze・ledger の truth が合わない → 何も書かずに返す
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
+    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO, kind, _rg.mode === 'd1');   // 体験は90分押さえる
     if (!g.ok) return { success:false, code:g.code, message:g.message };
     var lastName = g.tr.name.split(' ')[0];
     var _testPfx = _lbIsStaging() ? '[TEST] ' : '';
@@ -8644,9 +8652,17 @@ function makeAdminBooking(trainer, body) {
     //   設計90：体験の枠は紹介者（作った人）を説明欄に残し、体験の記録に1行（LB_TRIAL_LOG が on のときだけ）
     var _trialOn = (kind === '体験' && typeof _lbTrialLogOn === 'function' && _lbTrialLogOn());
     if (_trialOn) desc += '\n紹介：' + ((trainer && trainer.trainerId) || '');
-    var _b1Ev = g.calB1.createEvent(capTitle, g.start, g.end, { description: desc });
+    var _b1Ev;
+    if (_rg.mode === 'd1') {   // 設計105 §4-1：Worker で確定 → B1 の重なり（NG は void）→ 予定（lbrid・印）→ 2回目の読み → ack commit
+      var _h = _lbS3Hold({ op: 'admin_hold', opId: body.opId, trainer: trainer, g: g, b1Title: capTitle, trTitle: _testPfx + '✅ ' + custName + '様｜セッション_line',
+        desc: desc, bookType: kind, guest: custName, channel: 'admin_hold' });
+      if (!_h.ok) return _h.res;
+      _b1Ev = _h.b1Ev;
+    } else {
+    _b1Ev = g.calB1.createEvent(capTitle, g.start, g.end, { description: desc });
     var tcal = CalendarApp.getCalendarById(g.tr.email);
     if (tcal) tcal.createEvent(_testPfx + '✅ ' + custName + '様｜セッション_line', g.start, g.end, { description: desc });
+    }
     if (_trialOn) { try { _lbTrialOnAdmin(trainer, g, _b1Ev, custName); } catch (eTr) {} }
     Logger.log('makeAdminBooking: ' + capTitle + ' @ ' + Utilities.formatDate(g.start, SETTINGS.TIMEZONE, 'MM/dd HH:mm'));
     return { success:true, title: capTitle, kind: kind, customerName: custName, trainerName: g.tr.name,
@@ -8691,10 +8707,15 @@ function listAdminSlots(lineUserId) {
   return { success: true, isOwner: isOwner, slots: out };
 }
 
-function deleteAdminSlot(lineUserId, eventId) {
+//   ★設計105 S3：ロックを取ってモードを読む（今まではロックが無かった＝仮押さえ・ブロックの作成と同じロックで並べる）
+function deleteAdminSlot(lineUserId, eventId, opts) {
   var tr = requireTrainer(lineUserId);
   if (!tr) return { success: false, code: 'FORBIDDEN', message: 'トレーナーのみ利用できます。' };
   if (!eventId) return { success: false, code: 'BAD_REQUEST', message: '対象が指定されていません。' };
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return { success:false, code:'BUSY', message:'混み合っています。少し待って再度お試しください。' };
+  try {
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
+    var mode = _rg.mode;
   var cal = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
   if (!cal) return { success: false, code: 'NO_CALENDAR', message: 'カレンダーを取得できませんでした。' };
   var ev = null; try { ev = cal.getEventById(String(eventId)); } catch (e) { ev = null; }
@@ -8724,8 +8745,14 @@ function deleteAdminSlot(lineUserId, eventId) {
     }
   }
 
+  //   ★設計105 §4-1：d1 は Worker で cancelled にしてから消す（枠を空けるだけ＝カレンダーで判定しない・void は使わない）
+  var _d1 = null;
+  if (mode === 'd1') {
+    _d1 = _lbS3ReleaseConfirm('release', opts && opts.opId, _lbIsOwnerRole(tr) ? 'owner' : 'trainer', { b1EventId: String(eventId) }, start.getTime());
+    if (!_d1.ok) return _d1.res;
+  }
   // 担当カレンダー側の対になる予定も消す（枠作成時に同時刻で作っている）
-  var removedTrainer = 0;
+  var removedTrainer = 0, _trFail = false;
   for (var t = 0; t < CALENDAR_IDS.TRAINERS.length; t++) {
     var trn = CALENDAR_IDS.TRAINERS[t];
     if (!trn.email) continue;
@@ -8739,28 +8766,41 @@ function deleteAdminSlot(lineUserId, eventId) {
         var same = (kind === 'block') ? (tt === title)
                  : (tt.indexOf('✅') === 0 && tt.indexOf('_line') >= 0);   // 枠はトレーナーcalでは ✅…_line
         if (!same) return;
-        try { te.deleteEvent(); removedTrainer++; } catch (e2) { Logger.log('担当cal削除失敗: ' + e2.message); }
+        try { te.deleteEvent(); removedTrainer++; } catch (e2) { _trFail = true; Logger.log('担当cal削除失敗: ' + e2.message); }
       });
-    } catch (e3) { Logger.log('担当cal走査失敗: ' + e3.message); }
+    } catch (e3) { _trFail = true; Logger.log('担当cal走査失敗: ' + e3.message); }
   }
 
+  if (_d1) {   // d1：B1 が消せなくても D1 では空いている＝job を拾い役へ渡して成功（枠はカレンダーで塞がったまま＝安全側）
+    var _b1Ok = true; try { ev.deleteEvent(); } catch (e5) { _b1Ok = false; }
+    if (!_lbS3ReleaseApply(_d1, { cal_b1: _b1Ok, cal_trainer: !_trFail })) return _lbS3Ng('OUTCOME_PENDING');
+  } else {
   try { ev.deleteEvent(); } catch (e4) { return { success: false, code: 'DELETE_FAILED', message: '削除できませんでした：' + e4.message }; }
+  }
   Logger.log('deleteAdminSlot: ' + title + ' @ ' + Utilities.formatDate(start, tz, 'MM/dd HH:mm') + '（担当cal ' + removedTrainer + '件）');
   return { success: true, title: title, when: _lbFmtWhenJa(start), trainerRemoved: removedTrainer };
+  } finally { lock.releaseLock(); }
 }
 
 function makeBlock(trainer, body) {
   var label = _lbAdminSanitize(body.label);
   var lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return { success:false, code:'BUSY', message:'混み合っています。少し待って再度お試しください。' };
   try {
-    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO);
+    //   ★設計105 S3：モードを読む（ロックの後）
+    var _rg = _lbResvGate(); if (_rg.refuse) return _rg.refuse;
+    var g = _lbAdminSlotGuard(trainer, body.trainerId, body.startISO, undefined, _rg.mode === 'd1');
     if (!g.ok) return { success:false, code:g.code, message:g.message };
     var _testPfx = _lbIsStaging() ? '[TEST] ' : '';
     var title = _testPfx + 'ブロック_' + (label || '仮押さえ');
     var desc = '担当：' + g.tr.name + '\nblock：枠確保（施設/担当）\n作成：' + ((trainer && trainer.name) || '') + '(' + ((trainer && trainer.trainerId) || '') + ')';
+    if (_rg.mode === 'd1') {   // 設計105 §4-1（makeAdminBooking と同じ並び）
+      var _h = _lbS3Hold({ op: 'block', opId: body.opId, trainer: trainer, g: g, b1Title: title, trTitle: title, desc: desc, bookType: '', guest: '', channel: 'block' });
+      if (!_h.ok) return _h.res;
+    } else {
     g.calB1.createEvent(title, g.start, g.end, { description: desc });
     var tcal = CalendarApp.getCalendarById(g.tr.email);
     if (tcal) tcal.createEvent(title, g.start, g.end, { description: desc });
+    }
     Logger.log('makeBlock: ' + title + ' @ ' + Utilities.formatDate(g.start, SETTINGS.TIMEZONE, 'MM/dd HH:mm'));
     return { success:true, title: title, trainerName: g.tr.name,
       start: Utilities.formatDate(g.start, SETTINGS.TIMEZONE, 'yyyy/MM/dd HH:mm') };
@@ -15493,5 +15533,71 @@ function _lbS3Reassign(o) {
   var trId = ''; try { trId = String(newEv.getId()); } catch (eI) { trId = ''; }
   if (!_lbS3Commit(opId, { done: done, release: rel, events: [{ reservationId: rid, b1EventId: null, trainerEventId: trId || null }] })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
   return { ok: true, warn: warn, opId: opId };
+}
+// ---- admin_hold・block（§4-1 の表）：Worker で確定 → B1 の重なり（今の _lbAdminSlotGuard と同じ判定・NG は void）→ B1・担当に予定（lbrid・印）
+//   → 2回目の読み（B1 だけ＝今の判定と同じ範囲）→ commit の形 → ack commit（events に予定 ID）
+//   o = { op, opId, trainer（操作した人）, g（_lbAdminSlotGuard の結果）, b1Title, trTitle, desc, bookType, guest, channel }。返す {ok:true, b1Ev, rid}／{ok:false, res}
+function _lbS3Hold(o) {
+  var g = o.g, s = g.start.getTime(), e = g.end.getTime(), opId = _lbS3OpId(o.opId, 'G');
+  var taken = { success: false, code: 'SLOT_TAKEN', message: LB_ADMIN_TAKEN };
+  var c = _lbResvConfirm({ op: o.op, opId: opId, actor: _lbIsOwnerRole(o.trainer) ? 'owner' : 'trainer', rulesVer: LB_RESV_RULES_VER,
+    trainerId: String(g.tr.id), startAt: s, endAt: e, bookType: String(o.bookType || ''), channel: o.channel, guestName: o.guest || '' });
+  if (!c.ok) return { ok: false, res: c.code === 'SLOT_TAKEN' ? taken : _lbS3Ng(c.code) };
+  var b = c.body || {}, rid = String(b.reservationId || '');
+  if (!rid) { _lbResvCount('apply_fail'); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  var replayDone = b.replay === true, cf = { opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync') };
+  function pend() { _lbResvCount('apply_fail'); _lbS3ReleaseAll(cf); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  if (!replayDone) {
+    var busy;
+    try { busy = _lbAdminB1Busy(g.calB1, g.start, g.end, rid); } catch (eR) { return { ok: false, res: _lbS3VoidThen(opId, _lbS3Ng('BUSY')) }; }
+    if (busy) return { ok: false, res: _lbS3VoidThen(opId, taken) };
+  }
+  var cals, evB1 = null, evTr = null;
+  try {
+    cals = _lbS3Cals(g.tr);
+    for (var i = 0; i < cals.length; i++) {
+      var ev = _lbS3EnsureEvent(cals[i].cal, rid, cals[i].k === 'b1' ? o.b1Title : o.trTitle, s, e, o.desc);
+      if (cals[i].k === 'b1') evB1 = ev; else evTr = ev;
+    }
+  } catch (eMk) {
+    if (!replayDone && cals && _lbS3DeleteMine(cals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, _lbS3Ng('BUSY')) };
+    return pend();
+  }
+  var ov = _lbS3OthersOverlap(rid, null, s, e);
+  if (ov === true && !replayDone) {
+    _lbResvCount('recheck_conflict');
+    if (_lbS3DeleteMine(cals, rid, s, e)) return { ok: false, res: _lbS3VoidThen(opId, taken) };
+    return pend();
+  }
+  if ((ov !== false && !replayDone) || !_lbS3CommitShape(cals, rid, s, e)) return pend();
+  var b1Id = '', trId = '';
+  try { b1Id = String(evB1.getId()); } catch (x1) { b1Id = ''; }
+  try { trId = evTr ? String(evTr.getId()) : ''; } catch (x2) { trId = ''; }
+  var done = [];
+  for (var j = 0; j < cf.jobs.length; j++) done.push({ jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken });
+  if (!_lbS3Commit(opId, { done: done, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  return { ok: true, b1Ev: evB1, rid: rid, opId: opId };
+}
+// ---- release・trial_release・trial_noshow（§4-1 の表）：Worker で cancelled → 予定を消す（呼び手）→ _lbS3ReleaseApply で ack commit
+//   ref＝{ b1EventId } か { reservationId }。返す {ok:true, opId, jobs, leaseToken, reservationId}／{ok:false, res}
+function _lbS3ReleaseConfirm(op, rawOpId, actor, ref, expectStart) {
+  var opId = _lbS3OpId(rawOpId, 'G'), p = { op: op, opId: opId, actor: actor, rulesVer: LB_RESV_RULES_VER, expectStart: expectStart };
+  for (var k in ref) if (Object.prototype.hasOwnProperty.call(ref, k)) p[k] = ref[k];
+  var c = _lbResvConfirm(p);
+  if (!c.ok) return { ok: false, res: _lbS3Ng(c.code) };   // STATE_CONFLICT＝D1 の行が無い・既に空いている・会員の予約（今の画面の文）
+  var b = c.body || {};
+  if (b.replay === true && b.phase !== 'committed') return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
+  return { ok: true, opId: opId, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync'), reservationId: String(b.reservationId || '') };
+}
+//   ok＝{ cal_b1:true|false, cal_trainer:true|false }（false の job は拾い役へ）。返す true＝committed
+function _lbS3ReleaseApply(cf, ok) {
+  var done = [], rel = [];
+  for (var j = 0; j < cf.jobs.length; j++) {
+    var jb = { jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken };
+    if (ok[cf.jobs[j].kind] === false) rel.push(jb); else done.push(jb);
+  }
+  if (rel.length) _lbResvCount('apply_fail');
+  return _lbS3Commit(cf.opId, { done: done, release: rel });
 }
 // ▲設計105 S3 の W ここまで
