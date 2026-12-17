@@ -10,9 +10,9 @@ import { freshSqlFor } from './fresh.js';
 export const LEASE_MS = 15 * 60000;            // 取り込みの借りる印（GAS の6分の実行の2回分＋余裕）
 export const TRUTH_MAX_AGE_MS = 60 * 60000;    // truth を d1 に変えてよいのは最新の回の final から60分以内
 
-/** 見張りの1文。col は booking_guard の列（rev/facility/trainer/state/alloc/quota/truth/ledger/ready/run/fresh） */
+/** 見張りの1文。col は booking_guard の列（rev/facility/trainer/state/alloc/quota/truth/ledger/ready/run/fresh/pending〔0055〕） */
 export function guard(col, cond) {
-  if (!/^(rev|facility|trainer|state|alloc|quota|truth|ledger|ready|run|fresh)$/.test(col)) throw new Error('GUARD_COL');
+  if (!/^(rev|facility|trainer|state|alloc|quota|truth|ledger|ready|run|fresh|pending)$/.test(col)) throw new Error('GUARD_COL');
   return `INSERT INTO booking_guard (${col}) SELECT 1 WHERE ${cond}`;
 }
 
@@ -92,6 +92,19 @@ export function confirmHead(p) {
         WHERE customer_id = ?1 AND source_version = ?2 AND built_version = ?2 AND ${freshSqlFor('')})`), [p.cid, p.srcVer]],
   ];
 }
+/**
+ * 確認中の会員（設計105 §4-1）：同じ会員の別の op が confirmed／needs_owner のまま残っていれば戻す（PREVIOUS_PENDING）。
+ *   ★会員の予約・引当を読むか変える全部の op の頭に置く（拾い役の commit／void・void の窓口は通らない）。cids＝見る会員（move_customer は2人）
+ */
+export function confirmPendingGuard(cids, op) {
+  const list = (cids || []).filter((x) => x != null && x !== '');
+  if (!list.length) return [];
+  const inList = list.map((_, i) => '?' + (i + 2)).join(',');
+  //   move_customer の op の行は customer_id が移す先。移す元は控え（$.prev.moved.from）で見る（設計105 §4-1「移す元と先の2人とも」）
+  return [[guard('pending', `EXISTS (SELECT 1 FROM booking_ops WHERE op_id <> ?1
+      AND json_extract(result_json, '$.phase') IN ('confirmed','needs_owner')
+      AND (customer_id IN (${inList}) OR (op_kind = 'move_customer' AND json_extract(result_json, '$.prev.moved.from') IN (${inList}))))`), [op, ...list]]];
+}
 /** (2) 状態の変更と直後の確認。p = { oldRid, newStatus, suffix, toRid, now, op, cid, expectStart } */
 export function confirmStateChange(p) {
   return [
@@ -122,7 +135,7 @@ export function confirmAllocGuards(p) {
        WHERE b.reservation_id IN (${inList}) AND b.status = 'booked' AND b.consumes_quota = 1 AND b.payment_status = 'paid'
          AND NOT EXISTS (SELECT 1 FROM reservation_allocations a
                           WHERE a.reservation_id = b.alloc_key AND a.customer_id = b.customer_id AND a.source IN ('monthly','ticket','pair')))`),
-     [p.cid, ...ch]],
+     ch.length ? [p.cid, ...ch] : []],   // 変えた行が無い（move_customer の移す元）ときは引数なし（?1 を使わない文に渡すと bind が失敗する）
   ];
 }
 /** 期待の引当の要約（(5)(b) の ?4）。allocs = [{ reservationId, source, monthKey, packId, units }] */
@@ -130,6 +143,35 @@ export function allocDigest(allocs) {
   const ks = (allocs || []).map((a) => [a.reservationId, a.source, a.monthKey || '', a.packId || '', a.units].join(':'));
   ks.sort();
   return ks.length ? ks.join(',') : null;
+}
+/**
+ * 見張り (5)(6) の期待の値を、引当と枠を書くのと**同じ build の結果**から作る（設計69 §3-4・★ここ1か所）。
+ *   cb＝computeCustomerBuild の戻り（built・al）。range＝{ from, to }（作り直しの範囲）
+ *   期待の used は「その月／パックを指す引当の units の合計」（トリガー 0009 が足す量と同じ定義）。
+ *   ★ticket_packs.used は引当の units だけで opening_used を含めない（opening_used は build の値と別に比べる）
+ *   返す：{ delFrom, delTo, digest, months, packs, quotaRows, packRows }。引当が計算できていなければ null（呼び手は書かない）
+ */
+export function allocExpect(cb, range) {
+  const built = cb && cb.built, al = cb && cb.al;
+  if (!built || !al || al.computed !== true) return null;
+  const rows = al.rows || [];
+  const usedM = {}, usedP = {};
+  for (const r of rows) {
+    if (r.source === 'monthly') usedM[r.monthKey] = (usedM[r.monthKey] || 0) + Number(r.units);
+    else if (r.source === 'ticket' || r.source === 'pair') usedP[r.packId] = (usedP[r.packId] || 0) + Number(r.units);
+  }
+  //   削除の範囲（allocationInsertStatements と同じ：上端は範囲の終わりと予約の最も先の月の広いほう）。
+  //   ★下端は範囲の始め。確定の範囲の始め＝記録開始月（rebuildRange）なので、それより前の引当は同じ batch で消える
+  const delTo = (al.maxResvMonth && al.maxResvMonth > range.to) ? al.maxResvMonth : range.to;
+  const delFrom = range.from;
+  return {
+    delFrom, delTo,
+    digest: allocDigest(rows),
+    months: built.monthly.map((m) => ({ month_key: m.monthKey, used: usedM[m.monthKey] || 0,
+      lent: m.lent == null ? null : Number(m.lent), overage: Number(m.overage || 0) })),
+    packs: built.packs.map((p) => ({ pack_id: p.packId, used: usedP[p.packId] || 0, opening_used: p.openingUsed })),
+    quotaRows: built.monthly.length, packRows: built.packs.length,
+  };
 }
 /** (6) 枠の見張り。p = { cid, gen, months:[{month_key, used, lent, overage}], packs:[{pack_id, used, opening_used}], quotaRows, packRows } */
 export function confirmQuotaGuards(p) {
@@ -172,5 +214,5 @@ export function confirmOpsInsert(p) {
 export const GUARD_TO_CODE = {
   REV: 'REV_CONFLICT', FACILITY: 'SLOT_TAKEN', TRAINER: 'SLOT_TAKEN', TRUTH: 'NOT_READY', STATE: 'STATE_CONFLICT',
   ALLOC: 'INTERNAL_MISMATCH', QUOTA: 'INTERNAL_MISMATCH', FRESH: 'NOT_FRESH',
-  LEDGER: 'TRUTH_IS_D1', RUN: 'RUN_BUSY', READY: 'NOT_READY',
+  LEDGER: 'TRUTH_IS_D1', RUN: 'RUN_BUSY', READY: 'NOT_READY', PENDING: 'PREVIOUS_PENDING',
 };

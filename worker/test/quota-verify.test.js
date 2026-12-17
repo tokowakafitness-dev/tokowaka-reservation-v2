@@ -41,7 +41,7 @@ ok('①★追いついていない会員は「不一致」ではなく「飛ば�
   /if \(!isFresh\(ver0\)\) \{/.test(V) && /VERSION_/.test(V),
   '作り直しの途中を不一致として数えると、本物の食い違いが埋もれる');
 ok('①世代は入力を読む前に取る',
-  V.indexOf('readSyncVersion(env, cid)') < V.indexOf('loadCalcInput(env, cid)'));
+  V.indexOf('readSyncVersion(env, cid)') < V.indexOf('loadCalcInput(env, cid') && V.indexOf('loadCalcInput(env, cid') > 0);
 
 // ---------- 1-b. ★主キーの集合を照合する（切り替えの合格条件）----------
 //   顧客の読み取り経路で見るのは**件数**だけ。それでは次が通ってしまう。

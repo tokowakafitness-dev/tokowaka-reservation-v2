@@ -1,0 +1,99 @@
+// 設計105 S3 T1：予約の枠・台帳・振替権・キャンセルの記録を書く GAS の関数の棚卸し（I-BK15）
+//   GAS の全関数を走査し、①台帳（RESV_SHEET）への書き込み ②カレンダーの予定の書き込み
+//   ③振替権・キャンセルの記録のシートへの書き込み のどれかがある関数の集合が、
+//   設計105 §3 の表（下の TABLE）と**同じ**であることを確かめる。
+//   ★表に無い関数が書き始めたら落ちる＝新しい書き手が S3 の振り分け（W／R／—）を通らずに増えない。
+//   ★W の関数が Worker の確定を先に呼ぶこと・R の関数が頭で断ることは、実装が入った経路から
+//     WIRED に足して確かめる（S3 の切り替えの前に、W・R の全部が WIRED に入っていること＝切り替えのコマンドの前提）。
+//   実行: node worker/test/gas-resv-inventory.test.js
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const GAS = process.env.GAS_DIR || join(HERE, '../../gas');   // GAS_DIR＝他の枝の gas/ を当てて確かめるとき
+let pass = 0, fail = 0;
+function ok(name, cond, extra) { cond ? pass++ : (fail++, console.log(`❌ ${name}${extra ? '\n   ' + extra : ''}`)); }
+
+// W＝Worker の確定を先に呼ぶ／R＝D1 が正本の間は断る／H＝W の関数からだけ呼ばれる部品／—＝枠・予約を変えない
+export const TABLE = {
+  // 3-1 画面の入口
+  _lbReserveCoreImpl: 'W', cancelReservationLine: 'W', changeReservationLine: 'W', undoSameDayCancel: 'W',
+  _lbReassignCore: 'W', makeAdminBooking: 'W', makeBlock: 'W', deleteAdminSlot: 'W',
+  // 3-2 トリガー・日次
+  syncExistingReservations: 'W',
+  // 3-3 体験
+  trialInviteCreate: 'W', trialInviteConfirm: '—', _lbTrialRepairOne: 'W', trialResultSave: 'W', makeReservation: 'W',
+  // 3-4 保守
+  mergeMembers: 'W', linkUnlinkedReservation: 'W',
+  mergeMemberLink: 'R', runMergeDuplicates: 'R', runDedupeReservations: 'R', runSetCustomerTrainer: 'R',
+  repairReservationLineIds: 'R', backfillCalendarEventIds: 'R', backfillSessionIds: 'R',
+  convertRecurringBookingsToSingles: 'R', deleteFutureRecurringOccurrences: 'R',
+  renameSurnameTitlesToFullName: 'R', fixDoubleSamaTitles: 'R', seedShadowTest: 'R', migrateParkfitReservations: 'R',
+  //   設計82 §14（枝 claude/reassign-hardening・2026-12-17）：日次で元の担当の予定を消し B1 の説明欄を直す。断るのは呼び手 lbReassignDailyCheck の頭
+  _lbRaFixOne: 'R',
+  // 部品（W の関数からだけ呼ばれる）
+  recordReservationLine: 'H', _lbGrantTransferCredit: 'H', _lbUseTransferCredit: 'H', _lbRevertTransferCredit: 'H',
+  _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
+  // 3-5 対象外
+  closeAllocationMonth: '—', setupLineBookingSheets: '—', _lbEnsureResvSchema: '—', lbResvTagBackfill: '—',
+  setupMetricsProtection: '—', doGet: '—', dailyHealthCheck: '—', _lbSelfHealRun: '—', setupCancelNotesSheet: '—',
+  _lbTcreditSheet: '—',
+};
+// 他の枝で足されて、この枝の gas/ にはまだ無い書き手（main に入ったら消す）。表には先に載せておく
+const FUTURE = new Set(['_lbRaFixOne']);
+// 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
+const WIRED = new Set([]);
+
+const PATS = {
+  resvSheet: /RESV_SHEET/,
+  sheetWrite: /\.(setValue|setValues|appendRow|deleteRow|deleteRows|insertRow|setNote|clearContent)\s*\(/,
+  calWrite: /\.(createEvent|createAllDayEvent|deleteEvent|setTime|setTitle|setDescription|setTag|deleteTag|setColor)\s*\(/,
+  record: /recordReservationLine\s*\(/,
+  side: /LB_TCREDIT_SHEET|_lbTcreditSheet\s*\(|_lbSdcCreditRows|CANCEL_NOTES|cancel_notes|_lbCxlNote/,
+};
+export function scanWriters(dir) {
+  const out = new Map();   // name -> file
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    const lines = readFileSync(join(dir, f), 'utf8').split('\n');
+    let cur = null, hits = {};
+    const flush = () => {
+      if (!cur) return;
+      if (hits.calWrite || (hits.resvSheet && hits.sheetWrite) || hits.record || (hits.side && hits.sheetWrite)) out.set(cur, f);
+    };
+    for (const l of lines) {
+      const m = l.match(/^function\s+([\w$]+)\s*\(/);
+      if (m) { flush(); cur = m[1]; hits = {}; }
+      if (!cur || /^\s*\/\//.test(l)) continue;
+      const code = l.replace(/\/\/.*$/, '');
+      for (const [k, p] of Object.entries(PATS)) if (p.test(code)) hits[k] = true;
+    }
+    flush();
+  }
+  return out;
+}
+
+const found = scanWriters(GAS);
+const names = [...found.keys()];
+const notInTable = names.filter((n) => !(n in TABLE) && n !== 'recordReservationLine');
+ok('T1-1 ★書く関数は全部 §3 の表にある（表に無い新しい書き手が増えていない）', notInTable.length === 0,
+   '表に無い: ' + notInTable.map((n) => n + '@' + found.get(n)).join(', '));
+const gone = Object.keys(TABLE).filter((n) => !found.has(n) && !FUTURE.has(n));
+ok('T1-2 表の関数は今も書いている（消えた・名前が変わった関数を表に残さない）', gone.length === 0, '書いていない: ' + gone.join(', '));
+const stale = [...FUTURE].filter((n) => found.has(n));
+ok('T1-2b ★FUTURE の関数が gas/ に入ったら FUTURE から消す（消し忘れで欠落を見逃さない）', stale.length === 0, 'FUTURE に残っている: ' + stale.join(', '));
+ok('T1-3 振り分けは W・R・H・— のどれか', Object.values(TABLE).every((v) => ['W', 'R', 'H', '—'].includes(v)));
+ok('T1-4 振り分けの数（設計105 §3：W 26 の入口は関数にすると15）', Object.values(TABLE).filter((v) => v === 'W').length === 15
+   && Object.values(TABLE).filter((v) => v === 'R').length === 14, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
+//   WIRED に入った関数だけ、確定を先に呼ぶ（W）／頭で断る（R）を形で確かめる
+const SRC = readdirSync(GAS).filter((x) => x.endsWith('.js')).map((f) => readFileSync(join(GAS, f), 'utf8')).join('\n');
+for (const n of WIRED) {
+  const i = SRC.search(new RegExp('^function ' + n + '\\s*\\(', 'm'));
+  const body = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
+  if (TABLE[n] === 'W') ok(`T1-5 ${n} は書く前に確定を呼ぶ`, /_lbResvConfirm\s*\(/.test(body));
+  if (TABLE[n] === 'R') ok(`T1-6 ${n} は頭で断る`, /_lbResvRefuseUnlessLedger\s*\(/.test(body.slice(0, 600)));
+}
+
+console.log('');
+console.log(`${fail ? '❌' : '✅'} 設計105 書き手の棚卸し 検証: ${pass} passed / ${fail} failed（確定の配線済み ${WIRED.size}／${Object.values(TABLE).filter((v) => v === 'W' || v === 'R').length}）`);
+process.exit(fail ? 1 : 0);

@@ -12,7 +12,15 @@
 //   POST /resv/check    {kind, runId, dataRev, seqStart, seqEnd, fpStart, fpEnd, calGen, nTotal, counts, mm}
 //   POST /resv/truth    {to:'d1'}
 //   POST /resv/status   {}
+//   POST /resv/op       {opId, settle?}（設計105）
+//   POST /resv/confirm  {op:'reserve'|'reserve_many', opId, actor, customerId, rulesVer, …}（設計105 S3・resv-confirm.js）
+//   POST /resv/void     {opId}（設計105 §4-1・confirmed の op だけ）
+//   POST /resv/ack      {opId, done, release, commit, needsOwner, events}（設計105 §4-1・全部か無か）
+//   POST /resv/outbox・/resv/member-lag・/resv/op-detail・/resv/resolve・/resv/outbox-retry（設計105 §4-3・resv-outbox.js）
 
+import { OP_ID_RE, opStateOf, settleStatement, readOp } from '../lib/resv-op.js';
+import { confirmRoute, voidRoute, ackRoute } from './resv-confirm.js';
+import { outboxRoute, memberLagRoute, opDetailRoute, resolveRoute, outboxRetryRoute, truthLedgerRoute, outboxStatus } from './resv-outbox.js';
 import { safeEqual } from '../lib/safe-equal.js';
 import {
   ledgerToBooking, calendarToBooking, tcreditToRow, cnoteToRow, findFutureOverlaps, OVERLAP_FROM_MS,
@@ -29,7 +37,7 @@ import { loadCalcInput } from '../calc.js';
 import { _lbComputeRemaining, _lbResvValsToSessions } from '../allocate.js';
 import { ruleVersionOf, flag1fOf } from './slots.js';
 
-export const RESV_BUILD = '2026-12-15a 設計69 S2（status に回の ID・受けた行の数・印の持ち主）';
+export const RESV_BUILD = '2026-12-17c 設計105 S3（status に s3・/resv/op）／2026-12-15a 設計69 S2（status に回の ID・受けた行の数・印の持ち主）';
 const MAX_ROWS = 500;            // 1 part の行数の上限（D1 の1回の batch の文の数に合わせて GAS が決める・§13）
 const MAX_BODY = 1600000;        // 本文の上限（500行×16列×1セル平均200バイトの見積もり・設計92で16列目 session_min を足した。実寸の最大は未確認）
 const MAX_ROWNO_LIST = 50;       // 応答に出す行番号の上限（理由ごと）
@@ -71,6 +79,15 @@ export async function handleResv(request, env, path) {
       case '/resv/check': return await checkRoute(env, body, now);
       case '/resv/truth': return await truthRoute(env, body, now);
       case '/resv/status': return await statusRoute(env, now);
+      case '/resv/op': return await opRoute(env, body, now);
+      case '/resv/confirm': return await confirmRoute(env, body, now);
+      case '/resv/void': return await voidRoute(env, body, now);
+      case '/resv/ack': return await ackRoute(env, body, now);
+      case '/resv/outbox': return await outboxRoute(env, body, now, null);
+      case '/resv/member-lag': return await memberLagRoute(env, body, now);
+      case '/resv/op-detail': return await opDetailRoute(env, body);
+      case '/resv/resolve': return await resolveRoute(env, body, now);
+      case '/resv/outbox-retry': return await outboxRetryRoute(env, now);
       default: return fail('NOT_FOUND', 404);
     }
   } catch (e) {
@@ -548,7 +565,7 @@ async function checkRoute(env, body, now) {
 // ============================================================
 async function truthRoute(env, body, now) {
   const to = String(body.to || '');
-  if (to === 'ledger') return fail('NOT_IMPLEMENTED_S3', 501);   // 戻す手順（D1→台帳の反映と双方向の一致）は S3 で作る
+  if (to === 'ledger') return truthLedgerRoute(env, now);   // 戻し（設計105 §5-3 ⑥・resv-outbox.js）
   if (to !== 'd1') return fail('BAD_TO');
   try {
     await runBatch(env, [
@@ -593,7 +610,23 @@ async function statusRoute(env, now) {
     activeRun: safeRunId(m && m.active_run), activeUntil: m && m.active_until != null ? Number(m.active_until) : null,
     dataRev: Number(m && m.data_rev), latest: latest ? { runId: safeRunId(latest.run_id), started_at: Number(latest.started_at), finished: latest.finished_at != null,
       ledgerRows: latest.ledger_rows == null ? null : Number(latest.ledger_rows), counts, received } : null,
-    checks, bookings: ((n && n.results) || []).map((x) => ({ origin: x.origin, status: x.status, n: Number(x.n) })) });
+    checks, bookings: ((n && n.results) || []).map((x) => ({ origin: x.origin, status: x.status, n: Number(x.n) })), s3: await outboxStatus(env, now) });
+}
+
+// ============================================================
+// /resv/op（設計105 §2-3）：操作ID の照会と墓標。★いまは合言葉（GAS・作業依頼）だけ。画面から直接（LINE の ID トークン）は次の段で足す
+//   返すのは状態だけ（done／not_done／pending／none／unknown）。予約ID・顧客ID・中身は返さない
+// ============================================================
+async function opRoute(env, body, now) {
+  const opId = String(body.opId || '');
+  if (!OP_ID_RE.test(opId)) return fail('BAD_OP_ID');
+  let row = await readOp(env, opId);
+  if (!row && body.settle === true) {
+    const [q, a] = settleStatement(opId, now);
+    await env.DB.prepare(q).bind(...a).run();
+    row = await readOp(env, opId);   // 置いた墓標か、すれ違って先に入った確定の行
+  }
+  return json({ success: true, state: opStateOf(row) });
 }
 
 export const _forTest = { NEUTRAL, MAX_ROWS };

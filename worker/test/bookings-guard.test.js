@@ -229,7 +229,7 @@ async function post(env, path, body, now) {
   ok('T5b-10 data_rev が始めと違えば CHECK_STALE（何も残さない）', (await chk('reconcile', { dataRev: rev + 99 })).code === 'CHECK_STALE');
   ok('T5b-11 truth の切り替えが通る（3つの検査 ok・指紋・世代・60分以内）', (await post(env, '/resv/truth', { to: 'd1' }, later + 3)).success);
   ok('T5b-11b 切り替えたら取り込みは断る（TRUTH_IS_D1）', (await post(env, '/resv/import', { runId: 'RUNCCCCC', start: true }, later + 4)).code === 'TRUTH_IS_D1');
-  ok('T5b-11c 戻す（ledger）は S3 まで作らない', (await post(env, '/resv/truth', { to: 'ledger' }, later + 5)).code === 'NOT_IMPLEMENTED_S3');
+  ok('T5b-11c 戻す（ledger）は、照合が切り替えより前なら NOT_READY（設計105 §5-3）', (await post(env, '/resv/truth', { to: 'ledger' }, later + 5)).code === 'NOT_READY');
 }
 async function truthWorld(mut) {
   const env = makeEnv(); env.SHARED_SECRET = 's'; const db = env._db;

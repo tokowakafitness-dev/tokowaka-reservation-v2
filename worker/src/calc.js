@@ -27,8 +27,39 @@ function monthKeyJst(ms) {
  */
 //   opts.source … 予約の入力の出どころ（設計69 §4・B-9）。'ledger'（既定・今と同じ＝calc_reservation_rows）／'d1'（bookings を逆変換）。
 //     ★S2 では本番のどの経路も 'd1' を渡さない（比べる窓口 /resv/compare-calc だけ）。切替は S3 の RESV_CALC_SOURCE
+/**
+ * bookings の行 → 割当器の予約の入力（calc_reservation_rows と同じ形 { row_json }）。loadCalcInput（d1）と /quota/rebuild（truth=d1）が同じ関数を通る
+ *   ★ID の列（col8・col11）が両方空だった取り込みの行（'N'…）は、割当器の鍵が 'row'+i になり、
+ *     引当の reservation_id が bookings.alloc_key と結び付かない（確定の見張り ALLOC が永久に戻す）。
+ *     割当器に渡すときだけ col11 に alloc_key を入れる（照合の逆変換 ledgerRowFromBooking は変えない）
+ */
+export function bookingsToResvIn(bks) {
+  return ledgerRowsFromBookings(bks).map((r, i) => {
+    if (r[11] === '' && String(r[8]).split('|')[0].trim() === '') r[11] = String(bks[i].alloc_key || bks[i].reservation_id);
+    return { row_json: JSON.stringify(r) };
+  });
+}
+/** /quota/rebuild（truth=d1）と同じ列で bookings を読む（並びも loadCalcInput と同じ） */
+export const D1_BOOKINGS_FOR_CALC_SQL = `SELECT reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
+                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin, session_min
+             FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`;
+
+/** 予約の入力の出どころ（truth に従う）。'd1'／'ledger'／読めなければ null。会員ごとに回す呼び手は1回だけ読んで opts.source に渡す（問い合わせの数） */
+export async function calcSourceNow(env) {
+  try {
+    const tm = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+    return tm && tm.truth === 'd1' ? 'd1' : 'ledger';
+  } catch (_) { return null; }
+}
 export async function loadCalcInput(env, customerId, opts) {
-  const fromD1 = !!(opts && opts.source === 'd1');
+  //   ★出どころの指定が無いときは truth に従う（設計105 §2-2：truth=d1 なら bookings。環境変数で ledger に戻す非常口は置かない）。
+  //     truth が読めなければ答えない（TRUTH_UNKNOWN・呼び手は写しへ落ちる＝MODEL §0）
+  let src = opts && opts.source;
+  if (src == null) {
+    src = await calcSourceNow(env);
+    if (!src) return { ok: false, reason: 'TRUTH_UNKNOWN' };
+  }
+  const fromD1 = src === 'd1';
   const [meta, contractRows, resvRows, opening, sync] = await Promise.all([
     env.DB.prepare("SELECT payload FROM calc_meta WHERE key = 'contract_cols'").first(),
     env.DB.prepare(
@@ -36,11 +67,7 @@ export async function loadCalcInput(env, customerId, opts) {
         WHERE customer_id = ? ORDER BY idx`                      // ★行順が束の見分けに効く
     ).bind(customerId).all(),
     fromD1
-      ? env.DB.prepare(
-          `SELECT reservation_id, session_id, customer_id, trainer_id, start_at, status, payment_flag, note_suffix, channel,
-                  recorded_at_raw, b1_event_id, book_type, attendee_count, origin
-             FROM bookings WHERE customer_id = ? ORDER BY start_at, reservation_id`
-        ).bind(customerId).all()
+      ? env.DB.prepare(D1_BOOKINGS_FOR_CALC_SQL).bind(customerId).all()
       : env.DB.prepare(
           'SELECT row_json FROM calc_reservation_rows WHERE customer_id = ?'
         ).bind(customerId).all(),
@@ -63,13 +90,27 @@ export async function loadCalcInput(env, customerId, opts) {
     if (now - bykey[k] > 2 * 3600000) return { ok: false, reason: 'STALE:' + k };   // 2時間以上古い
   }
 
-  const resvIn = fromD1
-    ? ledgerRowsFromBookings(resvRows.results || []).map((r) => ({ row_json: JSON.stringify(r) }))
-    : (resvRows.results || []);
+  //   設計105 S3：確定（/resv/confirm）は、これから書く予約の行（opts.addBookings）を足した入力で計算する。
+  //     ★足す行も同じ並び（start_at → reservation_id）に入れる＝後で bookings から読み直したときと同じ入力になる
+  //   opts.patchBookings＝{ reservation_id: { 列: 値 } }（void・取消が batch で変える状態を先に当てた入力で計算する）
+  let bks = fromD1 ? (resvRows.results || []).map((b) => (opts && opts.patchBookings && opts.patchBookings[b.reservation_id])
+    ? Object.assign({}, b, opts.patchBookings[b.reservation_id]) : b) : null;
+  //   opts.dropBookings＝[reservation_id]（move_customer：この会員から外れる行を除いた入力で計算する）
+  if (fromD1 && opts && Array.isArray(opts.dropBookings) && opts.dropBookings.length) {
+    const drop = new Set(opts.dropBookings.map(String));
+    bks = bks.filter((b) => !drop.has(String(b.reservation_id)));
+  }
+  if (fromD1 && opts && Array.isArray(opts.addBookings) && opts.addBookings.length) {
+    bks = bks.concat(opts.addBookings).sort((x, y) => (Number(x.start_at) - Number(y.start_at))
+      || (String(x.reservation_id) < String(y.reservation_id) ? -1 : String(x.reservation_id) > String(y.reservation_id) ? 1 : 0));
+  }
+  const resvIn = fromD1 ? bookingsToResvIn(bks) : (resvRows.results || []);
   const asm = assembleCalcInput(customerId, cols, contractRows.results || [], resvIn,
                                 opening ? opening.payload : null);
   if (!asm.ok) return asm;
-  return { ...asm, syncedAt: Math.min(...Object.values(bykey)) };
+  const out = { ...asm, syncedAt: Math.min(...Object.values(bykey)) };
+  if (fromD1 && opts && opts.withBookings) out.bookings = bks;
+  return out;
 }
 
 /**

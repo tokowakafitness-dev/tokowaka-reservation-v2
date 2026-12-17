@@ -14,13 +14,14 @@
 //     この段階では、作った枠を読む処理は無い。GASが正本のまま動いている。
 //     ここで作るのは「本番の実データで、枠が正しく作れるか」を確かめるための土台。
 
-import { loadCalcInput } from '../calc.js';
+import { loadCalcInput, calcSourceNow } from '../calc.js';
 import { buildQuotaForCustomer, quotaUpsertStatements, clearGenerationStatements } from '../lib/quota-build.js';
 import { buildAllocationsForCustomer, allocationInsertStatements } from '../lib/alloc-build.js';
 import { readSyncVersion, markBuiltStatement, overageJson } from '../lib/sync-version.js';
 import { FRESH_SQL, NOT_FRESH_SQL, freshSqlFor } from '../lib/fresh.js';   // ★新しさの定義は1か所（設計20）
 import { _lbPackPrefix } from '../allocate.js';
-import { closedSqlFor } from '../lib/write-covers.js';   // 設計45・I79（見張り）
+import { closedSqlFor } from '../lib/write-covers.js';
+import { guard } from '../lib/booking-guard.js';   // 設計45・I79（見張り）
 
 /** 'YYYY-MM' を1つ進める */
 function nextMonthKey(monthKey) {
@@ -140,13 +141,17 @@ export async function buildQuota(request, env) {
     issues: [],        // 枠を作れなかった月・パック（理由つき）
   };
 
+  //   ★設計105 §2-2：予約の入力は truth に従う。truth=d1 の間は書かない（書くのは版を進めて見張る /quota/rebuild と確定だけ・dry は通す）
+  const calcSrc = await calcSourceNow(env);
+  if (!calcSrc) return json({ ok: false, code: 'TRUTH_UNKNOWN' }, 503);
+  if (calcSrc === 'd1' && !dry) return json({ ok: false, code: 'TRUTH_IS_D1' }, 409);
   for (const cid of ids) {
     // ★世代は**入力を読む前**に取る（2026-10-09・段階3-b 手順1）。
     //   読んだあと・書くまでの間に押し出しが来たら、source_version が進んで
     //   built_version が追いつかない＝「作り直しが古い」と正しく判定される。
     //   逆に読んだあとに取ると、途中で来た変更を取り込んだことにしてしまう。
     const ver0 = await readSyncVersion(env, cid);
-    const input = await loadCalcInput(env, cid);
+    const input = await loadCalcInput(env, cid, { source: calcSrc });
     if (!input.ok) {
       // ★計算入力が揃っていなければ枠を作らない。
       //   古い契約で枠を作ると、そこから作られる引当も残数もずれる。
@@ -189,7 +194,9 @@ export async function buildQuota(request, env) {
       //     残り、件数の検査が永久に通らない。
       //     行は消さない・used に触れない・外部キーにも影響しない。
       //     同じ batch なので、途中で失敗すれば印を外したことも無かったことになる。
-      const stmts = clearGenerationStatements(cid)
+      //   ★設計105 §2-2：読んだときの truth（ledger）のまま書く。切り替えが間に入れば batch ごと戻る（関門② 再レビュー 指摘1）
+      const stmts = [{ sql: guard('truth', `IFNULL((SELECT truth FROM booking_meta WHERE id = 1), 'ledger') IS NOT 'ledger'`), args: [] }]
+        .concat(clearGenerationStatements(cid))
         .concat(quotaUpsertStatements(built, now, ver0.sourceVersion))
         .concat(allocStmts);
       // ★作り直したことを世代に書く（2026-10-09・段階3-b 手順1）。
@@ -214,7 +221,7 @@ export async function buildQuota(request, env) {
       if (stmts.length) {
         try {
           await env.DB.batch(stmts.map((s) => env.DB.prepare(s.sql).bind(...s.args)));
-          summary.wrote += stmts.length;
+          summary.wrote += stmts.length - 1;   // 頭の truth の見張り（何も書かない文）は数えない
           //   ★書けてから数える。失敗したら何も書かれていない（batchは原子的）ので、
           //     先に数えると「作り直した会員の数」が実際より多く見える。
           if (withAlloc) summary.marked = (summary.marked || 0) + 1;
