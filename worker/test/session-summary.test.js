@@ -256,6 +256,12 @@ const allText = (m) => JSON.stringify(m);
     const t = allText(sent[0] && sent[0].body);
     ok(name + '：★トレーナーから・次回までにを出さない（他は送る）', sent.length === 1 && !t.includes('見本のひとこと') && !t.includes('見本の宿題'), t.slice(0, 200));
   }
+  //   設計111 改訂4：k_training の頭の summaryNote＝まとめに「お客様へ」が載るときだけ真（画面はこれが真のときだけ保存の前に一言を問う）
+  for (const [name, ex, want] of [['S6-5 全部 on', {}, true], ['S6-6 MEMBER_KARTE_NOTES が off', { MEMBER_KARTE_NOTES: '' }, false], ['S6-7 SINCE が未設定', { MEMBER_SET_NOTE_SINCE: '' }, false], ['S6-8 SINCE が未来', { MEMBER_SET_NOTE_SINCE: jstIso(NOW + 3600000) }, false], ['S6-9 KARTE_SESSION_SUMMARY が off', { KARTE_SESSION_SUMMARY: '' }, false]]) {
+    const e = fresh(ex);
+    const k = await call(e, 'U_T1', 'k_training', { customerId: 'C1' });
+    ok(name + '：★k_training の summaryNote は ' + want, k.success === true && k.summaryNote === want, JSON.stringify({ s: k.success, n: k.summaryNote }));
+  }
   const env = fresh(); sent = [];
   env._db.prepare(`INSERT INTO reservations (reservation_id, customer_id, trainer_id, start_at, end_at, kind, status, created_at) VALUES ('R1', 'C1', 'T1', ?, ?, 'normal', 'booked', 1)`).run(NOW + 86400000, NOW + 86400000 + 3600000);
   env._db.exec(`INSERT INTO customer_sync_version (customer_id, dirty_seq, resv_covers_seq) VALUES ('C1', 5, 3)`);
