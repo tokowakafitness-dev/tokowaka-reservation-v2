@@ -298,6 +298,12 @@ export async function quotaStatus(request, env) {
     try { return json({ ok: true, days: await readLightStat(env, Date.now()) }); }
     catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
   }
+  //   ★設計111 今日のまとめの LINE：直近3日の state×reason の数（日次点検 GAS「まとめのLINE」が読む）。数と鍵だけ・顧客ID なし
+  if (u.searchParams.get('summary') === '1') {
+    const { summaryStatus } = await import('../lib/session-summary.js');
+    try { return json(await summaryStatus(env, Date.now())); }
+    catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
+  }
   //   ★カルテの AI 振り分け（設計39）の前日の記録。日次点検（GAS dailyHealthCheck）が1日1回読む。数だけ・名前なし
   if (u.searchParams.get('karteai') === '1') {
     const { buildKarteAiHealth } = await import('../lib/karte-ai-health.js');

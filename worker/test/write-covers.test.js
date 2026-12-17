@@ -241,11 +241,11 @@ console.log('=== ⑤ 全経路 ===');
     if (n) found[f.slice(SRC.length + 1)] = n;
   }
   //   ★ここに無いファイル・数が変わったら落とす（新しい経路は門を通してから数を足す）。remain-from-d1 は I31 が先に守る（関門① 低1）
-  const EXPECT = { 'routes/boot.js': 3, 'routes/compat.js': 3, 'routes/customer.js': 1, 'routes/karte.js': 2, 'lib/remain-from-d1.js': 1 };
+  const EXPECT = { 'routes/boot.js': 3, 'routes/compat.js': 3, 'routes/customer.js': 1, 'routes/karte.js': 2, 'lib/remain-from-d1.js': 1, 'lib/session-summary.js': 1 };   // 設計111：今日のまとめの次回（I-SS5・門を通す）
   ok('⑤-1 ★予約を読む SQL は既知の経路だけ（数まで一致）', JSON.stringify(Object.keys(found).sort().reduce((o, k) => (o[k] = found[k], o), {})) === JSON.stringify(Object.keys(EXPECT).sort().reduce((o, k) => (o[k] = EXPECT[k], o), {})), JSON.stringify(found));
   for (const f of Object.keys(EXPECT).filter((x) => x !== 'lib/remain-from-d1.js')) {
     const s = readFileSync(join(SRC, f), 'utf8');
-    ok('⑤-2 ' + f + ' は門を使う', /from '\.\.\/lib\/write-covers\.js'/.test(s) && /(oneClosed|anyResvClosed|coversGate)\(/.test(s));
+    ok('⑤-2 ' + f + ' は門を使う', /from '(\.\.\/lib|\.)\/write-covers\.js'/.test(s) && /(oneClosed|anyResvClosed|coversGate)\(/.test(s));
   }
 }
 
