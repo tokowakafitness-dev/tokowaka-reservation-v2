@@ -21,6 +21,7 @@ const M0 = monthStartMs(CUR), M1 = monthStartMs(addMonths(CUR, 1));
 const S = setup();
 const { env, d, call } = S;
 env.NUMBERS = 'on'; env.NUMBERS_TRAINER = 'on';
+env.NUMBERS_CACHE_MS = '0';   // 各段で D1 を直接書き換えて確かめるため作り置かない（作り置きの検査は numbers-cache.test.js）
 void worker;
 
 // ---- 契約の写し（架空の見出し・単価と報酬割合・理想の来店頻度の列）----

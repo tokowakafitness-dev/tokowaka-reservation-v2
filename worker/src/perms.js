@@ -151,6 +151,7 @@ const TABLE = {
   'n_mine':             ['trainer'],   // 自分のセッション数・見込み・確定・担当会員（SQL で trainer_id = 本人）
   'n_store':            ['trainer'],   // 店舗の合計（件数と会員数だけ・金額なし）
   'n_all':              ['owner'],     // 全員分・答え合わせの差・件数の差
+  'n_recon':            ['owner'],     // 答え合わせの差の行ごとの明細（時刻・種別・金額・どちらにあるか・氏名なし・2026-12-18）
   'n_trial':            ['trainer'],   // 体験の数（設計90）：担当か紹介者の行だけ（SQL で trainer_id = 本人 OR referrer_id = 本人）・オーナーは全部
 
   // ---- 顧客マスタ ----
