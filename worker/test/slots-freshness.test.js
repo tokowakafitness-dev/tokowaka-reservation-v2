@@ -44,7 +44,7 @@ const strip = (src) => src
 // ---------- 1. 作ってから押す。ただし★ロックの外で ----------
 const slotRows = strip(PUSH.slice(PUSH.indexOf('function _edgeSlotRows('),
                                   PUSH.indexOf('function _edgeWithSheetCache')));
-const pushSlots = strip(PUSH.slice(PUSH.indexOf('function pushToEdgeSlots()'),
+const pushSlots = strip(PUSH.slice(PUSH.indexOf('function pushToEdgeSlots('),
                                    PUSH.indexOf('var LB_SLOTS_PUSHED_AT_PROP')));
 
 ok('①★押し出しの前に枠を作り直す',
@@ -66,7 +66,7 @@ ok('①作り直しは1回だけ（人数ぶん重くならない）',
    'buildAndCacheSlots は全トレーナーぶんを1回で作る');
 ok('①★作り直しに失敗しても押し出しは続ける',
    /catch \(e\) \{[\s\S]{0,300}?枠を作り直せませんでした/
-     .test(PUSH.slice(PUSH.indexOf('function pushToEdgeSlots()'),
+     .test(PUSH.slice(PUSH.indexOf('function pushToEdgeSlots('),
                       PUSH.indexOf('var LB_SLOTS_PUSHED_AT_PROP'))),
    '古い枠が出るのは「枠が1つも出ない」より軽い（予約できなくなるのを防ぐ）');
 ok('①★15分同期・完全同期は作り直さない',

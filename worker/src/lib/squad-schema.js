@@ -28,7 +28,7 @@ export const SQ_KEYS = [
   'numbers_check_fail', 'numbers_count_diff', 'numbers_fwd_fail', 'numbers_ok', 'numbers_reconcile_diff', 'numbers_stale',
   'numbers_stat_capped', 'numbers_stat_fail', 'numbers_write_cap',
   'orphan_fail', 'pace_fail', 'pay_snap_check_fail', 'pay_snap_fail', 'pay_snap_ok', 'pay_snap_quiet', 'pay_snap_stat_broken', 'pending_payment_check_fail', 'pending_payment_overage',
-  'pending_payment_overage_urgent', 'pending_payment_unknown', 'quota_exhausted', 'quota_near', 'register_fail',
+  'pending_payment_overage_urgent', 'pending_payment_unknown', 'quota_exhausted', 'quota_near', 'reassign_check_fail', 'reassign_fix_left', 'reassign_fix_owner', 'reassign_ok', 'register_fail',
   'reminder_stale', 'resv_dup_ev', 'resv_dup_slot', 'resv_future', 'resv_unlinked', 'selfheal_practice_long',
   'selfheal_stale', 'selfheal_watch_fail', 'shadow_diff', 'shadow_idle', 'shadow_incomplete', 'shadow_sweep_expired',
   'shadow_sweep_read_fail', 'shadow_sweep_short', 'shadow_sweep_stale', 'shadow_sweep_state_broken',
@@ -41,7 +41,7 @@ export const SQ_KEYS = [
 export const SQ_STAGES = [
   'トリガーの揃い', 'キャンセル理由', '定期処理の鮮度', '世代の追いつき', '通知', '会員データ', '予約データ', 'カレンダー', '支払い待ち', '二重書き', '枠のすぐ押し出し', '契約の入力',
   'うながしの取りこぼし', '翌月の解放', '空き枠のお知らせ', '押し出しの元栓', 'shadowの心拍', '作業依頼のロック', 'LINE通数', 'カルテのAI', '自己修理の見張り', '書き込みの比較',
-  '保全部隊の見張り', '支払いの写し', '数値', '体験の記録', 'ライト', 'まとめのLINE', 'タスク'
+  '保全部隊の見張り', '支払いの写し', '数値', '体験の記録', 'ライト', 'まとめのLINE', 'タスク', '担当替え'
 ];
 export const SQ_ACTIONS = [
   'add_trigger:multi', 'practice_add_trigger:multi', 'skip_no_config', 'skip_near_limit', 'skip_no_target',

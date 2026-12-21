@@ -91,3 +91,107 @@ gas/LineBooking.js：`LB_LC.SUM`（retry・retryGot）・`_lbTakeWriteLock`・�
 - 関門① 第1周（条件付き差し戻し）：streak のロック外の読み→足し→書き（高）・fullSync の成功の定義（高）・拾い役の flush 漏れ（高）・6分の計時（高）・2回目の tryLock の例外（中）・SQ_KEYS（中）ほか → 改訂1：回数をやめて時刻1つ・2段が送れた回だけ・pickup は放した直後に flush・runT0 を待ち始めに・2回目の例外は見送り。
 - 関門① 第2周（条件付き）：時刻の印の競合（高）→ 印は ScriptLock を持つ間に書く（持ち主どうしで1つずつ）。後段を含む6分（高）→ light の全体の長さを測り `light_run_long`。SQ_KEYS → `?` で届く劣化を明記（範囲外）。メールの二重（低）→「原則1通」と明記。
 - 関門② 第1周：高・中なし。低2：通数の記録が壊れていると `capped` で黙る → 壊れていたら0として送る（R4-13）／送れた後に記録を書けないと次の回にもう1通 → 黙るより重複を選ぶ（コメントで明記・直さない）。
+
+---
+
+# 追記 112b 空き枠の写し（pushToEdgeSlots）が届かなくても黙らない（2026-12-21 夜）
+
+> 2026-12-21・CTO。GAS だけ（Worker・LIFF は変えない）。版の印 `LB_EDGE_BUILD`・`LB_HEALTH_BUILD` を `2026-12-21m`（反映では main #144 設計113 の 2026-12-21m とぶつかるため、設計82 担当替えと合わせて **2026-12-21r** に付け替え・claude/rel-1221）。
+> `lbCalSyncTick` の最後（予約の移行の会話が触っている）には触らない。
+
+## 目的（1行）
+空き枠の写しが届かない経路を、明日の点検で**どれだったか区別できる数**にし、25分より古ければオーナーへ1通知らせる。原因が確定するまで、直しは案に留める。
+
+## B-1 事実
+- Worker の /health の `sync_state`（key `slots`）が 18:13〜19:08、19:37〜20:55 に進まなかった。20:55 はオーナーの手動実行で戻った。light・home は #143 の後は届いている。
+- `sync_state.slots` を押すのは ingest の `sweptAll`（`final` かつ `scope:'all'`）＝**GAS から1回送れたら必ず押される**（worker/src/routes/ingest.js `stampSync`）。中身が同じ行は書かないが、印は押す＝「中身が同じなら送らない」経路は**無い**（computed_at も毎回変わる）。
+- 画面の古さは Worker の `CACHE_STALE_MS`＝20分（worker/src/routes/slots.js・`computedAt`＝GAS が写しを組み立てた時刻）。
+- 実行ログは未確認。
+
+## B-2 synced_at が進まない経路（pushToEdgeSlots・10分ごと）
+| # | 経路 | 戻り値 | 実行ログに出るもの | 今の数 | 1時間続けられるか |
+|---|---|---|---|---|---|
+| P1 | 90秒待ってもロックを取れない | `LOCK_SKIP` | `[edge] ほかの押し出しが動いているので今回は見送ります（slots・90秒待ちました）`・実行は「完了」 | `LB_EDGE_LOCK_SKIPS`（累計・最後の種類）・`LB_EDGE_PUSH_COUNT[日].slots.skip`。★日次点検の `push_lock_skip` は all/home/fullSync だけで **slots を読まない** | 可（ロックを長く持つ処理が10分ごとの窓に重なり続ければ） |
+| P2 | 枠の作り直し（`buildAndCacheSlots`＝カレンダー読み）が例外 → **送った世代の記録（`LB_SLOTS_LAST_PUSHED_BUILT_AT`）があれば**送らない（記録が無い初回だけはキャッシュの枠を `builtAt=0` で送る＝印は押される） | `UNKNOWN_SNAPSHOT` | `枠を作り直せませんでした（前のキャッシュで押し出します）: …` と `枠は送りません（いつの枠か分からないため…）` | **無し**（`slots.n` は増える＝成功と区別できない） | 可（カレンダーの読みが失敗し続ければ） |
+| P3 | 組み立て（`_edgeSlotRows`）が例外：1人の変換失敗・連続ルールの印の食い違い | `ERROR` | `[edge] 枠の押し出しに失敗: 枠を組み立てられないトレーナー…`／`連続ルールの印…` | 無し | 決まった形なら続く（ただし手動で戻ったこと・19:08 の回復と合いにくい） |
+| P4 | 送信（`_edgePost`）が200以外・UrlFetch の例外・Worker の 409 `STALE_BATCH` | `ERROR` | `[edge] 枠の押し出しに失敗: ingest slots が失敗（HTTP …）` | 無し | 可（slots だけの失敗：大きさ等。light・home は同じ Worker に届いている） |
+| P5 | 新しい世代を既に送っている | `STALE_SNAPSHOT` | `枠は送りません（これより新しいものを既に送っています…）` | 無し | **不可**（その新しい世代を送った回が印を押している） |
+| P6 | 世代の記録を書けない | `RECORD_FAILED` | `枠は送りません（世代を記録できませんでした…）` | 無し | ほぼ不可（Properties の障害） |
+| P7 | 6分の上限で打ち切り（作り直し＋待ち90秒＋送信） | （戻らない） | 実行が「時間超過／失敗」・`[edge] 枠の所要時間` の行が無い | 無し（`LB_SLOTS_TIMING` が更新されないだけ） | 可（作り直しが4分を超えれば：カレンダーの遅さ） |
+| P8 | トリガーが起動しない・実行が始まらない | — | 実行の行そのものが無い | `trigger_missing`（トリガーが消えたときだけ） | 可（Google 側）だが稀 |
+| P9 | 元栓 `EDGE_PUSH_ON≠1` | `EDGE_OFF` | 無し | — | light も止まる＝今回ではない |
+
+## B-3 確度（実行ログを見る前）
+- **P1 ロック：中**。#143 で light（all）と home が見送らずに最大60秒／30秒待って握るようになった。S3 の拾い役（`LB_RESV_MODE=d1` のとき5分ごと・予算60秒は op に入る前に見る＝超えうる）・作業依頼（30秒待ち・握るのは作業の長さ）と重なると、slots の90秒の窓が埋まりうる。手動の回が取れたことと矛盾しない。
+- **P2・P7 カレンダー：中**。夕方のカレンダー読みの失敗・遅さ。手動の回が通ったことと矛盾しない。
+- **P4：低〜中**。slots だけが落ちる理由（大きさ・D1）が要る。
+- P3・P5・P6・P8・P9：低。
+- ★**今すぐ区別できる手がかり**：`LB_EDGE_PUSH_COUNT` の 2026-12-21 の `slots.skip`（作業依頼 `remaining {writePerf:true}` の `lbLockCountText` で読める）。P1 なら skip がその時間帯の回数（約14回）ぶん増えている。0 なら P2〜P8。実行ログ（pushToEdgeSlots・18:13〜20:55 の状態と [edge] の行）を見れば確定する。
+
+## B-4 数える（I-ES1・直すこと1）
+- `pushToEdgeSlots(e)` の結果を `LB_EDGE_PUSH_COUNT[日].slotsOut` に数える（形は既存の溜め `_EDGE_PUSH_TALLY`・書くのは ScriptLock を持っていないときだけ＝放した後）：
+  `sent`（件数の文字）・`sStale`（STALE_SNAPSHOT・正常）・`sUnknown`・`sRecFail`・`sErr`・`buildFail`（作り直しの例外）・`tick`（10分ごとのトリガーから走って最後まで来た回）・`unfinished`（前の10分ごとの回が最後まで来なかった＝P7・強制終了）・最長 `buildMax`・`runMax`。ロックの見送り（P1）は既存の `slots.skip`。
+  - 10分ごとの回かどうかは第1引数で見分ける（時間主導のトリガーはイベント＝`triggerUid` が文字のオブジェクト。手で・設計42 から・切り替えからの呼び出しは引数なし）。★`triggerUid` は「時間主導のトリガーから」までしか言えない（関門① 中3）。`pushToEdgeSlots` を呼ぶトリガーは `setupEdgeTrigger` の10分の1本だけ＝今は同じ意味。別のトリガーから呼ぶ日には `tick` の意味が変わる（MODEL に書く）。
+  - 終わらなかった回：10分ごとの回だけ、始めに `LB_SLOTS_TICK_OPEN`＝自分の開始時刻を書き、最後（finally）に**値が自分の開始時刻のときだけ**消す（関門① 中4：遅れて終わった古い回が新しい回の印を消さない）。始めに前の値が残っていたら `unfinished` を1足す（10分おき・1回は最長6分＝ふだんは重ならない）。
+  - 書くのは ScriptLock を持っていないときだけ。持っていれば溜めるだけ＝**外側の持ち主が放した後に書く**（今の入れ子は作業依頼だけ＝`_ejPushFlush` が書く。それ以外のロックの中から呼ぶ経路は今は無い・関門① 中5）。
+- 最後の結果 `LB_SLOTS_LAST_OUT`＝`固定の名前|時刻|全体ms|作り直しms`（見張りのメールと点検に使う・個人情報なし）。
+- `LB_LC.SUM` に `sent, sStale, sUnknown, sRecFail, sErr, buildFail, tick, unfinished`、`LB_LC.MAX` に `buildMax` を足す（`runMax` は既にある）。
+
+## B-5 毎日の点検（`lbLockCountDailyCheck`）に足す
+- `slots_push_fail`：昨日、送れなかった回（`slots.skip`＋`sUnknown`＋`sRecFail`＋`sErr`＋`unfinished`）。3回以上は warn、1〜2回は info。詳細に内訳・`buildFail`・`tick`・`buildMax`・`runMax`。
+- `slots_tick_low`（warn）：昨日の10分ごとの回（`tick`＋`unfinished`）が120回未満（ふだん144回）。**昨日より前の日の `slotsOut` があるときだけ**（反映した日の途中からの数で鳴らさない）。P8 を拾う。
+- `slots_push_stale`（high）：点検の時点で `LB_SLOTS_PUSHED_AT` が25分より前（`EDGE_PUSH_ON='1'` のときだけ）。
+- `slotsOut` は押し出しの保持の集計（over10・最長・nested）に入れない（`lightRun` と同じく**名前で明示して外す**・関門① 中6）。
+- 120回の線は粗い（トリガーは厳密な10分ではない・関門① 低10）。P8 の「トリガーはあるが走らない」はこれと `slots_push_stale` で拾う（`trigger_missing` は消えたときだけ・低9）。
+
+## B-6 黙らない（I-ES2・直すこと2）：`lbEdgeSlotsWatch`
+- `pushToEdgeLight` の `lbEdgeRolesWatch` の直後（別の try・15分ごと）。`now − LB_SLOTS_PUSHED_AT ≥ 25分` ならオーナーへ既存のメール（`_lbAlertEmail`＋`GmailApp.sendEmail`）で固定の文を1通。
+- **25分の根拠**：画面の古さの線は20分（`CACHE_STALE_MS`・組み立てた時刻から）。ふだんの古さは0〜約11分、1回だけ見送ると最大約21分（短い間 GAS へ落ちる・自然に戻る）。25分＝**2回続けて届かない**＝一過性ではない。light は15分ごとなので、知らせは最後の成功から25〜40分後に届く（light が遅れなければ。light が見送り・長引きすれば遅れる・関門① 中8）。
+- 1つの古い状態に1通（`LB_EDGE_SLOTS_MAIL`＝`知らせた時点の PUSHED_AT|日|通数`）・1日3通まで。**通数は役割の写しと別に持つ**（影響が違う：お客様の予約画面とトレーナー画面。片方が上限を食って、もう片方が黙らないため）。止めるスイッチは共通の `LB_EDGE_STALE_MAIL='0'`。元栓 `EDGE_PUSH_ON≠1` では送らない。記録が無ければ送らない。メールが失敗したら次の回にもう一度。
+- 文：最後に届いた時刻・何分・影響（お客様の予約画面の空き時間が遅くなる＝GAS へ落ちる）・最後の結果（`LB_SLOTS_LAST_OUT` の名前）・終わらなかった回があるか・戻し方（GAS エディタで `pushToEdgeSlots` を1回）・見る場所（実行ログの pushToEdgeSlots の状態と [edge] の行）・版。氏名・会員番号は持たない。
+- light のトリガーが消えたら鳴らない＝`trigger_missing`・`beat_old` に任せる（I-EL2 と同じ）。
+- 2本の light が重なると同じ古い状態で2通になりうる（関門① 中7）。ロックで囲むと写しの取り合いを増やすので囲まない＝I-EL2 と同じ「原則1通」（害は重複だけ）。
+
+## B-7 直しの案（実装しない・原因が確定してから）
+- **P1 だったら**：設計112 と同じ取り直しを slots に。ただし今すでに90秒待っている＝待ちを延ばすより握る側を短くする方が効く（B-8）。取り直すなら「作り直しの開始から3分以内のときだけ、もう1回 `tryLock(60000)`」。6分の計算：作り直し（ふだん約50秒・最長は `buildMax` で測る）＋90秒＋60秒＋送信（約2〜5秒）＝約3分半。`RUN_STOP_MS`（4分半）は slots では使っていない（slots は設計100 の段を持たない）。待つ間に枠は古くなるが `builtAt`／`readStartAt` は作った時刻のまま＝Worker の判定は正しい側。
+- **P2 だったら**：作り直しの例外を1回だけやり直す（開始から2分以内のとき）。前のキャッシュで送る道は作らない（世代の混ざり・設計 2026-10-11）。カレンダーの例外の種類を `LB_SLOTS_LAST_OUT` に固定の名前で残す（`Exception` の名前だけ）。
+- **P7 だったら**：ロックを待つ前に経過を見て、`300秒 − 経過` を超えて待たない（打ち切られる前に `LATE` で返して数える）。作り直しの段ごとの時間（施設・トレーナーごと）を測る。
+- **P4 だったら**：応答の HTTP 番号を固定の名前で数える・大きさ（`_lbUtf8Bytes`）を数える。
+- **P8 だったら**：`slots_tick_low` で見えたら、`warmupCache`（10分・ロックなし）に「slots が20分来ていなければ1回押し出す」を相乗り（トリガーを増やさない）。
+
+## B-8 ScriptLock を長く持つ処理の一覧（コードから・時間は測った所だけ実測）
+| 処理 | 頻度 | 握る長さ（目安） | 測っているか | 短くする案（優先度） |
+|---|---|---|---|---|
+| `pushToEdgeLight`→`_edgeLocked('all')`（trainers〜home 前までの7段） | 15分 | 約45秒（12/21） | `all.holdMax`・#143 で待ち最大60秒 | **高**：設計100 の `LB_PUSH_YIELD`（段ごとに放す・既定 off）をオンに＝1回の保持が段の長さ（数秒）になる。名簿の読みはロックの外で済む |
+| 作業依頼 `edgeJobPoll`（書く作業） | 1分ごとに見る・作業があるときだけ | 作業の長さ（pushAll なら約45秒〜） | `jobHold` | 中：書く作業の中の押し出しを段ごとに放す（設計100 と同じ） |
+| S3 の拾い役 `_lbS3Pickup`（`lbCalSyncTick` の最後・`LB_RESV_MODE=d1` のときだけ） | 5分 | 予算60秒（op に入る前に見る＝超えうる）・12/21 に `lbCalSyncTick` 39秒 | 書き込みの `pickup.holdMax`（12/21k から） | **高**：Worker の /resv/outbox の読みと、カレンダーを探す読み（`_lbS3FindMine`）をロックの外へ。ロックは台帳・シートへ書く瞬間だけ。予算を30秒に。★移行の会話の領分＝案として渡す |
+| `pushToEdgeHome`→`_edgeLocked('home')` | 30分 | 本体の打ち切り4分（`EDGE.BUDGET_MS`）まで・実測は `home.holdMax` | 有 | 中：残数の計算をロックの外（設計100 の封をしたキャッシュ）＝ `LB_PUSH_YIELD` |
+| `pushToEdgeFullSync` | 毎日4時 | 約87秒 | `fullSync.holdMax` | 低（夜中） |
+| `pushToEdgeSlots`→`_edgeLocked('slots')` | 10分＋カレンダーの変更のたび | 送るだけ（約2秒・作り直しはロックの外） | `slots.holdMax` | 低 |
+| 予約の書き込み（`_lbTakeWriteLock`・13操作） | 要求ごと | 数秒（カレンダーの書き込み・S3 の `_lbResvGate` 0.3〜0.8秒を含む） | 12/21k から op ごと | 中：`_lbResvGate` をロックの前に読んで、中では印だけ比べる（S3 の領分） |
+| 体験 LP の予約（コード.js `waitLock(10000)`） | 申込ごと | カレンダーの読み・書き（未測定） | 無 | 低：保持を数える（`_lbWlHoldWrap` を通す） |
+| 二重書き `_lbDwLocked`（light・予約直後） | 15分・書き込みのたび | 待ち行列の読み書き（短い・未測定） | 無 | 低 |
+| 空き枠のお知らせ・通知の送り直し（`warmupCache` の後ろ） | 10分 | 記録の読み・1行の追記（短い・未測定） | 無 | 低 |
+| うながし（`lbNudgeDaily` 等・待ち30秒） | 毎日10時 | 未測定 | 無 | 低 |
+| 手で動かす重い保守（関門① 高2）：`syncExistingReservations`（20秒待ち）・`closeAllocationMonth`（waitLock 30秒）・`runMergeDuplicates`・`setupCutoverInventorySheet`・棚卸しの承認の書き換え・未紐付けの紐付け（各15秒待ち）・一括予約（20秒待ち）（gas/LineBooking.js 8895〜12668） | 人が押したとき | シートの全走査・カレンダー・複数行の書き換え＝数十秒〜分（未測定） | 無 | 中：夜・営業の外に回す運用。保持を数える（`_lbTakeWriteLock` を通す） |
+| `warmupCache`・`buildAndCacheSlots`・`dailySync` | 10分・6時間 | **ScriptLock は取らない**（カレンダー・シート・キャッシュは重いがロックの外） | — | — |
+| `lbCalSyncTick` の同期本体（`pushCalSync`） | 5分 | ScriptLock ではなく UserLock | — | — |
+
+## B-9 不変条件（MODEL.md §3）
+- **I-ES1 空き枠の写しの結果は種類ごとに数える**：送れた・新しい世代を既に送った・いつの枠か分からない・記録できない・失敗・作り直しの例外・10分ごとの回・終わらなかった10分ごとの回（`LB_EDGE_PUSH_COUNT[日].slotsOut`・見送りは `slots.skip`）。書くのはロックを持っていないとき。日次点検 `slots_push_fail`・`slots_tick_low`・`slots_push_stale`。
+- **I-ES2 空き枠の写しが古くなったら必ず誰かが気づく**：`LB_SLOTS_PUSHED_AT`（送れた回だけ）が25分より古ければ、15分ごとの light の最後でオーナーへ1通（1つの古い状態に1通・1日3通・役割の写しとは別の通数・共通のスイッチ `LB_EDGE_STALE_MAIL='0'`・元栓が閉じていれば送らない）。
+
+## B-10 検査（入口から通す）
+`worker/test/gas-edge-slots-watch.test.js`：
+- S1 入口 `pushToEdgeSlots(イベント)`：送れた → `sent`・`tick`・`LAST_OUT=sent`・OPEN が消える／ロック見送り → `slots.skip`・`LAST_OUT=skip`／作り直しの例外 → `buildFail`・`sUnknown`／送信の例外 → `sErr`／STALE → `sStale`。
+- S2 引数なし（手・設計42）は `tick` も OPEN も触らない。
+- S3 前の10分ごとの回の OPEN が残っていれば `unfinished`。
+- S4 ロックを持ったまま呼ばれたら書かない（溜めるだけ）。
+- S5 `lbEdgeSlotsWatch`：24分は送らない・25分で1通（宛先・件名・本文の固定の文・最後の結果・版）・同じ古い状態は2通目なし・1日3通・スイッチ・元栓・記録なし・メール失敗は次の回に・役割の写しの通数と別。
+- S6 日次点検 `slots_push_fail`（warn／info）・`slots_tick_low`（前の日の記録があるときだけ）・`slots_push_stale`。`slotsOut` は over10 等に入らない。
+- E 入口から：12/21 の形（10分ごとの回が3回続けて見送り）で `pushToEdgeLight` を走らせるとメールが1通。
+- 壊して落ちる：結果を数える行を消す／見張りの条件を消す／点検の slots を消す → 落ちる。
+
+## B-11 関門の記録（112b）
+- 関門① 第1周：高2（P2 は世代の記録があるときだけ送らない＝初回は送る／手で動かす重い保守がロックの一覧に無い）→ 表を直した。中6：triggerUid は10分の回までは言えない（今は1本だけ＝MODEL に書く）・OPEN を自分の開始時刻のときだけ消す・外側の持ち主が書く・slotsOut を名前で外す・見張りの2通（原則1通・I-EL2 と同じ＝ロックで囲まない＝却下の理由：写しの取り合いを増やす）・知らせの時刻は light が遅れなければ。低2：P8 の区別・120回の線は粗い（明記）。
+- 関門② 第1周：高なし。中1：ロックを持ったまま呼ばれたとき `LB_SLOTS_LAST_OUT`・`LB_SLOTS_TICK_OPEN` をロックの中で書いていた → ロックを持っていれば何も書かない（溜めるだけ）に直し、検査 S4-2 を足した。低：S6-2 が保持の項目を入れずに除外を確かめていなかった → slotsOut に holdMax・over10Sum・thrown を入れて push_lock_over10 等にならないことを確かめる形に直した（除外の行を消すと落ちることを確認）。
