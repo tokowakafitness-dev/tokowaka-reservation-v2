@@ -115,7 +115,10 @@ export async function transition(env, o, patch, ev, extra = [], notifs = [], mod
     env.DB.prepare(`UPDATE hub_occ SET ${sets.length ? sets.join(', ') + ', ' : ''}rev = rev + 1, last_event_id = ? WHERE occ_id = ? AND rev = ? AND state = ?`)
       .bind(...vals, evId, o.occ_id, Number(o.rev), o.state),
   ];
-  for (const x of extra) stmts.push(env.DB.prepare(x.sql).bind(...x.args));
+  //   ★関門② 重1：後に続く文（他の宛先の消し込み・通知）は全部「この遷移が状態を変えたとき」だけ効く（last_event_id が自分の event）。
+  //     先頭の履歴の INSERT も同じ条件（rev と state が一致するときだけ）＝競合で UPDATE が0行なら、履歴・消し込み・通知のどれも残らない
+  const mine = ` AND (SELECT last_event_id FROM hub_occ WHERE occ_id = ?) = ?`;
+  for (const x of extra) stmts.push(env.DB.prepare(x.sql + mine).bind(...x.args, o.occ_id, evId));
   const ids = [];
   for (const n of notifs) {
     const id = newId(); ids.push(id);
@@ -134,8 +137,9 @@ export async function transition(env, o, patch, ev, extra = [], notifs = [], mod
     }
     throw e;
   }
+  const ev1 = Number((res[0] && res[0].meta && res[0].meta.changes) || 0);
   const ch = Number((res[1] && res[1].meta && res[1].meta.changes) || 0);
-  if (ch !== 1) return { stale: true };
+  if (ch !== 1 || ev1 !== 1) return { stale: true };
   return { ok: true, eventId: evId, notifyIds: ids };
 }
 function skipOthersSql(occId, keepTo) {
@@ -520,7 +524,7 @@ async function buildMessage(env, n, mode, now) {
   return hubText('morning', d.items, { counts: d.counts, owner: d.owner, link: LIFF_TASK_URL + '?tasks=1' });
 }
 /** 朝のまとめの中身（宛先が担当・依頼者の回だけ本文・オーナーの全体は件数だけ） */
-async function morningDigest(env, to, mode, now) {
+export async function morningDigest(env, to, mode, now) {
   const today = ymdJst(now), tomorrow = addDays(today, 1);
   const tr = await env.DB.prepare('SELECT trainer_id, role FROM trainers WHERE trainer_id = ?').bind(to).first(); if (!tr) return null;
   const isOwner = tr.role === 'owner';
@@ -556,7 +560,10 @@ async function morningDigest(env, to, mode, now) {
       pool: all.filter((o) => o.assignee_kind === 'any' && o.assignee_id == null && o.state === 'open' && effDue(o) <= tomorrow).length,
     };
   }
-  const uniq = [...new Map(itemsFor(to, picked).concat(picked.filter((o) => o.assignee_kind === 'any' && o.assignee_id == null)).map((o) => [o.occ_id, o])).values()];
+  //   ★本文が載るのは、宛先が担当か依頼者の回（itemsFor）と、トレーナーの「まだ誰も取っていない全員宛て」（担当の候補）だけ。
+  //     オーナーの全体（担当なし・全員宛ての未着手 等）は件数だけ（関門② 中3）
+  const poolMine = isOwner ? [] : picked.filter((o) => o.assignee_kind === 'any' && o.assignee_id == null && String(o.requester_id) !== to);
+  const uniq = [...new Map(itemsFor(to, picked).concat(poolMine).map((o) => [o.occ_id, o])).values()];
   const any = Object.values(counts).some(Boolean) || (owner && Object.values(owner).some(Boolean));
   if (!any) return null;
   return { counts, owner, items: uniq.sort((a, b) => (effDue(a) < effDue(b) ? -1 : 1)).map((o) => ({ body: o.body, due: effDue(o) })) };
@@ -582,13 +589,16 @@ export async function runTaskHubCron(env, now = Date.now()) {
   let marks;
   try { marks = await readMarks(env); } catch (_) { return 'no_db'; }
   const mode = hubMode(env, marks.moved, marks.importDone);
+  //   ★関門② 中2：closed（TASK_HUB 未設定・印なし）は何もしない（書かない・LINE に照会しない）。値が開いていれば印を置くだけ
+  if (mode === 'closed') {
+    if (!switchWantsOpen(env)) return 'closed';
+    await env.DB.prepare(`INSERT OR IGNORE INTO sync_state (key, synced_at, rows, ok) VALUES ('hubMoved', ?, 0, 1)`).bind(now).run();
+    return 'closed,moved';
+  }
   try { await statInc(env, today, 'cron', now); await trackMode(env, mode, now); } catch (_) { return 'no_table'; }
   const out = [mode];
-  if (hourJst(now) >= L.REACH_HOUR && await claimDaily(env, today, 'reach', now)) { await reachCheck(env, now); out.push('reach'); }
-  if (mode === 'closed') {
-    if (switchWantsOpen(env)) { await env.DB.prepare(`INSERT OR IGNORE INTO sync_state (key, synced_at, rows, ok) VALUES ('hubMoved', ?, 0, 1)`).bind(now).run(); out.push('moved'); }
-    return out.join(',');
-  }
+  //   届くかの照会は owner・pilot・on のときだけ（1日1回・送らない）
+  if (['owner', 'pilot', 'on'].includes(mode) && hourJst(now) >= L.REACH_HOUR && await claimDaily(env, today, 'reach', now)) { await reachCheck(env, now); out.push('reach'); }
   if (mode === 'importing') { out.push('import:' + (await importLegacy(env, now))); return out.join(','); }
   if (mode !== 'hold') {
     out.push('gen:' + (await generate(env, now, mode)));

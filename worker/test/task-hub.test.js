@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../src/index.js';
 import { setup, token, ORIGIN } from './karte-sqlite-env.mjs';
-import { runTaskHubCron, sendOne, holidayDecision, transition, taskHubStatus, _hubDeps } from '../src/routes/task-hub.js';
+import { runTaskHubCron, sendOne, holidayDecision, transition, taskHubStatus, morningDigest, _hubDeps } from '../src/routes/task-hub.js';
 import { ymdJst, addDays, jstMs, hubText, itemsFor, nameInBody, isClosed, hubMode, HUB_DEFAULTS } from '../src/lib/task-hub.js';
 import { ruleVersionOf } from '../src/routes/slots.js';
 
@@ -32,8 +32,9 @@ async function call(as, action, body = {}, opt = {}) {
 async function drain() { while (pending.length) await pending.shift(); }
 //   LINE への送信を差し替える（送った宛先と文を数える）
 const sent = [];
-let pushCode = 200;
+let pushCode = 200, fetchCalls = 0;
 _hubDeps.fetch = async (url, init) => {
+  fetchCalls++;
   if (/\/profile\//.test(url)) return { status: /U_t2/.test(url) ? 404 : 200, json: async () => ({}) };
   if (/quota/.test(url)) return { status: 200, json: async () => ({ totalUsage: 123, type: 'limited', value: 5000 }) };
   const b = JSON.parse(init.body); sent.push({ to: b.to, text: b.messages[0].text, key: init.headers['X-Line-Retry-Key'], alt: b.messages[1].altText });
@@ -49,8 +50,7 @@ const NOON = jstMs(TODAY, 12);   // 見回りは JST 12:00 として走らせる
   ok('H11 会員も 503（認可より前）', (await call('U_c1', 't_home')).status === 503);
   await runTaskHubCron(env, NOON);
   ok('H11 未設定の見回りは印を置かない', qn(`SELECT COUNT(*) AS n FROM sync_state WHERE key = 'hubMoved'`) === 0);
-  ok('H11 未設定でも照会は走る（hub_reach）', qn('SELECT COUNT(*) AS n FROM hub_reach') === 3);
-  ok('H11 友だちでない人を not_friend に', q1(`SELECT state FROM hub_reach WHERE trainer_id = 't2'`).state === 'not_friend');
+  ok('★H11 未設定の見回りは何もしない（照会・心拍も書かない＝既存の動きを変えない）', qn('SELECT COUNT(*) AS n FROM hub_reach') === 0 && qn('SELECT COUNT(*) AS n FROM hub_stat') === 0 && fetchCalls === 0);
   ok('H11 hubMode の表', hubMode({}, false, false) === 'closed' && hubMode({ TASK_HUB: 'on' }, false, false) === 'closed' && hubMode({ TASK_HUB: 'on' }, true, false) === 'importing'
     && hubMode({ TASK_HUB: 'on' }, true, true) === 'on' && hubMode({ TASK_HUB: 'ON' }, true, true) === 'hold' && hubMode({}, true, true) === 'hold' && hubMode({ TASK_HUB: 'off' }, true, true) === 'hold');
 }
@@ -61,6 +61,7 @@ ok('前提：古い窓口で作れる（印の前）', legacy.status === 200 && 
 env.TASK_HUB = 'owner';
 await runTaskHubCron(env, NOON);
 ok('H11 owner にした最初の見回りが印 hubMoved を置く', qn(`SELECT COUNT(*) AS n FROM sync_state WHERE key = 'hubMoved'`) === 1);
+ok('H11 印を置いた回は照会しない（closed の見回り）', qn('SELECT COUNT(*) AS n FROM hub_reach') === 0);
 {
   const r = await call('U_OWN', 't_home');
   ok('H11 印あり・写し前＝importing は 503', r.status === 503 && r.code === 'TASK_HUB_IMPORTING', JSON.stringify(r));
@@ -70,6 +71,9 @@ ok('H11 owner にした最初の見回りが印 hubMoved を置く', qn(`SELECT 
 }
 await runTaskHubCron(env, NOON);
 ok('H9 写しが終わり Done の印', qn(`SELECT COUNT(*) AS n FROM sync_state WHERE key = 'hubImportDone'`) === 1);
+await runTaskHubCron(env, NOON);
+ok('H11 owner の見回りで照会が走る（hub_reach）', qn('SELECT COUNT(*) AS n FROM hub_reach') === 3);
+ok('H11 友だちでない人を not_friend に', q1(`SELECT state FROM hub_reach WHERE trainer_id = 't2'`).state === 'not_friend');
 {
   const pp = await call('U_OWN', 'p_popup', { customerId: 'C1' });
   ok('H9 Done の後は古い読み出しにタスクが出ない', pp.status === 200 && pp.tasks.length === 0);
@@ -156,6 +160,23 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   const before = qn('SELECT COUNT(*) AS n FROM hub_events');
   const st = await transition(env, { ...o, rev: o.rev - 1 }, { state: 'done' }, { kind: 'done', by_role: 'trainer', by_id: 't1', req: crid() }, [], [{ to: 'OWN', kind: 'done' }]);
   ok('H2 古い rev の transition は stale・履歴も通知も増えない', st.stale === true && qn('SELECT COUNT(*) AS n FROM hub_events') === before && qn(`SELECT COUNT(*) AS n FROM hub_notify WHERE ref = ? AND kind = 'done'`, occ) === 0);
+  //   ★関門② 重1：同じ写し（rev）から2つの遷移を続けて流す＝2つ目は履歴・消し込み・通知のどれも残さない
+  {
+    const z = await mk('U_OWN', { assigneeKind: 'one', assigneeId: 't1', recurrence: 'once', dueDate: addDays(TODAY, 4), body: '見本の同時の遷移' }); await drain();
+    const zid = z.occIds[0];
+    const nz = q1(`SELECT id FROM hub_notify WHERE ref = ? AND kind = 'new'`, zid).id;
+    d.prepare(`UPDATE hub_notify SET state = 'pending', reason = NULL WHERE id = ?`).run(nz);
+    const snap = q1('SELECT o.*, t.requester_id, t.assignee_kind FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE occ_id = ?', zid);
+    const e0 = qn('SELECT COUNT(*) AS n FROM hub_events WHERE occ_id = ?', zid);
+    const r1 = await transition(env, snap, { state: 'doing' }, { kind: 'doing', by_role: 'trainer', by_id: 't1', req: crid() }, [], []);
+    const r2 = await transition(env, snap, { assignee_id: 't2' }, { kind: 'reassign', by_role: 'owner', by_id: 'OWN', new_assignee: 't2', req: crid() },
+      [{ sql: `UPDATE hub_notify SET state = 'skipped', reason = 'changed' WHERE ref = ? AND state = 'pending'`, args: [zid] }], [{ to: 't2', kind: 'new' }]);
+    const zr = q1('SELECT state, assignee_id, rev FROM hub_occ WHERE occ_id = ?', zid);
+    ok('★H2 同じ rev の2つの遷移：1つ目だけ効く', r1.ok === true && r2.stale === true && zr.state === 'doing' && zr.assignee_id === 't1', JSON.stringify([r1, r2, zr]));
+    ok('★H2 履歴の数＝状態を変えた数（+1 だけ）', qn('SELECT COUNT(*) AS n FROM hub_events WHERE occ_id = ?', zid) === e0 + 1);
+    ok('★H2 負けた遷移の消し込みは効かない（旧宛先の pending が残る）', q1('SELECT state FROM hub_notify WHERE id = ?', nz).state === 'pending');
+    ok('★H2 負けた遷移の通知は作られない', qn(`SELECT COUNT(*) AS n FROM hub_notify WHERE ref = ? AND to_id = 't2'`, zid) === 0);
+  }
   const dn = await act('U_t1', 'done');
   await drain();
   ok('済（お金・契約でない）で閉じる', dn.status === 200 && isClosed(q1('SELECT * FROM hub_occ WHERE occ_id = ?', occ)));
@@ -314,6 +335,8 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
 // ================================================================ 朝のまとめ・状態の口・W0
 {
   const before = sent.length;
+  //   t1 が依頼した「トレーナー全員・誰か1人」の回（担当なし・期日が明日）＝オーナーの朝のまとめに本文を出さない（件数だけ）
+  await mk('U_t1', { assigneeKind: 'any', recurrence: 'once', dueDate: addDays(TODAY, 1), body: '見本の全員宛ての本文' }); await drain();
   d.prepare(`DELETE FROM hub_stat WHERE key = 'morning'`).run();
   d.prepare(`DELETE FROM hub_notify WHERE kind = 'morning'`).run();
   await runTaskHubCron(env, NOON);
@@ -323,6 +346,11 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   ok('朝のまとめ：t1 の文に他人宛ての本文が無い（t2 の担当替えの回）', t1m && !/見本の担当替え/.test(t1m.text), t1m && t1m.text);
   const om = mine.find((s) => s.to === 'U_OWN');
   ok('朝のまとめ：オーナーに全体の件数（LINE が届かない人）', om && /LINE が届かない人 1人/.test(om.text), om && om.text);
+  const odg = await morningDigest(env, 'OWN', 'on', NOON);
+  ok('★朝のまとめの中身：オーナーの本文の候補に全員宛て・担当なしの回が無い（件数だけ）', odg && !odg.items.some((x) => x.body === '見本の全員宛ての本文') && odg.owner.pool >= 1, JSON.stringify(odg && odg.items.map((x) => x.body)));
+  const tdg = await morningDigest(env, 't2', 'on', NOON);
+  ok('朝のまとめの中身：担当の候補（t2）には全員宛ての本文が載る', tdg && tdg.items.some((x) => x.body === '見本の全員宛ての本文'));
+  ok('★朝のまとめ：全員宛て・担当なしの本文はオーナーに出ない（件数だけ）', om && !/見本の全員宛ての本文/.test(om.text) && /全員宛ての未着手 1件/.test(om.text), om && om.text);
   const st = await taskHubStatus(env, Date.now(), { w0: true });
   ok('I-HUB8 状態の口：最後の見回り・届かない人・W0 の数', st.lastCronAt > 0 && st.reach.not_friend === 1 && st.w0 && st.w0.line && st.w0.line.used === 123 && st.w0.trainers.length >= 1, JSON.stringify(st.w0));
   ok('I-HUB8 状態の口に名前・本文が無い', !/見本/.test(JSON.stringify(st)));

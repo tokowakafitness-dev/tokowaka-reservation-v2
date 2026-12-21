@@ -217,12 +217,12 @@ SQUAD_READ_KEY_SHA256_NEXT = ""
 # SQUAD_REPORT = "on"
 
 # ---- タスク連携（設計113 段階1）--------------------------------------------------------------
-#   TASK_HUB … 書かない（既定）＝closed：t_* は全部 503・見回りは LINE が届くかの照会（hub_reach・1日1回・送らない）だけ
+#   TASK_HUB … 書かない（既定）＝closed：t_* は全部 503・見回りは何もしない（書かない・LINE に照会しない）
 #     "owner" … オーナーだけ（担当もオーナーだけ）。最初の見回りが印 hubMoved を置き、既存の shared_tasks を同じ ID で写す（importing の間は t_* が 503・古い画面は読むだけ）
 #     "pilot" … オーナー＋ TASK_HUB_PILOT の trainer_id（カンマ区切り）／"on" … 全員
 #     ★写しの後にこの行を消すと hold（読み出しは全員・書き込みはオーナーだけ・通知と回の作成と朝のまとめは止まる・日次点検が warn）。古い表へは戻らない
 #     ★on にする・広げる変更は単独の PR（段1 owner → 段2 pilot → 段3 on・関門③の後）
-#   TASK_HUB_LINE_PER_MONTH … タスクの LINE の月の枠（既定 1000）。W0（/quota/status?taskhub=1&w0=1 の line.used・quota）から「余力の半分以下」で置く。即時は枠の70%まで・残りは朝のまとめ
+#   TASK_HUB_LINE_PER_MONTH … タスクの LINE の月の枠（既定 1000）。W0（/quota/status?taskhub=1&w0=1 の line.used・quota）から「余力の半分以下」で置く。即時は枠の70%まで・残りは朝のまとめ。枠を使い切った後もオーナー宛ての朝のまとめは1日1通＝天井は C＋31 通
 #   TASK_HUB_GEN_PER_DAY … 1日に作る回の行数の上限（既定 2000）。D1 の1日の書き込みの余力から置く
 # ---- 公式 LINE の受け口（設計72・/line/webhook）--------------------------------------------
 #   LINE_BODY_WORKER = "on" … テスター（line_body_testers）の体重のイベントを Worker が処理する（★LINE_BODY_WORKER_ONLY の1人だけ。それ以外は全部、本文そのまま GAS へ転送）
