@@ -19,6 +19,9 @@
 import vm from 'node:vm';
 import { startD1 } from './_resv-bridge.mjs';
 import { makeWorld, shift, B1, TR, LB } from './_gas-s3-world.mjs';
+// GAS は本番でスクリプトの時刻帯（Asia/Tokyo）で日時を読む（_lbParseResvDate）。検査の機械の時刻帯（CI は UTC）に左右されないよう固定する
+//   2026-12-21：CI（UTC）で K8（担当替え）だけが TRAINER_EVENT_UNCLEAR で落ちた（手元の JST では通る）
+process.env.TZ = 'Asia/Tokyo';
 import { at } from './_resv-s3-fixture.mjs';
 import { pluckVarFrom } from './_gas-lock-src.js';
 import { RESV_RULES_VER } from '../src/routes/resv-confirm.js';
