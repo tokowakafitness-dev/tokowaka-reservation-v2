@@ -451,7 +451,8 @@ var LB_LC = {
   WAIT_MS: 10000,                      // 書き込みがロックを待つ時間（今の waitLock(10000) と同じ）
   WRITE_OPS: { reserve: 1, cancel: 1, change: 1, undoSdc: 1, recurAdd: 1, recurDel: 1, verify: 1, selfReg: 1, merge: 1, offline: 1, trial: 1, reassign: 1, pickup: 1 },   // trial＝設計90（_lbTrialWithLock）
   SUM: { n: 1, busy: 1, err: 1, skip: 1, thrown: 1, holdSum: 1, over10Sum: 1,   // err＝tryLock 自体の例外（BUSY にせず投げ直した回）
-         yields: 1, yieldLost: 1, homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1 },     // 設計100：段ごとに放した回・取り直せなかった回・封の後の読み・古い世代・計算の間に変わった会員
+         yields: 1, yieldLost: 1, homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1,
+         retry: 1, retryGot: 1 },   // 設計112：押し出しの取り直し（取り直した回・取り直しで取れた回）     // 設計100：段ごとに放した回・取り直せなかった回・封の後の読み・古い世代・計算の間に変わった会員
   MAX: { waitMax: 1, holdMax: 1, runMax: 1 },                                     // 設計100：holdMax＝途切れない1回の保持の最長・runMax＝本体の壁時計
   BUSY_MESSAGE: 'ただいま混み合っています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。'
 };
@@ -528,7 +529,40 @@ function _lbTakeWriteLock(op) {
   catch (e2) { _lbWlTallyErr(key); throw e2; }
   var waitMs = Date.now() - t0;
   _lbWlTally(key, got, waitMs);
-  return { got: got, owned: got, lock: lock };
+  return { got: got, owned: got, lock: got ? _lbWlHoldWrap(lock, key) : lock };   // 設計112：自分で取ったときだけ包んで保持の長さを数える
+}
+//   設計112 I-EL3：書き込みが ScriptLock を持った長さ（取ってから放すまで）を op ごとに数える。
+//     ★メモリに足すだけ（I/O なし＝保持を延ばさない）。書くのは既存の出口の _lbWlFlush（放した後）。
+//     S3 の _lbResvGate（ロックの後に Worker の /resv/status を読む）もこの保持に入る。
+//     入れ子（変更から呼ばれる予約の芯）は包まない＝外側の op（change）に入る。2回目の releaseLock は数えない。
+//     ★拾い役（pickup・lbCalSyncTick から＝要求の出口が無い）は放した直後に書く（顧客の応答に乗らない経路だけ）
+function _lbWlHoldWrap(real, op) {
+  var t0 = Date.now(), done = false;
+  return {
+    hasLock: function () { return real.hasLock(); },
+    tryLock: function (ms) { return real.tryLock(ms); },
+    waitLock: function (ms) { return real.waitLock(ms); },
+    releaseLock: function () {
+      var h = Date.now() - t0;
+      var r = real.releaseLock();
+      if (!done) {
+        done = true;
+        _lbWlHold(op, h);
+        if (op === 'pickup') { try { _lbWlFlush(); } catch (eF) {} }
+      }
+      return r;
+    }
+  };
+}
+function _lbWlHold(op, holdMs) {
+  try {
+    if (!_LB_LOCK_TALLY) _LB_LOCK_TALLY = {};
+    var r = _LB_LOCK_TALLY[op] || (_LB_LOCK_TALLY[op] = { n: 0, busy: 0, waitMax: 0 });
+    var h = Math.max(0, Number(holdMs) || 0);
+    r.holdMax = Math.max(Number(r.holdMax || 0), h);
+    r.holdSum = Number(r.holdSum || 0) + h;
+    r.over10Sum = Number(r.over10Sum || 0) + Math.max(0, h - 10000);
+  } catch (e) {}
 }
 function _lbWlTally(op, got, waitMs) {
   try {
@@ -574,12 +608,15 @@ function lbLockCountDailyCheck(nowMs, getProp) {
   var w = read(LB_LC.WRITE_PROP);
   if (w === null) out.push({ key: 'write_lock_count_unreadable', severity: 'high', count: 1, detail: '書き込みのロックの記録が読めません' });
   else if (w[yday]) {
-    var busy = 0, parts = [];
+    var busy = 0, parts = [], holdLong = [];
     for (var op in w[yday]) if (Object.prototype.hasOwnProperty.call(w[yday], op)) {
       var r = w[yday][op];
       busy += Number(r.busy || 0);
       if (Number(r.busy || 0) > 0) parts.push(op + ' ' + Number(r.busy || 0) + '/' + Number(r.n || 0));
+      if (Number(r.holdMax || 0) > 10000) holdLong.push(op + ' 最長' + Math.round(Number(r.holdMax) / 1000) + '秒');   // 設計112 I-EL3
     }
+    if (holdLong.length) out.push({ key: 'write_lock_hold_long', severity: 'warn', count: holdLong.length,
+      detail: '書き込みが ScriptLock を10秒より長く持った（押し出し・ほかの書き込みが待つ窓・下限）: 昨日 ' + holdLong.join('・') });
     if (busy > 0) out.push({ key: 'write_lock_busy', severity: 'warn', count: busy,
       detail: '対象10操作のロック競合（全書き込みのロックではない・下限）: 昨日 ' + parts.join('・') + '（BUSY/ロックを取りに行った回）' });
   }
@@ -592,8 +629,14 @@ function lbLockCountDailyCheck(nowMs, getProp) {
       if (keys[0] < yday) out.push({ key: 'push_count_missing', severity: 'high', count: 1, detail: '昨日の押し出しの記録がありません（押し出しが走った証拠が無い）' });
     } else {
       var over = 0, thrown = 0, longest = 0, nested = 0, ps = [];
+      var skipN = 0, skipParts = [], lightRunMax = 0;   // 設計112
       for (var kd in pc[yday]) if (Object.prototype.hasOwnProperty.call(pc[yday], kd)) {
         var x = pc[yday][kd];
+        if (kd === 'lightRun') { lightRunMax = Math.max(lightRunMax, Number(x.runMax || 0)); continue; }   // 押し出しの保持ではない（light の全体の長さ）
+        if ((kd === 'all' || kd === 'home' || kd === 'fullSync') && (Number(x.skip || 0) > 0 || Number(x.retry || 0) > 0)) {
+          skipN += Number(x.skip || 0);
+          skipParts.push(kd + ' 見送り' + Number(x.skip || 0) + '回（取り直し' + Number(x.retry || 0) + '回・うち取れた' + Number(x.retryGot || 0) + '回）');
+        }
         over += Number(x.over10Sum || 0); thrown += Number(x.thrown || 0);
         longest = Math.max(longest, Number(x.holdMax || 0));
         if (/^nested_/.test(kd)) nested += Number(x.n || 0);
@@ -603,9 +646,20 @@ function lbLockCountDailyCheck(nowMs, getProp) {
         detail: '押し出しが ScriptLock を10秒より長く握った（書き込みが落ちうる窓・下限）: 昨日 合計' + Math.round(over / 1000) + '秒／' + ps.join('・') });
       if (thrown > 0) out.push({ key: 'push_thrown', severity: 'warn', count: thrown, detail: '押し出しの本体が例外で終わった回: 昨日 ' + thrown + '回' });
       if (longest > 300000) out.push({ key: 'push_hold_long', severity: 'warn', count: 1, detail: '押し出しの最長 ' + Math.round(longest / 1000) + '秒（6分の制限に近い）' });
+      if (skipN > 0) out.push({ key: 'push_lock_skip', severity: 'warn', count: skipN,
+        detail: '写しの押し出しがロックを取れず見送った（設計112・15分ごとの写しが2回続くとトレーナー画面が止まる）: 昨日 ' + skipParts.join('・') });
+      if (lightRunMax > 300000) out.push({ key: 'light_run_long', severity: 'warn', count: 1,
+        detail: '15分ごとの写し（pushToEdgeLight）の全体の最長 ' + Math.round(lightRunMax / 1000) + '秒（6分の制限に近い・取り直しの待ちを含む）' });
       if (nested > 0) out.push({ key: 'push_nested_unexpected', severity: 'warn', count: nested, detail: '作業依頼の外で、ロックを持ったまま押し出しを呼んだ回（nested_）: ' + nested + '回' });
     }
   }
+  //   ★設計112 I-EL2：役割の写し（trainers・customers）をいま送れているか。鍵の名前は PushToEdge.js LB_EDGE_ROLES.AT_PROP と同じ
+  //     記録が無いのは、昨日 light（all）がロックを取って走ったのに一度も送れていないときだけ warn（反映前・押し出しを使っていない日は鳴らさない）
+  var ra = Number(getProp('LB_EDGE_ROLES_AT') || 0);
+  var allRanYday = !!(pc && pc[yday] && pc[yday].all && Number(pc[yday].all.n || 0) > 0);
+  if (!(isFinite(ra) && ra > 0)) { if (allRanYday) out.push({ key: 'push_roles_never', severity: 'warn', count: 1, detail: '役割の写しを送れた時刻の記録がありません（昨日 light は走ったのに、トレーナー・担当の写しを一度も送れていない）' }); }
+  else if (nowMs - ra > 30 * 60000) out.push({ key: 'push_roles_stale', severity: 'high', count: Math.floor((nowMs - ra) / 60000),
+    detail: '役割の写し（トレーナー・担当）が ' + Math.floor((nowMs - ra) / 60000) + '分 送れていません（30分を超えるとトレーナーのカルテが「権限がありません」）。GAS エディタで pushToEdgeFullSync を1回' });
   return out;
 }
 
@@ -2565,7 +2619,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
