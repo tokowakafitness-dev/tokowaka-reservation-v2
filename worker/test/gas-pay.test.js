@@ -123,6 +123,7 @@ function mergeWorld(payCode) {
     _edgeProp: (k) => (k === 'EDGE_URL' ? 'https://w.example' : 'sec'),
     //   設計72 段C：体の記録の付け替え（積む）と名簿の写しは別の検査（gas-line-members）。ここでは通す
     _edgeBodyReassign: () => ({ ok: true, queued: true }), _edgePushCustomersNow: () => ({ ok: true }),
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger の経路（d1 は gas-resv-s3-merge.test.js）
     UrlFetchApp: { fetch: (url, o) => { const b = JSON.parse(o.payload); calls.push(['pay', b.stage]); const code = payCode(b.stage);
       return { getResponseCode: () => code, getContentText: () => JSON.stringify(code === 200 ? { success: true } : { code: code === 503 ? 'PAY_OFF' : 'X' }) }; } },
     Date,

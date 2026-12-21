@@ -82,7 +82,8 @@ function boot(opts) {
 }
 const $ = (w, id) => w.document.getElementById(id);
 const cur = (w) => [...w.document.querySelectorAll('.screen')].filter((s) => !s.hidden).map((s) => s.id).join(',');
-const sentOf = (w, action) => w.sent.filter((p) => p.action === action);
+//   設計105 §4-5：書く操作は押すたびの op_id（UUID v4）を足す。中身の比べ方は今のまま（op_id は liff-resv-op.test.js が見る）
+const sentOf = (w, action) => w.sent.filter((p) => p.action === action).map((p) => { const q = Object.assign({}, p); if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(q.opId || ''))) delete q.opId; return q; });
 function deferred() { let res, rej; const p = new Promise((a, b) => { res = a; rej = b; }); return { p, res, rej }; }
 
 // 予約の流れを確認画面まで進める
@@ -98,7 +99,7 @@ async function toConfirm(w) {
   const w = boot(); await settle();
   ok('1-1 登録済みの会員はホームに入る', cur(w) === 's-home', cur(w));
   ok('1-2 会員の時はトレーナーの見た目（body.staff）が付かない・読み込み中の印が外れる', !w.document.body.classList.contains('staff') && !w.document.body.classList.contains('booting'));
-  const kids = [...$(w, 's-home').children].map((e) => e.id || e.className);
+  const kids = [...$(w, 's-home').children].map((e) => e.id || e.className).filter((x) => x !== 'opPrevBar');   // 設計105 §4-5：前回の押下を確かめる間だけ出る帯（普段は隠れる）は並びに数えない
   //   設計35 C2：次回のご予約（予約が無ければ隠れる）・会員のカルテ（memberKarte のときだけ）を足した。C1 の並びはそのまま
   eq('1-3 ホームの並び：名前の帯 → ＋予約する → (次回のご予約) → 予約の確認・変更 → (同意の内容・設計44) → ご利用状況 → 残り回数のカード（目標と進み具合はホームに出さない・2026-12-01 オーナー決定）', kids, ['mtop', 'homeReserve', 'homeNext', 'homeMyRes', 'homeConsent', 'sect-h', 'homeInfo']);
   ok('1-3b 予約もカルテも無い会員では、足した2つは隠れている（C1 の見た目のまま）', $(w, 'homeNext').hidden && !w.document.getElementById('homeKarte') && $(w, 'mkTabs').hidden);
@@ -183,7 +184,7 @@ async function toConfirm(w) {
   w.__g.setLang('en'); await settle();
   ok('2-20 ★言語を切り替えても振替の選択が残る', w.__g.state.useTransfer === true && $(w, 'cfOptions').querySelector('input[name=cfPay][value=transfer]').checked);
   $(w, 'confirmBtn').click(); await settle();
-  eq('2-21 ★言語を切り替えた後も振替で送る', w.sent.filter((p) => /^line_make/.test(p.action)), [{ action: 'line_makeTransferReservation', trainerId: 'T1', startISO: SLOT.startISO }]);
+  eq('2-21 ★言語を切り替えた後も振替で送る', sentOf(w, 'line_makeTransferReservation').concat(sentOf(w, 'line_makeReservationLine')), [{ action: 'line_makeTransferReservation', trainerId: 'T1', startISO: SLOT.startISO }]);
 }
 
 // ================= 3. 取得中・送信中・照合中の言語切替 =================

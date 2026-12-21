@@ -25,7 +25,7 @@ export const RESV_RETRY = {
 };
 export const OUTBOX_MAX = 20;
 const ROW_COLS = ['reservation_id', 'session_id', 'customer_id', 'guest_name', 'trainer_id', 'start_at', 'end_at', 'session_min', 'kind', 'book_type',
-  'attendee_count', 'status', 'channel', 'payment_flag', 'note_suffix', 'changed_to', 'b1_event_id', 'trainer_event_id'];
+  'attendee_count', 'status', 'channel', 'payment_flag', 'note_suffix', 'changed_to', 'b1_event_id', 'trainer_event_id', 'recorded_at_raw'];
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const RESOLVE_REASONS = { customer_confirmed: 1, calendar_fixed: 1, other: 1 };
 const run = (env, stmts) => env.DB.batch(stmts.map(([q, a]) => env.DB.prepare(q).bind(...(a || []))));

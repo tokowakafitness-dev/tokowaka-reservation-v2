@@ -114,8 +114,8 @@ const msg = (w) => ($(w, 'cxlBody').querySelector('.cxl-msg') || {}).textContent
   chip(w, 'work').click(); typeNote(w, '  急な会議です  ');
   $(w, 'cxlSubmit').click(); await settle();
   const s = sentOf(w, 'line_cancelReservation');
-  ok('2-1 ★送る中身は action・reservationId・cxlReason・cxlNote・cxlExpect だけ（customerId 等を足さない）', s.length === 1
-     && JSON.stringify(Object.keys(s[0]).sort()) === JSON.stringify(['action', 'cxlExpect', 'cxlNote', 'cxlReason', 'reservationId']), JSON.stringify(s));
+  ok('2-1 ★送る中身は action・reservationId・cxlReason・cxlNote・cxlExpect・opId（設計105・UUID v4）だけ（customerId 等を足さない）', s.length === 1
+     && JSON.stringify(Object.keys(s[0]).sort()) === JSON.stringify(['action', 'cxlExpect', 'cxlNote', 'cxlReason', 'opId', 'reservationId']) && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s[0].opId), JSON.stringify(s));
   ok('2-2 値：鍵・整えたひとこと・同意した結果 free', s[0].reservationId === 'R1' && s[0].cxlReason === 'work' && s[0].cxlNote === '急な会議です' && s[0].cxlExpect === 'free', JSON.stringify(s[0]));
   const w2 = boot(); await settle(); await openCxl(w2, 1);
   $(w2, 'cxlSubmit').click(); await settle();

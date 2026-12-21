@@ -101,10 +101,11 @@ function make(o = {}) {
     _lbPush: (to, text, purpose) => { log.push.push({ to, text, purpose }); log.lockHeldAtPush.push(lockHeld); return true; },
     _lbLogOutcome: (oc, ch, detail) => { log.metrics.push([oc, ch, detail]); },
     _LB_WRITE_CUST: null,
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger の経路（d1 は gas-resv-s3-reassign.test.js）
   };
   vm.createContext(ctx);
   vm.runInContext(writeLockSrc(LB) + pluckVar(LB, 'LB_WP') + pluckVar(LB, 'LB_WP_CODES') + 'var _LB_WP = null;\n'
-    + ['_lbWpStart', '_lbWpMark', '_lbIsOwnerRole', '_lbTrainerById', '_lbCheckTrainerAvailable', '_lbOverlapsBusy', '_lbDispatch', 'getAllTrainers'].map((n) => pluckFn(LB, n)).join('\n')
+    + ['_lbWpStart', '_lbWpMark', '_lbIsOwnerRole', '_lbTrainerById', '_lbCheckTrainerAvailable', '_lbOverlapsBusy', '_lbDispatch', '_lbScreenOpId', 'getAllTrainers'].map((n) => pluckFn(LB, n)).join('\n')
     + BLOCK, ctx);
   const call = (p = {}) => ctx._lbDispatch(Object.assign({ reservationId: RID, newTrainerId: 'T2', expectTrainerId: 'T1' }, p), 'line_reassignTrainer', 'Uactor', { ok: true });
   const live = (c) => cals[c].filter((x) => !x.deleted && x.title !== '出勤' && x.title.indexOf(NAME) >= 0);

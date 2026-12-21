@@ -48,7 +48,8 @@ ok('②入っていなければ専用の文面を出す', /found\s*===\s*false[\
 // 不明（null）のときにボタンを戻していないこと。
 //   catch の中で disabled=false にしてよいのは false の枝だけ。
 const enables = (confirmCatch.match(/btn\.disabled\s*=\s*false/g) || []).length;
-eq('②ボタンを戻すのは「入っていなかった」ときと「成功」のときだけ（2か所）', enables, 2);
+//   設計105 §4-5：D1 の照会で「取れていない（not_done）」と決まったときも戻す（入っていなかったの1つ）
+eq('②ボタンを戻すのは「入っていなかった」（照合・D1 の照会）ときと「成功」と「照会の間に別の画面へ移った後に決まった」ときだけ（4か所・不明では戻さない＝liff-resv-op L4）', enables, 4);
 ok('②不明のときは専用の文面を出す', /cf_verify_unknown/.test(confirmCatch));
 const unknownTail = confirmCatch.split(/cf_verify_unknown/)[0].split(/found\s*===\s*false/)[1] || '';
 ok('②不明の枝に disabled=false が無い', !/btn\.disabled\s*=\s*false/.test(unknownTail.split('return;')[1] || ''));

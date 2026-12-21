@@ -105,7 +105,7 @@ const sentOf = (w, action) => w.sent.filter((p) => p.action === action);
 // ================= 3. 予約・変更の確定 =================
 {
   //   関門③（2026-11-20）：BUSY は GAS の日本語の文ではなく画面の言語の busy_retry。ほかの失敗は今までどおり res.message
-  ok('3-1 確定の画面は BUSY なら busy_retry・ほかは res.message', /errEl\.textContent = \(res\.code === 'BUSY'\) \? t\('busy_retry'\) : \(res\.message \|\| t\('book_fail'\)\);/.test(HTML));
+  ok('3-1 確定の画面は BUSY なら busy_retry・ほかは res.message', /errEl\.textContent = _resvCodeText\(res\) \|\| res\.message \|\| t\('book_fail'\);/.test(HTML) && /if \(c === 'BUSY'\) return t\('busy_retry'\);/.test(HTML));
   ok('3-3 自己登録も BUSY なら busy_retry', /errEl\.textContent = \(res && res\.code === 'BUSY'\) \? t\('busy_retry'\) : \(res\.message \|\| t\('reg_fail'\)\);/.test(HTML));
   ok('3-2 ★枠の封鎖（押せなくする）は SLOT_TAKEN のときだけ＝BUSY では押し直せる', /if \(res\.code === 'SLOT_TAKEN' && !state\.proxyMode\) \{/.test(HTML) && !/code === 'BUSY'[^\n]*slotTakenKey/.test(HTML));
 }

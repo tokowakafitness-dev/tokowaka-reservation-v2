@@ -36,6 +36,7 @@ parentPort.on('message', async (m) => {
     } else if (m.op === 'exec') { env._db.exec(m.q); reply({ ok: true }); }
     else if (m.op === 'logs') reply({ logs: logs.splice(0) });
     else if (m.op === 'env') { Object.assign(env, m.vars || {}); reply({ ok: true }); }
+    else if (m.op === 'seedS3') { (await import('./_resv-s3-fixture.mjs')).seedS3(env); reply({ ok: true }); }   // 設計105 S3 の GAS の検査（会員3人・truth=d1）
   } catch (e) { reply({ error: String(e && e.message) }); }
 });
 parentPort.postMessage('ready');

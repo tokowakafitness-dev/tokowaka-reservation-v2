@@ -73,6 +73,7 @@ function world({ actor, start, channel = 'line', maySee = true }) {
     _lbContractTypeOf: () => '通常',
     _lbReserveCore: (ci, body, ch) => { log.core.push({ ci, body, ch }); return { success: true, reservationId: 'R2', calendarEventId: '', trainerEventId: '' }; },
     //   設計36（キャンセル理由）の身代わり：cancel_notes は無い扱い・担当の検索は空・積む／記録は何もしない
+    _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger のまま（d1 の経路は gas-resv-s3-*.test.js）
     _lbCnReady: () => ({ ok: false, why: 'no_sheet' }), _lbCustTrainerId: () => '', _lbNqDefer: () => true,
     _lbLogOutcome: () => {}, _lbCnMaintain: () => ({}), _lbCnMark: () => 0, _lbCustOwnerMap: () => ({ C1: 'T1' }), _lbCustOwnerFromMap: (m, c) => (m && c in m ? m[c] : null), Array, Object,
   };
@@ -141,13 +142,13 @@ console.log('=== ② 変更 ===');
 
 console.log('=== ③ 配線 ===');
 {
-  ok('③-1 ★専用の入口：取消は ownerFree を付けて呼ぶ', /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true \}\);/.test(LB));
-  ok('③-2 ★専用の入口：変更も同じ', /case 'line_ownerFreeChange':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ ownerFree: true \}\);/.test(LB));
+  ok('③-1 ★専用の入口：取消は ownerFree を付けて呼ぶ', /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true, opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
+  ok('③-2 ★専用の入口：変更も同じ', /case 'line_ownerFreeChange':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ ownerFree: true, opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
   //   ★設計36：普通の取消の入口は理由・ひとこと・同意した結果（cxl）だけを渡す。ownerFree は付けない
   ok('③-3 ★普通の入口は ownerFree を付けない（クライアントの値で無料にならない）',
-    /case 'line_cancelReservation':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ cxl: \{ reason: params\.cxlReason, note: params\.cxlNote, expect: params\.cxlExpect \} \}\);/.test(LB)
+    /case 'line_cancelReservation':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ cxl: \{ reason: params\.cxlReason, note: params\.cxlNote, expect: params\.cxlExpect \}, opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB)
     && !/case 'line_cancelReservation':[^\n]*ownerFree/.test(LB)
-    && /case 'line_changeReservation':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO\);/.test(LB));
+    && /case 'line_changeReservation':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
   const ew = (PE.match(/var EDGE_AFTER_WRITE = \{([\s\S]*?)\};/) || [])[1] || '';
   const ec = (PE.match(/var EDGE_CALSYNC_AFTER = \{([\s\S]*?)\};/) || [])[1] || '';
   ok('③-4 D1 の後始末（EDGE_AFTER_WRITE）に2つとも', /line_ownerFreeCancel: 1/.test(ew) && /line_ownerFreeChange: 1/.test(ew));

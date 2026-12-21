@@ -146,7 +146,8 @@ async function buildChange(env, n, hash, now, uuid) {
   const ob = outboxStatements(n.opId, now, kinds3(n.rid).concat(kinds3(nb.reservation_id)));
   stmts.push(...ob.stmts);
   const reply = { opId: n.opId, leaseToken: ob.token, outcome, oldNoteSuffix: suffix,
-    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0] },
+    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0],
+      recordedAt: Number(nb.recorded_at_raw) },   // GAS が台帳の記録日時（11列目）に同じ値を書く（#25 と同じ）
     jobs: ob.jobs };
   return done(n, 'change', n.cid, nb.reservation_id, hash, now, stmts, reply,
     { created: [nb.reservation_id], changed: [{ rid: n.rid, status: 'booked', note_suffix: String(old.note_suffix || ''), changed_to: old.changed_to == null ? null : String(old.changed_to), from: 'changed' }] });
@@ -209,7 +210,7 @@ async function buildUndoSdc(env, n, hash, now) {
   if (revoked.length) list.push({ rid: n.rid, kind: 'transfer_credit', extra: { credit: revoked[0].creditId } });   // 1つの予約の振替権は1つ（ux_tc_source）
   const ob = outboxStatements(n.opId, now, list);
   stmts.push(...ob.stmts);
-  const reply = { opId: n.opId, leaseToken: ob.token, status: 'cancelled', noteSuffix: suffix, creditsRevoked: revoked.length, jobs: ob.jobs };
+  const reply = { opId: n.opId, leaseToken: ob.token, status: 'cancelled', noteSuffix: suffix, creditsRevoked: revoked.length, jobs: ob.jobs, at: now };   // at：GAS が振替権の無効化の文に同じ時刻を書く
   return done(n, 'undo_sdc', n.cid, n.rid, hash, now, stmts, reply,
     { changed: [{ rid: n.rid, status: 'consumed', note_suffix: SDC_SUFFIX, changed_to: null, from: 'cancelled' }], revoked });
 }
@@ -414,7 +415,8 @@ async function buildLink(env, n, hash, now, uuid) {
   const ob = outboxStatements(n.opId, now, list);
   stmts.push(...ob.stmts);
   const reply = { opId: n.opId, leaseToken: ob.token,
-    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0] },
+    reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0],
+      recordedAt: Number(nb.recorded_at_raw) },   // GAS が台帳の記録日時（11列目）に同じ値を書く（#25 と同じ）
     releasedHold: hold ? String(hold.reservation_id) : null, jobs: ob.jobs };
   return done(n, n.op, n.cid, nb.reservation_id, hash, now, stmts, reply,
     { created: [nb.reservation_id], changed: hold ? [{ rid: String(hold.reservation_id), status: 'booked', note_suffix: String(hold.note_suffix || ''), changed_to: null, from: 'cancelled' }] : [] });

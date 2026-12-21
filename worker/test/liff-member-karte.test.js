@@ -851,7 +851,7 @@ const BHbad = (scope) => [...scope.querySelectorAll('.mk-bharea svg *')].some((e
 // ================= 16c. 会員ホームの並びと間隔（2026-12-01 オーナー指示） =================
 for (const [label, res] of [['カルテあり', KON], ['カルテなし', HOME]]) {
   const w = boot({ bootRes: res }); await settle();
-  const ids = [...$(w, 's-home').children].map((e) => e.id || (e.classList.contains('sect-h') ? 'sect-h' : '')).filter((x) => x);
+  const ids = [...$(w, 's-home').children].map((e) => e.id || (e.classList.contains('sect-h') ? 'sect-h' : '')).filter((x) => x && x !== 'opPrevBar');   // 設計105 §4-5 の確かめる間だけの帯は数えない
   eq('16c-1 ★ホームの並び：予約する→次回のご予約→予約の確認・変更→同意→ご利用状況だけ（目標と進み具合は出さない・' + label + '）', ids, ['homeReserve', 'homeNext', 'homeMyRes', 'homeConsent', 'sect-h', 'homeInfo']);
   ok('16c-1b ★ホームに目標と進み具合の欄が無い（' + label + '）', !$(w, 's-home').querySelector('.mk-card:not(#homeNext), .mk-ring, svg[aria-label^="目標まで"]') && !$(w, 's-home').textContent.includes('目標と進み具合'));
   const mt = w.getComputedStyle($(w, 'homeNext')).marginTop;

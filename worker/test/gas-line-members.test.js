@@ -62,7 +62,8 @@ function worldMerge(reassignAns, opt = {}) {
     JSON, String, Number, Math, Date, Logger: { log() {} },
     LINE_BOOKING: { MAP_SHEET: 'map', RESV_SHEET: 'resv' },
     _lbSheet: (n) => (n === 'map' ? sheetOf(MAP, log) : sheetOf(RESV, log)),
-    _lbTakeWriteLock: () => ({ got: true, owned: false, lock: { releaseLock() {} } }), _lbWlFlush: () => {}, _lbSetIfBlank: () => {},
+    _lbTakeWriteLock: () => ({ got: true, owned: false, lock: { releaseLock() {} } }), _lbResvRefuseUnlessLedger: () => null,   // 設計105 R の断り（ledger で通す。断りそのものは gas-resv-s3-base が見る）
+    _lbWlFlush: () => {}, _lbSetIfBlank: () => {},
     _lbNormName: (s) => String(s).replace(/\s/g, ''),
     _edgeBodyReassign: (o) => { sent.push(o); log.push(o.cancel ? 'cancel' : 'reassign'); return typeof reassignAns === 'function' ? reassignAns(o) : reassignAns; },
     _edgePushCustomersNow: () => { log.push('push'); return { ok: true }; },
@@ -72,6 +73,7 @@ function worldMerge(reassignAns, opt = {}) {
     Utilities: { formatDate: () => '2026/12/01' }, SETTINGS: { TIMEZONE: 'Asia/Tokyo' },
   };
   vm.createContext(ctx);
+  ctx._lbResvGate = () => ({ mode: 'ledger' });   // 設計105 S3：ledger の経路
   vm.runInContext(MAP_COL_DEF + '\n' + pluck(LBK, 'mergeMemberLink') + '\n' + pluck(MM, 'mergeMembers'), ctx);
   return { ctx, log, sent, MAP, RESV };
 }

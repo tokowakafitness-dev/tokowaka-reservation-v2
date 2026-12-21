@@ -132,7 +132,7 @@ function wired(opt) {
     changeReservationLine: stub('changeReservationLine'), getMemberStatus: stub('getMemberStatus'),
     _lbParseItems: () => [], _LB_LOCK_TALLY: null,
   });
-  vm.runInContext(pluck(LB, '_lbDispatch') + pluck(LB, 'liffApi') + pluck(LB, 'doPost'), w.ctx);
+  vm.runInContext(pluck(LB, '_lbDispatch') + pluck(LB, '_lbScreenOpId') + pluck(LB, 'liffApi') + pluck(LB, 'doPost'), w.ctx);
   return { w, called };
 }
 {

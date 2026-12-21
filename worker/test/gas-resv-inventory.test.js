@@ -35,6 +35,11 @@ export const TABLE = {
   // 部品（W の関数からだけ呼ばれる）
   recordReservationLine: 'H', _lbGrantTransferCredit: 'H', _lbUseTransferCredit: 'H', _lbRevertTransferCredit: 'H',
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
+  //   設計105 S3 の W の部品（gas/LineBooking.js の節 ▼設計105 S3 の W。同期の経路と拾い役が同じ部品を呼ぶ）
+  _lbS3EnsureEvent: 'H', _lbS3DeleteMine: 'H', _lbS3ReserveApply: 'H', _lbS3CancelEvents: 'H', _lbS3CancelLegacy: 'H', _lbS3UndoSdc: 'H', _lbS3Reassign: 'H', _lbS3Link: 'H', _lbS3MoveCredits: 'H',
+  _lbS3ManyApply: 'H',   // 設計105 改訂3：reserve_many の当てる（_lbBatchReserve・autoBookRecurringPatterns が芯の判定の後に呼ぶ）
+  //   設計105 改訂4：拾い役（_lbS3Pickup・d1 のときだけ・書き込みのロックの中）が D1 の行に外を合わせる部品
+  _lbS3LedgerConverge: 'H', _lbS3CalConverge: 'H', _lbS3PickReassignB1: 'H', _lbS3PickReassignOld: 'H', _lbS3CreditConverge: 'H',
   // 3-5 対象外
   closeAllocationMonth: '—', setupLineBookingSheets: '—', _lbEnsureResvSchema: '—', lbResvTagBackfill: '—',
   setupMetricsProtection: '—', doGet: '—', dailyHealthCheck: '—', _lbSelfHealRun: '—', setupCancelNotesSheet: '—',
@@ -43,7 +48,15 @@ export const TABLE = {
 // 他の枝で足されて、この枝の gas/ にはまだ無い書き手（main に入ったら消す）。表には先に載せておく
 const FUTURE = new Set(['_lbRaFixOne']);
 // 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
-const WIRED = new Set([]);
+const WIRED = new Set([
+  // W（設計105 §4-1。gas-resv-s3-*.test.js が入口から通す）
+  '_lbReserveCoreImpl', 'cancelReservationLine', 'changeReservationLine', 'undoSameDayCancel', '_lbReassignCore', 'makeAdminBooking', 'makeBlock', 'deleteAdminSlot',
+  'trialInviteCreate', '_lbTrialRepairOne', 'trialResultSave', 'makeReservation', 'syncExistingReservations', 'linkUnlinkedReservation', 'mergeMembers',
+  // R（2026-12-17・gas/LineBooking.js の _lbResvRefuseUnlessLedger を頭で。ロックを取る関数はロックの後の try の中）
+  'mergeMemberLink', 'runMergeDuplicates', 'runDedupeReservations', 'runSetCustomerTrainer', 'repairReservationLineIds',
+  'backfillCalendarEventIds', 'backfillSessionIds', 'convertRecurringBookingsToSingles', 'deleteFutureRecurringOccurrences',
+  'renameSurnameTitlesToFullName', 'fixDoubleSamaTitles', 'seedShadowTest', 'migrateParkfitReservations',
+]);
 
 const PATS = {
   resvSheet: /RESV_SHEET/,
@@ -90,10 +103,61 @@ const SRC = readdirSync(GAS).filter((x) => x.endsWith('.js')).map((f) => readFil
 for (const n of WIRED) {
   const i = SRC.search(new RegExp('^function ' + n + '\\s*\\(', 'm'));
   const body = SRC.slice(i, SRC.indexOf('\nfunction ', i + 10));
-  if (TABLE[n] === 'W') ok(`T1-5 ${n} は書く前に確定を呼ぶ`, /_lbResvConfirm\s*\(/.test(body));
-  if (TABLE[n] === 'R') ok(`T1-6 ${n} は頭で断る`, /_lbResvRefuseUnlessLedger\s*\(/.test(body.slice(0, 600)));
+  //   W：ロックの後にモードを読み（_lbResvGate）、確定を呼ぶ（直接か、本文が _lbResvConfirm を呼ぶ _lbS3… を通して）
+  if (TABLE[n] === 'W') {
+    //   部品（_lbS3…・表の H）を2段までたどる（例：_lbTrialRepairOne → _lbTrialDeletePair（H）→ _lbS3ReleaseConfirm → _lbResvConfirm）
+    const bodyOf = (h) => { const k = SRC.search(new RegExp('^function ' + h + '\\s*\\(', 'm')); return k < 0 ? '' : SRC.slice(k, SRC.indexOf('\nfunction ', k + 10)); };
+    const callees = (src) => [...new Set([...src.matchAll(/(_lb\w+)\s*\(/g)].map((m) => m[1]))].filter((h) => /^_lbS3/.test(h) || TABLE[h] === 'H');
+    const confirms = (h, depth) => { const b = bodyOf(h); return /_lbResvConfirm\s*\(/.test(b) || (depth > 0 && callees(b).some((x) => x !== h && confirms(x, depth - 1))); };
+    const viaHelper = callees(body).some((h) => confirms(h, 1));
+    //   変更は予約の芯（_lbReserveCore・配線済み）に旧の行（s3Change）を渡して op change で確定する
+    const viaCore = /_lbReserveCore\s*\(/.test(body) && /s3Change:/.test(body) && WIRED.has('_lbReserveCoreImpl');
+    ok(`T1-5 ${n} はモードを読み、書く前に確定を呼ぶ`, /_lbResvGate\(\)/.test(body) && (/_lbResvConfirm\s*\(/.test(body) || viaHelper || viaCore));
+  }
+  if (TABLE[n] === 'R') ok(`T1-6 ${n} は頭で断る（断りを返す）`, /var (\w+) = _lbResvRefuseUnlessLedger\(\); if \(\1\) \{[^}]*return \1; \}/.test(body.slice(0, 900)));
 }
 
+//   ★d1 にしてよい印（LB_RESV_D1_READY）は、W・R の全部が配線済みのときだけ真（関門② 重）
+{
+  const ready = /^var LB_RESV_D1_READY = true;/m.test(SRC);
+  const need = Object.keys(TABLE).filter((n) => (TABLE[n] === 'W' || TABLE[n] === 'R') && !FUTURE.has(n));
+  const missing = need.filter((n) => !WIRED.has(n));
+  ok('T1-7 ★LB_RESV_D1_READY を真にするのは W・R の全部が配線済みのときだけ', /^var LB_RESV_D1_READY = (true|false);/m.test(SRC) && (!ready || missing.length === 0),
+     '未配線: ' + missing.join(', '));
+}
+// T1-8 画面の入口（_lbDispatch の case）から op_id を渡す（§4-5・同じ op の送り直しで二重にしない）。壊し：どれか1つから opId を外すと落ちる
+{
+  const disp = SRC.slice(SRC.indexOf('function _lbDispatch('), SRC.indexOf('function _lbRequireAdmin('));
+  const ACT = ['line_makeReservationLine', 'line_makeBatchReservation', 'line_makeBatchReservationProxy', 'line_makeTransferReservation', 'line_cancelReservation',
+    'line_undoSameDayCancel', 'line_changeReservation', 'line_ownerFreeCancel', 'line_ownerFreeChange', 'line_reassignTrainer', 'line_makeReservationLineProxy',
+    'line_makeAdminBooking', 'line_makeBlock', 'line_deleteAdminSlot', 'line_trialInviteCreate'];
+  const miss = ACT.filter((a) => {
+    const i = disp.indexOf("case '" + a + "'");
+    if (i < 0) return true;
+    const j = disp.indexOf('\n    case ', i + 10);
+    return !/opId: _lbScreenOpId\(params\.opId\)/.test(disp.slice(i, j < 0 ? undefined : j));
+  });
+  ok('T1-8 ★画面の入口の15の case が opId を渡す', miss.length === 0, '渡していない: ' + miss.join(', '));
+}
+// T1-10 旧い公開の入口（doPost・liffApi）も body.opId を _lbScreenOpId に通してから書く関数へ渡す
+{
+  const fnOf = (n) => { const i = SRC.indexOf('function ' + n + '('); return i < 0 ? '' : SRC.slice(i, SRC.indexOf('\n}', i)); };
+  ok('T1-10 ★doPost・liffApi は body を読んだ直後に opId を正規化', ['doPost', 'liffApi'].every((n) => /JSON\.parse\([^\n]*\);\n\s*body\.opId = _lbScreenOpId\(body\.opId\);/.test(fnOf(n))));
+}
+// T1-11 LP の体験予約（コード.js makeReservation）も画面の opId を _lbScreenOpId に通す。生の params.opId を書く関数へ渡す所が gas/ に無い
+{
+  //   画面の値（doGet の params）を直に読むのは コード.js だけ。LineBooking.js の body.opId は _lbDispatch・doPost・liffApi が正規化した後の値（T1-8・T1-10）
+  const CODE_JS = readFileSync(join(GAS, 'コード.js'), 'utf8');
+  ok('T1-11 ★コード.js は生の params.opId を書く関数へ渡さない（_lbScreenOpId を通す）', /opId: _lbScreenOpId\(params\.opId\) \}\);/.test(CODE_JS)
+     && !/params\.opId/.test(CODE_JS.replace(/_lbScreenOpId\(params\.opId\)/g, '')));
+}
+// T1-9 画面の op_id は UUID v4 だけ（短い・決まった値で他人の op を先取りして OP_REUSED にする妨害を防ぐ）
+{
+  const m = SRC.match(/function _lbScreenOpId\(v\) \{[\s\S]*?\n\}/);
+  const f = m ? new Function(m[0] + '; return _lbScreenOpId;')() : null;
+  ok('T1-9 ★UUID v4 は通す・短い値・決まった値・形の違う値は通さない', !!f && f('0f8fad5b-d9cb-469f-a165-70867728950e') === '0f8fad5b-d9cb-469f-a165-70867728950e'
+     && f('aaaaaaaa') === undefined && f('Gtest-r1-0000000001') === undefined && f('0f8fad5b-d9cb-169f-a165-70867728950e') === undefined && f(null) === undefined && f('0f8fad5b-d9cb-469f-a165-70867728950e#2') === undefined);
+}
 console.log('');
 console.log(`${fail ? '❌' : '✅'} 設計105 書き手の棚卸し 検証: ${pass} passed / ${fail} failed（確定の配線済み ${WIRED.size}／${Object.values(TABLE).filter((v) => v === 'W' || v === 'R').length}）`);
 process.exit(fail ? 1 : 0);

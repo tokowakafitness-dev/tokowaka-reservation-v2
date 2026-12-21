@@ -43,6 +43,8 @@ function boot(o = {}) {
   if (o.mode === 'none') delete w.__routes.line_getAllTrainers.reassign;
   w.__pending = null;
   w.eval(`
+    function _opNew(){ return '0f8fad5b-d9cb-469f-a165-70867728950e'; }   // 設計105：押すたびの op_id（本物は liff-resv-op.test.js）
+    function _resvCodeText(res){ return (res && res.code === 'BUSY') ? t('busy_retry') : null; }
     var state = { trainerId:'T1', trainerName:'一郎', myTrainerId:${JSON.stringify(o.me || 'T1')}, _isOwner:${!!o.owner}, _trainerResv:${JSON.stringify(o.resv)}, _trainerCustomers:[{customerId:'C1',name:'テスト 太郎'}] };
     var _showGen = 0;
     function api(p){ window.sent.push(p);

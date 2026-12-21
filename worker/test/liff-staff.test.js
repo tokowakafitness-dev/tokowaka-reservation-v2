@@ -44,6 +44,8 @@ function boot(opts) {
   w.sent = []; w.alerts = []; w.alert = (m) => w.alerts.push(String(m)); w.confirm = () => true;
   w.KarteUI = { openBoard: () => { w.boardOpened = 1; }, open: (id, n, tab) => { w.karteOpened = [id, n, tab]; } };
   w.eval(`
+    function _opNew(){ return '0f8fad5b-d9cb-469f-a165-70867728950e'; }   // 設計105：押すたびの op_id（本物は liff-resv-op.test.js）
+    function _resvCodeText(res){ return (res && res.code === 'BUSY') ? t('busy_retry') : null; }
     var state = { trainerId:'T1', trainerName:'一郎', myTrainerId:'T1', _isOwner:${!!o.owner}, _trainerResv:${JSON.stringify(o.resv || [])}, _trainerCustomers:${JSON.stringify(o.custs || [])}, proxyMode:false, proxyCustomerName:'', changeMode:false, _fromTrainerAdmin:false };
     var _showGen = 0;
     function api(p){ window.sent.push(p); return Promise.resolve(${JSON.stringify(o.apiResp || { success: true })}); }

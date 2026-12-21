@@ -33,6 +33,7 @@ export async function startD1(vars) {
     exec(sql) { return call({ op: 'exec', q: sql }); },
     logs() { return call({ op: 'logs' }).logs; },
     setEnv(vars) { return call({ op: 'env', vars }); },
+    seedS3() { return call({ op: 'seedS3' }); },
     // GAS の UrlFetchApp の身代わり（同期）
     urlFetchApp() {
       const self = this;

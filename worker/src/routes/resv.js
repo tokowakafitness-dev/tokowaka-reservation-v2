@@ -78,7 +78,7 @@ export async function handleResv(request, env, path) {
       case '/resv/owncopy-status': return await owncopyRoute(env, now);
       case '/resv/check': return await checkRoute(env, body, now);
       case '/resv/truth': return await truthRoute(env, body, now);
-      case '/resv/status': return await statusRoute(env, now);
+      case '/resv/status': return body.light === true ? await lightStatusRoute(env) : await statusRoute(env, now);
       case '/resv/op': return await opRoute(env, body, now);
       case '/resv/confirm': return await confirmRoute(env, body, now);
       case '/resv/void': return await voidRoute(env, body, now);
@@ -584,6 +584,12 @@ function safeRunId(v) {
   if (v == null || v === '') return null;
   return /^R\d{14}_[0-9a-f]{8}$/.test(String(v)) ? String(v) : '(form)';
 }
+// 軽い版（設計105 §2-2 ⑥）：S3 の GAS が ledger で書く前に1回だけ truth を読む。booking_meta の1行だけ・件数も行も返さない
+async function lightStatusRoute(env) {
+  const m = await env.DB.prepare('SELECT truth FROM booking_meta WHERE id = 1').first();
+  return json({ success: true, build: RESV_BUILD, truth: m && m.truth != null ? String(m.truth) : null });
+}
+
 async function statusRoute(env, now) {
   const m = await env.DB.prepare('SELECT truth, changed_at, active_run, active_until, data_rev FROM booking_meta WHERE id = 1').first();
   const latest = await env.DB.prepare('SELECT run_id, started_at, finished_at, ledger_rows, counts_json FROM booking_import_runs ORDER BY started_at DESC, run_id DESC LIMIT 1').first();

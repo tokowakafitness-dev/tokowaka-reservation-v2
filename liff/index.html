@@ -358,6 +358,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   <div id="s-home" class="screen" hidden>
     <div class="mtop"><div class="big" id="homeName">様</div><div class="mtop-sub" data-i18n="home_greet">いつもご来店ありがとうございます</div></div>
+    <div class="card" id="opPrevBar" role="status" hidden></div>
     <button id="homeReserve" class="btn btn-main" data-i18n="home_reserve">予約する</button>
     <div class="card mk-card" id="homeNext" hidden></div>
     <button id="homeMyRes" class="mrow" type="button"><span data-i18n="home_myres">予約の確認・変更</span><span class="go">›</span></button>
@@ -488,7 +489,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   //   端末が古いHTMLを掴んでいるのか、仕掛けが効いていないのかを切り分けるために出す。
   //   ?perf を付けたときだけ画面下に出る。普段の画面には現れない。
   //   ★中身を変えたら必ずここも更新する。更新を忘れると切り分けができなくなる。
-  var LIFF_BUILD = '2026-12-18f 記録の画面の保存の前に「お客様への一言を書きますか？」（今日のまとめが送られ「お客様へ」が空のときだけ・karte.js 2026-12-18a・設計111 改訂4）＋2026-12-18e 戻る＝一つ前（トレーナーの代行はトレーナー選び→お客様の詳細・変更はお客様の詳細へ・数字の画面は端末の戻るで閉じる／経営の担当ごと→経営）・数字の主の数字 18px・見込みを隠す条件ではあるべきの報酬も出さない＋2026-12-18d 数字の画面の大きい数字を 24px→20px（会員カルテの mk-big と揃える・numbers.js 2026-12-18d）＋2026-12-18c 数字の下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ）・会員カルテと同じ下のタブの部品・一覧の上は未予約の1枚・自分タブに担当会員ごとの今月（押すとお客様の詳細）・店舗タブは回数と売上・経営タブはお金と管理＋2026-12-18b 数値：最初のページの見出しの重複をやめる・未予約0の帯を淡い紺に（numbers.js 2026-12-18b）＋2026-12-18a 数値の表記と並び（決定0299 追記 2026-12-17・モック⑩〜⑫）：見出し「担当会員の契約の枠」「報酬」「担当したセッション（全種別）」・今月の合計→予約済み→未予約の帯（0は紺の取り切り）・担当ごとの未予約・店舗の売上の見込み・1行に1つ・お客様の行は2行＋2026-12-17b カルテの読み込みを karte.js 2026-12-17a に（記録の画面に［お客様に送る］・今日のまとめの LINE・設計111）＋2026-12-17a 数値（設計84 §23 段1.5 前半）：PT の確定配色と大きさ・あるべきセッション（NUMBERS_TARGET が on のときだけ：最初のページの今月のセッションのカード・担当のお客様を未予約の多い順に・行に未予約・次回・契約・済・予約・担当会員の画面・全員タブの店舗の合計）＋2026-12-15c 公式LINEの友だちの関門（設計108・既定 off・?fg=1 でその起動だけ）＋2026-12-15b 未登録客の予約枠の日時を担当の週の空き枠の表から選ぶ・体験は90分取れる枠だけ・表の下に「空き枠に無い時刻で作る」（設計107）＋2026-12-15a カルテの読み込みを karte.js 2026-12-15a に（回数0＝挙がらなかったセット・設計105）・会員カルテのセットの回数0を「100kg × 0（挙がらず）」（4言語 mk_fail・まとめ書きに混ぜない）＋2026-12-14a カルテの読み込みを karte.js 2026-12-14a に（取り込みの2つのボタン・［ルールで振り分ける］）＋2026-12-13b カルテの読み込みを karte.js 2026-12-13b に（読み取り・AI で確かめのカードを出さず記録の画面へ・名前はタップで書き換え・設計104 改訂1）＋2026-12-13a カルテの読み込みを karte.js 2026-12-13a に（読み取り・AI の結果を記録の画面に札で入れる・数字のある種目にも種目のメモ・設計104。会員の画面は種目の remark を今どおり種目の下に出す）＋2026-12-12o カルテの読み込みを karte.js 2026-12-12d に（読み取る・AI の文は ✎ を開くまでお客様に出さない・設計103）・会員カルテの推移の重さを小数第2位まで（_mkEhNum）＋2026-12-12n トレーナーのメモの読み方 第2弾（karte.js 2026-12-12c・設計102 N1〜N11）＋2026-12-12m 会員カルテのトレーニング：無理やりを外した後の「nセット目」を見えている順の番号に・中身の無い回（無理やりだけ）を出さない（公開前の点検）＋2026-12-12b カルテの読み込みを karte.js 2026-12-12b に（トレーナーのメモの読み方・設計102）＋2026-12-12a カルテの読み込みを karte.js 2026-12-12a に（記入中もセットの行を左へ滑らせて消せる・設計101）＋2026-12-10c main（PR #100 まで・karte.js 2026-12-10b）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-10b カルテの読み込みを karte.js 2026-12-10b に（録音・AI の同意を店頭で口頭で記録・設計98）＋2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋（枝の合流 2026-12-09b）main（PR #94/#95 まで・karte.js 2026-12-09a）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋（枝の合流 2026-12-08f）main（PR #90 カルテのキーパッド karte.js 2026-12-08e）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋（枝 claude/trial-stage3-prep の 2026-12-08d）体験の招待の画面の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名［この内容で予約枠を作る］に（trial.js 2026-12-08a・決定0258/0259）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
+  var LIFF_BUILD = '2026-12-18g 設計105 S3 §4-5（押すたびの opId・結果の照会 line_resvOp・前回の押下の帯・切り替え中などの文4言語・trial.js 2026-12-17a）（枝の 2026-12-18f を付け替え・main の 2026-12-18f と合流）＋2026-12-18f 記録の画面の保存の前に「お客様への一言を書きますか？」（今日のまとめが送られ「お客様へ」が空のときだけ・karte.js 2026-12-18a・設計111 改訂4）＋2026-12-18e 戻る＝一つ前（トレーナーの代行はトレーナー選び→お客様の詳細・変更はお客様の詳細へ・数字の画面は端末の戻るで閉じる／経営の担当ごと→経営）・数字の主の数字 18px・見込みを隠す条件ではあるべきの報酬も出さない＋2026-12-18d 数字の画面の大きい数字を 24px→20px（会員カルテの mk-big と揃える・numbers.js 2026-12-18d）＋2026-12-18c 数字の下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ）・会員カルテと同じ下のタブの部品・一覧の上は未予約の1枚・自分タブに担当会員ごとの今月（押すとお客様の詳細）・店舗タブは回数と売上・経営タブはお金と管理＋2026-12-18b 数値：最初のページの見出しの重複をやめる・未予約0の帯を淡い紺に（numbers.js 2026-12-18b）＋2026-12-18a 数値の表記と並び（決定0299 追記 2026-12-17・モック⑩〜⑫）：見出し「担当会員の契約の枠」「報酬」「担当したセッション（全種別）」・今月の合計→予約済み→未予約の帯（0は紺の取り切り）・担当ごとの未予約・店舗の売上の見込み・1行に1つ・お客様の行は2行＋2026-12-17b カルテの読み込みを karte.js 2026-12-17a に（記録の画面に［お客様に送る］・今日のまとめの LINE・設計111）＋2026-12-17a 数値（設計84 §23 段1.5 前半）：PT の確定配色と大きさ・あるべきセッション（NUMBERS_TARGET が on のときだけ：最初のページの今月のセッションのカード・担当のお客様を未予約の多い順に・行に未予約・次回・契約・済・予約・担当会員の画面・全員タブの店舗の合計）＋2026-12-15c 公式LINEの友だちの関門（設計108・既定 off・?fg=1 でその起動だけ）＋2026-12-15b 未登録客の予約枠の日時を担当の週の空き枠の表から選ぶ・体験は90分取れる枠だけ・表の下に「空き枠に無い時刻で作る」（設計107）＋2026-12-15a カルテの読み込みを karte.js 2026-12-15a に（回数0＝挙がらなかったセット・設計105）・会員カルテのセットの回数0を「100kg × 0（挙がらず）」（4言語 mk_fail・まとめ書きに混ぜない）＋2026-12-14a カルテの読み込みを karte.js 2026-12-14a に（取り込みの2つのボタン・［ルールで振り分ける］）＋2026-12-13b カルテの読み込みを karte.js 2026-12-13b に（読み取り・AI で確かめのカードを出さず記録の画面へ・名前はタップで書き換え・設計104 改訂1）＋2026-12-13a カルテの読み込みを karte.js 2026-12-13a に（読み取り・AI の結果を記録の画面に札で入れる・数字のある種目にも種目のメモ・設計104。会員の画面は種目の remark を今どおり種目の下に出す）＋2026-12-12o カルテの読み込みを karte.js 2026-12-12d に（読み取る・AI の文は ✎ を開くまでお客様に出さない・設計103）・会員カルテの推移の重さを小数第2位まで（_mkEhNum）＋2026-12-12n トレーナーのメモの読み方 第2弾（karte.js 2026-12-12c・設計102 N1〜N11）＋2026-12-12m 会員カルテのトレーニング：無理やりを外した後の「nセット目」を見えている順の番号に・中身の無い回（無理やりだけ）を出さない（公開前の点検）＋2026-12-12b カルテの読み込みを karte.js 2026-12-12b に（トレーナーのメモの読み方・設計102）＋2026-12-12a カルテの読み込みを karte.js 2026-12-12a に（記入中もセットの行を左へ滑らせて消せる・設計101）＋2026-12-10c main（PR #100 まで・karte.js 2026-12-10b）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-10b カルテの読み込みを karte.js 2026-12-10b に（録音・AI の同意を店頭で口頭で記録・設計98）＋2026-12-10a カルテの読み込みを karte.js 2026-12-10a に（記録の画面を Hevy の寸法と並びに・1枚に縦に並べる・設計97）＋2026-12-09b カルテの読み込みを karte.js 2026-12-09b に（総挙上量は kg だけ・元に戻すは消したときだけ・設計96）・会員カルテの総挙上量も kg だけ・千の位にカンマ（_mkEhT・点の上の数字は端で切らず隣と重ねない）＋（枝の合流 2026-12-09b）main（PR #94/#95 まで・karte.js 2026-12-09a）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-09a カルテの読み込みを karte.js 2026-12-09a に（記録の画面の一覧を静かに・設計95）＋2026-12-08f カルテの読み込みを karte.js 2026-12-08f に（記録の画面の整理・設計94）＋（枝の合流 2026-12-08f）main（PR #90 カルテのキーパッド karte.js 2026-12-08e）と体験の招待の画面（trial.js 2026-12-08a）を合わせた版＋2026-12-08e カルテの読み込みを karte.js 2026-12-08e に（キーパッドの［次へ］で次の欄へ移らない端末を直す・設計93）＋2026-12-08d カルテの読み込みを karte.js 2026-12-08d に（記録の画面の自前のキーパッド・前回の列・合計の帯・休憩タイマー・設計93）＋2026-12-08c 種目ごとの推移の総挙上量を 1,000kg 未満は kg・以上は t に（会員カルテ・karte.js 2026-12-08c・設計90/91）＋（枝 claude/trial-stage3-prep の 2026-12-08d）体験の招待の画面の確定のボタンの上にプライバシーポリシーの1行・作れないときの案内を実物のボタン名［この内容で予約枠を作る］に（trial.js 2026-12-08a・決定0258/0259）＋2026-12-08b main（PR #82 トレーナーの数値の入口・PR #86 体験の紹介 2026-12-07d）の上に設計90・91 を載せ直した版（karte.js 2026-12-08b）＋2026-12-08a トレーナーのカルテの種目ごとの推移で期間を替えても開いた行が0にならない（karte.js 2026-12-08a）＋2026-12-07d 会員カルテのトレーニングの種目ごとの推移をトレーナーと同じ形に（1行1種目・最大重量／推定1RM／総挙上量・推定は点線と「約」・すべて＝全身の合計＋2026-12-07c トレーナーのカルテの種目ごとの推移を1行1種目に・最大重量／推定1RM／総挙上量の切り替え・全身と部位の合計（karte.js 2026-12-07b・設計90）＋2026-12-07d 招待 URL の1画面（?inv=）・招待中／体験の結果の行・枠を作るに［招待URLを作る］（trial.js・設計90・GAS のスイッチが off なら出ない）・数値に「体験」のタブ（numbers.js）＋2026-12-07c トレーナーの数値の入口（numbers.js・設計84・NUMBERS が off なら出ない）＋2026-12-07b 会員カルテの体組成の推移を案E＋案2 に（体重・体脂肪率・骨格筋量を同じ日付で縦に並べる・行の名前で畳む・開く・体重は店舗○とご自身●の2本・目標線は体重の行だけ・体脂肪率と骨格筋量に出所の印を付けない・印字は店舗の日優先・34px 以上・最大8回・お客様の見え方も同じ部品・設計89）＋2026-12-07a カルテの体組成の推移の行を名前で畳む・開く（karte.js 2026-12-07a・設計89）＋2026-12-06b カルテの体組成の推移を体成分の履歴の形に（karte.js 2026-12-06a・設計87）＋2026-12-06a 予約の時間の範囲を「終了−5分」で見せる（開始時刻の選択・確認・完了＝13:00〜13:55・設計86）＋2026-12-04e カルテのメモを1枚に・取り込みの呼び名を1つに（karte.js 2026-12-04e・設計83）＋2026-12-04d 種目のページの見出しのはみ出しを直す・セットの ✎ を案A に（karte.js 2026-12-04d）＋2026-12-04c 記録の画面を一覧⇄種目のページに・ちょい見せ（karte.js 2026-12-04c・設計81）＋2026-12-04b カルテの担当・体の注意の書いた人もサーバーの表示名で（karte.js 2026-12-04b）＋2026-12-04a カルテの記録者の名前をサーバーの表示名で（karte.js 2026-12-04a）＋2026-12-03j カルテの種目を足すを全画面のシートに（karte.js 2026-12-03j・設計80）＋2026-12-03i カルテの種目の［外す］と ✎ の「このセットを消す」を外す（karte.js 2026-12-03i）＋2026-12-03h 会員カルテのトレーニングの各日に「担当 ◯◯」（Worker の trainerName・お客様の見え方も同じ部品）＋カルテに記録者の名前（karte.js 2026-12-03h）＋2026-12-03g カルテの記録の画面に種目の切り替え（⇄）・種目とセットの行を左へ滑らせて消す・元に戻すを画面の下に5秒（karte.js 2026-12-03g・設計79）＋2026-12-03f 会員カルテのトレーニングの種目の下にトレーナーの文（remark・切り替えの日時より後に書いた文だけ）・回数の無い値に「—」を出さない＋カルテの ✓ をやめた（karte.js 2026-12-03f・設計78）＋2026-12-03e カルテの日別の記録を「記録者 ◯◯」に・直した人の行を外す（D2）・記録の画面の ≡ つまみを外し長押しだけで並べ替え（karte.js 2026-12-03e・D6）＋2026-12-03d カルテの種目の行の長押しで並べ替え（karte.js 2026-12-03d・D6）＋2026-12-03c カルテの記録の画面の題名を選んだ日に（karte.js 2026-12-03c・D10）＋2026-12-03b カルテの記録の画面に入力を捨てるボタン（karte.js 2026-12-03b・D1）＋2026-12-03a （未反映のまま 2026-12-03e で差し替え・D2）＋2026-12-02a 体組成のグラフの文字が iPad・PC の「お客様の見え方」で大きすぎる（置く場所が 480px より広いときは描く幅をその幅にそろえ、文字を10〜11pxのままに・会員の画面は変えない）＋2026-12-01f 会員ホームから目標と進み具合を外し、体組成の目標までの進み具合に1枚にまとめる（リング・いま・目標・期日・あと何日）＋2026-12-01e 会員ホームの「予約する」と「次回のご予約」の間を空け、目標と進み具合をご利用状況の下へ・会員のカルテの体重を「店舗で測定」「ご自身で記録」の2本の線に（凡例・最近の記録に出所の印・体重の数字の下に出所）＋2026-12-01d 指導の履歴も準備中（notes が無ければ直近の指導も出さない）・下のタブをトレーナーのカルテのタブと同じ見た目とアイコンに・?tab=body 等で最初からそのタブ＋2026-12-01c 会員のカルテの体組成を案B に（目標まであと・進み具合のバー・期間の切替・面＋線・小数1桁・未測定・前回比の色）＋2026-12-01b 会員のカルテのトレーニングのタブは出し、training が載らないときは「現在準備中です」（MEMBER_KARTE_TRAINING）＋2026-11-28a 顧客名簿の検索をひらがな・カタカナ・半角カナ・空白の有無でも当てる（名簿の読み kana を照合にだけ使う・設計71）＋2026-11-20b カルテに文字起こしのファイルの添付（karte.js 2026-11-20a・設計48）＋混み合いでロックを取れなかったとき（BUSY）は「混み合っています」と出す（設計47）＋設計44 同意の規則（健康情報の撤回・紙の同意の人にも聞く）＋カルテの次回の予約は写しが追いつくまで「確認中」（karte.js 2026-11-19a・設計45）';
   var LIFF_ID = '2010827953-QgBQFzh9';
   var GAS_URL = 'https://script.google.com/macros/s/AKfycbxqrBd-M6rYTk-9LvKn6dcs7Sjma0CbDcYwSjt4iDuMZ00IdFTOZ0BEWIroD4erVm_WjQ/exec';
 
@@ -551,6 +552,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'キャンセルに失敗しました（コード：{code}）。',
       fg_title:'公式LINEの友だち追加をお願いします', fg_body:'予約の確定やリマインドは公式LINEのトークでお届けします。友だち追加（ブロック中の方はブロック解除）をしてから、この画面に戻ってください。', fg_unknown:'友だちの状態を確かめられませんでした。もう一度お試しください。', fg_add:'友だち追加する', fg_done:'追加しました', fg_retry:'もう一度確かめる', fg_checking:'確かめています…',
       busy_retry:'ただいま混み合っています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'通信が不安定なため、予約が取れたかを確認しています。画面を閉じずにお待ちください（もう一度押す必要はありません）。', op_not_done:'ご予約は取れていません（何も変更されていません）。もう一度お選びください。', op_unknown:'予約が取れたか、いま確認できません。二重にならないよう、もう一度押さずに「予約の確認」を開いてください。数分たっても分からなければ店舗の LINE にご連絡ください。', op_chg_not_done:'変更はされていません（ご予約はそのままです）。', op_cxl_not_done:'キャンセルはされていません（ご予約はそのままです）。', op_cxl_done:'キャンセルしました。', op_cxl_unknown:'キャンセルできたか、いま確認できません。もう一度押さずに「予約の確認」を開いてください。数分たっても分からなければ店舗の LINE にご連絡ください。', op_prev_checking:'前回のご予約を確認しています。', op_prev_done:'前回のご予約は取れていました。「予約の確認」でご覧ください。', op_prev_none:'前回のご予約は取れていませんでした。', op_prev_contact:'前回のご予約を確認できませんでした。店舗の LINE にご連絡ください。', op_pending_check:'ただいま混み合っています。結果を一覧でお確かめください（二重にならないよう、もう一度押す前にご確認ください）。', resv_frozen:'ただいまシステムの切り替えのため、予約・キャンセル・変更を数分間止めています（何も変更されていません）。少し時間をおいてお試しください。', resv_prev:'前回のご予約を確認しています。少し時間をおいてお試しください（まだ何も変更されていません）。', resv_catching:'予約の記録を更新しています。少し時間をおいてお試しください（まだ何も変更されていません）。', resv_not_fresh:'契約の情報を更新しています。少し時間をおいてもう一度お試しください（まだ何も変更されていません）。',
       already_gone:'このご予約は、すでに取り消されています。一覧を最新にしました。',
       overage_note:'超過 {n}回：追加のお支払いが必要です',
       already_gone_recur:'この固定枠は、すでに削除されています。一覧を最新にしました。', comm_fail:'通信に失敗しました：{msg}',
@@ -653,6 +656,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'Cancellation failed (code: {code}).',
       fg_title:'Please add our official LINE account as a friend', fg_body:'Booking confirmations and reminders are sent through our official LINE chat. Please add us as a friend (or unblock us), then come back to this screen.', fg_unknown:'We could not check your friend status. Please try again.', fg_add:'Add as friend', fg_done:'I have added it', fg_retry:'Check again', fg_checking:'Checking…',
       busy_retry:'The system is busy right now. Please wait a moment and try again (nothing has been changed yet).',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'The connection is unstable, so we are checking whether your booking went through. Please keep this screen open (no need to tap again).', op_not_done:'Your booking was not made (nothing has been changed). Please choose again.', op_unknown:'We cannot confirm right now whether your booking went through. To avoid a duplicate, do not tap again; open "My bookings" instead. If it is still unclear after a few minutes, please contact the gym on LINE.', op_chg_not_done:'Your booking was not changed (it remains as it was).', op_cxl_not_done:'Your booking was not cancelled (it remains as it was).', op_cxl_done:'Your booking has been cancelled.', op_cxl_unknown:'We cannot confirm right now whether the cancellation went through. Do not tap again; open "My bookings" instead. If it is still unclear after a few minutes, please contact the gym on LINE.', op_prev_checking:'Checking your previous booking.', op_prev_done:'Your previous booking was made. Please see "My bookings".', op_prev_none:'Your previous booking was not made.', op_prev_contact:'We could not confirm your previous booking. Please contact the gym on LINE.', op_pending_check:'The system is busy. Please check the result in the list before trying again, to avoid a duplicate.', resv_frozen:'Bookings, cancellations and changes are paused for a few minutes for a system switchover (nothing has been changed). Please try again shortly.', resv_prev:'We are checking your previous booking. Please try again shortly (nothing has been changed yet).', resv_catching:'Your booking records are being updated. Please try again shortly (nothing has been changed yet).', resv_not_fresh:'Your contract information is being updated. Please try again shortly (nothing has been changed yet).',
       already_gone:'This booking has already been cancelled. The list has been refreshed.',
       overage_note:'{n} session(s) over: additional payment required',
       already_gone_recur:'This recurring slot has already been removed. The list has been refreshed.', comm_fail:'Connection failed: {msg}',
@@ -755,6 +760,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'取消失败（代码：{code}）。',
       fg_title:'请添加官方LINE为好友', fg_body:'预约确认和提醒将通过官方LINE聊天发送。请添加好友（如已屏蔽请解除屏蔽）后返回此页面。', fg_unknown:'无法确认好友状态，请重试。', fg_add:'添加好友', fg_done:'已添加', fg_retry:'重新确认', fg_checking:'确认中…',
       busy_retry:'系统繁忙，请稍后再试（目前尚未做任何更改）。',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'网络不稳定，正在确认预约是否成功。请勿关闭画面（无需再次点击）。', op_not_done:'预约未成功（未做任何更改）。请重新选择。', op_unknown:'目前无法确认预约是否成功。为避免重复，请勿再次点击，请打开“我的预约”查看。若几分钟后仍不清楚，请通过 LINE 联系门店。', op_chg_not_done:'预约未变更（保持原样）。', op_cxl_not_done:'预约未取消（保持原样）。', op_cxl_done:'已取消预约。', op_cxl_unknown:'目前无法确认是否已取消。请勿再次点击，请打开“我的预约”查看。若几分钟后仍不清楚，请通过 LINE 联系门店。', op_prev_checking:'正在确认上一次的预约。', op_prev_done:'上一次的预约已成功。请在“我的预约”中查看。', op_prev_none:'上一次的预约未成功。', op_prev_contact:'无法确认上一次的预约。请通过 LINE 联系门店。', op_pending_check:'系统繁忙。为避免重复，请先在列表中确认结果再操作。', resv_frozen:'系统切换中，预约、取消和变更暂停几分钟（未做任何更改）。请稍后再试。', resv_prev:'正在确认上一次的预约。请稍后再试（目前尚未做任何更改）。', resv_catching:'正在更新预约记录。请稍后再试（目前尚未做任何更改）。', resv_not_fresh:'正在更新合同信息。请稍后再试（目前尚未做任何更改）。',
       already_gone:'此预约已被取消。列表已更新。',
       overage_note:'超出 {n} 次：需要追加付款',
       already_gone_recur:'此固定时段已被删除。列表已更新。', comm_fail:'通信失败：{msg}',
@@ -857,6 +864,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       err_cancel:'取消失敗（代碼：{code}）。',
       fg_title:'請將官方LINE加為好友', fg_body:'預約確認與提醒將透過官方LINE聊天傳送。請加入好友（如已封鎖請解除封鎖）後返回此頁面。', fg_unknown:'無法確認好友狀態，請再試一次。', fg_add:'加入好友', fg_done:'已加入', fg_retry:'重新確認', fg_checking:'確認中…',
       busy_retry:'系統繁忙，請稍後再試（目前尚未做任何變更）。',
+      // 設計105 S3 §4-5：結果が分からない（照会）・切り替え中・前回の確認中など
+      op_checking:'網路不穩定，正在確認預約是否成功。請勿關閉畫面（無需再次點擊）。', op_not_done:'預約未成功（未做任何變更）。請重新選擇。', op_unknown:'目前無法確認預約是否成功。為避免重複，請勿再次點擊，請打開「我的預約」查看。若幾分鐘後仍不清楚，請透過 LINE 聯絡門市。', op_chg_not_done:'預約未變更（維持原樣）。', op_cxl_not_done:'預約未取消（維持原樣）。', op_cxl_done:'已取消預約。', op_cxl_unknown:'目前無法確認是否已取消。請勿再次點擊，請打開「我的預約」查看。若幾分鐘後仍不清楚，請透過 LINE 聯絡門市。', op_prev_checking:'正在確認上一次的預約。', op_prev_done:'上一次的預約已成功。請在「我的預約」中查看。', op_prev_none:'上一次的預約未成功。', op_prev_contact:'無法確認上一次的預約。請透過 LINE 聯絡門市。', op_pending_check:'系統繁忙。為避免重複，請先在列表中確認結果再操作。', resv_frozen:'系統切換中，預約、取消和變更暫停幾分鐘（未做任何變更）。請稍後再試。', resv_prev:'正在確認上一次的預約。請稍後再試（目前尚未做任何變更）。', resv_catching:'正在更新預約記錄。請稍後再試（目前尚未做任何變更）。', resv_not_fresh:'正在更新合約資訊。請稍後再試（目前尚未做任何變更）。',
       already_gone:'此預約已被取消。列表已更新。',
       overage_note:'超出 {n} 次：需要追加付款',
       already_gone_recur:'此固定時段已被刪除。列表已更新。', comm_fail:'連線失敗：{msg}',
@@ -1072,6 +1081,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   var _showGen = 0;   // 画面が切り替わった回数（右→左で進んでよいかの判定に使う）
   function show(id){
     _showGen++;
+    if (id === 's-home' && typeof _opPrevCheck === 'function') { try { _opPrevCheck(); } catch (eOp) {} }   // 設計105 §4-5：前回の結果が分からない押下を照会し続ける
     SCREENS.forEach(function(s){ var el = document.getElementById(s); if (el) el.hidden = (s !== id); });
     //   ★会員の画面（ホーム・登録・自分の予約）に入ったらトレーナーの見た目を外す（トレーナーの一覧に戻るとき付け直す）
     if (['s-home', 's-register', 's-myres', 's-cxl', 's-mk'].indexOf(id) >= 0) document.body.classList.remove('staff');
@@ -1105,7 +1115,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // ---------------------------------------------------------------- 戻る（2026-11-05 オーナー指示）
   //   確定の結果待ち（送信中・タイムアウト後の照合中）か。★この間は確認画面から移さない（Codex 関門②：照合中に戻って別の枠を送れた）
   //     照合が「不明」で終わった後は移ってよい（閉じ込めない・従来どおり）
-  function _confirmInFlight(){ return !!(typeof state !== 'undefined' && state && state.confirmBusy && state.confirmBusyKey !== 'cf_verify_unknown'); }
+  function _confirmInFlight(){ return !!(typeof state !== 'undefined' && state && state.confirmBusy && state.confirmBusyKey !== 'cf_verify_unknown' && state.confirmBusyKey !== 'op_unknown'); }
   //   ★LIFF は右上の閉じるでだけ閉じる。iPhone の左端スワイプ・Android の戻るボタンは、履歴が尽きると LIFF ごと閉じる。
   //     だから予約画面の上に「見張りの1段」を常に積んでおき、それが外れたら画面の「戻る」を押したのと同じ動きをして積み直す。
   //     最初の画面（会員ホーム・顧客一覧）では何もしない＝閉じずにその場に留まる
@@ -2237,10 +2247,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
             + '・残数が1回戻ります\n・付与済みの振替権があれば無効になります\n・カレンダーの [消化] を消します\n\nよろしいですか？';
           if (!window.confirm(msg)) return;
           btn.disabled = true; btn.textContent = '処理中…';
-          api({ action:'line_undoSameDayCancel', reservationId: it.reservationId }).then(function(res){
+          api({ action:'line_undoSameDayCancel', reservationId: it.reservationId, opId: _opNew() }).then(function(res){
             if (!res || !res.success) {
               btn.disabled = false; btn.textContent = '無料キャンセルに直す';
-              window.alert((res && res.code === 'BUSY') ? t('busy_retry') : ((res && res.message) || ('直せませんでした（' + ((res&&res.code)||'不明') + '）。')));   // 設計47
+              window.alert(_resvCodeText(res) || ((res && res.message) || ('直せませんでした（' + ((res&&res.code)||'不明') + '）。')));   // 設計47・設計105
               return;
             }
             var done = '無料キャンセルに直しました。残数が1回戻りました。';
@@ -2433,9 +2443,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var _when = _adminWhenText(document.getElementById('ahDate').value, document.getElementById('ahTime').value);
       if (!window.confirm('この内容で予約枠を作成します。\n\n' + _when + '\n' + name + ' 様（' + document.getElementById('ahKind').value + '）\n\nよろしいですか？')) return;
       submit.disabled = true; submit.textContent = '作成中…';
-      api({ action:'line_makeAdminBooking', trainerId: ((document.getElementById('ahTrainer')||{}).value || state.trainerId), startISO: iso, customerName: name, kind: document.getElementById('ahKind').value }).then(function(res){
+      api({ action:'line_makeAdminBooking', trainerId: ((document.getElementById('ahTrainer')||{}).value || state.trainerId), startISO: iso, customerName: name, kind: document.getElementById('ahKind').value, opId: _opNew() }).then(function(res){
         if (res && res.success) { _holdReset(); window.alert('予約枠を作成しました（'+res.start+'）。\n会員登録後に自動で残数へ反映されます。'); renderCustomerList(); }
-        else { submit.disabled=false; submit.textContent='この内容で予約枠を作る'; window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
+        else { submit.disabled=false; submit.textContent='この内容で予約枠を作る'; if (_resvCodeText(res)) { window.alert(_resvCodeText(res)); return; } window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
       }).catch(function(e){ submit.disabled=false; submit.textContent='この内容で予約枠を作る'; showError('通信に失敗しました：'+e); });
     };
     holdBar.appendChild(submit);
@@ -2479,9 +2489,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       var _whenB = _adminWhenText(document.getElementById('bkDate').value, document.getElementById('bkTime').value);
       if (!window.confirm('この時間を塞ぎます。\n\n' + _whenB + '\n\nよろしいですか？')) return;
       submit.disabled = true; submit.textContent='作成中…';
-      api({ action:'line_makeBlock', trainerId: ((document.getElementById('bkTrainer')||{}).value || state.trainerId), startISO: iso, label: (document.getElementById('bkLabel').value||'') }).then(function(res){
+      api({ action:'line_makeBlock', trainerId: ((document.getElementById('bkTrainer')||{}).value || state.trainerId), startISO: iso, label: (document.getElementById('bkLabel').value||''), opId: _opNew() }).then(function(res){
         if (res && res.success) { window.alert('枠を塞ぎました（'+res.start+'）。'); renderCustomerList(); }
-        else { submit.disabled=false; submit.textContent='この時間を塞ぐ'; window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
+        else { submit.disabled=false; submit.textContent='この時間を塞ぐ'; if (_resvCodeText(res)) { window.alert(_resvCodeText(res)); return; } window.alert('作成できませんでした（'+((res&&res.code)||'不明')+'）。'+((res&&res.message)?'\n'+res.message:'')); }
       }).catch(function(e){ submit.disabled=false; submit.textContent='この時間を塞ぐ'; showError('通信に失敗しました：'+e); });
     };
     blockBar.appendChild(submit);
@@ -2523,9 +2533,9 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       del.onclick = function(){
         if (!window.confirm('この枠を削除します。\n\n' + sl.when + '\n' + sl.title + '\n\nよろしいですか？')) return;
         del.disabled = true; del.textContent = '削除中…';
-        api({ action:'line_deleteAdminSlot', eventId: sl.id }).then(function(r){
+        api({ action:'line_deleteAdminSlot', eventId: sl.id, opId: _opNew() }).then(function(r){
           if (r && r.success) { window.alert('削除しました（' + r.when + '）。'); loadAdminSlots(); }
-          else { del.disabled=false; del.textContent='削除する'; window.alert('削除できませんでした。\n' + ((r&&r.message) || ('コード：'+((r&&r.code)||'不明')))); }
+          else { del.disabled=false; del.textContent='削除する'; window.alert('削除できませんでした。\n' + (_resvCodeText(r) || (r&&r.message) || ('コード：'+((r&&r.code)||'不明')))); }
         }).catch(function(e){ del.disabled=false; del.textContent='削除する'; showError('通信に失敗しました：'+e); });
       };
       d.appendChild(del);
@@ -2937,7 +2947,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state._reassignBusy = true;
     var bs = panel.querySelectorAll('button'); for (var i = 0; i < bs.length; i++) bs[i].disabled = true;
     function done(){ state._reassignBusy = false; for (var j = 0; j < bs.length; j++) bs[j].disabled = false; }
-    api({ action:'line_reassignTrainer', reservationId: r.reservationId, newTrainerId: tr.id, expectTrainerId: r.trainerId }).then(function(res){
+    api({ action:'line_reassignTrainer', reservationId: r.reservationId, newTrainerId: tr.id, expectTrainerId: r.trainerId, opId: _opNew() }).then(function(res){
       done();
       if (res && res.success) {
         var w0 = (res.warn || []);
@@ -2945,7 +2955,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
         loadTrainerReservations(); return;
       }
       if (res && (res.code === 'CHANGED' || res.code === 'ALREADY')) { _edgeMarkStale(); window.alert('予約が変わっています。一覧を読み直しました。'); loadTrainerReservations(); return; }
-      if (res && res.code === 'BUSY') { showError(t('busy_retry')); return; }
+      if (_resvCodeText(res)) { showError(_resvCodeText(res)); return; }   // 設計47・設計105
       showError((res && res.message) ? res.message : '担当を替えられませんでした（' + ((res && res.code) || '不明') + '）。');
     }).catch(function(e){
       done();
@@ -2989,10 +2999,10 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   // 当日の予約をオーナー権限で無料で取り消す（設計26）。消化にせず残数を戻し、振替権は付けない
   function ownerFreeCancel(r){
     if (!window.confirm(r.customerName + '様の予約（' + r.dateLabel + '）を無料で取り消します。\n当日消化にせず、残数を戻します（振替権は付きません）。よろしいですか？')) return;
-    api({ action:'line_ownerFreeCancel', reservationId: r.reservationId }).then(function(res){
+    api({ action:'line_ownerFreeCancel', reservationId: r.reservationId, opId: _opNew() }).then(function(res){
       if (res && res.success) { window.alert('無料で取り消しました。お客様に「今回は無料」と通知が届きます。'); loadTrainerReservations(); }
       else if (_alreadyGone(res)) { _edgeMarkStale(); window.alert(t('already_gone')); loadTrainerReservations(); }
-      else if (res && res.code === 'BUSY') { showError(t('busy_retry')); }   // 設計47
+      else if (_resvCodeText(res)) { showError(_resvCodeText(res)); }   // 設計47・設計105
       else { showError('無料での取り消しに失敗しました（' + ((res&&res.code)||'不明') + '）。'); }
     }).catch(function(e){ showError('通信に失敗しました：'+e); });
   }
@@ -4523,9 +4533,11 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     state.cxlInflight[id] = (state.cxlInflight[id] || 0) + 1;
     _cxlBackLock(true);
     var e0 = document.getElementById('cxlErr'); if (e0) e0.hidden = true;
-    api({ action:'line_cancelReservation', reservationId: id, cxlReason: input.key, cxlNote: input.note, cxlExpect: _cxlExpectOf(r) }).then(function(res){
+    var _cxOp = _opNew();   // 設計105 §4-5：押すたびに1つ
+    api({ action:'line_cancelReservation', reservationId: id, cxlReason: input.key, cxlNote: input.note, cxlExpect: _cxlExpectOf(r), opId: _cxOp }).then(function(res){
       state.cxlInflight[id]--;
       if (state.cxlDone[id]) return;   // 先に成功した結果で進んだあとの結果は捨てる
+      if (res && res.code === 'OUTCOME_PENDING') { _cxlWatch(id, _cxOp, null); return; }   // 設計105：結果が分からない＝同じ op_id で照会（押し直させない）
       if (!res || !res.success) {
         //   ★同じ予約の別の送信がまだ飛んでいる間の失敗は捨てる（1本目の成功を「失敗」に見せない・改訂1-9）
         if (state.cxlInflight[id] > 0) return;
@@ -4539,7 +4551,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
           _cxlBackLock(false);
           renderCxl(); return;
         }
-        _cxlErr((res && (res.code === 'BAD_EXPECTATION' || res.code === 'OUTCOME_CHANGED')) ? t('cxl_retry') : (res && res.code === 'BUSY') ? t('busy_retry') : t('err_cancel', { code: (res && res.code) || '?' }));   // 設計47：BUSY
+        _cxlErr((res && (res.code === 'BAD_EXPECTATION' || res.code === 'OUTCOME_CHANGED')) ? t('cxl_retry') : _resvCodeText(res) || t('err_cancel', { code: (res && res.code) || '?' }));   // 設計47：BUSY・設計105：切り替え中など
         return;
       }
       state.cxlDone[id] = true;
@@ -4561,7 +4573,21 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
       if (state.cxlDone[id] || state.cxlInflight[id] > 0) return;
       //   ★「通信に失敗」と断定しない（決定0139）。応答が20秒を超えても取消は成立していることがある。
       //     押し直せば成立済みなら ALREADY → _alreadyGone の案内に落ちる＝二重の取消にはならない
-      _cxlErr(t('cxl_unknown'));   // ★自動で送り直さない（_NO_RETRY）。下書きは残す＝もう一度押せる
+      //   設計105：d1 なら同じ op_id で照会してから決める（d1 でない・古い GAS は今のまま）
+      _cxlWatch(id, _cxOp, function(){ _cxlErr(t('cxl_unknown')); });   // ★自動で送り直さない（_NO_RETRY）。下書きは残す＝もう一度押せる
+    });
+  }
+  //   設計105 §4-5：取消の結果の照会。onLedger＝d1 でないとき（今の扱い）。決まらなければ押させない（「予約の確認」を開いてもらう）
+  function _cxlWatch(id, opId, onLedger){
+    state.cxlInflight[id]++;
+    _cxlErr(t('op_checking'));
+    _opWatch(opId, 0).then(function(ow){
+      state.cxlInflight[id]--;
+      if (state.cxlDone[id]) return;
+      if (ow === 'done') { state.cxlDone[id] = true; state.cxlDraft = null; state.cxlNotice = ''; _edgeMarkStale(); window.alert(t('op_cxl_done')); loadMyReservations(); return; }
+      if (ow === 'not_done') { _cxlBackLock(false); var g0 = document.getElementById('cxlSubmit'); if (g0) g0.disabled = false; _cxlErr(t('op_cxl_not_done')); return; }
+      if (ow === 'ledger' && onLedger) { onLedger(); return; }
+      _cxlErr(t('op_cxl_unknown'));
     });
   }
   //   完了の文（改訂1-4）。何も入れていなければ文を足さない。
@@ -4730,19 +4756,24 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   on('batchClear', function(){ state.batchSel = {}; renderWeek(); renderBatchBar(); });
   on('batchGo', function(){ _fgBefore('s-week', _batchSend); });   // 設計108（代行は _fgNeed で対象外）
   function _batchSend(){
+    if (!state.proxyMode && state.opPrevBlocked) { window.alert(t('op_prev_checking')); return; }   // 設計105 §4-5：前回の押下が決まるまで本人の新しい予約を送らない（送る前・画面を移す前）
     var keys = _batchKeys(); if (!keys.length) return;
     var items = keys.map(function(k){ return { trainerId: state.batchSel[k].trainerId, startISO: k }; });
     if (!window.confirm(t('batch_confirm', { n: items.length }))) return;
     show('s-loading'); dbg(t('cf_submitting'));
     var req = state.proxyMode
-      ? { action:'line_makeBatchReservationProxy', customerId: state.proxyCustomerId, items: JSON.stringify(items) }
-      : { action:'line_makeBatchReservation', items: JSON.stringify(items) };
+      ? { action:'line_makeBatchReservationProxy', customerId: state.proxyCustomerId, items: JSON.stringify(items), opId: _opNew() }
+      : { action:'line_makeBatchReservation', items: JSON.stringify(items), opId: _opNew() };
     api(req).then(function(res){
       if (res && res.code === 'NOT_FRIEND' && !state.proxyMode) { _fgServerSaid('s-week'); return; }   // 設計108：選んだ枠は残す
-      if (!res || (!res.success && !res.skippedCount)) { showError(t('batch_fail', { code: (res && res.code) || '?' })); return; }
+      if (!res || (!res.success && !res.skippedCount && res.code !== 'OUTCOME_PENDING')) { showError(_resvCodeText(res) || t('batch_fail', { code: (res && res.code) || '?' })); return; }
       state.batchMode = false; state.batchSel = {};
       var msg = res.createdCount ? t('batch_done', { n: res.createdCount }) : '';   // 全スキップ時は「0件承りました」を出さない
       if (res.skippedCount) msg += (msg ? '\n' : '') + t('batch_done_skip', { m: res.skippedCount });
+      if (res.code === 'OUTCOME_PENDING') {   // 設計105：取れたかが分からない件がある。本人は同じ op を覚え、ホームの帯で照会し続ける（その間は新しい予約を送らない）・代行は一覧で確かめる
+        if (!state.proxyMode && res.opId) { _opRemember(String(res.opId)); msg += (msg ? '\n' : '') + t('op_prev_checking'); }
+        else msg += (msg ? '\n' : '') + t('op_pending_check');
+      }
       if (!msg) msg = t('batch_done', { n: 0 });
       window.alert(msg);
       if (state._fromTrainerAdmin){ state._fromTrainerAdmin=false; loadTrainerReservations(); }
@@ -4931,8 +4962,8 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
     setConfirmEnabled();   // 変更/振替は optReady=true 即座に有効化（通常/代行は取得後にコールバックで更新）
     if (state.confirmBusy) {   // 送信中・照合中は今の言語で「処理中」「確認しています」を出し直す（押せないまま）
       var _bk = state.confirmBusyKey || 'cf_submitting';
-      var cb = document.getElementById('confirmBtn'); if (cb) cb.textContent = t(_bk === 'cf_verify_unknown' ? 'cf_submit' : _bk);
-      if (_bk === 'cf_verifying' || _bk === 'cf_verify_unknown') { var ce = document.getElementById('confirmErr'); ce.textContent = t(_bk); ce.hidden = false; }
+      var cb = document.getElementById('confirmBtn'); if (cb) cb.textContent = t((_bk === 'cf_verify_unknown' || _bk === 'op_unknown') ? 'cf_submit' : _bk === 'op_checking' ? 'cf_verifying' : _bk);
+      if (_bk === 'cf_verifying' || _bk === 'cf_verify_unknown' || _bk === 'op_checking' || _bk === 'op_unknown') { var ce = document.getElementById('confirmErr'); ce.textContent = t(_bk); ce.hidden = false; }   // 設計105：照会中・確認できないも今の言語で
     }
     show('s-confirm');
   }
@@ -5081,6 +5112,85 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 
   function _delay(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 
+  // ---------------------------------------------------------------- 設計105 S3 §4-5：押すたびの op_id と結果の照会
+  //   ★押すたびに UUID v4 を1つ作る（GAS は UUID v4 だけを受ける）。結果が分からないときは同じ op_id で照会する（押し直させない）
+  //   ★照会は5秒ごと・12回目から settle（「取れていない」を確定させる墓標）・18回（約90秒）で決まらなければ「確認できない」
+  var OP_POLL = { everyMs: 5000, settleAt: 12, max: 18, keepMs: 15 * 60000, KEY: 'tkw_op_pending' };
+  function _opNew(){
+    var c = window.crypto;
+    if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+    var b = new Uint8Array(16); c.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function(x){ return (x + 0x100).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  //   断りのコード → 画面の言語の文（何も書いていない断り）。知らないコードは null（呼び手の今の文）
+  function _resvCodeText(res){
+    var c = res && res.code;
+    if (c === 'BUSY') return t('busy_retry');
+    if (c === 'RESV_FROZEN') return t('resv_frozen');
+    if (c === 'PREVIOUS_PENDING') return t('resv_prev');
+    if (c === 'LEDGER_CATCHING_UP') return t('resv_catching');
+    if (c === 'NOT_FRESH') return t('resv_not_fresh');
+    if (c === 'NOT_DONE') return t('op_not_done');
+    if (c === 'OUTCOME_PENDING') return t('op_pending_check');
+    return null;
+  }
+  //   照会：'done'／'not_done'／'ledger'（GAS が d1 でない・照会の窓口が無い古い GAS＝今の照合へ）／null（決まらない）。from＝何回目から（前回の押下は settle から）
+  //   ★d1 の答え（d1:true）を一度も受けないまま上限に来たら 'ledger'（通信が続けて落ちた・古い GAS で、15分も予約を止めない）
+  function _opWatch(opId, from){
+    var n = from || 0, sawD1 = false;
+    function one(){
+      return api({ action:'line_resvOp', opId: opId, settle: n >= OP_POLL.settleAt ? '1' : '' }).then(function(r){ return r; }, function(){ return null; }).then(function(r){
+        n++;
+        if (r && r.success === true && r.d1 !== true) return 'ledger';
+        if (r && r.success === false && r.code === 'UNKNOWN_ACTION') return 'ledger';
+        if (r && r.success === true) sawD1 = true;
+        if (r && r.success === true && (r.state === 'done' || r.state === 'not_done')) return r.state;
+        if (n >= OP_POLL.max) return sawD1 ? null : 'ledger';
+        return _delay(OP_POLL.everyMs).then(one);
+      });
+    }
+    return one();
+  }
+  //   決まらなかった押下を覚える（15分・次に開いたときも同じ op_id で照会し、その間は新しい予約を押させない）
+  //   会員の印：ID トークンの sub（LINE の ID）の指紋（FNV-1a・平文を置かない）。読めなければ ''＝覚えない（同じ端末の別のアカウントに効かせない）
+  function _opWho(){
+    try {
+      var b = String(idToken || '').split('.')[1]; if (!b) return '';
+      var sub = String(JSON.parse(decodeURIComponent(escape(atob(b.replace(/-/g, '+').replace(/_/g, '/'))))).sub || ''); if (!sub) return '';
+      var h = 0x811c9dc5; for (var i = 0; i < sub.length; i++) { h ^= sub.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+      return ('0000000' + h.toString(16)).slice(-8);
+    } catch (e) { return ''; }
+  }
+  function _opRemember(opId){ var who = _opWho(); if (!who) return; try { localStorage.setItem(OP_POLL.KEY, JSON.stringify({ opId: opId, at: Date.now(), who: who })); } catch (e) {} }
+  function _opForget(){ try { localStorage.removeItem(OP_POLL.KEY); } catch (e) {} }
+  function _opPrev(){
+    try {
+      var o = JSON.parse(localStorage.getItem(OP_POLL.KEY) || 'null');
+      if (!o || !/^[0-9a-f-]{36}(#[0-9]{1,2}(s[0-9]{1,2})?)?$/.test(String(o.opId || ''))) return null;
+      if (!o.who || o.who !== _opWho()) { _opForget(); return null; }   // 別のアカウント（同じ端末）には効かせない
+      if (!(Date.now() - Number(o.at) < OP_POLL.keepMs)) return { opId: o.opId, expired: true };
+      return o;
+    } catch (e) { return null; }
+  }
+  function _opPrevCheck(){
+    var bar = document.getElementById('opPrevBar');
+    var o = _opPrev();
+    if (!o) { state.opPrevBlocked = false; return; }
+    if (o.expired) { _opForget(); state.opPrevBlocked = false; if (bar) { bar.textContent = t('op_prev_contact'); bar.hidden = false; } return; }
+    state.opPrevBlocked = true;
+    if (bar) { bar.textContent = t('op_prev_checking'); bar.hidden = false; }
+    if (state.opPrevRunning) return;
+    state.opPrevRunning = true;
+    _opWatch(o.opId, OP_POLL.settleAt).then(function(r){
+      state.opPrevRunning = false;
+      if (r === null) return;   // まだ決まらない（次に開いたときにまた照会する・15分まで）
+      _opForget(); state.opPrevBlocked = false;
+      if (bar) { bar.textContent = r === 'done' ? t('op_prev_done') : r === 'not_done' ? t('op_prev_none') : ''; bar.hidden = r === 'ledger'; }
+    });
+  }
+
   function _verifyBooked(req){
     var want = String(req.newStartISO || req.startISO || '');
     if (!want) return Promise.resolve(null);
@@ -5135,6 +5245,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
   on('confirmBtn', function _confirmHandler(){
     if (!state.optReady || state.optError) return;   // 二重防御：選択肢が確定していない状態では送らない
     if (state.confirmBusy) { this.disabled = true; return; }   // ★送信中・照合中は送らない（言語切替で押せる状態に戻っても二重にしない・改訂2-1）
+    if (state.opPrevBlocked) { var _pe = document.getElementById('confirmErr'); _pe.textContent = t('op_prev_checking'); _pe.hidden = false; return; }   // 設計105 §4-5：前回の押下が決まるまで新しい予約を押させない
     //   設計108：本人の確定の前に友だちかを確かめる（代行は _fgNeed で対象外）。友だちでなければ送らずに追加の画面へ
     if (!_fgConfirmOk && _fgNeed()) { var _self = this; _fgBefore('s-confirm', function(){ _fgConfirmOk = true; try { _confirmHandler.call(_self); } finally { _fgConfirmOk = false; } }); return; }
     var btn = this; var errEl = document.getElementById('confirmErr'); errEl.hidden=true;
@@ -5153,9 +5264,11 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
             ? { action:'line_makeRecurringReservation', trainerId: state.trainerId, startISO: state.selected.startISO, repeatCount: state.repeatCount }
             // packKind は会員が明示的に選んだときだけ送る（未選択なら対象日基準のサーバ自動判定に任せる）
             : { action:'line_makeReservationLine', trainerId: state.trainerId, startISO: state.selected.startISO, attendeeCount: state.attendeeCount, packKind: (state.packKindExplicit ? state.packKind : '') };
+    if (!_isRecurring) req.opId = _opNew();   // 設計105 §4-5：押すたびに1つ（結果が分からないときは同じ値で照会）
     api(req)
       .then(function(res){
         if (!res || typeof res !== 'object') throw new Error('empty response');   // 応答が無い＝成立したか分からない（照合へ・Codex 関門②）
+        if (res.code === 'OUTCOME_PENDING' && req.opId) throw new Error('outcome pending');   // 設計105：結果が分からない＝照会へ（何も書いていないとは言わない）
         state.confirmBusy = false; state.confirmBusyKey = '';   // 結果が分かった（成功・はっきり断られた・SLOT_TAKEN）
         btn.disabled=false; btn.textContent=t('cf_submit');
         if (res.success) {
@@ -5181,7 +5294,7 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
           _fgServerSaid('s-confirm');
         } else {
           //   設計47（関門③）：混み合い（BUSY）は GAS の日本語の文ではなく、画面の言語の案内を出す（予約・変更・代行・振替・まとめて予約）
-          errEl.textContent = (res.code === 'BUSY') ? t('busy_retry') : (res.message || t('book_fail'));
+          errEl.textContent = _resvCodeText(res) || res.message || t('book_fail');   // 設計47・設計105：断りは画面の言語で
           errEl.hidden = false;
           //   ★その時間が取れなかった（SLOT_TAKEN）ときは、裏で枠の一覧だけ新しくする（2026-10-13・設計18 §3-7）。
           //     それまではエラー文を出すだけで一覧が古いまま残り、戻ると同じ枠をまた選べた。
@@ -5208,7 +5321,32 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
           proxy: state.proxyMode, proxyName: state.proxyCustomerName,
           change: state.changeMode, transfer: _isTransfer
         };
-        _verifyBooked(req).then(function(found){
+        //   設計105 §4-5：op_id があれば同じ値で照会する（d1）。GAS が d1 でなければ今の照合（_verifyBooked）
+        if (req.opId) { errEl.textContent = t('op_checking'); state.confirmBusyKey = 'op_checking'; }
+        (req.opId ? _opWatch(req.opId, 0) : Promise.resolve('ledger')).then(function(ow){
+          if (ow === 'done') return true;
+          if (ow === 'not_done') return 'op_not_done';
+          if (ow === null) { if (!snap.proxy) _opRemember(req.opId); return 'op_unknown'; }   // 代行（トレーナーの端末）は覚えない＝一覧で確かめる
+          return _verifyBooked(req);
+        }).then(function(found){
+          //   ★照会の間に別の画面へ移った・別の枠を選んだ：画面を勝手に移さない（結果だけを知らせる）
+          var _stay = !document.getElementById('s-confirm').hidden && state.selected === snap.sel;
+          if (!_stay && (found === true || found === 'op_not_done')) {
+            state.confirmBusy = false; state.confirmBusyKey = ''; btn.disabled = false; btn.textContent = t('cf_submit'); errEl.hidden = true;
+            window.alert(found === true ? t('op_prev_done') : (snap.change ? t('op_chg_not_done') : t('op_not_done')));
+            return;
+          }
+          if (found === 'op_not_done') {   // 取れていない（D1 で決まった）：ここで初めて押し直してよい
+            state.confirmBusy = false; state.confirmBusyKey = '';
+            btn.disabled = false; btn.textContent = t('cf_submit');
+            errEl.textContent = snap.change ? t('op_chg_not_done') : t('op_not_done');
+            return;
+          }
+          if (found === 'op_unknown') {   // 決まらない：押させない（次に開いたときも照会を続ける）
+            btn.textContent = t('cf_submit');
+            errEl.textContent = t('op_unknown'); state.confirmBusyKey = 'op_unknown';
+            return;
+          }
           if (found === true) {
             // 入っていた。完了として扱う（成功時と同じ文面を出す）
             var s2 = snap.sel;
@@ -5256,6 +5394,6 @@ body.staff #ahWhen,body.staff #bkWhen{background:#edf2fb;border-radius:10px;padd
 <!-- 支払いの記録・毎月のやること（設計75 段A）。Worker の PAY が on でなければ何も出さない -->
 <script src="pay.js?v=2026-12-01c"></script>
 <script src="numbers.js?v=2026-12-18e"></script>
-<script src="trial.js?v=2026-12-16a"></script>
+<script src="trial.js?v=2026-12-17a"></script>
 </body>
 </html>
