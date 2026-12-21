@@ -311,6 +311,13 @@ export async function quotaStatus(request, env) {
     try { return json(await summaryStatus(env, Date.now())); }
     catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
   }
+  //   ★設計113 タスク連携：モード・最後の見回り・前日の通知の state×reason・届かない人・担当なし等の数（日次点検 GAS「タスク」が読む）。数と鍵だけ・名前なし
+  //     &w0=1 で上限を決めるための数（W0：在籍トレーナー数・既存のタスク数・LINE の今月の通数と枠）
+  if (u.searchParams.get('taskhub') === '1') {
+    const { taskHubStatus } = await import('./task-hub.js');
+    try { return json(await taskHubStatus(env, Date.now(), { w0: u.searchParams.get('w0') === '1' })); }
+    catch (_) { return json({ ok: false, reason: 'DB_UNAVAILABLE' }, 503); }
+  }
   //   ★カルテの AI 振り分け（設計39）の前日の記録。日次点検（GAS dailyHealthCheck）が1日1回読む。数だけ・名前なし
   if (u.searchParams.get('karteai') === '1') {
     const { buildKarteAiHealth } = await import('../lib/karte-ai-health.js');

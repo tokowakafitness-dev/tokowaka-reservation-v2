@@ -11,11 +11,12 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-18e';
+  var NUMBERS_BUILD = '2026-12-21a';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
     cust: [['circle', { cx: 12, cy: 8, r: 4 }], ['path', { d: 'M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5' }]],
+    task: [['rect', { x: 5, y: 4, width: 14, height: 17, rx: 2 }], ['path', { d: 'M9 4.5h6M8.5 11l2 2 4-4M8.5 17h7' }]],
     mine: [['circle', { cx: 8, cy: 7, r: 3 }], ['path', { d: 'M2.5 20c0-3.3 2.5-5.5 5.5-5.5' }], ['path', { d: 'M14 20v-4M18 20v-8M22 20v-12' }]],
     store: [['path', { d: 'M3 21h18' }], ['path', { d: 'M5 21V9l7-5 7 5v12' }], ['path', { d: 'M10 21v-5h4v5' }]],
     trial: [['path', { d: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z' }]],
@@ -32,6 +33,7 @@
   }
   var TABS = [
     { id: 'cust', label: 'お客様' },
+    { id: 'task', label: 'タスク', ext: true },   // 設計113・決定0310：タスク連携（liff/tasks.js）。t_home が通ったときだけ出す
     { id: 'mine', label: '自分', action: 'n_mine' },
     { id: 'store', label: '店舗', action: 'n_store' },
     { id: 'trial', label: '体験', action: 'n_trial' },   // 設計90 §9-2：招待・枠を作る・Web の体験（HPB は段4）
@@ -210,6 +212,7 @@
     var n = el('nav', 'mk-tabs'); n.id = 'numTabs'; n.setAttribute('aria-label', '数字のメニュー'); n.hidden = true;
     TABS.forEach(function (t) {
       if (t.hidden || (t.owner && !isOwner())) return;
+      if (t.ext && !(window.TasksUI && TasksUI.enabled && TasksUI.enabled())) return;
       var b = el('button', 'mk-tab'); b.type = 'button'; b.setAttribute('data-num-tab', t.id);
       b.appendChild(icon(SVG[t.id]));
       b.appendChild(el('span', 'mk-tab-l', t.label));
@@ -236,10 +239,11 @@
   function navSync() {
     if (!NAV.ok) return;
     var n = navBuild();
-    var on = (listShown() || !!(V.root && V.root.isConnected)) && !otherOpen();
+    var tasksOpen = !!(window.TasksUI && TasksUI.isOpen && TasksUI.isOpen());
+    var on = (listShown() || !!(V.root && V.root.isConnected) || tasksOpen) && !otherOpen();
     if (n.hidden !== !on) n.hidden = !on;
     document.body.classList.toggle('num-tabs-on', on);
-    var cur = V.root && V.root.isConnected ? (V.tab === 'person' ? 'all' : V.tab) : 'cust';
+    var cur = tasksOpen ? 'task' : V.root && V.root.isConnected ? (V.tab === 'person' ? 'all' : V.tab) : 'cust';
     Array.prototype.forEach.call(n.querySelectorAll('[data-num-tab]'), function (b) {
       var me = b.getAttribute('data-num-tab') === cur;
       var cls = 'mk-tab' + (me ? ' on' : '');
@@ -254,6 +258,8 @@
     return true;
   }
   function go(id) {
+    if (id === 'task') { close(true); if (window.TasksUI) TasksUI.openList('mine'); navSync(); return; }
+    if (window.TasksUI && TasksUI.isOpen && TasksUI.isOpen()) TasksUI.close();
     if (id === 'cust') { close(); return; }
     if (V.root && V.root.isConnected) show(id); else open(id);
   }
@@ -606,5 +612,7 @@
   }
 
 
-  window.NumbersUI = { entry: entry, rows: rows, open: open, close: close, go: go, back: back, sync: navSync, tabs: TABS, build: NUMBERS_BUILD };
+  /** タスクのタブを足す・外すときに下のタブを作り直す（設計113） */
+  function rebuild() { if (NAV.el && NAV.el.parentNode) NAV.el.parentNode.removeChild(NAV.el); NAV.el = null; navSync(); }
+  window.NumbersUI = { rebuild: rebuild, entry: entry, rows: rows, open: open, close: close, go: go, back: back, sync: navSync, tabs: TABS, build: NUMBERS_BUILD };
 })();

@@ -348,6 +348,9 @@ function monthLast(mk) { const [y, m] = mk.split('-').map(Number); return mk + '
 function activeInMonth(t, mk) { return t.valid_from <= monthLast(mk) && (t.valid_to == null || t.valid_to >= monthFirst(mk)); }
 /** その月の回がある、宛先 trainer・both の生きた毎月の task と、その回が済か（cids=null で全員） */
 export async function trainerTasks(env, mk, cids) {
+  //   ★設計113 I-HUB9：タスク連携へ写し終えた（hubImportDone）後は、古い表のタスクを返さない（読み出しは hub_* の t_* だけ＝正本は1つ）。
+  //     写しの途中（hubMoved だけ）の間は今どおり返す（書けないだけ）＝どの瞬間も、見えている正本は1つで消えない
+  if (await hubFlag(env, 'hubImportDone')) return [];
   const ph = TASK_AUD_READ.map(() => '?').join(',');
   let q = `SELECT task_id, customer_id, body, rev, valid_from, valid_to, created_at FROM shared_tasks
             WHERE deleted_at IS NULL AND recurrence = 'monthly' AND audience IN (${ph})`;
@@ -366,6 +369,13 @@ export async function trainerTasks(env, mk, cids) {
   const doneBy = new Set((m.results || []).filter((x) => x.action === 'done' && !undone.has(x.id)).map((x) => x.task_id));
   return list.map((t) => ({ ...t, done: doneBy.has(t.task_id) }));
 }
+//   ★設計113 I-HUB9：タスク連携の写しの印。印の後は古い窓口の5つの書き込みが1行も入らない（同じ1文の中で印の無いことを確かめる）
+const NOT_MOVED = "NOT EXISTS (SELECT 1 FROM sync_state WHERE key = 'hubMoved')";
+async function hubFlag(env, key) {
+  const r = await env.DB.prepare('SELECT 1 AS x FROM sync_state WHERE key = ?').bind(key).first();
+  return !!r;
+}
+const MOVED = () => err('CONFLICT', 409, 'TASK_MOVED');
 //   書く前の確かめ（全部の書き込みで同じ）
 async function loadWritableTask(env, who, taskId) {
   const t = await env.DB.prepare('SELECT * FROM shared_tasks WHERE task_id = ?').bind(String(taskId || '')).first();
@@ -378,6 +388,7 @@ function bodyOf(v) { const s = typeof v === 'string' ? v.trim() : ''; return (s.
 async function taskSave(c) {
   const b = c.body, who = c.who, now = Date.now();
   const req = reqOf(b); if (!req) return err('BAD_REQUEST', 400, 'REQ');
+  if (await hubFlag(c.env, 'hubMoved')) return MOVED();
   if (b.taskId) {
     //   直せるのは本文と期間の終わりだけ（期待の rev が必須）。宛先・くり返し・会員・始まりは変えない
     const L = await loadWritableTask(c.env, who, b.taskId); if (L.e) return L.e;
@@ -385,9 +396,9 @@ async function taskSave(c) {
     let vto = L.t.valid_to;
     if (b.validTo !== undefined) { vto = b.validTo === null ? null : String(b.validTo); if (vto != null && (!isRealYmd(vto) || vto < L.t.valid_from)) return err('BAD_REQUEST', 400, 'VALID_TO'); }
     if (!Number.isSafeInteger(b.rev)) return err('BAD_REQUEST', 400, 'REV');
-    const r = await c.env.DB.prepare('UPDATE shared_tasks SET body = ?, valid_to = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
+    const r = await c.env.DB.prepare(`UPDATE shared_tasks SET body = ?, valid_to = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL AND ${NOT_MOVED}`)
       .bind(text, vto, now, L.t.task_id, b.rev).run();
-    if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
+    if (!r.meta || !r.meta.changes) return (await hubFlag(c.env, 'hubMoved')) ? MOVED() : err('CONFLICT', 409);
     return { ok: true };
   }
   for (const k of ['audience', 'recurrence']) if (b[k] != null && b[k] !== { audience: 'trainer', recurrence: 'monthly' }[k]) return err('BAD_REQUEST', 400, 'TASK_KIND');   // ★今回は trainer・monthly だけ
@@ -403,18 +414,20 @@ async function taskSave(c) {
   const from = b.scope === 'month' ? monthFirst(mk) : monthFirst(monthKeyJst(now));
   const to = b.scope === 'month' ? monthLast(mk) : null;
   const id = newId();
-  await c.env.DB.prepare(`INSERT INTO shared_tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id)
-      VALUES (?, ?, 'trainer', 'monthly', 'owner', ?, ?, ?, ?, 1, ?, ?, ?)`).bind(id, cid, byIdOf(who), text, from, to, now, now, req).run();
+  const ins = await c.env.DB.prepare(`INSERT INTO shared_tasks (task_id, customer_id, audience, recurrence, author_role, author_id, body, valid_from, valid_to, rev, created_at, updated_at, req_id)
+      SELECT ?, ?, 'trainer', 'monthly', 'owner', ?, ?, ?, ?, 1, ?, ?, ? WHERE ${NOT_MOVED}`).bind(id, cid, byIdOf(who), text, from, to, now, now, req).run();
+  if (!ins.meta || !ins.meta.changes) return MOVED();
   return { taskId: id };
 }
 async function taskDelete(c) {
   if (!reqOf(c.body)) return err('BAD_REQUEST', 400, 'REQ');
+  if (await hubFlag(c.env, 'hubMoved')) return MOVED();
   const L = await loadWritableTask(c.env, c.who, c.body.taskId); if (L.e) return L.e;
   if (!Number.isSafeInteger(c.body.rev)) return err('BAD_REQUEST', 400, 'REV');
   const now = Date.now();
-  const r = await c.env.DB.prepare('UPDATE shared_tasks SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL')
+  const r = await c.env.DB.prepare(`UPDATE shared_tasks SET deleted_at = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND deleted_at IS NULL AND ${NOT_MOVED}`)
     .bind(now, now, L.t.task_id, c.body.rev).run();
-  if (!r.meta || !r.meta.changes) return err('CONFLICT', 409);
+  if (!r.meta || !r.meta.changes) return (await hubFlag(c.env, 'hubMoved')) ? MOVED() : err('CONFLICT', 409);
   return { ok: true };
 }
 async function taskDone(c) {
@@ -423,6 +436,7 @@ async function taskDone(c) {
   const dup = await c.env.DB.prepare('SELECT id FROM shared_task_marks WHERE by_id = ? AND req_id = ?').bind(byIdOf(who), req).first();
   if (dup) return { markId: dup.id, replay: true };
   if (b.done !== true && b.done !== false) return err('BAD_REQUEST', 400, 'DONE');
+  if (await hubFlag(c.env, 'hubMoved')) return MOVED();
   const L = await loadWritableTask(c.env, who, b.taskId); if (L.e) return L.e;
   //   回はいつも JST の当月（トレーナーの画面は今月のやることだけ）
   const occ = monthKeyJst(now);
@@ -440,17 +454,18 @@ async function taskDone(c) {
          WHERE EXISTS (SELECT 1 FROM shared_tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer' AND t.recurrence = 'monthly'
                          AND t.valid_from <= ? AND (t.valid_to IS NULL OR t.valid_to >= ?))
            AND NOT EXISTS (SELECT 1 FROM shared_task_marks d WHERE d.task_id = ? AND d.occ_key = ? AND d.action = 'done'
-                             AND NOT EXISTS (SELECT 1 FROM shared_task_marks u WHERE u.action = 'undo' AND u.target_mark_id = d.id))`)
+                             AND NOT EXISTS (SELECT 1 FROM shared_task_marks u WHERE u.action = 'undo' AND u.target_mark_id = d.id))
+           AND ${NOT_MOVED}`)
       .bind(id, L.t.task_id, occ, role, byIdOf(who), now, req, L.t.task_id, monthLast(occ), monthFirst(occ), L.t.task_id, occ).run();
-    if (!r.meta || !r.meta.changes) return err('CONFLICT', 409, 'ALREADY_DONE');
+    if (!r.meta || !r.meta.changes) return (await hubFlag(c.env, 'hubMoved')) ? MOVED() : err('CONFLICT', 409, 'ALREADY_DONE');
     return { markId: id };
   }
   if (!live.length) return err('CONFLICT', 409, 'NOT_DONE');
   try {
     const r = await c.env.DB.prepare(`INSERT INTO shared_task_marks (id, task_id, occ_key, action, target_mark_id, by_role, by_id, at, req_id)
-        SELECT ?, ?, ?, 'undo', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM shared_tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer')`)
+        SELECT ?, ?, ?, 'undo', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM shared_tasks t WHERE t.task_id = ? AND t.deleted_at IS NULL AND t.audience = 'trainer') AND ${NOT_MOVED}`)
       .bind(newId(), L.t.task_id, occ, live[live.length - 1].id, role, byIdOf(who), now, req, L.t.task_id).run();
-    if (!r.meta || !r.meta.changes) return err('NOT_FOUND', 404);
+    if (!r.meta || !r.meta.changes) return (await hubFlag(c.env, 'hubMoved')) ? MOVED() : err('NOT_FOUND', 404);
   } catch (e) { if (/UNIQUE/i.test(String(e && e.message))) return err('CONFLICT', 409, 'ALREADY_UNDONE'); throw e; }
   return { ok: true };
 }

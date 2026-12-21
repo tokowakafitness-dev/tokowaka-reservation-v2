@@ -134,6 +134,18 @@ const TABLE = {
   'p_undoOwn':          ['trainer'],   // 自分が付けた記録を10分以内だけ
   'p_taskDone':         ['trainer'],   // 今の回の済・取り消し（宛先 trainer の task だけ）
 
+  // ---- タスク連携（設計113 段階1）----
+  //   ★customer・guest には何も載せない（I-HUB1）。入口で hubMode・範囲・鮮度・Origin・トークンの新しさ（I-HUB12）
+  //   ★オーナーは trainer を継承する＝t_* を全部呼べる。誰が何を出来るかは回の遷移の表（lib/task-hub.js checkOp）
+  't_home':             ['trainer'],   // ホームを開いた瞬間のシート（期限切れ・今日・新しい依頼・差し戻し・確認待ち）
+  't_flags':            ['trainer'],   // 見られる会員ごとの数だけ（本文なし）
+  't_member':           ['trainer'],   // 1人の会員のタスク欄と履歴
+  't_list':             ['trainer'],   // 自分宛て・依頼した（オーナーは全員）
+  't_get':              ['trainer'],   // 1件と履歴と出来る操作
+  't_save':             ['trainer'],   // 依頼を作る・定義を直す・終える
+  't_act':              ['trainer'],   // 回への操作（対応中・済・後回し・確認済み・差し戻し・取り下げ・担当替え・コメント・期日）
+  't_reach':            ['owner'],     // LINE が届かない人の名前
+
   // ---- トレーナーの数値（設計84 段1）----
   //   ★customer・guest には何も載せない。他の担当の金額は n_all（オーナー）だけ。入口で NUMBERS・NUMBERS_TRAINER・役割の鮮度
   'n_mine':             ['trainer'],   // 自分のセッション数・見込み・確定・担当会員（SQL で trainer_id = 本人）
@@ -163,13 +175,14 @@ const REDACT = {
     'grossMargin', 'grossAmount', 'trainerPay',
     'phone', 'email', 'note',          // 他人の連絡先は会員には返らない
     'payAmount', 'payTotal', 'todoBody', 'methodRaw',   // 支払い（設計75）：許可表で届かないが二重に落とす
+    'taskBody', 'taskNote',                               // タスク連携（設計113）：許可表で届かないが二重に落とす（I-HUB1）
   ],
   trainer: [
     'grossMargin', 'grossAmount',      // ★粗利はトレーナーに出さない
   ],
   owner: [],
   guest: ['unitPrice', 'monthlyPrice', 'joinFee', 'rewardRate', 'grossMargin', 'grossAmount', 'trainerPay',
-          'payAmount', 'payTotal', 'todoBody', 'methodRaw'],
+          'payAmount', 'payTotal', 'todoBody', 'methodRaw', 'taskBody', 'taskNote'],
 };
 
 // 深い構造も辿って落とす（配列・入れ子オブジェクト）
