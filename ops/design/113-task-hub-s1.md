@@ -1,6 +1,6 @@
 # 113 タスク連携（トレーナー⇄オーナー）段階1 — 設計
 
-> 起草：2026-12-21・CTO／**初版・関門① 前**（実装はまだしない・憲法§8-2）
+> 起草：2026-12-21・CTO／**改訂1（関門① 1周目 重3 中7 軽2 を反映・2周目待ち）**（実装はまだしない・憲法§8-2）。指摘と対処は §13
 > 業務の要件：会社リポジトリ `30_projects/personal-training/task-hub/OPS-ONE-PAGER.md`（§3-0・§3 段階1・§5 F1〜F11・§6 T4〜T6）
 > オーナーの決定：決定0307（2026-12-21）・構想 `CONCEPT.md` §8
 > 前提として読んだもの：`ops/MODEL.md`（§0・§2-3・§3 I-TASK1/2・I-PAY*・I-SS*・§6・§7・§8）・`worker/migrations/0044_pay.sql`・`worker/src/routes/pay.js`・`worker/src/perms.js`・設計75 §3-2・設計17・設計111（Worker からの LINE push）・`worker/wrangler.toml`（cron `*/5`）・`gas/LineBooking.js`（日次点検・`getTrainerLineId`・`_lbPush`）
@@ -17,15 +17,17 @@
 | 3 | 状態は `hub_occ.state` の1か所。変えるたびに同じ batch で `hub_events` に1行を足す（`last_event_id` で競合を断る） |
 | 4 | 通知は **Worker から公式 LINE へ個別に push**（設計111 と同じ鍵 `LINE_CHANNEL_ACCESS_TOKEN`・宛先は `trainers.line_user_id`）。即時（新しい依頼・済・差し戻し・取り下げ）＋毎朝1通のまとめ（前日・当日・期限切れ・戻った後回し）。リンクで該当の回へ直行 |
 | 5 | 通知が止まったら：Worker の5分ごとの見回りが「最後に走った時刻」と送れなかった数を残し、**GAS の日次点検（別の処理）**が読んで、悪化ならオーナーへ**メール**（LINE が止まっても届く道） |
-| 6 | 既存のオーナー→トレーナー毎月のタスクは、スイッチを入れた最初の見回りで**同じ task_id のまま写して生かす**（済の記録も写す）。以後、古い窓口（`p_taskSave`・`p_taskDelete`・`p_taskDone`）は 409 `TASK_MOVED` |
+| 6 | 既存のオーナー→トレーナー毎月のタスクは、スイッチを入れた最初の見回りで**同じ task_id のまま写して生かす**（済の記録も写す）。写しを始めた瞬間に D1 に印（`sync_state.hubMoved`）を置き、古い窓口（`p_taskSave`・`p_taskDelete`・`p_taskDone`）の SQL はこの印が無いときだけ書く（同じ1文の中で確かめる＝原子的）。印の後は 409 `TASK_MOVED`。**印は消さない＝以後の正本は hub の1か所**（戻しても古い表へは戻らない） |
 | 7 | 会員の画面・会員向けの窓口は `hub_*` を1本も読まない（検査で固定） |
-| 8 | スイッチ `TASK_HUB`（未設定＝off／`owner`／`pilot`／`on`）。出し方は業務の1枚どおり：オーナーだけ2週間→1人→全員。それぞれ単独の PR |
+| 8 | スイッチ `TASK_HUB`（未設定／`owner`／`pilot`／`on`）。出し方は業務の1枚どおり：オーナーだけ2週間→1人→全員。それぞれ単独の PR。**写しの後にスイッチを戻したら「止める」ではなく「保留」（hold）＝読み出しは全員そのまま・通知とトレーナーの書き込みだけ止める**（閉じていない回を誰の画面からも消さない） |
+| 9 | 入口（index.js）は t_* に p_* と同じ5つの関門を掛ける：スイッチ（認可より前に 503）・書き込みの Origin・書き込みのトークンの新しさ・役割の写しの鮮度（古ければ 403）・許可表の後の範囲（owner／pilot の名簿）。§7-1 |
 
 **倒れる向き（§0）**：判定できないときは「見せる・閉じない・延ばさない・送らずに数える」へ倒す。
-- 休日か分からない → 期日を**延ばさない**（期限切れに見える＝見える側）。延ばせなかった回数を数える
+- 休日か分からない → 期日を**延ばさない**（期限切れに見える＝見える側）。延ばせなかった回数を数える。**カレンダーの写しが使えない（`usable:false`）ときの「予定0件」を休日と読まない**
+- スイッチの値が分からない → 写しの前なら閉じる（503）、写しの後なら hold（読み出しは出す）
 - 見てよいか分からない → 出さない（403）
 - 状態が競合した → 書かない（409）。画面は読み直す
-- LINE が届いたか分からない → 同じ再送キーでだけ送り直す（LINE 側が24時間で二重を断つ）・それでも分からなければ `lost` として数え、日次点検へ
+- LINE が届いたか分からない → 同じ再送キーでだけ送り直す（LINE 側が24時間で二重を断つ）・3回・6時間で届かなければ failed として数え、日次点検へ
 
 ---
 
@@ -125,6 +127,7 @@
 | legacy_ref | TEXT | 写した元（`shared_tasks.task_id`）。新規は NULL |
 | rev / created_at / updated_at | | 楽観ロック |
 | ended_at / ended_by / end_reason | | 定義の取り下げ（以後の回を作らない。既にある回は個別に閉じる） |
+| gen_through | TEXT YYYY-MM-DD（NULL＝まだ1つも作っていない） | 回をどの日の分まで作ったか（作る側の印・§5-2）。回の作成と同じ batch で進める |
 | req_id | TEXT NOT NULL・UNIQUE(requester_id, req_id) | 再送で2つ作らない |
 
 CHECK（形の見張り）：`(assignee_kind='one') = (assignee_id IS NOT NULL)`／`(recurrence='weekly') = (rec_dow IS NOT NULL)`／`(recurrence='monthly') = (rec_dom IS NOT NULL)`／`(recurrence='once') = (due_date IS NOT NULL)`。
@@ -135,11 +138,13 @@ CHECK（形の見張り）：`(assignee_kind='one') = (assignee_id IS NOT NULL)`
 | occ_id | TEXT PK | リンクに載る ID（乱数・推測できない・中身を含まない） |
 | task_id | TEXT NOT NULL | |
 | occ_key | TEXT NOT NULL | once＝'once'／daily・weekly＝その日 YYYY-MM-DD／monthly＝YYYY-MM |
-| slot | TEXT NOT NULL | 回の持ち場。one・each・member_trainer＝trainer_id／any＝'*'。**UNIQUE(task_id, occ_key, slot)**＝見回りと読み出しが同時に作っても1つ |
-| assignee_id | TEXT（NULL 可） | 今の担当。any は取った人（対応中・済にした人）。member_trainer で会員の担当が空なら NULL＝担当なし |
+| slot | TEXT NOT NULL | 回の持ち場。**each だけ trainer_id（人ごとの回）。one・any・member_trainer は定数 '-'（1つの回）**。**UNIQUE(task_id, occ_key, slot)**＝見回りが重なっても1つ。★slot は作った後に変えない。担当が変わっても slot は変わらない（改訂1・重3：担当で slot を決めると、担当替えの後に新しい slot の回がもう1つ作られ、古い回が閉じずに残った） |
+| assignee_id | TEXT（NULL 可） | 今の担当（変えるのは担当替えの event だけ）。作るとき：one＝定義の assignee_id・each＝slot の人・any＝NULL（取った人が入る）・member_trainer＝その時点の会員の `default_trainer_id`（空なら NULL）。**担当なし**＝NULL（any を除く）または `trainers.active=0`（読むたびに判定・§5-3） |
 | customer_id | TEXT（NULL 可） | 定義から写す（並べ替え・会員の詳細の索引用。定義と食い違ったら定義が正＝作った後に変えない列なので食い違わない） |
 | needs_confirm | INTEGER | 定義から写す（同上） |
-| due_base | TEXT YYYY-MM-DD NOT NULL | 休日で延ばす前の期日。**延ばした期日は表に書かない**（カレンダーが変わるため。読むたびに計算・§5-4） |
+| due_base | TEXT YYYY-MM-DD NOT NULL | 休日で延ばす前の期日 |
+| due_eff | TEXT YYYY-MM-DD（NULL＝まだ判定していない＝due_base で読む） | 休日で延ばした後の期日。**見回りが1回だけ決めて書く**（§5-4）。改訂1・中6：読むたびに計算すると、カレンダーの写しの鮮度（7分）で期限切れの印が点いたり消えたりする |
+| due_basis | TEXT CHECK IN ('base','holiday','unknown')（NULL＝未判定） | 判定の結果。unknown＝分からなかったので延ばしていない（数える） |
 | state | TEXT CHECK IN ('open','doing','snoozed','done','confirmed','withdrawn') | 正本 |
 | snooze_until | TEXT YYYY-MM-DD | snoozed のとき必須 |
 | snooze_count / return_count | INTEGER ≥0 | F6 と月末の数字 |
@@ -169,6 +174,8 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 2) UPDATE hub_occ SET state=?, ..., rev=rev+1, last_event_id=<1 の id> WHERE occ_id=? AND rev=? AND state=?
 3) INSERT INTO hub_notify (...) SELECT ... WHERE (SELECT last_event_id FROM hub_occ WHERE occ_id=?) = <1 の id>
 ```
+**再送（同じ req_id）の扱い（改訂1・中4）**：batch の前に `SELECT id FROM hub_events WHERE by_id=? AND req_id=?` を読み、あれば `{ replay: true, eventId }` を返して何も書かない（pay.js:423-424 の taskDone と同じ型）。読んだ後・batch の前に同じ req が割り込んで batch が UNIQUE で落ちたときは、例外を捕まえて同じ読みをもう一度し、あれば replay を返す（無ければ 409 `STALE`）。**UNIQUE の失敗を 500 にしない**（index.js:450-458 の catch に落とさない）。作る窓口（hub_tasks の UNIQUE(requester_id, req_id)）も同じ。
+
 ★2) が0行なら 1) も0行（同じ条件・batch の中は直列）。3) は `last_event_id` が自分の id のときだけ＝「rev が偶然1つ進んだ」で他人の変更に乗らない（rev の比較だけで書くと、別の書き手が r→r+1 にした直後に自分の通知が誤って入る）。応答は 2) の changes が0なら 409 `STALE`（画面は読み直す）。
 
 ### 3-4 `hub_notify`（通知の台帳）
@@ -181,13 +188,14 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 | UNIQUE(to_id, kind, ref, event_id) | 同じ出来事で2通作らない。朝は event_id='' で1人1日1通 |
 | event_id | 即時は元の hub_events.id |
 | not_before | 送ってよい時刻（夜は翌 7:00） |
-| state CHECK IN ('pending','sending','sent','failed','lost','skipped') | |
+| state CHECK IN ('pending','sending','sent','failed','skipped') | |
 | reason | no_line_id・inactive・mode・blocked(404)・http_4xx・http_5xx・network・no_token 等（固定の語だけ） |
 | http・tries（≤3）・retry_key（LINE の X-Line-Retry-Key・作るときに決めて変えない） | |
+| retry_deadline | INTEGER NOT NULL＝created_at＋6時間（改訂1・中8）。送り直しの SQL の条件 `tries < 3 AND ? < retry_deadline`。過ぎたら送らず failed(expired)。6時間は LINE の再送キーが二重を断つ24時間より十分短い |
 | created_at・sent_at | |
 
 ★文面は保存しない（作るのは送る瞬間・固定の型＋数＋日付＋リンク）。
-★180日より古い sent・skipped は見回りが消す（failed・lost は残して日次点検が数える→180日で消す）。
+★180日より古い sent・skipped は見回りが消す（failed は残して日次点検が数える→180日で消す）。
 
 ### 3-5 `hub_reach`（LINE が届くか）
 `(trainer_id PK, state CHECK IN ('ok','no_line_id','not_friend','unknown'), http, checked_at)`。見回りが1日1回、在籍のトレーナー全員について LINE の profile を照会（設計108 と同じ判定：200＝友だち・404＝友だちでない／ブロック・その他＝unknown）。**友だちでない＝通知が届かない**を、送る前に分かる形にする（F1）。
@@ -195,11 +203,19 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 ### 3-6 `hub_stat`
 `(day, key) PRIMARY KEY, n, at`。見回りが走った回数と最後の時刻（`cron`）・朝のまとめを作った（`morning`）・休日を判定できず延ばさなかった数（`holiday_unknown`）・写しの件数（`import_tasks`・`import_marks`・`import_skipped`）。設計84 の `numbers_stat` と同じ型（`INSERT … ON CONFLICT DO UPDATE`）。
 
-### 3-7 D1 の書き込みの見積もり（§7 天井 1日10万行）
-- 見回り：`hub_stat` の `cron` 1行の更新×288回／日＝288（索引なし）
-- 回の作成：毎日のタスク k 本×人数ぶん。例：毎日の依頼 10本×6人＝60行／日（＋索引3）≒240
-- 状態の変更：1回 3文（events＋occ＋notify・索引込み 約8行）。1日100操作で 約800
-- 合計 1日 2,000行未満の見込み（いまの使用量に対して1〜2%）。★人数・本数は未確認（トレーナーの在籍数は `trainers` で数える）
+### 3-7 D1 の書き込みと LINE の通数の天井（改訂1・中10：仮定の件数で上限を出さない）
+**手順：W0 で実測 → 式に入れる → 上限を決めて MODEL §7 に書く。** 実測の前に上限の値を決めない。
+
+| 測るもの（W0・作業依頼・件数だけ） | 使う式 |
+|---|---|
+| 在籍のトレーナー数 T（`trainers` active=1・role 別） | each の1回の行数＝T |
+| 生きた `shared_tasks` の件数 S と生きた done の件数（audience 別） | 写しの行数＝S×（valid_from から今月までの月数）＋done |
+| 直近30日の D1 の1日の書き込み行数（★Worker の中にこれを数える既存の口があるかは未確認。無ければ Cloudflare の D1 の画面の値をオーナーに1回読んでもらう＝オーナー操作に数える） | 余力＝100,000−最大の日 |
+| 直近の公式 LINE の月の通数（GAS の `【LINE送信内訳】` の月のメール・LineBooking.js:1821 の集計） | 余力＝月の枠−既存 |
+
+- 書き込みの式：見回り 288（`hub_stat.cron`）＋回の作成（毎日の定義 D×T_each＋…）×（1＋索引3）＋状態の変更 1操作 約8行×1日の操作数。**1日の上限 `HUB_LIMITS.WRITES_PER_DAY` を余力の10%以下で置き、超えそうなら回の作成を次の見回りへ回し（失わない）、日次点検に `hub_write_cap`**（設計84 の `numbers_write_cap` と同じ型）
+- 通数の式：朝のまとめ ≤ (T＋1)×30＋即時（1日の操作数×割合）。**月の上限 `HUB_LIMITS.LINE_PER_MONTH` を余力の半分以下で置き、超えたら即時を止めて朝のまとめだけにし（skipped(quota)）、日次点検に `hub_line_cap`**
+- each の最大：1つの定義で作る回は T 人まで（T を超える指定は来ない）。1つの見回りで作る回は最大500行（超えたら続きは次の見回り）
 
 ---
 
@@ -211,15 +227,16 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 |---|---|---|
 | I-HUB1 | **会員の画面・会員向けの窓口（customer・guest の全 action、`c_myKarte`・`m_*`・`c_boot` の会員分・`member-karte.js`・`compat.js` の会員分・`session-summary.js`）は `hub_` の表を1本も読まない。t_* は許可表で customer・guest に載せない。REDACT の customer・guest に `taskBody`・`taskNote` を足す（二重の守り）** | `task-hub.test.js` H1（全 action を customer・guest で叩いて 403／会員向けのファイルに `hub_` の SQL が無いことを字でなく SQL の表名の抜き出しで見る＝自分のコメントに当たらない形・rulebook「検査は語でなく値で」） |
 | I-HUB2 | **`hub_events` は追記だけ（コードに `UPDATE hub_events`・`DELETE FROM hub_events` が無い）。`hub_occ.state` を変える書き込みは全部 §3-3 の3文の batch を通る（1つの関数 `transition()` だけが `UPDATE hub_occ SET state` を持つ）。同じ回に同時に2つの操作が来たら1つだけ通り、履歴の数＝状態の変わった数** | H2（SQL の抜き出しで UPDATE の場所が1つ）・H2b（本物の SQLite に migration を流し、同じ rev で2つの遷移を batch で投げて片方0行・events が1行） |
-| I-HUB3 | **閉じていない回は、日付・月の条件なしで全部の読み出し（t_list・t_home・t_flags・t_member・オーナーの一覧・朝のまとめ）に出る。閉じたかは `isClosed` の1つの式だけで決める** | H3（2か月前の open・前月の doing・去年の snoozed を作り、各読み出しに出る。`isClosed` を1行壊すと落ちる） |
+| I-HUB3 | **閉じていない回は、日付・月の条件なしで全部の読み出し（t_list・t_home・t_flags・t_member・オーナーの一覧・朝のまとめ）に出る。閉じたかは `isClosed` の1つの式だけで決める。スイッチが hold（写しの後に戻した）でも読み出しは出る。回の作成は失わない（`gen_through` から続きを作る・1回の上限を超えた分は次の見回り）** | H3（2か月前の open・前月の doing・去年の snoozed を作り、各読み出しに出る。`isClosed` を1行壊すと落ちる）・H3b（hold で読み出しに出る・書き込みは 503）・H3c（見回りを40日止めた後、毎日の定義の40日分が全部できる〔数回の見回りに分けて〕） |
 | I-HUB4 | **お金・契約（needs_confirm=1）は担当の「済」で閉じない（依頼者の confirm でだけ閉じる）。期日を休日で延ばさない。期限切れはオーナーにも出す** | H4 |
 | I-HUB5 | **遷移の表（§5-1）にない遷移は 409。取り下げは依頼者（依頼者が退職ならオーナーも）だけで理由が必須。差し戻しは依頼者だけで理由が必須。後回しは再表示の日が明日以後で必須。担当は取り下げられない** | H5（遷移表の全組み合わせ×役割の総当たり） |
-| I-HUB6 | **期日を延ばすのは、担当が trainer（オーナーでない）・needs_confirm=0・カレンダーの写しが新しく範囲内・期日の日に担当の出勤が無く、14日以内に次の出勤があるときだけ。どれかが分からなければ延ばさず `holiday_unknown` を数える** | H6（写しが古い・範囲外・次の出勤が無い・オーナー・お金で延びない／出勤の無い日だけ延びる） |
-| I-HUB7 | **LINE の文に本文・会員名・customer_id・trainer_id を入れない（固定の型・数・日付・リンクだけ）。宛先はスイッチの範囲の中・在籍・LINE ID ありの人だけ。送れなかったものは台帳に state と理由が残る。5xx・通信の失敗だけ同じ再送キーで最大3回（1時間以内）、400・401・403・404・429 は送り直さない、sending のまま10分超は lost** | H7（文の組み立てに body・名前を入れて流すと落ちる＝組み立ての関数の引数に本文を渡さない形・送る経路の応答ごとの扱い） |
-| I-HUB8 | **見回りは毎回 `hub_stat.cron` を進める。`/quota/status?taskhub=1` は最後に走った時刻・前日の failed／lost・届かない人の数・担当なし・後回し3回以上・お金契約の期限切れの数だけを返す（本文・名前なし）。GAS の日次点検の段「タスク」は、最後に走ってから30分超・failed／lost>0・届かない人>0 を warn にする** | `task-hub-status.test.js`・`gas-taskhub-check.test.js`（時刻を止めて warn が出る／直すと消える） |
-| I-HUB9 | **TASK_HUB が off でない間：既存の `shared_tasks` の生きた行（audience trainer・both）と生きた done は全部 hub に写っている（同じ task_id・写しは何度流しても同じ）。古い書く窓口 `p_taskSave`・`p_taskDelete`・`p_taskDone` は 409 `TASK_MOVED`。`p_popup`・`p_flags` はタスクを返さない（未払いの行は今どおり）** | `task-hub-import.test.js`（2回流して同じ・行の数の一致・member の行は写さず数える・古い窓口の 409） |
-| I-HUB10 | **見える範囲：trainer は「担当が自分・依頼者が自分・any／each で自分が対象・会員に紐づき canSeeCustomer が真」の回だけ。owner は全部。書く窓口は全部、回を読み直して確かめる。会員に紐づく依頼を作るとき、担当（one）がその会員を見られなければ 400 `ASSIGNEE_CANT_SEE`** | H10 |
-| I-HUB11 | **スイッチ `TASK_HUB` は厳密に 'owner'／'pilot'／'on' のときだけ開く（それ以外の値は off）。'owner'＝オーナーだけ呼べて担当もオーナーだけ／'pilot'＝オーナー＋`TASK_HUB_PILOT` の trainer_id だけ／'on'＝全員。範囲の外の人への通知は送らず skipped(mode)** | H11 |
+| I-HUB6 | **期日を延ばすのは、担当が trainer（オーナーでない）・在籍・`calendar_id` あり・needs_confirm=0・`readCalendar` が `usable:true` を返し、期日の日に担当の出勤（effect=shift）が無く、同じく usable な範囲で14日以内に次の出勤があるときだけ。判定は見回りが1回だけ行い `due_eff`・`due_basis` に書く（以後読み直さない）。usable:false（stale・horizon・rule・flag・missing・calendars）・calendar_id なし・次の出勤なしは延ばさず `unknown`（数える）。usable:false の予定0件を休日と読まない** | H6（usable:false の各理由で延びない・地平の外で延びない・次の出勤なしで延びない・オーナー・お金で延びない／出勤の無い日だけ延びる／一度決めた due_eff はカレンダーが変わっても動かない） |
+| I-HUB7 | **LINE の文を作る関数 `hubText(kind, { count, due, link, … })` は、固定の型・件数・日付・リンク以外の鍵を受け取らない（許可した鍵の一覧で組み立て、他の鍵は捨てる）＝本文・会員名・customer_id・trainer_id が入らない。宛先はスイッチの範囲の中・在籍・LINE ID ありの人だけ。送れなかったものは台帳に state と理由が残る。送り直しは同じ再送キーで、5xx・通信の失敗・sending のまま10分超だけ、`tries < 3 AND now < retry_deadline` の間。409 は送れた（LINE が同じ再送キーの2回目を断った）と読む。400・401・403・404・429 は送り直さない。期限を過ぎたら failed(expired)** | H7（`hubText` に body・customerName・customerId・trainerId を入れた物を渡し、出た文にその値が1つも無い〔値で見る〕・送る経路の応答ごとの扱い・期限の境目） |
+| I-HUB8 | **見回りは毎回 `hub_stat.cron` を進める。`/quota/status?taskhub=1` は最後に走った時刻・前日の failed（理由別）・届かない人の数・`gen_lag`・`holiday_unknown`・担当なし・後回し3回以上・お金契約の期限切れの数だけを返す（本文・名前なし）。GAS の日次点検の段「タスク」は、最後に走ってから30分超・failed>0・届かない人>0・gen_lag>1 を warn にする** | `task-hub-status.test.js`・`gas-taskhub-check.test.js`（時刻を止めて warn が出る／直すと消える） |
+| I-HUB9 | **写しを始める前に `sync_state.hubMoved` を置き、古い書く窓口の5つの SQL（taskSave の INSERT・UPDATE、taskDelete の UPDATE、taskDone の done・undo の INSERT）は同じ1文の中で `NOT EXISTS (hubMoved)` を確かめる＝印の後には1行も書けない（0行なら 409 `TASK_MOVED`）。写しは印の後に走り、印より前に入った全部の生きた行（audience trainer・both）と生きた done を同じ task_id で写す（何度流しても同じ）。印は消さない。`p_popup`・`p_flags`・`p_ownerList` は印があればタスクを返さない（未払いの行は今どおり）** | `task-hub-import.test.js`（2回流して同じ・行の数の一致・member の行は写さず数える・印の後の古い窓口の5文が0行で 409・印と古い窓口の書き込みを交互に流しても写し漏れ0） |
+| I-HUB10 | **回を見てよいか（`canSeeTask`）と会員の名前を出してよいか（`canSeeCustomerName`＝既存の canSeeCustomer）を分ける。canSeeTask：owner は全部／trainer は「担当が自分・依頼者が自分・any で担当が決まる前で自分が範囲の中・会員に紐づき canSeeCustomer が真」のどれか。応答の `customerName` は canSeeCustomerName が真のときだけ（偽なら鍵ごと無い）。書く窓口は全部、回を読み直して canSeeTask と §5-1 の「誰が」を確かめる。会員に紐づく依頼を作るとき、担当（one）がその会員を canSeeCustomer で見られなければ 400 `ASSIGNEE_CANT_SEE`** | H10（担当替えの後の元の担当：自分が担当の回は見える・customerName の鍵が無い） |
+| I-HUB11 | **スイッチの読み方は `hubMode(env, moved)` の1つだけ：値が厳密に owner／pilot／on ならその値。それ以外（未設定・off・綴りの違い）は、印 hubMoved が無ければ closed、あれば hold。closed＝t_* は全部 503・見回りは hub_reach だけ。hold＝t_* の読み出しは owner と全 trainer・書き込みは owner だけ・通知は送らない（skipped(mode)・朝のまとめも作らない）。owner＝呼べるのも担当もオーナーだけ／pilot＝オーナー＋`TASK_HUB_PILOT` の trainer_id だけ／on＝全員。範囲の外の人への通知は skipped(mode)** | H11（値ごと×印の有無の表で固定） |
+| I-HUB12 | **入口：t_* は (1) 認可・D1 より前に `hubMode` が closed なら 503 `TASK_HUB_OFF`（hold の書き込みも 503 `TASK_HUB_HOLD`・owner を除く）(2) 書き込み（`isTaskWrite`＝t_save・t_act）は Origin の完全一致 (3) 同じく ID トークンの発行から10分以内 (4) `rolesTooOld` なら 403 `ROLES_STALE`（正規表現 `^(c_\|k_\|m_\|p_\|n_\|t_)`） (5) 許可表の後に範囲（owner／pilot の名簿）の外なら 503 `TASK_HUB_SCOPE`。失敗のログは action と INTERNAL だけ（本文を出さない）** | H12（入口から：各関門を1つずつ外した要求が止まる・index.js の正規表現から t_ を消すと落ちる） |
 
 §0 の例外の台帳には**足さない**（この設計に「わざと答える側」へ倒すものは無い）。
 
@@ -240,33 +257,48 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 | done（needs_confirm=1・確認の前） | 済の取り消し | 担当 | 元の状態（open／doing） | | なし |
 | done（needs_confirm=0） | 済の取り消し | 担当（10分以内・既存の店頭の取り消しと同じ幅） | 元の状態 | | なし |
 | 閉じていない全部 | 取り下げ | 依頼者（退職ならオーナーも） | withdrawn（閉じる） | 理由 | 担当へ即時 |
-| 閉じていない全部 | 担当替え | 依頼者・オーナー | 同じ（assignee_id が変わる） | | 新しい担当へ「新しい依頼」 |
+| 閉じていない全部 | 担当替え | 依頼者・オーナー（each の回は人ごとの回なので、担当替えでなく取り下げ〔理由「対象外」〕か、その人の後任への担当替え） | 同じ回のまま（**slot は変えず assignee_id だけ**・event reassign） | | 新しい担当へ「新しい依頼」 |
 | 全部 | コメント | 見える人 | 同じ | 本文 1〜200 | なし（画面の履歴にだけ） |
 | 閉じていない全部 | 期日を変える | 依頼者・オーナー | 同じ（due_base が変わる） | | なし |
 
 ★非お金の done は**閉じる**（担当の済で閉じる＝決定）。差し戻しは閉じた後でも依頼者が開き直せる（閉じたまま見えなくなるのではなく、依頼者の「済になった」履歴から開ける）。
 ★each（全員がそれぞれ）は人ごとの回なので、人ごとに上の表どおり。any（誰か1人）は最初に対応中・済にした人が担当になり、他の人の一覧から消える（閉じたのではなく「担当が決まった」）。
 
+**担当が変わる・いなくなるとき（改訂1・重3）**
+| 出来事 | 既にある閉じていない回 | 次からの回 |
+|---|---|---|
+| 依頼の担当替え（one） | 依頼者・オーナーが回ごとに担当替え（reassign）。定義の assignee_id も直せば、まだ作っていない回は新しい人で作る | 新しい人 |
+| 会員の担当替え（member_trainer） | **自動で移さない**（業務の1枚 §3-0：引き継ぎの会話を飛ばさない）。オーナーの一覧に「会員の担当と違う」の印（assignee_id ≠ 会員の今の default_trainer_id）。オーナーが回ごとに担当替え | 回を作る時点の会員の担当（slot は '-' のまま＝同じ回が二重にできない） |
+| 退職（`trainers.active=0`） | その人が担当の回は読むたびに「担当なし」（オーナーの一覧の先頭・朝のまとめ）。オーナーが担当替えか取り下げ（依頼者が退職の回もオーナーが取り下げられる） | one：定義の担当が退職なら回を作るが担当なし／each：在籍の人にだけ作る |
+| each の対象に人が入る | 既にある回は作らない | 次の回から |
+| each の対象の人が退職 | 上の「退職」と同じ（担当なしとしてオーナーへ）。オーナーは「対象外」の理由で取り下げ | 作らない |
+
 ### 5-2 回を作る（見回り・5分ごとの `scheduled` の中・新しいトリガーなし）
-- 対象：TASK_HUB が開いていて、ended_at が無く、期間の中の定義
-- 作る範囲：**今日と翌日**の回（翌日ぶんは「前日の通知」のため）。`INSERT OR IGNORE`（UNIQUE で二重なし）
+- 対象：`hubMode` が owner・pilot・on（hold・closed では作らない＝作らなかった日は gen_through が進まず、開いた後に続きから作る）で、ended_at が無く、期間の中の定義
+- 作る範囲：各定義の `gen_through` の翌日から**翌日**まで（翌日ぶんは「前日の通知」のため）。`INSERT OR IGNORE`（UNIQUE で二重なし）と `gen_through` の更新を同じ batch で
 - once：作った瞬間に回を1つ（窓口の中で・見回りを待たない）
 - each：その回を作る時点の範囲の中の在籍のトレーナー全員に1つずつ（後から入った人には次の回から）
 - member_trainer：その回を作る時点の会員の `default_trainer_id`。空なら assignee_id NULL＝担当なし（F7・オーナーの一覧へ）
 - 写した毎月のタスク（§8）：rec_dom＝31（末日）・回は YYYY-MM
-- ★見回りが止まって作られなかった日があっても、再開した見回りが**止まっていた日のぶんも**作る（最後に作った日から今日まで・最大31日・超えたら作らず `gen_gap` を数えて日次点検へ）。daily が抜けたまま消えるのを防ぐ
+- ★見回りが止まって作られなかった日があっても、再開した見回りが**止まっていた日のぶんも全部**作る（改訂1・中5：上限で切ると、その日の回が永久に作られず失われた）。1回の見回りで作るのは1定義31回・全体で500行まで、残りは `gen_through` から次の見回りが続ける＝失わない。追いつくまでの間は `gen_lag`（今日−最も遅れた gen_through の日数）を数えて日次点検へ。束ねるかどうかは表示の話として Q1 で決める（作る数は変えない）
 - 再表示の日の来た snoozed を open に戻す（wake）も同じ見回り
 
 ### 5-3 見える範囲（I-HUB10）
-- trainer：`assignee_id=自分` OR `requester_id=自分` OR（`slot='*'` かつ 自分が範囲の中・まだ担当が決まっていない）OR（`customer_id` があり `canSeeCustomer(自分)` が真）
+- 関数を2つに分ける（改訂1・軽12）：`canSeeTask(who, occ, task)`＝回を見てよいか／`canSeeCustomerName(who, customerId)`＝既存の canSeeCustomer そのまま（名前・会員の詳細へのリンクを出してよいか）
+- canSeeTask の trainer：`assignee_id=自分` OR `requester_id=自分` OR（assignee_kind='any' かつ assignee_id が NULL かつ 自分が範囲の中）OR（`customer_id` があり canSeeCustomer(自分) が真）
   - ★canSeeCustomer は「担当の会員」と「担当の空いた会員」を真にする（既存の規則・perms.js 216〜227）。担当の空いた会員のタスクは全トレーナーに見える。これは既存の会員の見え方と同じなので変えない
   - 担当替えで会員を見られなくなった元の担当にも、自分が担当・依頼者の回は見える（会員の名前は出さない＝canSeeCustomer が偽なら `customerName` を返さない）
 - owner：全部
 
 ### 5-4 期日と休日（決定0307・I-HUB6）
-- 実効の期日＝`due_base`。ただし「担当が trainer・needs_confirm=0・担当が決まっている」ときだけ、due_base の日に**担当の出勤（`calendar_events` の effect='shift'・その trainer_id）が無ければ**、次に出勤のある日まで延ばす（最大14日）
-- 休日の正本はトレーナーのカレンダーの出勤の予定（OPS-RULES A11：トレーナーがカレンダーに書くのは出勤・ブロック・休憩）。D1 の写しを `calread` の門（写しの鮮度・範囲）を通して読む
-- 延ばさない（＝due_base のまま）：写しが古い・範囲の外・14日以内に出勤が無い（翌月のシフト未提出のときに起きる）・担当がオーナー（A06：オーナーは出勤枠を終日空けている）・any で担当が決まっていない。延ばさなかった数を `holiday_unknown` に
+- 実効の期日＝`due_eff`（未判定なら `due_base`）。休日の正本はトレーナーのカレンダーの出勤の予定（OPS-RULES A11）。D1 の写しを `readCalendar`（`worker/src/lib/calread.js`）の門を通して読む
+- **いつ決めるか**：見回りが、due_base の**前日の JST 6:00** を過ぎてから最初に回を見たとき（due_basis が NULL の回だけ。前日の朝のまとめの「明日が期日」より先に決めるため。朝のまとめは due_basis が NULL の回を due_base で数える）。決めたら `due_eff`・`due_basis` を書き、event `extend` を足す。**以後は読み直さない**（期限切れの印がカレンダーの写しの鮮度で点いたり消えたりしない）。usable:false で決められなかったときは書かずに次の見回りで再び試し、due_base の日の JST 9:00 を過ぎても決められなければ `unknown`（延ばさない）と書く
+- **先に延ばさないと決まる場合**（カレンダーを読まない）：needs_confirm=1／担当なし／担当が owner（A06：オーナーは出勤枠を終日空けている）／担当の `calendar_id` が空（slots.js:229-233 と同じ理由：必要なカレンダーの検査が空になる）→ `base`（お金・オーナー）または `unknown`（担当なし・カレンダーなし）
+- **readCalendar の渡し方**（slots.js:235-250・write-shadow.js:102-108 と同じ形）：`ruleVersion: ruleVersionOf(env)`・`flag1f: flag1fOf(env)`・`requiredCalendars: [{ calendarId: trainers.calendar_id, role: CAL_ROLE.TRAINER, trainerId }]`（B1 は要らない＝部屋の埋まりを見ないため入れない。入れると B1 の欠けで判定できなくなるだけ）・`nowMs`
+  1. `fromMs`＝due_base の JST 0:00・`toMs`＝その24時間後。`usable:false` → 決めない（上の再試行）。usable:true で effect='shift' が1件以上 → `base`
+  2. 出勤0件 → `fromMs`＝翌日 0:00・`toMs`＝14日後の 0:00 で読む。`usable:false` かつ reason が `horizon` → 返った `horizonEnd` が fromMs より後なら toMs＝horizonEnd で1回だけ読み直す。それ以外の usable:false → 決めない（再試行）。usable:true で最初の shift の日 → `holiday`（due_eff＝その日）。shift 0件 → `unknown`（14日以内に出勤が見えない＝翌月のシフト未提出など。延ばさない）
+  - ★`usable:false` のとき events は返らない（calread.js:136-138 の約束）。**「予定0件」を休日と読むのは usable:true のときだけ**
+- 延ばさなかった数を `holiday_unknown`（理由別）に
 - 画面は延びた回に「休み明け」と小さく出す（説明文にしない・app-ui E1）
 - ★U4（休日・退職・担当替えの正本）は業務の1枚で未確認。**この設計はカレンダーの出勤を正本と仮定**している。関門①と同時に COO→オーナーで確かめる（§11 Q2）
 
@@ -302,8 +334,9 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 1. 状態を変える batch の3文目で `hub_notify` に pending を1行（§3-3）
 2. 応答の後（`ctx.waitUntil`）にその行を取りに行く：`UPDATE … SET state='sending' WHERE id=? AND state='pending' AND not_before<=now` の changes=1 のときだけ送る（同時に2つが送らない）
 3. 宛先の LINE ID を送る瞬間に `trainers`（active=1）から引く。無い→skipped(no_line_id)・在籍でない→skipped(inactive)・範囲の外→skipped(mode)
-4. push（`X-Line-Retry-Key`＝台帳の retry_key）。200→sent／5xx・通信の失敗→pending に戻し tries+1（3回まで・1時間以内・同じ再送キー）／400・401・403・404・429→failed（404 は `hub_reach` を not_friend に）
-5. 見回り：pending で not_before を過ぎたもの・tries<3 を送る（1回の見回りで最大30通・開始から20秒で打ち切り）／sending のまま10分超→lost（送らない）
+4. push（`X-Line-Retry-Key`＝台帳の retry_key・作ったときに決めて変えない）。**200 と 409 → sent**（409＝同じ再送キーの2回目を LINE が断った＝先の1回が届いている・session-summary.js:394-395 と同じ読み）／5xx・通信の失敗 → pending に戻し tries+1／400・401・403・404・429 → failed（404 は `hub_reach` を not_friend に）
+5. 見回り：`state='pending' AND not_before <= now AND tries < 3 AND now < retry_deadline` を送る（1回の見回りで最大30通・開始から20秒で打ち切り）／**`state='sending'` で10分超 → pending に戻し tries+1**（同じ再送キーなので、先の1回が届いていれば LINE が 409 で断り sent になる＝二重にならない）／`tries >= 3` か `now >= retry_deadline` で pending・sending のもの → failed（`tries_out`・`expired`）
+- 方針の固定（改訂1・中7）：**設計111 と同じ「同じ再送キーでだけ送り直す・409 は送れた」に揃える**。設計111 は「すぐの1回」だけで sending の10分超は lost にしたが、ここでは見回りで3回まで・6時間以内に広げる（タスクの通知は遅れても届く方が良い・まとめの LINE は当日でないと意味が薄い）。`lost` は使わない（台帳の CHECK からも外す）
 - 鍵が無い（`LINE_CHANNEL_ACCESS_TOKEN` が未設定）→ failed(no_token) を数える（静かに見送らない・設計17 §3 と同じ）
 
 ### 6-4 届くかを先に知る（F1）
@@ -317,7 +350,7 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 | Worker の見回りが止まった | GAS の日次点検の段「タスク」：`hub_stat.cron` の最後が30分超前 → warn → 悪化ならメール（既存の `【要対処】システム点検で…` の型） |
 | LINE の鍵が切れた・全部 401 | 同上：前日の failed>0（reason 別の数）→ warn → メール（LINE でなくメール＝同じ道で止まらない） |
 | 友だちでない・ブロック | 朝のまとめ（オーナー）と日次点検の `not_friend` |
-| 回が作られていない日がある | `gen_gap` → 日次点検 |
+| 回の作成が遅れている | `gen_lag`（今日−最も遅れた gen_through）>1 → 日次点検（作られなかった回は失われず、追いつけば全部できる） |
 | 日次点検そのものが止まった | 既存の見張り（自己修理 P1 の trigger_missing・決定0201）の範囲。この設計では足さない |
 | 朝のまとめが作られなかった | `hub_stat.morning` の今日の行が 9:00 を過ぎて無い → 日次点検（翌日分）＋オーナーの画面の上に「今朝のまとめ：未送信」 |
 
@@ -345,7 +378,18 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 | t_act（§5-1 の操作） | trainer | 書く |
 | t_reach（届かない人の名前） | owner | 読む |
 
-- 入口（index.js）で `TASK_HUB` の範囲・役割の写しの鮮度・書き込みの Origin とトークンの新しさ（`isPayWrite` と同じ守りを `isTaskWrite` で）
+### 7-1 入口（index.js・改訂1・重1・I-HUB12）
+いまの入口は p_* だけを停止判定（index.js:326-333）・鮮度の正規表現に t_ が無い（395）・許可表の後は PAY_TRAINER だけ（407-410）。t_* を同じ並びに足す：
+
+| 順 | 場所（いまの index.js） | 足すもの |
+|---|---|---|
+| 1 | 326-333 の p_ の停止の直後（認可・D1 より前） | `const isTask = /^t_/.test(action)`。`hubMode` が closed → 503 `TASK_HUB_OFF`。★hubMode は印 `hubMoved` を読むので D1 を1回読む（印の有無だけ・PK の1行）。読めなければ closed として 503（写しの後に読めないときも 503 になるが、それは D1 が読めない＝どの道も答えられない） |
+| 2 | 同じ所 | `isTask && isTaskWrite(action) && !ALLOWED_ORIGINS.includes(origin)` → 403 ORIGIN |
+| 3 | 365 の iat の判定 | 条件に `(isTask && isTaskWrite(action))` を足す |
+| 4 | 395 の鮮度 | 正規表現を `^(c_\|k_\|m_\|p_\|n_\|t_)` に・403 の側に `isTask` を足す |
+| 5 | 407 の PAY_TRAINER の直後 | 範囲：owner モードで owner 以外・pilot モードで owner でも名簿の人でもない → 503 `TASK_HUB_SCOPE`。hold で書き込み（owner 以外）→ 503 `TASK_HUB_HOLD` |
+| 6 | 450-458 の catch | `/^(p_\|n_\|t_)/` に t_ を足す（message を出さない） |
+- 検査は入口から（H12）：各関門を1つずつ外した要求が止まる。index.js の正規表現から t_ を消すと落ちる
 - 応答は役割ごとに組み立てる（DB の行をそのまま返さない）。本文は `taskBody`・コメントは `taskNote`
 - ログ・エラーに本文・名前を出さない（action とコードだけ・I-PAY8 と同じ）
 
@@ -353,12 +397,17 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 
 ## 8. 既存のタスクの写し（I-HUB9）
 
-- いつ：TASK_HUB が off でなくなった後の見回りごと（`sync_state` の `hubImport` に最後に写した `shared_tasks` の最大 updated_at と件数。変わっていなければ何もしない＝書き込みゼロ）
+- **切り替えを原子的にする（改訂1・中9）**：
+  1. `hubMode` が owner・pilot・on になった最初の見回りが、`INSERT OR IGNORE INTO sync_state (key, …) VALUES ('hubMoved', now)` を1文で置く
+  2. 古い書く窓口の5つの SQL（pay.js の taskSave の INSERT〔406〕・UPDATE〔388〕、taskDelete の UPDATE〔415〕、taskDone の done の INSERT〔438-444〕・undo の INSERT〔450-452〕）に `AND NOT EXISTS (SELECT 1 FROM sync_state WHERE key='hubMoved')` を足す（INSERT は `INSERT … SELECT … WHERE` の形にする）。0行なら印を読み直し、あれば 409 `TASK_MOVED`
+  3. 写しは印の**後**に走る。D1 は書き込みを1本ずつ順に通すので、印より前に入った古い書き込みは写しから全部見え、印より後の古い書き込みは1行も入らない＝取りこぼしが無い
+  4. 写しは `INSERT OR IGNORE`（同じ task_id・同じ event id）＝何度流しても同じ。終わったら `sync_state.hubImportDone` に件数。見回りは Done があれば写しを走らせない
+  - ★2. は既存の窓口の SQL を変える＝このための変更は TASK_HUB が未設定の間（印が無い間）は今と同じ動き（検査で固定）
 - 何を：`shared_tasks` の `deleted_at IS NULL AND audience IN ('trainer','both')` → `hub_tasks`（同じ task_id・requester＝author_id・assignee_kind='member_trainer'・recurrence='monthly'・rec_dom=31・valid_from/to はそのまま・legacy_ref=task_id）
-- 回：valid_from の月〜今月の各月に `hub_occ`（occ_key=YYYY-MM・slot＝その時点の会員の担当〔空なら '-'〕）。その月に**生きた done**（undo されていない）があれば state=done（needs_confirm=0＝閉じる）・event は 'import' で元の by_id・at を写す。無ければ open ＝**前月に済にしなかった回がここで再び見える**（今回の欠点を直す本体）
+- 回：valid_from の月〜今月の各月に `hub_occ`（occ_key=YYYY-MM・slot='-'・assignee_id＝今の会員の担当〔空なら NULL＝担当なし〕・due_base＝その月の末日）。定義の `gen_through`＝今月の末日。その月に**生きた done**（undo されていない）があれば state=done（needs_confirm=0＝閉じる）・event は 'import' で元の by_id・at を写す。無ければ open ＝**前月に済にしなかった回がここで再び見える**（今回の欠点を直す本体）
 - 写さないもの：audience='member' の行（数えて `import_skipped`・あれば日次点検に info）
-- 古い窓口：TASK_HUB が off でない間、`p_taskSave`・`p_taskDelete`・`p_taskDone` は 409 `TASK_MOVED`、`p_popup`・`p_flags`・`p_ownerList` のタスクの部分は空（未払いの部分は今どおり）。pay.js の画面のタスクの欄は空になる（オーナーの端末の ?pay=1 だけが見ている）
-- 戻すとき：TASK_HUB を off に戻すと古い窓口がそのまま動く。hub 側で付けた済は古い表へ戻らない（戻し方として許す・関門③で明記）
+- 古い窓口：印の後は `p_taskSave`・`p_taskDelete`・`p_taskDone` は 409 `TASK_MOVED`、`p_popup`・`p_flags`・`p_ownerList` のタスクの部分は空（未払いの部分は今どおり）。pay.js の画面のタスクの欄は空になる（オーナーの端末の ?pay=1 だけが見ている）
+- **戻すとき（改訂1・重2）**：印は消さない＝古い表へは戻らない（戻すと、hub で付けた済・新しく作った依頼が古い表に無く、前月の未済が再び見えなくなる＝守る③に反する）。スイッチを外すと **hold**：読み出しは全員そのまま・オーナーは書ける・トレーナーの書き込みと通知と回の作成は止まる。問題を直して owner／pilot／on に戻すと、止まっていた日の回も `gen_through` から作る。★本当に古い表へ戻す必要が出たら、それは別の設計（hub→shared_tasks の写し戻し）として起こす。この設計の戻し方は hold だけ
 - ★本番の `shared_tasks` の件数は**未確認**（PAY_TRAINER が off＝トレーナーは使えず、オーナーが ?pay=1 で作った分だけ）。実装の前に作業依頼で件数だけ数える
 
 ---
@@ -367,10 +416,11 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state IN ('confirme
 
 | 段 | `TASK_HUB` | 何が起きるか | 進む条件 |
 |---|---|---|---|
-| 0 | 未設定 | 表だけある・誰にも出ない・見回りは何もしない | migration が本番に入った（`/quota/status?taskhub=1` が tables:ok） |
-| 1 | owner | オーナーだけ。担当もオーナーだけ。オーナーが自分宛てに作り、即時・朝のまとめ・リンクが届くか2週間見る。既存のタスクの写しもここで走る | 2週間で failed・lost 0、朝のまとめが毎日、写しの件数が一致 |
+| 0 | 未設定（印なし＝closed） | 表だけある・誰にも出ない・見回りは hub_reach だけ | migration が本番に入った（`/quota/status?taskhub=1` が tables:ok）・W0 の実測 |
+| 1 | owner | オーナーだけ。担当もオーナーだけ。オーナーが自分宛てに作り、即時・朝のまとめ・リンクが届くか2週間見る。既存のタスクの写しもここで走る | 2週間で failed 0、朝のまとめが毎日、写しの件数が一致 |
 | 2 | pilot（`TASK_HUB_PILOT`＝1人の trainer_id） | オーナーと1人の間で双方向 | 1週間・オーナーの判断 |
 | 3 | on | 全員 | 関門③の後 |
+| 戻す | 行を消す（＝hold） | 読み出しは残る・通知と書き込みを止める | §8「戻すとき」 |
 
 - **段1 の前に `hub_reach` だけを先に回す**（TASK_HUB が off でも1日1回の照会だけは走らせる＝届く人数を先に知る）。★これは照会で LINE を送らない（profile は通数に数えない）
 - 公式 LINE の月の通数：1人1日最大1通の朝のまとめ＋即時。6人×30日＝180＋即時（未計測・1日10件なら300）＝月 約500通の見込み。設計17 の記録では月の枠 5,000通のうち200通台（2026-10）。★いまの月の通数と枠は未確認（関門③で確かめる）
