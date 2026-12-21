@@ -1,6 +1,6 @@
 # 113 タスク連携（トレーナー⇄オーナー）段階1 — 設計
 
-> 起草：2026-12-21・CTO／**改訂2（関門① 1周目 重3 中7 軽2・決定0308・2周目 重2 中3 軽1 を反映・3周目待ち）**（実装はまだしない・憲法§8-2）。指摘と対処は §13
+> 起草：2026-12-21・CTO／**改訂3（関門① 1周目 重3 中7 軽2・決定0308・2周目 重2 中3 軽1・3周目 重1 中3 軽1 を反映・4周目待ち）**（実装はまだしない・憲法§8-2）。指摘と対処は §13
 > 業務の要件：会社リポジトリ `30_projects/personal-training/task-hub/OPS-ONE-PAGER.md`（§3-0・§3 段階1・§5 F1〜F11・§6 T4〜T6）
 > オーナーの決定：決定0307（2026-12-21）・構想 `CONCEPT.md` §8
 > 前提として読んだもの：`ops/MODEL.md`（§0・§2-3・§3 I-TASK1/2・I-PAY*・I-SS*・§6・§7・§8）・`worker/migrations/0044_pay.sql`・`worker/src/routes/pay.js`・`worker/src/perms.js`・設計75 §3-2・設計17・設計111（Worker からの LINE push）・`worker/wrangler.toml`（cron `*/5`）・`gas/LineBooking.js`（日次点検・`getTrainerLineId`・`_lbPush`）
@@ -230,12 +230,12 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 |---|---|---|
 | I-HUB1 | **会員の画面・会員向けの窓口（customer・guest の全 action、`c_myKarte`・`m_*`・`c_boot` の会員分・`member-karte.js`・`compat.js` の会員分・`session-summary.js`）は `hub_` の表を1本も読まない。t_* は許可表で customer・guest に載せない。REDACT の customer・guest に `taskBody`・`taskNote` を足す（二重の守り）** | `task-hub.test.js` H1（全 action を customer・guest で叩いて 403／会員向けのファイルに `hub_` の SQL が無いことを字でなく SQL の表名の抜き出しで見る＝自分のコメントに当たらない形・rulebook「検査は語でなく値で」） |
 | I-HUB2 | **`hub_events` は追記だけ（コードに `UPDATE hub_events`・`DELETE FROM hub_events` が無い）。`hub_occ.state` を変える書き込みは全部 §3-3 の3文の batch を通る（1つの関数 `transition()` だけが `UPDATE hub_occ SET state` を持つ）。同じ回に同時に2つの操作が来たら1つだけ通り、履歴の数＝状態の変わった数** | H2（SQL の抜き出しで UPDATE の場所が1つ）・H2b（本物の SQLite に migration を流し、同じ rev で2つの遷移を batch で投げて片方0行・events が1行） |
-| I-HUB3 | **閉じていない回は、日付・月の条件なしで全部の読み出し（t_list・t_home・t_flags・t_member・オーナーの一覧・朝のまとめ）に出る。閉じたかは `isClosed` の1つの式だけで決める。スイッチが hold（写しの後に戻した）でも読み出しは出る。回の作成は失わない（`gen_through` から続きを作る・1回の上限を超えた分は次の見回り）** | H3（2か月前の open・前月の doing・去年の snoozed を作り、各読み出しに出る。`isClosed` を1行壊すと落ちる）・H3b（hold で読み出しに出る・書き込みは 503）・H3c（見回りを40日止めた後、毎日の定義の40日分が全部できる〔数回の見回りに分けて〕） |
+| I-HUB3 | **閉じていない回は、日付・月の条件なしで全部の読み出し（t_list・t_home・t_flags・t_member・オーナーの一覧・朝のまとめ）に出る。閉じたかは `isClosed` の1つの式だけで決める。スイッチが hold（写しの後に戻した）でも読み出しは出る。回の作成は失わない（決定0308 に従う：束ねる定義〔毎日・毎週・お金契約でない〕は止まっていた日を1つの回にまとめて作り「止まっていた n回分」として残す／束ねない定義〔お金・契約・毎月〕は `gen_through` から1つずつ全部作る・1回の上限を超えた分は次の見回り）。束ねた回（merged）は閉じるが履歴に残り、束ねた先の回に「未済 n回分」として数が出る＝消えない** | H3（2か月前の open・前月の doing・去年の snoozed を作り、各読み出しに出る。`isClosed` を1行壊すと落ちる）・H3b（hold で読み出しに出る・書き込みは 503）・H3c（見回りを40日止めた後：束ねる毎日の定義は今日の回が1つで「止まっていた 40回分」が出る／お金・契約の毎日の定義は40日分が全部できる〔数回の見回りに分けて〕／毎月の定義は抜けた月が全部できる） |
 | I-HUB4 | **お金・契約（needs_confirm=1）は担当の「済」で閉じない（依頼者の confirm でだけ閉じる）。期日を休日で延ばさない。期限切れはオーナーにも出す** | H4 |
 | I-HUB5 | **遷移の表（§5-1）にない遷移は 409。取り下げは依頼者（依頼者が退職ならオーナーも）だけで理由が必須。差し戻しは依頼者だけで理由が必須。後回しは再表示の日が明日以後で必須。担当は取り下げられない** | H5（遷移表の全組み合わせ×役割の総当たり） |
 | I-HUB6 | **期日を延ばすのは、担当が trainer（オーナーでない）・在籍・`calendar_id` あり・needs_confirm=0・`readCalendar` が `usable:true` を返し、期日の日に担当の出勤（effect=shift）が無く、同じく usable な範囲で14日以内に次の出勤があるときだけ。判定は見回りが1回だけ行い `due_eff`・`due_basis` に書く（以後読み直さない）。usable:false（stale・horizon・rule・flag・missing・calendars）・calendar_id なし・次の出勤なしは延ばさず `unknown`（数える）。usable:false の予定0件を休日と読まない** | H6（usable:false の各理由で延びない・地平の外で延びない・次の出勤なしで延びない・オーナー・お金で延びない／出勤の無い日だけ延びる／一度決めた due_eff はカレンダーが変わっても動かない） |
-| I-HUB7 | **（決定0308）LINE の文は `hubText(kind, recipientId, items, opts)` だけが作る。items は `itemsFor(recipientId, occs)` が選んだ「recipient が担当か依頼者である回」だけ（オーナーの集計の段は件数だけ）。各 item から文に使う鍵は `body`（60字で切る）・`due` だけ（許可した鍵の一覧で取り出し、他の鍵は捨てる）＝会員名・customer_id・trainer_id・内部の ID・状態の語・金額は入らない。1通は個別の1人宛て（宛先は1つ）・1,000字を超えたら件数だけ。宛先はスイッチの範囲の中・在籍・LINE ID ありの人だけ。送れなかったものは台帳に state と理由が残る。送り直しは同じ再送キーで、5xx・通信の失敗・sending のまま10分超だけ、`tries < 3 AND now < retry_deadline` の間。409 は送れた（LINE が同じ再送キーの2回目を断った）と読む。400・401・403・404・429 は送り直さない。期限を過ぎたら failed(expired)** | H7（値で見る：①items に customerName・customerId・trainerId・state・amount・他人の occ を混ぜて渡し、出た文にそれらの値が1つも無い・他人宛ての本文が無い ②61字の本文が60字＋…で出る ③6件目が「ほか」になる ④1,000字超で件数だけ ⑤代替テキストに本文が無い ⑥送る経路の応答ごとの扱い・期限の境目。`itemsFor` の条件を1行壊すと①が落ちる） |
-| I-HUB8 | **見回りは毎回 `hub_stat.cron` を進める。`/quota/status?taskhub=1` は最後に走った時刻・今の `hubMode`・hold／importing に入った時刻・前日の failed（理由別）・届かない人の数・`gen_lag`・`holiday_unknown`・`name_in_body`・担当なし・後回し3回以上・お金契約の期限切れの数だけを返す（本文・名前なし）。GAS の日次点検の段「タスク」は、最後に走ってから30分超・**hubMode が hold（日数つき）**・**importing が30分超**・failed>0・届かない人>0・gen_lag>1 を warn にする** | `task-hub-status.test.js`・`gas-taskhub-check.test.js`（時刻を止めて warn が出る／直すと消える・hold と importing で warn） |
+| I-HUB7 | **（決定0308）LINE の文は `hubText(kind, recipientId, items, opts)` だけが作る。items は `itemsFor(recipientId, occs)` が選んだ「recipient が担当か依頼者である回」だけ（オーナーの集計の段は件数だけ）。各 item から文に使う鍵は `body`（60字で切る）・`due` だけ（許可した鍵の一覧で取り出し、他の鍵は捨てる）＝会員名・customer_id・trainer_id・内部の ID・状態の語・金額は入らない。1通は個別の1人宛て（宛先は1つ）・1,000字を超えたら件数だけ。宛先はスイッチの範囲の中・在籍・LINE ID ありの人だけ。送れなかったものは台帳に state と理由が残る。送り直しは同じ再送キーで、5xx・通信の失敗・sending のまま10分超だけ、`tries < 3 AND now < retry_deadline` の間。409 は送れた（LINE が同じ再送キーの2回目を断った）と読む。400・401・403・404・429 は送り直さない。期限を過ぎたら failed(expired)** | H7（値で見る：①items に customerName・customerId・trainerId・state・amount・他人の occ を混ぜて渡し、出た文にそれらの値が1つも無い・他人宛ての本文が無い ②61字の本文が60字＋…で出る ③6件目が「ほか」になる ④1,000字超で件数だけ ⑤代替テキストに本文が無い ⑥送る経路の応答ごとの扱い・期限の境目 ⑦担当替え・取り下げ・claim の後、旧担当への pending が skipped(changed) になり、送信権を取る1文が旧担当の行で0行になる〔条件の EXISTS を1行壊すと落ちる〕。`itemsFor` の条件を1行壊すと①が落ちる） |
+| I-HUB8 | **見回りは毎回 `hub_stat.cron` を進める。`/quota/status?taskhub=1` は最後に走った時刻・今の `hubMode`・hold／importing に入った時刻・前日の failed（理由別）・届かない人の数・`gen_lag`・`holiday_unknown`・`name_in_body`・担当なし・後回し3回以上・お金契約の期限切れの数だけを返す（本文・名前なし）。GAS の日次点検の段「タスク」は、最後に走ってから30分超・**hubMode が hold（日数つき）**・**importing が30分超**・failed>0・届かない人>0・gen_lag>1・**`hub_line_cap`（月の通数の上限で即時を止めた＝skipped(quota) が1件以上）・`hub_write_cap`（1日の書き込みの上限で回の作成を次へ回した）** を warn にする。status は skipped の数を理由別（mode・quota・changed・no_line_id・inactive）に返す** | `task-hub-status.test.js`・`gas-taskhub-check.test.js`（時刻を止めて warn が出る／直すと消える・hold と importing と line_cap と write_cap で warn） |
 | I-HUB9 | **写しを始める前に `sync_state.hubMoved` を置き、古い書く窓口の5つの SQL（taskSave の INSERT・UPDATE、taskDelete の UPDATE、taskDone の done・undo の INSERT）は同じ1文の中で `NOT EXISTS (hubMoved)` を確かめる＝印の後には1行も書けない（0行なら 409 `TASK_MOVED`）。写しは印の後に走り、印より前に入った全部の生きた行（audience trainer・both）と生きた done を同じ task_id で写す（何度流しても同じ・途中で止まっても次の見回りが最初からやり直す）。全部写したら `sync_state.hubImportDone` を置く。**`p_popup`・`p_flags`・`p_ownerList` は hubImportDone が無い間は今どおり古い表のタスクを返し（読むだけ）、hubImportDone の後だけタスクを返さない**（未払いの行は今どおり）。印は2つとも消さない** | `task-hub-import.test.js`（2回流して同じ・行の数の一致・member の行は写さず数える・印の後の古い窓口の5文が0行で 409・印と古い窓口の書き込みを交互に流しても写し漏れ0・**写しの途中で止めても古い読み出しにタスクが出続け t_* は 503・再開して Done の後は t_* に出て古い読み出しから消える**） |
 | I-HUB10 | **回を見てよいか（`canSeeTask`）と会員の名前を出してよいか（`canSeeCustomerName`＝既存の canSeeCustomer）を分ける。canSeeTask：owner は全部／trainer は「担当が自分・依頼者が自分・any で担当が決まる前で自分が範囲の中・会員に紐づき canSeeCustomer が真」のどれか。応答の `customerName` は canSeeCustomerName が真のときだけ（偽なら鍵ごと無い）。書く窓口は全部、回を読み直して canSeeTask と §5-1 の「誰が」を確かめる。会員に紐づく依頼を作るとき、担当（one）がその会員を canSeeCustomer で見られなければ 400 `ASSIGNEE_CANT_SEE`** | H10（担当替えの後の元の担当：自分が担当の回は見える・customerName の鍵が無い） |
 | I-HUB11 | **スイッチの読み方は `hubMode(env, moved, importDone)` の1つだけ。印 hubMoved が無い＝closed（値が owner／pilot／on なら、最初の見回りが印を置く）。印があり hubImportDone が無い＝**importing**（t_* は全部 503 `TASK_HUB_IMPORTING`＝写しきっていない hub で「無い」と答えない・古い窓口は読むだけ出る）。両方ある＝値が厳密に owner／pilot／on ならその値、それ以外（未設定・off・綴りの違い）は **hold**。closed＝t_* は全部 503・見回りは hub_reach と印を置くことだけ。hold＝t_* の読み出しは owner と全 trainer・書き込みは owner だけ・回の作成と朝のまとめは止める・**通知の台帳には skipped(mode) で書き pending を作らない・既にある pending も送る瞬間に skipped(mode)**（再開後に古い通知を出さない）。owner＝呼べるのも担当もオーナーだけ／pilot＝オーナー＋`TASK_HUB_PILOT` の trainer_id だけ／on＝全員。範囲の外の人への通知は skipped(mode)** | H11（値ごと×印2つの有無の表で固定・hold 中のオーナーの書き込みで pending が0・hold から戻しても古い通知が出ない） |
@@ -280,7 +280,8 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 - 対象：`hubMode` が owner・pilot・on（hold・closed では作らない＝作らなかった日は gen_through が進まず、開いた後に続きから作る）で、ended_at が無く、期間の中の定義
 - 作る範囲：各定義の `gen_through` の翌日から**翌日**まで（翌日ぶんは「前日の通知」のため）。`INSERT OR IGNORE`（UNIQUE で二重なし）と `gen_through` の更新を同じ batch で
 - once：作った瞬間に回を1つ（窓口の中で・見回りを待たない）
-- **通知（改訂2・重2）**：人が依頼を作る `t_save` の batch は、どの種類でも最初の回を作り、同じ batch で「新しい依頼」の pending を作る（くり返しの依頼でも作った瞬間の1通だけ。文に「毎日／毎週◯曜／毎月◯日」を添える）。**見回りが自動で作る2回目以後の回には即時の通知を作らない**＝朝のまとめ（今日・明日が期日）で知らせる。比べた案：自動の作成ごとに即時＝毎日の依頼で毎朝1通ずつ増え（F8）、朝のまとめと二重。翌日の回は前日に作るので、どの回も期日の前日か当日の朝のまとめに必ず入る（入らないのは hold と朝のまとめの欠け＝どちらも日次点検で warn）
+- **hold 中の t_save（改訂3・中3）**：hold でもオーナーは依頼を作れる。そのとき**最初の回は作る**（消えないことを優先・gen_through もその回の日まで進める）が、通知は台帳に `skipped(mode)` で書き pending を作らない。2回目以後の回は hold が解けてから見回りが作る（束ねない定義は抜けた分も全部・束ねる定義は1つにまとめて＝上の決まりのまま）
+- **通知（改訂2・重2）**：人が依頼を作る `t_save` の batch は、どの種類でも最初の回を作り、同じ batch で「新しい依頼」の pending を作る（hold 中は上のとおり skipped(mode)）（くり返しの依頼でも作った瞬間の1通だけ。文に「毎日／毎週◯曜／毎月◯日」を添える）。**見回りが自動で作る2回目以後の回には即時の通知を作らない**＝朝のまとめ（今日・明日が期日）で知らせる。比べた案：自動の作成ごとに即時＝毎日の依頼で毎朝1通ずつ増え（F8）、朝のまとめと二重。翌日の回は前日に作るので、どの回も期日の前日か当日の朝のまとめに必ず入る（入らないのは hold と朝のまとめの欠け＝どちらも日次点検で warn）
 - each：その回を作る時点の範囲の中の在籍のトレーナー全員に1つずつ（後から入った人には次の回から）
 - member_trainer：その回を作る時点の会員の `default_trainer_id`。空なら assignee_id NULL＝担当なし（F7・オーナーの一覧へ）
 - 写した毎月のタスク（§8）：rec_dom＝31（末日）・回は YYYY-MM
@@ -346,7 +347,20 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 
 ### 6-3 送る仕組み
 1. 状態を変える batch の3文目で `hub_notify` に pending を1行（§3-3）
-2. 応答の後（`ctx.waitUntil`）にその行を取りに行く：`UPDATE … SET state='sending' WHERE id=? AND state='pending' AND not_before<=now` の changes=1 のときだけ送る（同時に2つが送らない）
+2. 応答の後（`ctx.waitUntil`）にその行を取りに行く：送信権を取る1文の UPDATE の changes=1 のときだけ送る（同時に2つが送らない）。**宛先の確かめはこの1文の条件の中で行う（改訂3・重1）**：
+   ```
+   UPDATE hub_notify SET state='sending', ... WHERE id=? AND state='pending' AND not_before<=? AND tries<3 AND ?<retry_deadline
+     AND ( kind IN ('morning','pool_unclaimed')
+        OR EXISTS (SELECT 1 FROM hub_occ o JOIN hub_tasks t ON t.task_id=o.task_id
+                    WHERE o.occ_id = hub_notify.ref AND (
+                      (hub_notify.kind IN ('new','returned') AND NOT <isClosed(o)>
+                         AND (o.assignee_id = hub_notify.to_id OR (t.assignee_kind='any' AND o.assignee_id IS NULL)))
+                   OR (hub_notify.kind = 'withdrawn' AND o.state='withdrawn' AND o.assignee_id = hub_notify.to_id)
+                   OR (hub_notify.kind = 'done' AND t.requester_id = hub_notify.to_id))))
+   ```
+   0行なら行を読み直し、pending のままで条件だけが偽なら `skipped(changed)` にする（送らない）
+   - **書く側でも消す（改訂3・重1）**：担当替え・取り下げ・any の回を誰かが取った（claim）の batch は、同じ batch で「その回の、もう宛先でなくなった人への pending の通知」を `skipped(changed)` にする（`UPDATE hub_notify SET state='skipped', reason='changed' WHERE ref=? AND state='pending' AND kind IN ('new','returned') AND to_id <> <新しい担当>`。取り下げは新しい担当なし＝その回の new・returned の pending 全部。同じ batch で足す「取り下げ」の通知はこの UPDATE より後の文で入れるので消えない）
+   - **残る窓の定義**：送信権を取った（sending にした）後から LINE へ push し終わるまでの間（数百ミリ秒）に担当替え・取り下げが入った場合は、**担当替えの前に送られた通知と同じ扱い**とする。担当替えの batch は sending の行を変えない（送っている最中を取り消す手段は LINE に無い）。その通知は旧担当に届くが、担当替えの直前に届いたものと区別できず、業務の上でも同じ（元の担当は依頼を一度受けた人）。送り直し（sending 10分超→pending）は上の1文の条件をもう一度通るので、担当替えの後に旧担当へ再送されることは無い
 3. 宛先の LINE ID を送る瞬間に `trainers`（active=1）から引く。無い→skipped(no_line_id)・在籍でない→skipped(inactive)・範囲の外・hold→skipped(mode)。**即時の通知は送る瞬間に、宛先が今もその回の担当（新しい依頼・差し戻し・取り下げ）か依頼者（済）かを確かめ、違えば skipped(changed)**（担当替えの後に元の担当へ本文を送らない）
    - **文は送る瞬間の最新で作る（改訂2・軽6）**：1回目と送り直しで本文が違ってもよいと決める。理由：送り直しは同じ再送キー＝1回目が届いていれば LINE が 409 で断り、人が受け取るのはどちらか1通だけ。最新で作れば直した本文・担当替えを反映できる。文を台帳に保存すると本文の写しが1つ増える（状態は1か所に）
 4. push（`X-Line-Retry-Key`＝台帳の retry_key・作ったときに決めて変えない）。**200 と 409 → sent**（409＝同じ再送キーの2回目を LINE が断った＝先の1回が届いている・session-summary.js:394-395 と同じ読み）／5xx・通信の失敗 → pending に戻し tries+1／400・401・403・404・429 → failed（404 は `hub_reach` を not_friend に）
@@ -366,6 +380,7 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 | LINE の鍵が切れた・全部 401 | 同上：前日の failed>0（reason 別の数）→ warn → メール（LINE でなくメール＝同じ道で止まらない） |
 | 友だちでない・ブロック | 朝のまとめ（オーナー）と日次点検の `not_friend` |
 | 回の作成が遅れている | `gen_lag`（今日−最も遅れた gen_through）>1 → 日次点検（作られなかった回は失われず、追いつけば全部できる） |
+| 月の通数の上限で即時の通知を止めた（skipped(quota)）・1日の書き込みの上限で回の作成を次へ回した | 日次点検の段「タスク」で `hub_line_cap`・`hub_write_cap` を warn（改訂3・中2）。止めている間も朝のまとめは送る（通数の上限は即時だけを止める） |
 | hold（スイッチを外した）・importing のまま | 日次点検の段「タスク」で warn（hold は日数つき・importing は30分超）。hold の間は通知・回の作成・朝のまとめが止まっているので、毎日の点検で「止めている」を出し続ける（改訂2・中3） |
 | 日次点検そのものが止まった | 既存の見張り（自己修理 P1 の trigger_missing・決定0201）の範囲。この設計では足さない |
 | 朝のまとめが作られなかった | `hub_stat.morning` の今日の行が 9:00 を過ぎて無い → 日次点検（翌日分）＋オーナーの画面の上に「今朝のまとめ：未送信」 |
@@ -388,8 +403,14 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 
 **本文に会員の名前が入っているとき（改訂2・中5・決定0308 の手当ての1つ）**
 - 止めない・説明文を出さない（app-ui E1・§4）。**［送る］を押したとき1回だけ**、本文の中の名前の部分を注意の色（コーラル・app-ui §2-2）で塗り、ボタンを［このまま送る］に変える（もう1回押せば送る・本文を直せば元のボタンに戻る）。確認のダイアログは出さない
-- 判定は画面の中だけで行う：選んだ会員の名前（画面が既に持っている表示名）から、空白を除いた氏名・姓（空白の前・2字以上）・読み（かな・画面が持っているときだけ＝未確認。持っていなければ氏名と姓だけ）のどれかが、本文（空白を除き NFKC でそろえた）に含まれるか。会員を選んでいない依頼は判定しない（名簿全体と照らさない＝画面に名簿を持たせない）
-- Worker も保存の時に同じ判定を `customers.name`・`kana` で行い、**数えるだけ**（`hub_stat.name_in_body`・拒否しない・本文も名前もログに出さない）。関門③と月末に「名前入りで送られた依頼の数／会員つきの依頼の数」を読む
+- **規則は1つ（改訂3・軽5）**：`nameInBody(body, name)` → 真偽。
+  1. 本文と名前をそれぞれ NFKC でそろえ、空白（半角・全角・タブ・改行）を全部除く
+  2. 照らす語：氏名全体（空白を除いたもの）と、姓（NFKC 後の名前の最初の空白より前）。**どちらも2字以上のときだけ**照らす。名（空白の後ろ）だけでは照らさない（短い名は普通の語と重なりやすい）
+  3. **読み（かな）は照らさない**：画面が会員の読みを持っているか未確認で、持たない画面と Worker で粒度が食い違う。かなの短い一致は普通の語を広く塗る（指摘5）
+  4. 名前に空白が無い（姓と名を分けられない）ときは氏名全体だけ
+- 画面（`liff/tasks.js`）と Worker（`worker/src/lib/name-in-body.js`）は同じ規則。画面は選んだ会員の表示名（名簿の値と同じ）で、Worker は `customers.name` で判定する。会員を選んでいない依頼は両方とも判定しない（名簿全体と照らさない＝画面に名簿を持たせない）
+- 検査 H13：1つの表（氏名・姓・名だけ・1字の姓・空白なし・全角空白・NFKC で揃う字・かなの読みが本文にある〔＝偽〕・会員なし）を、Worker の関数と、画面のソースから取り出した関数（calclass.test.js が GAS のソースから関数を取り出すのと同じ型）の両方に流し、答えが全部同じで期待どおり
+- Worker は保存の時に**数えるだけ**（`hub_stat.name_in_body`・拒否しない・本文も名前もログに出さない）。関門③と月末に「名前入りで送られた依頼の数／会員つきの依頼の数」を読む
 - 金額は判定しない（お金・契約の依頼では「継続額を◯円に」のように額を書くのが業務の中身。決定0308 で載せないとしたのは「システムが計算した金額」）
 
 **窓口（perms.js に足す）**
@@ -486,6 +507,12 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 
 ## 12. Codex 関門① で見てほしい点
 
+**4周目に特に見てほしい点（改訂3 で足した仕組み）**
+- N. 送信権を取る1文（§6-3 の2）の EXISTS：通知の種類ごとの条件（new・returned＝今の担当か any の未取得／withdrawn＝取り下げた回の担当／done＝依頼者）に漏れ・誤りが無いか。morning・pool_unclaimed を条件の外にしたこと（中身を送る瞬間に宛先で選ぶ＝itemsFor）でよいか
+- O. 書く側で pending を skipped(changed) にする UPDATE と、同じ batch で足す新しい通知の順番
+- P. 残る窓（sending の後〜push）を「担当替えの前に送られた通知と同じ扱い」と定義したことが十分か
+- Q. hold 中のオーナーの t_save：最初の回だけ作り、2回目以後は hold が解けてから、で回が失われないか
+
 **3周目に特に見てほしい点（改訂2 で足した仕組み）**
 - I. importing（§8 の5・I-HUB11）：印と Done の間、古い読み出しは古い表・t_* は 503。どの瞬間も読める正本が1つで、どちらからもタスクが消えないか。Done を置く書き込みと古い読み出しの判定の順
 - J. 自動で作る回に即時の通知を作らない（§5-2）：どの回も前日か当日の朝のまとめに必ず入るか（朝のまとめの対象と、作る範囲「翌日まで」の組み合わせ）
@@ -554,3 +581,14 @@ CHECK：`(state='snoozed') = (snooze_until IS NOT NULL)`／`(state='merged') = (
 | 4 | 中 | hold 中のオーナーの書き込みで作る通知の扱いが未定義＝再開後に古い通知が出る | I-HUB11 は「通知は送らない」だけで台帳の状態を決めていない＝**事実** | hold 中は台帳に skipped(mode) で書き pending を作らない。hold の前からある pending も送る瞬間に skipped(mode)。I-HUB11・§6-3 の3 |
 | 5 | 中 | 本文に会員名・金額が書かれても機械的に止まらない | §6-2 は運用と関門③の数えだけ＝**事実** | 止めずに見せる：会員つきの依頼で、本文に選んだ会員の氏名・姓（・読み）が入っていれば、［送る］の1回目で名前を注意の色で塗り［このまま送る］に変える（説明文・ダイアログなし）。Worker は数えるだけ（name_in_body）。**一部却下：金額の判定は入れない**（お金・契約の依頼では額を書くのが業務の中身。決定0308 が載せないとしたのはシステムが計算した金額）。§7 |
 | 6 | 軽 | 送り直しで文を作り直すので1回目と中身が変わり得る | §6-3 は送る瞬間に文を作り、台帳は文を持たない＝**事実** | 「変わってもよい」と明記（同じ再送キー＝届くのは1通だけ・最新の本文と担当替えを反映できる・文の写しを増やさない）。あわせて送る瞬間に宛先が今も担当・依頼者かを確かめ、違えば skipped(changed)。§6-3 の3 |
+
+### 関門① 3周目（2026-12-21・重1 中3 軽1・結論「重1が残るので実装に進めない」・2周目の重2は対処済みと確認）
+裏取りは設計書の該当行で行った。5件とも事実どおり、却下は0。
+
+| # | 重さ | 指摘（要旨） | 裏取り | 対処 |
+|---|---|---|---|---|
+| 1 | 重 | 宛先の確かめと担当替えの間に競合の窓＝確かめた直後の担当替え・取り下げで旧担当へ本文が届く | §6-3 の3 は「確かめて違えば skipped」（読んでから送る2段）で、担当替えは別の書き込み＝**事実** | 提案の (a)(b) を両方採用。(a) 送信権を取る1文の UPDATE の条件に「宛先が今の担当・依頼者」を EXISTS で入れる（確かめと送信権の取得が1文）(b) 担当替え・取り下げ・claim の batch で、もう宛先でない人への pending を同じ batch で skipped(changed)。残る窓（送信権の取得〜push）は「担当替えの前に送られた通知と同じ扱い」と定義して明記（LINE に送信中を取り消す手段は無い・業務の上でも区別できない）。送り直しは同じ1文を通るので担当替えの後に旧担当へ再送されない。§6-3・I-HUB7 ⑦。別案（担当替えの batch で sending も止める）は、送信中の push を止められないので効かず不採用 |
+| 2 | 中 | 通数の上限で即時を skipped(quota) にしても日次点検と停止の一覧に無い | I-HUB8 の warn・§6-5 に hub_line_cap が無い（§3-7 にだけ名前があった）＝**事実** | hub_line_cap・hub_write_cap を warn に。status に skipped の理由別の数。§6-5 に行を足した |
+| 3 | 中 | hold 中の t_save が矛盾（作成・通知は止める／t_save は必ず回と pending を作る） | I-HUB11 と §5-2 の通知の決まりが両立しない＝**事実** | hold でもオーナーの依頼の最初の回は作る（消えないことを優先）・通知は skipped(mode)・2回目以後は hold が解けてから。§5-2 |
+| 4 | 中 | 止まった日の毎日・毎週を1つに束ねる動きと、I-HUB3 の「40日分が全部できる」が食い違う | I-HUB3 の検査 H3c の文が決定0308 の前のまま＝**事実** | 動きは変えず（決定0308 が正）、I-HUB3 と H3c を「束ねる定義は今日の1回に『止まっていた n回分』・お金契約と毎月は全部作る」に直した |
+| 5 | 軽 | 名前の判定の粒度が画面と Worker で揃っていない・かなの短い一致で広く塗れる | §7 は画面が「読みを持っていれば」、Worker は `kana` を使う＝粒度が違う＝**事実** | 規則を1つに固定（NFKC・空白をすべて除く・氏名全体と姓だけ・どちらも2字以上・名だけは照らさない・**読み（かな）は照らさない**）。画面と Worker を同じ表 H13 で検査（画面はソースから関数を取り出して流す）。提案の「かなは3字以上」ではなく、かなをやめた（画面が読みを持つか未確認で、持たないと粒度が揃わないため） |
