@@ -31,6 +31,8 @@ import { KARTE_AI_HANDLERS, AI_LIMITS, AI_PATH } from './routes/karte-ai.js';
 import { NUMBERS_HANDLERS, handleNumbersClosed, handleNumbersCounts, runNumbersCron } from './routes/numbers.js';
 import { TRIAL_HANDLERS, handleTrialRows } from './routes/trial.js';
 import { PAY_HANDLERS, PAY_TRAINER_ACTIONS, isPayWrite, handlePaySnapshot, handlePayMerge } from './routes/pay.js';
+import { TASK_HANDLERS, isTaskWrite, runTaskHubCron } from './routes/task-hub.js';
+import { currentMode as taskHubMode, inScope as taskHubInScope } from './lib/task-hub.js';
 import { handleBodyWrite, handleBodyFreeze, handleBodySeries } from './routes/body.js';
 import { handleLineWebhook, handleLineTesters, runLineCron } from './routes/line-webhook.js';
 import { handleBodyReassign } from './routes/body-reassign.js';
@@ -44,7 +46,7 @@ import { compatMemberStatus, compatTrainers, compatTrainerReservations,
 
 // 版の印（/health に載せる・認証不要・個人情報なし）。★Worker を変えて出すたびに上げる。
 //   無いと「反映したつもりで入っていない」を外から見分けられない（2026-11-07・設計38 の設置で気づいた）
-export const WORKER_BUILD = '2026-12-18k 設計105 S3 の応答に recordedAt（link・cal_session・change。GAS の S3 版より先に反映する）（枝の 2026-12-18f を付け替え）＋main の 2026-12-18j と合流／2026-12-18j 設計111 改訂6 KARTE_SESSION_SUMMARY に "owner"（オーナー本人の会員＝会員の LINE の userId がトレーナー台帳の role=owner・在籍の人と一致するときだけ送る・他のお客様は台帳にも書かず［お客様に送る］も出さない・判定できなければ送らない・1人1日1通は同じ）／2026-12-18i 会員カルテの「お客様へ」（指導の履歴）は書いた時刻（created_at）が MEMBER_SET_NOTE_SINCE 以後の枚だけ（未設定・形が違う＝1枚も返さない・SQL も出さない・直した時刻では開かない・お客様の見え方も同じ・I-M10）／2026-12-18h 設計111 改訂5 今日のまとめのたとえを今月の合計の段に（LIKE_TIERS 1本・あと X kg・到達・節目の日に通い始めてからの合計・KARTE_SUMMARY_LIKE をやめた・SUMMARY 2026-12-18a）／2026-12-18g 設計111 改訂4 k_training の頭に summaryNote（今日のまとめに「お客様へ」が載るとき＝KARTE_SESSION_SUMMARY・MEMBER_KARTE_TRAINING・MEMBER_KARTE_NOTES が on かつ MEMBER_SET_NOTE_SINCE 以後だけ真・画面は真のときだけ保存の前に一言を問う）／2026-12-18f 設計111 改訂3 今日のまとめの「続けている回数」をやめ、通算の節目（10・25・50・100、以後50ごと）の日だけ「通算 n 回目です！」（今月の回数・点を出さない・I-SS7・枝では 2026-12-17c と書いていたものを main の S3 の 17c と重ならないよう付け替え）／2026-12-18e 数値：見込みの報酬をトレーナーに隠す条件（I-NUM12）では n_mine の target に金額の鍵（yen・yenExcluded・会員ごとの unit）を作らない（関門③ 高）／2026-12-18a 数値（決定0299 追記 2026-12-17）：n_store に店舗の売上の見込み（店舗の合計だけ・月額／回数券／その他・確認中の件数・トレーナーには見込みの報酬と同じ門）と種別の分からない予定の件数・n_all に店舗の売上の見込みと担当ごとの会員の行（オーナーだけ）／2026-12-17c 設計105 S3 予約の正本の切り替えの Worker 側（/resv/confirm・/resv/cancel・/resv/op・op の段・/resv/outbox・ack・void・/resv/truth の ledger への戻し・truth=d1 の /quota/rebuild・migration 0055_booking_s3。truth=ledger の間は確定・op は NOT_READY で何も書かない）／2026-12-17b 設計111 今日のまとめを公式 LINE に1通（KARTE_SESSION_SUMMARY と MEMBER_KARTE_TRAINING が on のときだけ・k_addTraining の新しい書き込みの後に waitUntil で push・1人1日1通＝karte_summary_sends〔0054〕・k_training に sessionSummary・/quota/status?summary=1）／2026-12-17a 設計84 §23 段1.5 前半 あるべきセッション（NUMBERS_TARGET が on のときだけ n_mine に本人の担当会員の target と会員ごとの行・n_store に担当ごとの回数だけ・n_all に担当ごとと店舗の合計〔見込み・確定・あるべき〕・判定できない会員は合計に入れない I-NUM18・lib/target.js と calc-inputs.js の targetInputs）／2026-12-15d 回数0（挙がらなかったセット）を karte_tr_fails に（KARTE_ZERO_REP が on のときだけ受ける・読むのは常に・自己ベスト・推移に入らない・設計105）／2026-12-15c 公式 LINE の体重を会員登録済みの全員へ（契約の状態が「退会」「統合済み」を含む会員だけ断る・休会・契約終了・空も記録・解決／書く瞬間の見張り／統合の付け替えの見張りが lib/line-body-status.js の同じ判定）／2026-12-15b 数値の見込み：その月の予約の材料が無いときは 0円と言わず none（I-NUM2）／2026-12-15a 書き込みの作業依頼は10分で報告が無ければ失敗で閉じる（やり直さない）・/resv/status に回の ID と受けた行の数／前版 2026-12-13a 設計104 種目のメモを全部の種目に（karte_tr_ex_notes を数字のある種目にも・migration なし・trShape は note_without_ex・k_training に exNoteAll・会員の remark も set_no 0 で数字のある種目に・k_editTraining は要求に exNoteAll:true が無く直す元に数字のある種目のメモがあれば 409 EX_NOTE_CLIENT）／2026-12-12a 設計103 読んで確かめた文だけをお客様に（セット・種目の noteOk：偽＝時刻を作らない・真＝時刻の無い古い文でも切り替え以後の noteMember なら now・鍵なしは今まで・ハッシュに入る）・k_training に noteOk:true・1件の読み直しに noteAt（いま出ている文の位置）・重さを小数第2位まで受ける（新しい鍵は 0.01 刻み・古い形の丸めも第2位・1回の推定1RM も第2位）／2026-12-11a 経営ダッシュボードの集計の口（RPC MgmtExport.exportCounts〔src/main.js を入口に〕・GET /mgmt/export・既定オフ MGMT_EXPORT・件数だけ・mgmt_export_log〔0051〕）／2026-12-10c 設計98 録音・AI の同意を店頭で口頭で記録（k_saveConsent rec_ai agreed staff_verbal・既定オフ KARTE_CONSENT_VERBAL・証拠は karte_consent_staff〔0050〕・k_summary に recConsent.how と recVerbal）／2026-12-08a main（PR #82 トレーナーの数値・PR #86 体験の紹介 2026-12-07a）の上に設計90・91 を載せ直した版（中身は 2026-12-07b と同じ）／2026-12-07b 設計91 会員カルテの training に history（種目ごとの推移・トレーナーの seriesAll／2026-12-07a 設計90 k_trainingAll の seriesAll の各点に w・r（その日の重さ最大→回数最大のセット）と vol（Σ重さ×回数・同じセットを DISTINCT で潰さない）・e1rm が null の日も点を返す（e1rm は残す）・doneAll（数字の無い種目の日・agg.done）／2026-12-07a 設計90 体験の記録の写し（/trial/rows・rev が大きい行だけ・表の形を trialSchemaOk で突き合わせ）・n_trial（担当か紹介者の行だけ）・?trial=1／2026-12-05a 設計84 段1 トレーナーの数値（n_mine・n_store・n_all・既定は NUMBERS 未設定で 503）・/numbers/closed・/numbers/counts・答え合わせ（設計85 売上を含む）・担当会員の写し・?numbers=1／2026-12-04c 設計69 S2 予約の正本の形の表（bookings ほか・誰も読まない）・/resv/*（取り込み・照合の材料・比較・自分の予定の数・検査・truth）・calendar_events.src_rid／2026-12-04b k_summary の customer に trainerName（担当の名簿の表示名・名簿に無ければ null）・k_safety の healthNotes に byName（書いた人の表示名）／2026-12-04a トレーナーのカルテの k_training・k_notes・k_summary の lastNote に author_name（回・枚の author_trainer_id の名簿の表示名・名簿に無ければ null）／2026-12-03g 会員のカルテのトレーニングの各回に trainerName（回を最初に保存したトレーナーの名簿の表示名・同じ文で trainers を LEFT JOIN・ID は返さない・名簿に無ければ null）／2026-12-03f 設計78 セットのメモ・種目のメモを会員に（karte_tr_note_at の時刻が MEMBER_SET_NOTE_SINCE 以後の文だけ remark で返す・未設定は1件も出さない・取り込みと古い画面の文は時刻を付けない・直すときは文で引き継ぐ・k_training に setNoteMember）／2026-12-02b 公式 LINE：体脂肪率のカードの後に打った数字を体重にしない（［記録する］で待ち f・体重の記録の後は問いの待ち a＝体脂肪率にも読める数字は書かない・数える ask_num_skip）／2026-12-02a 公式 LINE の体重・体脂肪率のカードを会員ページの配色に（入力カード・確認カード・記録の返事をカードに＝altText は今の文・前回比の色は目標体重で・最後のカードからカルテへ）／2026-12-01e 体脂肪率（addFat）は店舗の行を書き換えない（その日の自己の行だけを更新・無ければ自己の行を作る・店舗の日は体脂肪率だけ）／2026-12-01d 会員のカルテの体重を店舗／ご自身に分ける（body.series に weightStore・weightSelf・weightSource・body.recent は日×出所の行で source・出所の振り分けは sourceTag だけ）／2026-12-01c 設計72 段C 公式 LINE の体重を会員全員へ（LINE_BODY_WORKER_SCOPE=members・/body/reassign・書く瞬間の見張り）／2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
+export const WORKER_BUILD = '2026-12-21a 設計113 タスク連携 段階1（t_*・hub_* 0056・見回り・?taskhub=1・既定は TASK_HUB 未設定＝closed で誰にも出ない）／2026-12-18k 設計105 S3 の応答に recordedAt（link・cal_session・change。GAS の S3 版より先に反映する）（枝の 2026-12-18f を付け替え）＋main の 2026-12-18j と合流／2026-12-18j 設計111 改訂6 KARTE_SESSION_SUMMARY に "owner"（オーナー本人の会員＝会員の LINE の userId がトレーナー台帳の role=owner・在籍の人と一致するときだけ送る・他のお客様は台帳にも書かず［お客様に送る］も出さない・判定できなければ送らない・1人1日1通は同じ）／2026-12-18i 会員カルテの「お客様へ」（指導の履歴）は書いた時刻（created_at）が MEMBER_SET_NOTE_SINCE 以後の枚だけ（未設定・形が違う＝1枚も返さない・SQL も出さない・直した時刻では開かない・お客様の見え方も同じ・I-M10）／2026-12-18h 設計111 改訂5 今日のまとめのたとえを今月の合計の段に（LIKE_TIERS 1本・あと X kg・到達・節目の日に通い始めてからの合計・KARTE_SUMMARY_LIKE をやめた・SUMMARY 2026-12-18a）／2026-12-18g 設計111 改訂4 k_training の頭に summaryNote（今日のまとめに「お客様へ」が載るとき＝KARTE_SESSION_SUMMARY・MEMBER_KARTE_TRAINING・MEMBER_KARTE_NOTES が on かつ MEMBER_SET_NOTE_SINCE 以後だけ真・画面は真のときだけ保存の前に一言を問う）／2026-12-18f 設計111 改訂3 今日のまとめの「続けている回数」をやめ、通算の節目（10・25・50・100、以後50ごと）の日だけ「通算 n 回目です！」（今月の回数・点を出さない・I-SS7・枝では 2026-12-17c と書いていたものを main の S3 の 17c と重ならないよう付け替え）／2026-12-18e 数値：見込みの報酬をトレーナーに隠す条件（I-NUM12）では n_mine の target に金額の鍵（yen・yenExcluded・会員ごとの unit）を作らない（関門③ 高）／2026-12-18a 数値（決定0299 追記 2026-12-17）：n_store に店舗の売上の見込み（店舗の合計だけ・月額／回数券／その他・確認中の件数・トレーナーには見込みの報酬と同じ門）と種別の分からない予定の件数・n_all に店舗の売上の見込みと担当ごとの会員の行（オーナーだけ）／2026-12-17c 設計105 S3 予約の正本の切り替えの Worker 側（/resv/confirm・/resv/cancel・/resv/op・op の段・/resv/outbox・ack・void・/resv/truth の ledger への戻し・truth=d1 の /quota/rebuild・migration 0055_booking_s3。truth=ledger の間は確定・op は NOT_READY で何も書かない）／2026-12-17b 設計111 今日のまとめを公式 LINE に1通（KARTE_SESSION_SUMMARY と MEMBER_KARTE_TRAINING が on のときだけ・k_addTraining の新しい書き込みの後に waitUntil で push・1人1日1通＝karte_summary_sends〔0054〕・k_training に sessionSummary・/quota/status?summary=1）／2026-12-17a 設計84 §23 段1.5 前半 あるべきセッション（NUMBERS_TARGET が on のときだけ n_mine に本人の担当会員の target と会員ごとの行・n_store に担当ごとの回数だけ・n_all に担当ごとと店舗の合計〔見込み・確定・あるべき〕・判定できない会員は合計に入れない I-NUM18・lib/target.js と calc-inputs.js の targetInputs）／2026-12-15d 回数0（挙がらなかったセット）を karte_tr_fails に（KARTE_ZERO_REP が on のときだけ受ける・読むのは常に・自己ベスト・推移に入らない・設計105）／2026-12-15c 公式 LINE の体重を会員登録済みの全員へ（契約の状態が「退会」「統合済み」を含む会員だけ断る・休会・契約終了・空も記録・解決／書く瞬間の見張り／統合の付け替えの見張りが lib/line-body-status.js の同じ判定）／2026-12-15b 数値の見込み：その月の予約の材料が無いときは 0円と言わず none（I-NUM2）／2026-12-15a 書き込みの作業依頼は10分で報告が無ければ失敗で閉じる（やり直さない）・/resv/status に回の ID と受けた行の数／前版 2026-12-13a 設計104 種目のメモを全部の種目に（karte_tr_ex_notes を数字のある種目にも・migration なし・trShape は note_without_ex・k_training に exNoteAll・会員の remark も set_no 0 で数字のある種目に・k_editTraining は要求に exNoteAll:true が無く直す元に数字のある種目のメモがあれば 409 EX_NOTE_CLIENT）／2026-12-12a 設計103 読んで確かめた文だけをお客様に（セット・種目の noteOk：偽＝時刻を作らない・真＝時刻の無い古い文でも切り替え以後の noteMember なら now・鍵なしは今まで・ハッシュに入る）・k_training に noteOk:true・1件の読み直しに noteAt（いま出ている文の位置）・重さを小数第2位まで受ける（新しい鍵は 0.01 刻み・古い形の丸めも第2位・1回の推定1RM も第2位）／2026-12-11a 経営ダッシュボードの集計の口（RPC MgmtExport.exportCounts〔src/main.js を入口に〕・GET /mgmt/export・既定オフ MGMT_EXPORT・件数だけ・mgmt_export_log〔0051〕）／2026-12-10c 設計98 録音・AI の同意を店頭で口頭で記録（k_saveConsent rec_ai agreed staff_verbal・既定オフ KARTE_CONSENT_VERBAL・証拠は karte_consent_staff〔0050〕・k_summary に recConsent.how と recVerbal）／2026-12-08a main（PR #82 トレーナーの数値・PR #86 体験の紹介 2026-12-07a）の上に設計90・91 を載せ直した版（中身は 2026-12-07b と同じ）／2026-12-07b 設計91 会員カルテの training に history（種目ごとの推移・トレーナーの seriesAll／2026-12-07a 設計90 k_trainingAll の seriesAll の各点に w・r（その日の重さ最大→回数最大のセット）と vol（Σ重さ×回数・同じセットを DISTINCT で潰さない）・e1rm が null の日も点を返す（e1rm は残す）・doneAll（数字の無い種目の日・agg.done）／2026-12-07a 設計90 体験の記録の写し（/trial/rows・rev が大きい行だけ・表の形を trialSchemaOk で突き合わせ）・n_trial（担当か紹介者の行だけ）・?trial=1／2026-12-05a 設計84 段1 トレーナーの数値（n_mine・n_store・n_all・既定は NUMBERS 未設定で 503）・/numbers/closed・/numbers/counts・答え合わせ（設計85 売上を含む）・担当会員の写し・?numbers=1／2026-12-04c 設計69 S2 予約の正本の形の表（bookings ほか・誰も読まない）・/resv/*（取り込み・照合の材料・比較・自分の予定の数・検査・truth）・calendar_events.src_rid／2026-12-04b k_summary の customer に trainerName（担当の名簿の表示名・名簿に無ければ null）・k_safety の healthNotes に byName（書いた人の表示名）／2026-12-04a トレーナーのカルテの k_training・k_notes・k_summary の lastNote に author_name（回・枚の author_trainer_id の名簿の表示名・名簿に無ければ null）／2026-12-03g 会員のカルテのトレーニングの各回に trainerName（回を最初に保存したトレーナーの名簿の表示名・同じ文で trainers を LEFT JOIN・ID は返さない・名簿に無ければ null）／2026-12-03f 設計78 セットのメモ・種目のメモを会員に（karte_tr_note_at の時刻が MEMBER_SET_NOTE_SINCE 以後の文だけ remark で返す・未設定は1件も出さない・取り込みと古い画面の文は時刻を付けない・直すときは文で引き継ぐ・k_training に setNoteMember）／2026-12-02b 公式 LINE：体脂肪率のカードの後に打った数字を体重にしない（［記録する］で待ち f・体重の記録の後は問いの待ち a＝体脂肪率にも読める数字は書かない・数える ask_num_skip）／2026-12-02a 公式 LINE の体重・体脂肪率のカードを会員ページの配色に（入力カード・確認カード・記録の返事をカードに＝altText は今の文・前回比の色は目標体重で・最後のカードからカルテへ）／2026-12-01e 体脂肪率（addFat）は店舗の行を書き換えない（その日の自己の行だけを更新・無ければ自己の行を作る・店舗の日は体脂肪率だけ）／2026-12-01d 会員のカルテの体重を店舗／ご自身に分ける（body.series に weightStore・weightSelf・weightSource・body.recent は日×出所の行で source・出所の振り分けは sourceTag だけ）／2026-12-01c 設計72 段C 公式 LINE の体重を会員全員へ（LINE_BODY_WORKER_SCOPE=members・/body/reassign・書く瞬間の見張り）／2026-12-01b 設計75 改訂19 支払いの記録：終了日が空の契約を続いている契約として読む（no_period は開始日が無いときだけ・古い行へ戻った月と退会の終わりの無い行は確認が要る・期限の無いチケットは確認が要る）／2026-12-01a 設計75 段A 支払いの記録・毎月のやること（p_*・/pay/snapshot・/pay/merge・既定は PAY 未設定で 503）／2026-11-29b 設計72 段A 公式 LINE の受け口・オーナーだけ（名簿×ONLY）・他は本文そのまま同期で GAS へ（/line/webhook・/line/testers・5分ごとの見回り・?linewh=1）／2026-11-27a 保全部隊が要約を読む口（/squad/digest・/squad/status・/squad/report・?squad=1）・/jobs/<id> は鍵の形を D1 より前に見る／2026-11-24a 設計54 S1a write-shadow（/writeshadow・既定は記録しない WRITE_SHADOW 未設定）／2026-11-19a 設計44 同意の規則（会員画面からの健康情報の撤回・紙の同意の人にも聞く）＋印だけ（行0件）の送信で表の全行を読まない（打ち手A）・設計45 写しが書き込みの印を含まなければ答えない（I79）';
 
 // このオリジンからだけ受ける。ワイルドカードは使わない。
 const ALLOWED_ORIGINS = [
@@ -89,6 +91,8 @@ const HANDLERS = {
   ...KARTE_AI_HANDLERS,
   // 支払いの記録・毎月のやること（設計75 段A）。入口で PAY・PAY_TRAINER・鮮度・Origin・トークンの新しさを通ってから届く
   ...PAY_HANDLERS,
+  // タスク連携（設計113 段階1）。入口で hubMode・範囲・鮮度・Origin・トークンの新しさを通ってから届く（I-HUB12）
+  ...TASK_HANDLERS,
   // トレーナーの数値（設計84）。入口で NUMBERS・NUMBERS_TRAINER・役割の鮮度を通ってから届く。GAS へ落とさない
   ...NUMBERS_HANDLERS,
   // 体験の数（設計90 §9-2）。n_ なので数値と同じ入口（NUMBERS・NUMBERS_TRAINER・役割の鮮度）を通る
@@ -332,6 +336,16 @@ export default {
       return json({ success: false, code: 'FORBIDDEN', detail: 'ORIGIN' }, origin, 403);
     }
 
+    //   ★タスク連携の停止（設計113 I-HUB11・I-HUB12）：hubMode が closed・importing なら認可より前に 503。D1 の印が読めなければ 503
+    const isTask = /^t_/.test(action);
+    let taskMode = null;
+    if (isTask) {
+      try { taskMode = await taskHubMode(env); } catch (_) { return json({ success: false, code: 'TASK_HUB_OFF', detail: 'DB' }, origin, 503); }
+      if (taskMode === 'closed') return json({ success: false, code: 'TASK_HUB_OFF' }, origin, 503);
+      if (taskMode === 'importing') return json({ success: false, code: 'TASK_HUB_IMPORTING' }, origin, 503);
+      if (isTaskWrite(action) && !ALLOWED_ORIGINS.includes(origin)) return json({ success: false, code: 'FORBIDDEN', detail: 'ORIGIN' }, origin, 403);
+    }
+
     //   ★トレーナーの数値の停止スイッチ（wrangler.toml の NUMBERS・設計84 §8）。**'on' でなければ必ず 503**＝既定で誰にも出ない。認可や D1 より前に止める
     const isNumbers = /^n_/.test(action);
     if (isNumbers && String((env && env.NUMBERS) || '') !== 'on') {
@@ -362,7 +376,7 @@ export default {
     }
     //   ★カルテの書き込みは ID トークンの発行時刻が新しいものだけ（盗まれたトークンの使い回しを狭める・設計28 4-5）
     //     iat がある・未来60秒以内・発行から10分以内。画面は保存の直前に取り直す
-    if ((isKarte && isKarteWrite(action)) || memberWrite || (isPay && isPayWrite(action))) {
+    if ((isKarte && isKarteWrite(action)) || memberWrite || (isPay && isPayWrite(action)) || (isTask && isTaskWrite(action))) {
       const iat = auth.claims && auth.claims.iat;
       const nowS = Math.floor(Date.now() / 1000);
       if (typeof iat !== 'number' || iat > nowS + 60 || nowS - iat > KARTE_LIMITS.TOKEN_MAX_AGE_S) {
@@ -392,8 +406,8 @@ export default {
     //   ★カルテ（k_）にも掛ける（設計28 4-1）。k_ には GAS へ落とす道が無いので、古ければ何も返さず403
     //   ★m_（会員の同意・設計44）にも掛ける。GAS に対応が無いので FALLBACK にせず 503（関門① 1周目 重大2）
     //   ★n_（トレーナーの数値・設計84）にも掛ける。GAS に対応が無いので何も返さず403
-    if (/^(c_|k_|m_|p_|n_)/.test(action) && await rolesTooOld(env)) {
-      if (isKarte || isPay || isNumbers) return json({ success: false, code: 'FORBIDDEN', detail: 'ROLES_STALE' }, origin, 403);
+    if (/^(c_|k_|m_|p_|n_|t_)/.test(action) && await rolesTooOld(env)) {
+      if (isKarte || isPay || isNumbers || isTask) return json({ success: false, code: 'FORBIDDEN', detail: 'ROLES_STALE' }, origin, 403);
       if (isMemberAction(action)) return json({ success: false, code: 'ROLES_STALE' }, origin, 503);
       return json({ success: false, code: 'FALLBACK', detail: 'ROLES_STALE' }, origin, 200,
                   { 'X-Worker-Ms': String(Date.now() - t0) });
@@ -407,6 +421,12 @@ export default {
     //   ★トレーナー向けの支払いの窓口は PAY_TRAINER が 'on' のときだけ（既定オフ＝オーナー先行の1か月・設計75 §10）
     if (isPay && PAY_TRAINER_ACTIONS.has(action) && who.role !== 'owner' && String((env && env.PAY_TRAINER) || '') !== 'on') {
       return json({ success: false, code: 'PAY_TRAINER_OFF' }, origin, 503);
+    }
+
+    //   ★タスク連携の範囲（I-HUB11）：owner はオーナーだけ・pilot はオーナー＋名簿の人・hold の書き込みはオーナーだけ
+    if (isTask) {
+      if (taskMode === 'hold' && isTaskWrite(action) && who.role !== 'owner') return json({ success: false, code: 'TASK_HUB_HOLD' }, origin, 503);
+      if (!taskHubInScope(env, taskMode, who.role, who.trainerId)) return json({ success: false, code: 'TASK_HUB_SCOPE' }, origin, 503);
     }
 
     //   ★トレーナーに数値を出すのは NUMBERS_TRAINER が 'on' のときだけ（既定オフ＝オーナーだけ・設計84 §8）
@@ -453,7 +473,7 @@ export default {
     } catch (e) {
       //   ★k_aiDraft は message を出さない（文字起こし・AI の文が乗り得る・設計39 改訂1 重大3）
       //   ★p_ も message を出さない（やることの本文が乗り得る・I-PAY8）
-      if (action === 'k_aiDraft' || isMemberAction(action) || /^(p_|n_)/.test(action)) console.error(action, 'INTERNAL');
+      if (action === 'k_aiDraft' || isMemberAction(action) || /^(p_|n_|t_)/.test(action)) console.error(action, 'INTERNAL');
       else console.error(action, e && e.message);
       return json({ success: false, code: 'INTERNAL' }, origin, 500);
     }
@@ -484,5 +504,7 @@ export default {
     ctx.waitUntil(runLineCron(env, Date.now()));
     //   設計84：担当会員の写し（1日1回）・答え合わせの再点検（1日1回 JST 7時〜）。失敗しても公式 LINE の見回りを止めない
     ctx.waitUntil(runNumbersCron(env, Date.now()).catch(() => console.error('numbers', 'CRON_FAILED')));
+    //   設計113：タスク連携の見回り（回の作成・後回しの戻し・束ね・期日・朝のまとめ・送り直し・写し）。失敗しても他の見回りを止めない
+    ctx.waitUntil(runTaskHubCron(env, Date.now()).catch(() => console.error('taskhub', 'CRON_FAILED')));
   },
 };

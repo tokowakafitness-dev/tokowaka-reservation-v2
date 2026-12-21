@@ -100,7 +100,7 @@ const MINE = { success: true, month: '2026-12', now: NOW,
 }
 // ---- 44px・配線 ----
 ok('押す場所は 44px 以上（入口・戻る・タブ・?）', /\.num-entry\{[^}]*min-height:48px/.test(SRC) && /\.num-back\{[^}]*min-height:44px/.test(SRC) && /\.num-tab\{[^}]*min-height:44px/.test(SRC) && /\.num-q\{[^}]*min-height:44px/.test(SRC));
-ok('index.html：numbers.js を読み、一覧で入口を呼ぶ', /<script src="numbers\.js\?v=[^"]+"><\/script>/.test(HTML) && /if \(window\.NumbersUI\) NumbersUI\.entry\(box\);/.test(HTML));
+ok('index.html：numbers.js を読み、一覧で入口を呼ぶ', /<script src="numbers\.js\?v=[^"]+"><\/script>/.test(HTML) && /(if \(window\.NumbersUI\) NumbersUI\.entry\(box\);|var _numP = window\.NumbersUI \? NumbersUI\.entry\(box\) : null;)/.test(HTML));
 ok('名前を innerHTML で入れない', !/innerHTML\s*=\s*[^'"]/.test(SRC.replace(/innerHTML = ''/g, '')));
 console.log(`liff-numbers: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
