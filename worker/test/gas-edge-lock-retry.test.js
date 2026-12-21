@@ -206,6 +206,9 @@ console.log('=== R4 見張り ===');
   const nd = world({ props: { LB_EDGE_ROLES_AT: String(T0), LB_EDGE_ROLES_MAIL: '1|2026-12-20|3' } });
   nd.st.now = T0 + 30 * 60000;
   ok('R4-11 前の日の3通は今日の数に入らない', nd.ctx.lbEdgeRolesWatch() === 'sent');
+  const bad = world({ props: { LB_EDGE_ROLES_AT: String(T0), LB_EDGE_ROLES_MAIL: '1|2026-12-21|NaN' } });
+  bad.st.now = T0 + 30 * 60000;
+  ok('R4-13 ★壊れた通数の記録で黙らない（関門②）', bad.ctx.lbEdgeRolesWatch() === 'sent');
   ok('R4-12 メールに氏名・会員番号の欄が無い（数と時刻だけ）', !/C\d{3}|U[0-9a-f]{10}/.test(JSON.stringify(w.st.mails)));
 }
 

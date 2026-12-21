@@ -86,3 +86,8 @@
 ## 9. 触る関数
 gas/PushToEdge.js：`_edgeLocked`・`_pushToEdgeAllImpl` の `step`（2段の成否だけ）・`pushToEdgeLight`（最後に1行）・新 `_edgeTallyRetry`・新 `_edgeRolesNote`・新 `lbEdgeRolesWatch`・定数 `LB_EDGE_RETRY_MS`・`LB_EDGE_ROLES`・`LB_EDGE_BUILD`。
 gas/LineBooking.js：`LB_LC.SUM`（retry・retryGot）・`_lbTakeWriteLock`・新 `_lbWlHoldWrap`・`lbLockCountDailyCheck`・`LB_HEALTH_BUILD`。
+
+## 10. 関門の記録
+- 関門① 第1周（条件付き差し戻し）：streak のロック外の読み→足し→書き（高）・fullSync の成功の定義（高）・拾い役の flush 漏れ（高）・6分の計時（高）・2回目の tryLock の例外（中）・SQ_KEYS（中）ほか → 改訂1：回数をやめて時刻1つ・2段が送れた回だけ・pickup は放した直後に flush・runT0 を待ち始めに・2回目の例外は見送り。
+- 関門① 第2周（条件付き）：時刻の印の競合（高）→ 印は ScriptLock を持つ間に書く（持ち主どうしで1つずつ）。後段を含む6分（高）→ light の全体の長さを測り `light_run_long`。SQ_KEYS → `?` で届く劣化を明記（範囲外）。メールの二重（低）→「原則1通」と明記。
+- 関門② 第1周：高・中なし。低2：通数の記録が壊れていると `capped` で黙る → 壊れていたら0として送る（R4-13）／送れた後に記録を書けないと次の回にもう1通 → 黙るより重複を選ぶ（コメントで明記・直さない）。

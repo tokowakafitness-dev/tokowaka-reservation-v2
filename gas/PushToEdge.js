@@ -1911,6 +1911,7 @@ function lbEdgeRolesWatch(nowMs) {
   var m = String(p.getProperty(LB_EDGE_ROLES.MAIL_PROP) || '').split('|');
   if (Number(m[0]) === Math.floor(at)) return 'already';   // 同じ古い状態はもう知らせた
   var dayN = (m[1] === day) ? Number(m[2] || 0) : 0;
+  if (!(isFinite(dayN) && dayN >= 0)) dayN = 0;   // 関門②：壊れた記録で黙らない（知らせない側へ倒さない＝この見張りは知らせるのが本業）
   if (!(dayN < LB_EDGE_ROLES.MAIL_MAX_DAY)) return 'capped';
   var to = (typeof _lbAlertEmail === 'function') ? _lbAlertEmail() : '';
   if (!to) return 'no_to';
@@ -1923,7 +1924,7 @@ function lbEdgeRolesWatch(nowMs) {
     + '原因の多くは、ほかの定期処理がロックを握っていて写しが見送られることです（実行ログの「[edge] ほかの押し出しが動いているので今回は見送ります」）。\n\n'
     + '（このメールは古い状態1回につき1通・1日' + LB_EDGE_ROLES.MAIL_MAX_DAY + '通まで。止めるには Script Property LB_EDGE_STALE_MAIL を 0 に。版 ' + String(LB_EDGE_BUILD).slice(0, 11) + '）';
   try { GmailApp.sendEmail(to, subject, body); } catch (eM) { Logger.log('[edge] 写しの古さのメールに失敗: ' + ((eM && eM.name) || 'Error')); return 'mail_fail'; }   // 次の回にもう一度
-  try { p.setProperty(LB_EDGE_ROLES.MAIL_PROP, Math.floor(at) + '|' + day + '|' + (dayN + 1)); } catch (eS) {}
+  try { p.setProperty(LB_EDGE_ROLES.MAIL_PROP, Math.floor(at) + '|' + day + '|' + (dayN + 1)); } catch (eS) {}   // 書けなければ次の回にもう1通（黙るより重複を選ぶ）
   return 'sent';
 }
 //   light の全体の長さ（設計112 §5）：取り直しの待ち・本体・後段の合計。日次点検 light_run_long が5分超の日を出す
