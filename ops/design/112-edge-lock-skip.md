@@ -1,6 +1,6 @@
 # 設計112 写しの押し出しがロックで見送られ続けても黙らない（2026-12-21 本番の障害の再発防止）
 
-> 2026-12-21・CTO（CEO玄から受けた）。**改訂1（関門① 第1周の指摘 高4・中4・低2 を反映：回数をやめて時刻1つ・成功は2段が送れた回・拾い役の flush・6分の計時）**。GAS だけ（Worker・LIFF は変えない）。版の印 GAS `LB_HEALTH_BUILD`・`LB_EDGE_BUILD` を `2026-12-21k`。
+> 2026-12-21・CTO（CEO玄から受けた）。**改訂2（関門① 第1周 高4・中4・低2、第2周 高2・中2 を反映：回数をやめて時刻1つ・成功は2段が送れた回・印はロックの中で単調に・拾い役の flush・6分の計時と light の全体の長さ）**。GAS だけ（Worker・LIFF は変えない）。版の印 GAS `LB_HEALTH_BUILD`・`LB_EDGE_BUILD` を `2026-12-21k`。
 > 関連：設計47（ロックの競合を数える・I81・I82）、設計100（段ごとに放す・I-CS1・既定 off）、設計105 S3（書き込みの中で `_lbResvGate`）。
 
 ## 目的（1行）
@@ -31,19 +31,20 @@
 ## 3. 写しが古くなったら黙らない（直すこと2・改訂1＝関門① 第1周の指摘で作り直し）
 - **数えるのは「回数」ではなく「役割の写しを最後に送れた時刻」1つ**：Script Property `LB_EDGE_ROLES_AT`（ミリ秒の数だけ）。
   - 書くのは `_pushToEdgeAllImpl` の `trainers` と `customers` の段が**両方とも例外なく終わった回だけ**（Worker へ送れた＝`_edgePost` は HTTP 200 以外で例外）。ロックを取れても送れなかった回・部分の回は書かない（関門① 高2）。light（all）でも fullSync でも同じ印（どちらも同じ2段を送る）。
-  - 書くのは `_edgeLocked` が**自分で取ったロックを放した後**だけ（ロックの中で書かない＝設計47）。入れ子（作業依頼の中）は書かない（下限）。今の値より新しいときだけ書く（巻き戻さない）。
+  - ★**書くのは `_pushToEdgeAllImpl` の最後、ScriptLock を持っている間**（改訂2・関門① 第2周 高1）。写しを書く実行は必ず ScriptLock の持ち主（自分で取った light・fullSync か、ロックを持つ作業依頼の入れ子）なので、「読む→新しいときだけ書く」が持ち主どうしで1つずつになり巻き戻らない。設計100 で途中でロックを失った回（`_EDGE_LCTX.lost`・持っていない）は書かない。値は trainers の段を始めた時刻（送った中身の時点・控えめな側）。**設計47 の「記録はロックの外」の例外**：Script Property の読み1回・書き1回（数十ミリ秒）だけ保持が延びる。単調さのためにこの方を選ぶ。
   - 回数の読み→足し→書きをやめたので、同時の見送りで回数が消える・二重に数える経路が無い（関門① 高1）。
 - **すぐ知らせる（既存の経路）**：`pushToEdgeLight` の最後（別の try・15分ごと）で `lbEdgeRolesWatch` が、`now − LB_EDGE_ROLES_AT ≥ 25分` なら既存のオーナー宛メール（`_lbAlertEmail()`＋`GmailApp.sendEmail`＝通数警告と同じ経路）で固定の文を1通。
   - 25分の根拠：Worker の役割の写しの期限は30分（`LIST_TTL_MS`）。15分ごとの写しが1回だけ見送られた回（約15分）では鳴らさず、2回目（約30分＝トレーナー画面が ROLES_STALE になる時刻）で鳴る。
-  - 1つの「古い状態」につき1通：`LB_EDGE_ROLES_MAIL`＝`知らせた時点の LB_EDGE_ROLES_AT|日|その日の通数`。同じ ROLES_AT のままなら送らない・1日3通まで。送れたら書く（送れなければ次の回がもう一度試す）。同時に2本の light が同じ判定をすると2通になりうる（15分ごとの1本なので稀・害は重複だけ）。
+  - 1つの「古い状態」につき1通：`LB_EDGE_ROLES_MAIL`＝`知らせた時点の LB_EDGE_ROLES_AT|日|その日の通数`。同じ ROLES_AT のままなら送らない・1日3通まで。送れたら書く（送れなければ次の回がもう一度試す）。同時に2本の light が同じ判定をすると2通になりうる（15分ごとの1本なので稀・害は重複だけ＝「原則1通」）。
   - `LB_EDGE_ROLES_AT` がまだ無い（反映の直後）ときは知らせない（日次点検が「記録なし」と出す）。
   - 文：最後に送れた時刻・何分たったか・「トレーナーのカルテが『権限がありません』、数値の欄が消える恐れ」・戻し方（GAS エディタで `pushToEdgeFullSync` を1回）・版。氏名・会員番号は持たない。止めるスイッチ `LB_EDGE_STALE_MAIL='0'`（既定は送る）。
   - ロックの見送りだけでなく、送信の失敗（Worker 側の5xx 等）で写しが古くなった場合も同じ線で鳴る。
+  - ★light のトリガーそのものが消えたときは鳴らない（watch が走らない）。そこは既存の日次点検 `trigger_missing`（自己修理が作り直す）と保全部隊の `beat_old`（心拍が2時間来ない）に任せる。
 - **毎日の点検**（`lbLockCountDailyCheck`・段「枠のすぐ押し出し」の「ロックの競合」）に足す：
   - `push_lock_skip`（warn）：昨日 all／home／fullSync を見送った回数（取り直しで救えた `retryGot`・取り直した `retry` も添える）。
   - `push_roles_stale`（high）：点検の時点で `LB_EDGE_ROLES_AT` が30分より前。`push_roles_never`（warn）：記録が無い。
   - `write_lock_hold_long`（warn）：昨日、書き込みが ScriptLock を10秒より長く持った（op ごとの最長）。
-  - key は動的（`add(lc[i].key…)`）＝`LB_TRIAGE` に無い key は B。既存の `push_lock_over10`・`write_lock_busy` と同じ扱いで、`LB_TRIAGE`↔`SQ_KEYS` の一致（`gas-squad.test.js` I-SQ5-1）・`self-heal-triage.test.js` の対象に入らない（どちらも `LB_TRIAGE` の key の集合を見る）。保全部隊に名前で出すには `LB_TRIAGE`・`booking-health-triage.md`・Worker の `SQ_KEYS`・Mac の写しを同時に変える必要がある＝今回の範囲外（提案）。
+  - key は動的（`add(lc[i].key…)`）＝`LB_TRIAGE` に無い key は B。既存の `push_lock_over10`・`write_lock_busy` と同じ扱いで、`LB_TRIAGE`↔`SQ_KEYS` の一致（`gas-squad.test.js` I-SQ5-1）・`self-heal-triage.test.js` の対象に入らない（どちらも `LB_TRIAGE` の key の集合を見る）。★保全部隊へは名前ではなく `?` として届く（Worker の `sqRebuild` が `SQ_KEYS` に無い key を `?` に置き換える・worker/src/lib/squad-schema.js）＝既存のロックの key と同じ劣化。名前で出すには `LB_TRIAGE`・`booking-health-triage.md`・Worker の `SQ_KEYS`・Mac の写しを同時に変える必要がある＝今回の範囲外（提案）。
 
 ## 4. 保持の長さを測る（直すこと3・測るだけ）
 - 押し出し：既存の `LB_EDGE_PUSH_COUNT` の `holdMax`／`holdSum`／`over10Sum`／`waitMax` に、`retry`（取り直した回）・`retryGot`（取り直しで取れた回）を足す（`LB_LC.SUM`）。`waitMax` は2回の待ちの合計。
@@ -57,6 +58,7 @@
 - 設計100 の打ち切り（`RUN_STOP_MS`＝4分半）は `ctx.runT0` から数える。**`runT0` を「待ち始め」に変える**＝取り直しで待った分だけ本体の持ち時間が減る（オンのときの上限は今と同じ4分半＋後段）。オフのときは今までどおり（本体の長さはふだん約45秒）。
 - home の取り直しは **25秒**（合計30秒）に抑える：本体の打ち切り `EDGE.BUDGET_MS`（4分）は本体の開始から数えるため、待ちの分だけ後ろへずれる。4分＋30秒＋shadow の掃除で6分に余裕を残す。all・fullSync は55秒（合計60秒）。
 - 2回目の `tryLock` が例外を投げたら取れなかったことにして見送り（数える）。1回目の例外は今のまま投げる（設計47 と同じ）。
+- ★light の全体の長さを測る（改訂2・関門① 第2周 高2）：後段（`lbDwPullBehind`・`lbDualWriteDrain`・体験の写し）はそれぞれ回数・時間の上限を持つが、合計の上限は今は測っていない。light の最後に全体の長さを `LB_EDGE_PUSH_COUNT` の `lightRun.runMax` に書き、日次点検 `light_run_long`（warn）で5分を超えた日を出す（6分の手前で気づく）。取り直しの待ち（最大60秒）を足した後の実測で後段に予算を入れるかを決める。
 - 心拍（`lbSquadBeat`）は開始から3分を過ぎた回は見送る＝写しを優先する既存の規則のまま（1時間に1回の間引き。取り直しが続く日は `skipped_late` が増える＝既存の数で見える）。
 
 ## 6. 顧客への影響（関門③で問うこと）
@@ -66,18 +68,18 @@
 
 ## 7. 不変条件（MODEL.md §3 に足す）
 - **I-EL1 写しの押し出し（all・fullSync は55秒・home は25秒）は、5秒で取れなければ同じ実行の中でもう1回だけ待つ。トリガーは作らない。入れ子は取らない・待たない。slots は今の90秒のまま。設計100 の打ち切りは待ち始めから数える。**
-- **I-EL2 写しが古くなったら必ず誰かが気づく：役割の写し（trainers と customers の段が両方送れた時刻 `LB_EDGE_ROLES_AT`）が25分より古ければ、15分ごとの light の最後でオーナーへ既存のメールで1通（1つの古い状態に1通・1日3通まで・`LB_EDGE_STALE_MAIL='0'` で止める）。日次点検は昨日の見送り（`push_lock_skip`）と、いまの古さ（`push_roles_stale`）を出す。印はロックの外で・新しいときだけ書く。**
+- **I-EL2 写しが古くなったら必ず誰かが気づく：役割の写し（trainers と customers の段が両方送れた時刻 `LB_EDGE_ROLES_AT`・写しを書く実行が ScriptLock を持つ間に新しいときだけ書く）が25分より古ければ、15分ごとの light の最後でオーナーへ既存のメールで1通（1つの古い状態に1通・1日3通まで・`LB_EDGE_STALE_MAIL='0'` で止める）。日次点検は昨日の見送り（`push_lock_skip`）と、いまの古さ（`push_roles_stale`）を出す。light のトリガーが消えたときは trigger_missing と beat_old に任せる。**
 - **I-EL3 書き込みが ScriptLock を持った長さは op ごとに数える（`_lbTakeWriteLock` が自分で取ったときだけ・放したときにメモリへ・書くのは放した後）。S3 の `_lbResvGate` はその op の保持に入る。拾い役は放した直後に書く。**
 
 ## 8. 検査（入口から通す）
 `worker/test/gas-edge-lock-retry.test.js`：
 - R1 5秒の間に空かなかったが取り直しの間に空いた → 本体が走る・`retry=1`・`retryGot=1`・`skip` と `LB_EDGE_LOCK_SKIPS` は増えない。home の取り直しは25秒・all は55秒。
 - R2 取り直しでも空かない → 見送り・`skip=1`・`retry=1`・`retryGot=0`。2回目の tryLock の例外も見送りで数える。
-- R3 trainers と customers が送れた回だけ `LB_EDGE_ROLES_AT` を書く・片方が失敗した回は書かない・ロックを放した後に書く・古い値で上書きしない・入れ子は書かない・fullSync でも書く。
+- R3 trainers と customers が送れた回だけ `LB_EDGE_ROLES_AT` を書く・片方が失敗した回は書かない・ロックを持っている間に書く・古い値で上書きしない・ロックを失った回（lost）は書かない・作業依頼の入れ子でも書く・fullSync でも書く。
 - R4 `lbEdgeRolesWatch`：24分は送らない・25分で1通（宛先・件名・本文の固定の文）・同じ古い状態の2回目は送らない・送れたら（ROLES_AT が進んだら）次の古い状態でまた1通・1日3通まで・`LB_EDGE_STALE_MAIL='0'` で送らない・記録が無ければ送らない・メールが失敗したら次の回にもう一度。
 - R5 入れ子（作業依頼のロックの中）→ 取り直さない・外側のロックは持ったまま。slots は取り直さない（`LOCK_SKIP`）。
 - R6 設計100 の文脈の runT0 は待ち始め。
-- R7 日次点検：昨日の skip／retryGot → `push_lock_skip`、ROLES_AT が31分前 → `push_roles_stale`（high）、無い → `push_roles_never`、書き込みの holdMax>10秒 → `write_lock_hold_long`。
+- R7 日次点検：light の全体が5分超 → `light_run_long`、昨日の skip／retryGot → `push_lock_skip`、ROLES_AT が31分前 → `push_roles_stale`（high）、無い → `push_roles_never`、書き込みの holdMax>10秒 → `write_lock_hold_long`。
 - R8 書き込みの保持：取って放すまでの時間が op に入る・入れ子は包まない・2回放しても1回分・包みの `hasLock` が本物と同じ・pickup は放した直後に書く。
 - 壊して落ちる：取り直しを消す／ROLES_AT を段の成否で絞るのを外す／メールの条件を消す／保持の記録を消す → それぞれ落ちることを確かめる。
 

@@ -279,7 +279,8 @@ console.log('=== 日次点検（lbLockCountDailyCheck・3-8） ===');
     const chk = (props) => ctx.lbLockCountDailyCheck(NOW, (k) => (k in props ? props[k] : null));
     const keyOf = (r) => r.map((x) => x.key + ':' + x.severity).sort().join(',');
     const a = chk({ LB_WRITE_LOCK_COUNT: JSON.stringify({ [Y]: { change: { n: 12, busy: 3, waitMax: 900 } } }),
-                    LB_EDGE_PUSH_COUNT: JSON.stringify({ [D2]: { all: { n: 1 } }, [Y]: { all: { n: 4, thrown: 1, holdMax: 400000, holdSum: 500000, over10Sum: 120000 }, nested_all: { n: 1 } } }) });
+                    LB_EDGE_PUSH_COUNT: JSON.stringify({ [D2]: { all: { n: 1 } }, [Y]: { all: { n: 4, thrown: 1, holdMax: 400000, holdSum: 500000, over10Sum: 120000 }, nested_all: { n: 1 } } }),
+                    LB_EDGE_ROLES_AT: String(NOW - 60000) });   // 設計112：役割の写しは新しい（push_roles_* を鳴らさない）
     ok('D-1 BUSY・10秒超・例外・長すぎ・入れ子をそれぞれ warn', keyOf(a) === ['push_hold_long:warn', 'push_lock_over10:warn', 'push_nested_unexpected:warn', 'push_thrown:warn', 'write_lock_busy:warn'].sort().join(','), keyOf(a));
     const busy = a.find((x) => x.key === 'write_lock_busy');
     ok('D-2 ★表示は「対象10操作のロック競合（全書き込みのロックではない・下限）」と op ごとの busy/n', busy && /対象10操作のロック競合（全書き込みのロックではない・下限）/.test(busy.detail) && /change 3\/12/.test(busy.detail), busy && busy.detail);

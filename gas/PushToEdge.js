@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -1856,19 +1856,108 @@ function _edgeTallyYieldRun(kind, ctx, runMs, waitMs, threw) {
 }
 var LB_PUSH_YIELD_EX = { homeMiss: 1, homeStale: 1, homeRaced: 1, homeContract: 1, runStop: 1 };
 
+// ============================================================
+// 設計112（2026-12-21 本番の障害の再発防止・ops/design/112-edge-lock-skip.md）
+//   12/21 13:29〜16:20、light（all）が tryLock(5000) を取れず約3時間見送り続け、役割の写し（30分で期限）が古くなって
+//   トレーナーのカルテが「権限がありません」になった。見送りは数えるだけで、誰も気づけなかった。
+//   ①取り直し：5秒で取れなければ同じ実行の中でもう1回だけ待つ（I-EL1）。トリガーは作らない（ふだん18本・19本で警報・上限20）
+//     all・fullSync は55秒（合計60秒＝12/21 に並んだ最長の実行 57秒を1本まるごと待てる）。
+//     home は25秒（本体の打ち切り EDGE.BUDGET_MS 4分は本体の開始から数える＋shadow の掃除＝6分に余裕を残す）。slots は今の90秒のまま
+//   ②役割の写しを最後に送れた時刻 LB_EDGE_ROLES_AT（I-EL2）：trainers と customers の段が両方送れた回だけ・ScriptLock を持つ間に新しいときだけ書く
+//   ③見張り lbEdgeRolesWatch：light の最後で、25分より古ければオーナーへ既存のメールで1通（1つの古い状態に1通・1日3通まで）
+// ============================================================
+var LB_EDGE_RETRY_MS = { all: 55000, fullSync: 55000, home: 25000 };
+var LB_EDGE_ROLES = {
+  AT_PROP: 'LB_EDGE_ROLES_AT',        // 役割の写し（trainers・customers）を両方送れた時刻（ミリ秒）
+  MAIL_PROP: 'LB_EDGE_ROLES_MAIL',    // '知らせた時点の ROLES_AT|日(JST)|その日の通数'
+  OFF_PROP: 'LB_EDGE_STALE_MAIL',     // '0' でメールを止める（既定は送る）
+  ALERT_MS: 25 * 60000,               // Worker の役割の写しの期限 30分（compat.js LIST_TTL_MS）の手前。1回だけの見送り（約15分）では鳴らさない
+  STALE_MS: 30 * 60000,               // 日次点検の線（Worker の期限と同じ）
+  MAIL_MAX_DAY: 3
+};
+//   取り直しの数（設計112）。形は _edgeTallyKey と同じにしておく（後で同じ鍵に本体の記録が足されても NaN にしない）
+function _edgeTallyRetry(kind, got) {
+  try {
+    if (!_EDGE_PUSH_TALLY) _EDGE_PUSH_TALLY = {};
+    var r = _EDGE_PUSH_TALLY[kind] || (_EDGE_PUSH_TALLY[kind] = { n: 0, thrown: 0, holdMax: 0, holdSum: 0, over10Sum: 0, waitMax: 0 });
+    r.retry = Number(r.retry || 0) + 1;
+    if (got === true) r.retryGot = Number(r.retryGot || 0) + 1;
+  } catch (e) {}
+}
+//   役割の写しを送れた時刻を書く（設計112 I-EL2）。★ScriptLock を持っている間だけ・今の値より新しいときだけ
+//     写しを書く実行は必ずロックの持ち主（自分で取った light・fullSync か、ロックを持つ作業依頼の入れ子）＝持ち主どうしで1つずつ＝巻き戻らない。
+//     設計47「記録はロックの外」の例外：読み1回・書き1回だけ保持が延びる（単調さのため）。設計100 でロックを失った回は書かない
+function _edgeRolesNote(at) {
+  var ctx = _EDGE_LCTX;
+  if (ctx && (ctx.lost || !ctx.held)) return false;
+  try { if (LockService.getScriptLock().hasLock() !== true) return false; } catch (eH) { return false; }
+  var p = PropertiesService.getScriptProperties();
+  var cur = Number(p.getProperty(LB_EDGE_ROLES.AT_PROP) || 0);
+  if (isFinite(cur) && cur >= at) return false;
+  p.setProperty(LB_EDGE_ROLES.AT_PROP, String(Math.floor(at)));
+  return true;
+}
+//   見張り（設計112 I-EL2）。pushToEdgeLight の押し出しの直後（別の try）から。戻り値は固定の文字（検査用）
+//   ★light のトリガーそのものが消えたら走らない＝そこは日次点検の trigger_missing と保全部隊の beat_old に任せる
+function lbEdgeRolesWatch(nowMs) {
+  var now = (typeof nowMs === 'number') ? nowMs : Date.now();
+  var p = PropertiesService.getScriptProperties();
+  var at = Number(p.getProperty(LB_EDGE_ROLES.AT_PROP) || 0);
+  if (!(isFinite(at) && at > 0)) return 'no_record';   // 反映の直後（日次点検が push_roles_never）
+  var age = now - at;
+  if (age < LB_EDGE_ROLES.ALERT_MS) return 'fresh';
+  if (p.getProperty(LB_EDGE_ROLES.OFF_PROP) === '0') return 'off';
+  var day = Utilities.formatDate(new Date(now), 'Asia/Tokyo', 'yyyy-MM-dd');
+  var m = String(p.getProperty(LB_EDGE_ROLES.MAIL_PROP) || '').split('|');
+  if (Number(m[0]) === Math.floor(at)) return 'already';   // 同じ古い状態はもう知らせた
+  var dayN = (m[1] === day) ? Number(m[2] || 0) : 0;
+  if (!(dayN < LB_EDGE_ROLES.MAIL_MAX_DAY)) return 'capped';
+  var to = (typeof _lbAlertEmail === 'function') ? _lbAlertEmail() : '';
+  if (!to) return 'no_to';
+  var hm = Utilities.formatDate(new Date(at), 'Asia/Tokyo', 'M/d HH:mm');
+  var min = Math.floor(age / 60000);
+  var subject = '【予約システム】トレーナー画面の写しが ' + min + '分 更新されていません';
+  var body = 'トレーナー・担当の写し（GAS から Worker へ15分ごと）が、' + hm + ' を最後に ' + min + '分 届いていません。\n'
+    + '30分を超えると、トレーナーのカルテが「この操作の権限がありません」になり、数値の欄が消えます（会員の画面も止まります）。\n\n'
+    + '戻し方：GAS エディタで pushToEdgeFullSync を1回実行してください（約1〜2分）。\n'
+    + '原因の多くは、ほかの定期処理がロックを握っていて写しが見送られることです（実行ログの「[edge] ほかの押し出しが動いているので今回は見送ります」）。\n\n'
+    + '（このメールは古い状態1回につき1通・1日' + LB_EDGE_ROLES.MAIL_MAX_DAY + '通まで。止めるには Script Property LB_EDGE_STALE_MAIL を 0 に。版 ' + String(LB_EDGE_BUILD).slice(0, 11) + '）';
+  try { GmailApp.sendEmail(to, subject, body); } catch (eM) { Logger.log('[edge] 写しの古さのメールに失敗: ' + ((eM && eM.name) || 'Error')); return 'mail_fail'; }   // 次の回にもう一度
+  try { p.setProperty(LB_EDGE_ROLES.MAIL_PROP, Math.floor(at) + '|' + day + '|' + (dayN + 1)); } catch (eS) {}
+  return 'sent';
+}
+//   light の全体の長さ（設計112 §5）：取り直しの待ち・本体・後段の合計。日次点検 light_run_long が5分超の日を出す
+function _edgeLightRunNote(ms) {
+  try {
+    if (!_EDGE_PUSH_TALLY) _EDGE_PUSH_TALLY = {};
+    var r = _EDGE_PUSH_TALLY.lightRun || (_EDGE_PUSH_TALLY.lightRun = { n: 0, runMax: 0 });
+    r.n = Number(r.n || 0) + 1;
+    r.runMax = Math.max(Number(r.runMax || 0), Math.max(0, ms));
+  } catch (e) {}
+  _edgePushFlush();
+}
+
 function _edgeLocked(fn, waitMs, label) {
   var lock = LockService.getScriptLock();
   var wait = (waitMs == null) ? 5000 : Number(waitMs);
   var kind = _edgeKindOf(label);
   var nested = false, owned = false, lockWaitMs = 0;
   try { nested = lock.hasLock() === true; } catch (eH) { nested = false; }
+  var tw = Date.now();
   if (!nested) {
-    var tw = Date.now();
     owned = lock.tryLock(wait);
+    //   ★設計112 I-EL1：取れなければ同じ実行の中でもう1回だけ待つ（all・fullSync 55秒・home 25秒）。2回目の例外は「取れなかった」に数える
+    var retryMs = LB_EDGE_RETRY_MS.hasOwnProperty(kind) ? Number(LB_EDGE_RETRY_MS[kind]) : 0;
+    if (!owned && retryMs > 0) {
+      var got2 = false;
+      try { got2 = lock.tryLock(retryMs) === true; } catch (eR) { got2 = false; }
+      owned = got2;
+      _edgeTallyRetry(kind, got2);
+    }
     lockWaitMs = Date.now() - tw;
     if (!owned) {
       Logger.log('[edge] ほかの押し出しが動いているので今回は見送ります（' + (label || '?')
-                 + '・' + Math.round(wait / 1000) + '秒待ちました）');
+                 + '・' + Math.round(lockWaitMs / 1000) + '秒待ちました）');
       _edgeRecordLockSkip(label);
       _edgeTallySkip(kind);
       _edgePushFlush();   // ロックは持っていない
@@ -1877,7 +1966,8 @@ function _edgeLocked(fn, waitMs, label) {
   }
   var t0 = Date.now(), r, err = null, threw = false;
   //   設計100：自分で取ったときだけ、スイッチがオンなら段ごとに放せる文脈を立てる（入れ子・オフは今と同じ）
-  var ctx = (owned && _edgeYieldOn()) ? { lock: lock, held: true, runT0: t0, segT0: t0, segs: [], steps: {}, ex: {}, yields: 0, lost: false } : null;
+  //   ★設計112：打ち切り（RUN_STOP_MS）は待ち始めから数える＝取り直しで待った分だけ本体の持ち時間が減る（6分の上限）
+  var ctx = (owned && _edgeYieldOn()) ? { lock: lock, held: true, runT0: tw, segT0: t0, segs: [], steps: {}, ex: {}, yields: 0, lost: false } : null;
   var prevCtx = _EDGE_LCTX;
   if (ctx) _EDGE_LCTX = ctx;
   try {
@@ -1918,6 +2008,7 @@ function _pushToEdgeAllImpl(withHome, full) {
   //   ★設計100：段の前でロックを放せる（スイッチ LB_PUSH_YIELD・文脈があるときだけ）。段の中（読み→送り）は1回の保持。
   //     取り直せなければ残りの段は走らせない（次の回が送る）。名簿は放した後に、使う段の保持の中で読み直す
   var _first = true, _stop = false, _cusAt = -1;
+  var _rolesOk = {};   // 設計112：trainers・customers の段を送り始めた時刻（送れた段だけ）
   function step(name, fn, tag, needCustomers) {
     if (_stop) return;
     if (_EDGE_LCTX && _EDGE_LCTX.lost) { _stop = true; log.push('⏸ ' + name + ' 以降は見送り（ロックを持っていない）'); return; }   // 関門②：持っていないまま走らせない
@@ -1931,6 +2022,7 @@ function _pushToEdgeAllImpl(withHome, full) {
     try {
       var n = fn();
       log.push(name + ' ' + n + ' (' + (Date.now() - s) + 'ms)');
+      if (tag === 'trainers' || tag === 'customers') _rolesOk[tag] = s;   // 設計112：例外なく送れた段だけ（_edgePost は 200 以外で例外）
     } catch (e) {
       log.push('❌ ' + name + ' 失敗: ' + (e && e.message));
     }
@@ -2006,6 +2098,10 @@ function _pushToEdgeAllImpl(withHome, full) {
     step('home',       function () { return _edgePushHome(customers, batchId, t0, log, full); }, 'home', true);
   }
 
+  //   ★設計112 I-EL2：役割の写しが両方送れた回だけ、ロックを持っている間に時刻を書く（新しいときだけ）
+  if (_rolesOk.trainers && _rolesOk.customers) {
+    try { _edgeRolesNote(Math.min(_rolesOk.trainers, _rolesOk.customers)); } catch (eRn) { log.push('役割の写しの印を書けません'); }
+  }
   var _line = '[edge] ' + log.join(' / ') + ' 合計 ' + (Date.now() - t0) + 'ms';
   Logger.log(_line);
   return _line;
@@ -2166,6 +2262,8 @@ function pushToEdgeLight() {
   //   以前は押し出しのあとに二重書きを呼んでいた。**押し出しが落ちると
   //   二重書きの心拍まで届かない。**「15分ごとに必ず再送する」が嘘になる。
   try { pushToEdgeAll(false); } catch (e) { Logger.log('[edge] 押し出しで例外: ' + (e && e.message)); }
+  //   ★設計112：写しが25分より古ければオーナーへ1通（押し出しの直後＝後段が長くても遅れない・別の try）
+  try { lbEdgeRolesWatch(); } catch (e) { Logger.log('[edge] 写しの古さの見張りで例外'); }
   try { _edgeHealJobTrigger(); } catch (e) { Logger.log('[edge] 見回りの回復で例外: ' + (e && e.message)); }
   //   ★遅れている会員を拾ってキューに積む（2026-10-11・設計16）。
   //     drain の**前**に置く。積んだぶんがこの回の drain で処理され始める。
@@ -2180,6 +2278,8 @@ function pushToEdgeLight() {
   try { lbSquadBeat(t0); } catch (e) { Logger.log('[squad] 心拍で例外'); }
   //   ★設計90：体験の記録を D1 へ（rev が送った印より大きい行だけ・1回50行・LB_TRIAL_LOG が on のときだけ）。最後に・別の try で
   try { lbTrialPushRows(); } catch (e) { Logger.log('[trial] 写しで例外'); }
+  //   ★設計112 §5：light の全体の長さ（取り直しの待ち・本体・後段）。日次点検 light_run_long
+  try { _edgeLightRunNote(Date.now() - t0); } catch (e) {}
 }
 
 // 見回り（1分ごと）が消えていたら作り直す。
