@@ -98,7 +98,7 @@ const CR = [{ row_key: 'C1#0', customer_id: 'C1', idx: 0, row_json: '["テスト
 // G5（段の並び）
 {
   const impl = pluckFn(PE, '_pushToEdgeAllImpl');
-  const iCalc = impl.indexOf("step('計算入力'"), iPay = impl.indexOf("step('支払いの写し'"), iSet = impl.indexOf('_payCr = cr;'), iOpen = impl.indexOf("_edgePushRowsF('opening'");
+  const iCalc = impl.indexOf("step('計算入力（"), iPay = impl.indexOf("step('支払いの写し'"), iSet = impl.indexOf('_payCr = cr;'), iOpen = impl.indexOf("_edgePushRowsF('opening'");
   ok('G5 支払いの写しは計算入力の後の独立の段', iCalc > 0 && iPay > iCalc && !impl.slice(iCalc, iPay).includes('_edgePushPaySnapshot'));
   ok('G5 _payCr は4つ目（棚卸し）を送った後にだけ入る', iSet > iOpen && iOpen > 0);
   ok('G5 送れなかった回は見送る（§16：見送りも数える）', /if \(!_payCr\) \{ _edgePayStat\('noInput'\); return '見送り/.test(impl));

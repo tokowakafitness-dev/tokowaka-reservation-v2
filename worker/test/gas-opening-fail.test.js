@@ -37,8 +37,9 @@ const CS = [{ customer_id: 'C20260101000001' }, { customer_id: 'C20260101000002'
   ok('3 ★中止の理由に氏名・フルIDを出さない（下4桁だけ）', err && err.message.includes('*0003') && !err.message.includes('C20260101000003'));
 }
 {
-  ok('4 呼び出し側は同じ step で4つを順に送る（棚卸しが throw すれば印は進まない）',
-     /step\('計算入力'[\s\S]{0,700}_edgePushRowsF\('opening', _edgeOpening\(customers\)/.test(PE));
+  ok('4 呼び出し側は棚卸しの段で送る（棚卸しが throw すれば印は進まない・支払いの写しも送らない・設計116）',
+     /step\('計算入力（棚卸し）'[\s\S]{0,300}_edgePushRowsF\('opening', _edgeOpening\(customers\)[\s\S]{0,200}_calcOk\.open = true/.test(PE)
+     && /if \(_calcOk\.resv && _calcOk\.open\) _payCr = cr;/.test(PE));
   ok('5 ★契約の照合の失敗ログに氏名を出さない', !/契約の照合に失敗（' \+ name/.test(PE) && /契約の照合に失敗（\*' \+ String\(cid\)\.slice\(-4\)/.test(PE));
   ok('6 ★チケット補充の受信ログにフル顧客IDを出さない', /\[REFILL v3\] 受信: customerId=\*' \+ String\(customerId\)\.slice\(-4\)/.test(LB));
 }
