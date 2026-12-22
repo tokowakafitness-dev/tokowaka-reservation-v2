@@ -284,7 +284,13 @@ export async function numbersGen(env) {
       (SELECT MAX(finished_at) FROM booking_import_runs) AS i,
       (SELECT MAX(rowid) FROM booking_ops) AS o,
       (SELECT MAX(batch_id) FROM numbers_closed_batches) AS b,
-      (SELECT MAX(day) FROM numbers_member_snap) AS m`).first();
+      (SELECT MAX(day) FROM numbers_member_snap) AS m,
+      -- ★関門②（2026-12-22）：既存の行の書き換え（予約の取消・void・担当の付け替え・枠と引当・会員の作り直し）でも世代が変わるように
+      (SELECT MAX(updated_at) FROM bookings) AS bu,
+      (SELECT COUNT(*) || ':' || IFNULL(MAX(decided_at), 0) FROM reservation_allocations) AS ra,
+      (SELECT COUNT(*) || ':' || TOTAL(used) || ':' || TOTAL(quota) FROM monthly_quota) AS mq,
+      (SELECT COUNT(*) || ':' || TOTAL(used) FROM ticket_packs) AS tp,
+      (SELECT IFNULL(MAX(updated_at), 0) || ':' || TOTAL(source_version) || ':' || TOTAL(built_version) FROM customer_sync_version) AS cv`).first();
     return r ? JSON.stringify(r) : null;
   } catch (_) { return null; }   // 世代が読めない＝作り置かない（毎回計算する側へ倒す）
 }

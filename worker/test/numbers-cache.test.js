@@ -129,6 +129,20 @@ ok('2-3 担当2 は前月の答え合わせが無い＝金額を隠す（担当1
   d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('ledger');
   const tr = await measured('U_t1', 'n_mine');
   ok('5-3 正本の印が変われば作り直し、隠す条件もその場で効く（見込みの金額を出さない・あるべきの金額の鍵が無い）', tr.rows > 100 && tr.r.estimate.state !== 'ok' && !('yen' in tr.r.target), JSON.stringify(tr.r.estimate));
+  // ★関門②（2026-12-22）：既存の行の書き換えでも作り直す（予約の取消・void は bookings.updated_at・枠と会員の版）
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('d1');
+  await measured('U_t1', 'n_mine');
+  d.prepare('UPDATE bookings SET updated_at = updated_at + 1 WHERE rowid = (SELECT MIN(rowid) FROM bookings)').run();
+  const bu = await measured('U_t1', 'n_mine');
+  ok('5-4 予約の行の書き換え（取消・void）で作り直す', bu.rows > 100, `${bu.rows}`);
+  d.prepare('UPDATE monthly_quota SET used = used + 1 WHERE rowid = (SELECT MIN(rowid) FROM monthly_quota)').run();
+  const mq = await measured('U_t1', 'n_mine');
+  ok('5-5 枠の書き換えで作り直す', mq.rows > 100, `${mq.rows}`);
+  d.prepare("INSERT OR REPLACE INTO customer_sync_version (customer_id, source_version, built_version, updated_at) VALUES ('CX-gen', 1, 1, ?)").run(NOW);
+  const cv = await measured('U_t1', 'n_mine');
+  ok('5-6 会員の版の書き換えで作り直す', cv.rows > 100, `${cv.rows}`);
+  const again = await measured('U_t1', 'n_mine');
+  ok('5-7 何も変わらなければ作り置きを使う', again.rows < 100, `${again.rows}`);
 }
 console.log(`numbers-cache: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);
