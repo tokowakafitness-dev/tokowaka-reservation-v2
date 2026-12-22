@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-22w 設計115 line_ownerFreeCancelAfter（開始後のオーナーの無料取消）を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に／前版 2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-22g 設計116 計算入力の段（step_calc）を短く：契約（請求ブック）を段の頭で1回だけ読む（_edgeWithContractPreload・会員ごとの開き直しをやめる）・予約／棚卸し／契約＋支払いの写しの3つの段に分け LB_PUSH_YIELD のとき段の間で放す（各段の読み→送りは1回の保持のまま）／前版 2026-12-22w 設計115 line_ownerFreeCancelAfter（開始後のオーナーの無料取消）を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に／前版 2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -901,15 +901,34 @@ function _edgeWithResvCache(fn) {
 //     同期を失敗させる（黙って落とさない）。
 // ============================================================
 
+// 設計116：契約（請求ブック）を段の頭で1回だけ読み、fn の間だけ全員に配る（_lbContractRowsAll が使う）。
+//   読めなければ立てない＝今と同じ経路（会員ごとの読み・読めなければ _edgeCalcContracts が null で送信を中止）。
+//   ★元の値に必ず戻す（残数の押し出し _edgePushHome が自分の読みを立てている間に呼ばれても混ぜない）
+function _edgeWithContractPreload(fn) {
+  var prev = (typeof _LB_CONTRACT_PRELOAD !== 'undefined') ? _LB_CONTRACT_PRELOAD : null;
+  var pre = null;
+  try { pre = (typeof _lbContractPreloadRead === 'function') ? _lbContractPreloadRead() : null; } catch (e) { pre = null; }
+  if (!pre || !pre.headers) return fn();
+  _LB_CONTRACT_PRELOAD = pre;
+  try { return fn(); } finally { _LB_CONTRACT_PRELOAD = prev; }
+}
+
 // 契約シートの行を、顧客ごとに解決して写す
 function _edgeCalcContracts(customers) {
   if (customers == null) throw new Error('顧客の元データが読めませんでした');
-  var sh = _lbContractSheet();
-  if (!sh) return null;                              // 読めなかった（0件ではない）
-  var last = sh.getLastRow(); if (last < 2) return null;
-  var lastCol = sh.getLastColumn();
-  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
-  var cols = _lbContractCols(headers);
+  var headers, cols;
+  var _pl = (typeof _LB_CONTRACT_PRELOAD !== 'undefined') ? _LB_CONTRACT_PRELOAD : null;
+  if (_pl && _pl.headers) {
+    //   設計116：段の頭で1回読んだ契約（_edgeWithContractPreload）。会員ごとの照合も同じ読みを使う
+    headers = _pl.headers; cols = _pl.cols;
+  } else {
+    var sh = _lbContractSheet();
+    if (!sh) return null;                              // 読めなかった（0件ではない）
+    var last = sh.getLastRow(); if (last < 2) return null;
+    var lastCol = sh.getLastColumn();
+    headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    cols = _lbContractCols(headers);
+  }
   if (cols.name < 0) throw new Error('契約シートに「お客様名」の列が見つかりません');
 
   var rows = [], meta = [], unresolved = 0;
@@ -2076,21 +2095,45 @@ function _pushToEdgeAllImpl(withHome, full) {
   //     そこで deleteStale を立てれば、消えたトレーナーの行もそこで落ちる。
   //     ＝枠を送る経路は専用同期の1本だけになり、例外経路が無くなる。
   step('body',         function () { return _edgePushRowsF('body', _edgeBodyRows(), batchId, { scope: 'all', deleteStale: full }); }, 'body');
-  // 残数計算の入力（シート読み込みは1回にまとめる）
-  step('計算入力',      function () {
+  // 残数計算の入力。★設計116（2026-12-22）：3つの段に分ける（予約 → 棚卸し → 契約＋支払いの写し）
+  //   ・12/22 実測：1段（4つの入力）で ScriptLock を最長125秒持っていた。主因は契約の読みが会員の数だけ
+  //     繰り返されていたこと（_lbContractRowsAll は 5分のキャッシュ 'lb_contract_all' に頼るが、100KB を超えると
+  //     入らず、会員ごとに請求ブックを開き直す）。契約は段の頭で1回だけ読み（_LB_CONTRACT_PRELOAD）、全員に配る。
+  //   ・★I-CS1 を守る：各段の「読み→送り」は1回の途切れない保持の中（ロックの外へ出すのは段の間だけ）。
+  //     送りはロックの外へ出さない（D1 の会員ごとの作り直し /quota/rebuild がロックの中で同じ表を書く。
+  //     ロックの外で送ると、古い読みがその後に届いて新しい入力を上書きしうる・ops/design/116）。
+  //   ・段の間で書き込みが入っても、各段はその段の保持の中で読んだ「今」を送る（古い読みを後から送らない）。
+  //   ・スイッチ LB_PUSH_YIELD がオフなら段の間で放さない＝今と同じ1回の保持（契約の読みが1回になるだけ）
+  var _calcOk = { resv: false, open: false };
+  step('計算入力（予約）', function () {
     return _edgeWithSheetCache(function () {
-      var cr = _edgeCalcContracts(customers);
-      var a = _edgePushRowsF('calcContracts', cr, batchId, { scope: 'all', deleteStale: full });
-      var m = (_edgeCalcContracts._meta || []);
-      if (m.length) _edgePushRowsF('calcMeta', m, batchId, { scope: 'all', deleteStale: full });
       var b = _edgePushRowsF('calcReservations', _edgeCalcReservations(), batchId, { scope: 'all', deleteStale: full });
+      _calcOk.resv = true;
+      return '予約' + b;
+    });
+  }, 'calc_resv');
+  step('計算入力（棚卸し）', function () {
+    return _edgeWithSheetCache(function () {
       var o = _edgePushRowsF('opening', _edgeOpening(customers), batchId, { scope: 'all', deleteStale: full });
-      _payCr = cr;   // ★4つとも送れた回だけ（途中で失敗したら支払いの写しは送らない＝Worker は回の不一致で確認が要るに倒す）
-      return '契約' + a + ' / 予約' + b + ' / 棚卸し' + o;
+      _calcOk.open = true;
+      return '棚卸し' + o;
+    });
+  }, 'calc_open', true);
+  step('計算入力（契約）', function () {
+    return _edgeWithSheetCache(function () {
+      return _edgeWithContractPreload(function () {
+        var cr = _edgeCalcContracts(customers);
+        var a = _edgePushRowsF('calcContracts', cr, batchId, { scope: 'all', deleteStale: full });
+        var m = (_edgeCalcContracts._meta || []);
+        if (m.length) _edgePushRowsF('calcMeta', m, batchId, { scope: 'all', deleteStale: full });
+        //   ★3つの段とも送れた回だけ（どれかが失敗したら支払いの写しは送らない＝Worker は回の不一致で確認が要るに倒す）
+        if (_calcOk.resv && _calcOk.open) _payCr = cr;
+        return '契約' + a;
+      });
     });
   }, 'calc', true);
-  //   ★設計75：支払いの写し。独立した段（失敗しても上の4つの入力は止まらない）・同じ batchId
-  //   ★設計100：計算入力と同じ保持に置く（その回の計算入力の行を使う）＝この段の前では放さない
+  //   ★設計75：支払いの写し。独立した段（失敗しても上の入力は止まらない）・同じ batchId
+  //   ★設計100：契約の段と同じ保持に置く（その回の契約の行を使う）＝この段の前では放さない
   _first = true;
   step('支払いの写し', function () {
     if (!_payCr) { _edgePayStat('noInput'); return '見送り（計算入力が送れなかった）'; }   // ★設計75 §16：数える（点検が「止まった」と取り違えない）

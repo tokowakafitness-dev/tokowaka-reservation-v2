@@ -95,7 +95,8 @@ function world(opt = {}) {
     _edgeRecurring: () => { st.order.push('read:recurring:' + (locked() ? 'L' : 'U')); return []; },
     _edgeBodyRows: () => { st.order.push('read:body:' + (locked() ? 'L' : 'U')); return []; },
     _edgeCalcContracts: () => { st.order.push('read:calc:' + (locked() ? 'L' : 'U')); if (opt.loseInCalc) { vm.runInContext('_EDGE_LCTX.lost = true; _EDGE_LCTX.held = false;', ctx); st.owner = null; st.order.push('release'); } return []; },
-    _edgeCalcReservations: () => [], _edgeOpening: () => [],
+    _edgeCalcReservations: () => { st.order.push('read:calcResv:' + (locked() ? 'L' : 'U')); return []; },
+    _edgeOpening: () => { st.order.push('read:calcOpen:' + (locked() ? 'L' : 'U')); return []; },
     _edgePushPaySnapshot: () => { st.order.push('send:pay:' + (locked() ? 'L' : 'U')); return 'ok'; },
     _edgePayStat: () => {},
     _edgePushRowsF: (kind) => { st.order.push('send:' + kind + ':' + (locked() ? 'L' : 'U')); nowMs += (opt.sendMs || 1000); return 'ok'; },
@@ -129,7 +130,7 @@ function world(opt = {}) {
     + ['_edgeKindOf', '_edgeNestedPrefix', '_edgeTallyKey', '_edgeTallyRun', '_edgeTallySkip', '_edgePushFlush', '_edgeRecordLockSkip',
        '_edgeYieldOn', '_edgeSegClose', '_edgeUnlockedRun', '_edgeYield', '_edgeLockedRead', '_edgeStepTally', '_edgeTallyYieldRun', '_edgeLocked',
        'pushToEdgeAll', 'pushToEdgeHome', '_pushToEdgeHomeImpl', '_pushToEdgeAllImpl', '_edgePushHome', '_edgeHomeSend', '_edgeHomeGenNext', '_edgeHomeGenStale',
-       '_edgeHomeSheetList', '_edgeHomePrewarm', '_edgeContractSame', '_edgeHomeFp', '_edgeHomeChanged', '_edgeWithSheetCache', '_edgeWithResvCache'].map((n) => pluckFn(PE, n)).join('\n');
+       '_edgeHomeSheetList', '_edgeHomePrewarm', '_edgeContractSame', '_edgeHomeFp', '_edgeHomeChanged', '_edgeWithSheetCache', '_edgeWithResvCache', '_edgeWithContractPreload'].map((n) => pluckFn(PE, n)).join('\n');
   vm.runInContext(src, ctx);
   const rec = () => { try { const o = JSON.parse(st.props.LB_EDGE_PUSH_COUNT || '{}'); const k = Object.keys(o).sort(); return k.length ? o[k[k.length - 1]] : {}; } catch (e) { return null; } };
   return { ctx, st, rec, sheets };
@@ -156,14 +157,14 @@ console.log('=== Y2・Y3 オン：段の間で放す ===');
   const o = w.st.order;
   ok('Y2-1 ★すべての読みと送りはロックの中', o.filter((x) => /^(read|send):/.test(x)).every((x) => /:L$/.test(x)), o.join(','));
   //   段ごと：読み(read:X) と送り(send:X) の間に release が無い
-  const pairs = [['trainers', 'trainers'], ['reservations', 'reservations'], ['recurring', 'recurring'], ['body', 'body'], ['calc', 'calcContracts']];
+  const pairs = [['trainers', 'trainers'], ['reservations', 'reservations'], ['recurring', 'recurring'], ['body', 'body'], ['calcResv', 'calcReservations'], ['calcOpen', 'opening'], ['calc', 'calcContracts']];
   let bad = '';
   for (const [r, s] of pairs) { const a = o.indexOf('read:' + r + ':L'), b = o.indexOf('send:' + s + ':L'); if (a < 0 || b < a || o.slice(a, b).includes('release')) bad += r + ' '; }
   ok('Y2-2 ★段の中（読み→送り）で放さない', bad === '', bad + ' / ' + o.join(','));
-  ok('Y2-3 段の間で放す（6段＝5回＋最後の1回）', releases(o) === 6, String(releases(o)) + ' ' + o.join(','));
-  const ic = o.indexOf('send:calcMeta:L') >= 0 ? o.indexOf('send:opening:L') : o.indexOf('send:opening:L'), ip = o.indexOf('send:pay:L');
-  ok('Y2-4 計算入力と支払いの写しは同じ保持（間で放さない）', ip > ic && !o.slice(ic, ip).includes('release'), o.join(','));
-  ok('Y3-1 ★放している間に書き込みがロックを取れた', w.st.writerGot === 5, String(w.st.writerGot));
+  ok('Y2-3 段の間で放す（8段＝7回＋最後の1回・設計116 計算入力は3段）', releases(o) === 8, String(releases(o)) + ' ' + o.join(','));
+  const ic = o.indexOf('send:calcContracts:L'), ip = o.indexOf('send:pay:L');
+  ok('Y2-4 契約の段と支払いの写しは同じ保持（間で放さない）', ip > ic && !o.slice(ic, ip).includes('release'), o.join(','));
+  ok('Y3-1 ★放している間に書き込みがロックを取れた', w.st.writerGot === 7, String(w.st.writerGot));
   ok('Y3-2 再入しない', w.st.reentrant === 0);
 }
 
@@ -172,7 +173,7 @@ console.log('=== Y4 取り直せない ===');
   const w = world({ props: { LB_PUSH_YIELD: '1' }, reacqFail: true });
   const r = w.ctx.pushToEdgeAll(false);
   const o = w.st.order;
-  ok('Y4-1 残りの段は送らない（trainers だけ）', o.includes('send:trainers:L') && !o.some((x) => /^send:(customers|reservations|recurring|body|calcContracts)/.test(x)), o.join(','));
+  ok('Y4-1 残りの段は送らない（trainers だけ）', o.includes('send:trainers:L') && !o.some((x) => /^send:(customers|reservations|recurring|body|calcContracts|calcReservations|opening)/.test(x)), o.join(','));
   ok('Y4-2 放すのは1回だけ（持っていないロックを放さない）', releases(o) === 1, o.join(','));
   ok('Y4-3 記録 yieldLost=1', (w.rec().all || {}).yieldLost === 1, JSON.stringify(w.rec()));
   ok('Y4-4 見送りを結果に書く', /見送り/.test(String(r)), String(r));
@@ -217,8 +218,8 @@ console.log('=== Y8 記録 ===');
   w.ctx.pushToEdgeAll(false);
   const a = w.rec().all || {};
   ok('Y8-1 holdMax は途切れない保持の最長（本体の時間ではない）', a.holdMax > 0 && a.holdMax < a.runMax, JSON.stringify(a));
-  ok('Y8-2 yields=5・over10Sum=0（どの保持も10秒未満）', a.yields === 5 && a.over10Sum === 0, JSON.stringify(a));
-  ok('Y8-3 段ごとの最長 step_*（固定の名前）', ['step_trainers', 'step_customers', 'step_reservations', 'step_recurring', 'step_body', 'step_calc', 'step_pay'].every((k) => (w.rec()[k] || {}).holdMax >= 0 && (w.rec()[k] || {}).n === 1), JSON.stringify(Object.keys(w.rec())));
+  ok('Y8-2 yields=7・over10Sum=0（どの保持も10秒未満）', a.yields === 7 && a.over10Sum === 0, JSON.stringify(a));
+  ok('Y8-3 段ごとの最長 step_*（固定の名前）', ['step_trainers', 'step_customers', 'step_reservations', 'step_recurring', 'step_body', 'step_calc_resv', 'step_calc_open', 'step_calc', 'step_pay'].every((k) => (w.rec()[k] || {}).holdMax >= 0 && (w.rec()[k] || {}).n === 1), JSON.stringify(Object.keys(w.rec())));
   ok('Y8-4 記録は数と固定の名前だけ（氏名・ID が無い）', !/テスト|C1|C2/.test(w.st.props.LB_EDGE_PUSH_COUNT || ''), w.st.props.LB_EDGE_PUSH_COUNT);
   const h = world({ props: { LB_PUSH_YIELD: '1' } });
   h.ctx.pushToEdgeHome();
@@ -247,7 +248,7 @@ console.log('=== Y10 名簿の読み直し ===');
 {
   const w = world({ props: { LB_PUSH_YIELD: '1' } });
   w.ctx.pushToEdgeAll(false);
-  ok('Y10-1 放した後、名簿を使う段（customers・reservations・calc）の保持の中で読み直す', w.st.customersCalls === 4 && w.st.order.filter((x) => /^read:customers:/.test(x)).every((x) => /:L$/.test(x)), String(w.st.customersCalls));
+  ok('Y10-1 放した後、名簿を使う段（customers・reservations・calc_open・calc）の保持の中で読み直す', w.st.customersCalls === 5 && w.st.order.filter((x) => /^read:customers:/.test(x)).every((x) => /:L$/.test(x)), String(w.st.customersCalls));
   const off = world();
   off.ctx.pushToEdgeAll(false);
   ok('Y10-2 オフは今どおり1回', off.st.customersCalls === 1, String(off.st.customersCalls));
