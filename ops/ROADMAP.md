@@ -45,9 +45,12 @@
       → GAS の反映（数値タブの反映と1回にまとめる）→ 段1 LB_TRIAL_LOG を on・2週間の突き合わせ → 段2 結果 → 段3 招待を1名 → 関門③ → 全員 ⬜
       スイッチは全部既定オフ（LB_TRIAL_LOG／LB_TRIAL_RESULT／LB_TRIAL_INVITE）。招待の掃除だけはスイッチに関係なく動く（券が無ければ何もしない）
       文案はオーナーが確かめてから on（ops/design/90-trial-messages.md）。段4（HPB）は作らない＝別に関門①
-  🔄 予約の担当だけを替える機能（設計82 改訂1・決定0254 の Q1〜Q9）：12/10 実装・検査（claude/trainer-reassign・未 push・GAS 版 2026-12-10a）→ 関門② ⬜ CEO
-      → main へ（オーナー）→ GAS の反映1回（他の待ちとまとめる）→ lbReassignSetOwner でオーナーが1件 → 関門③ → lbReassignSetOn ⬜
-      スイッチ LB_REASSIGN は既定オフ（未設定＝ボタンも出ない）。★設計69 S3 で truth を d1 に変える前に、付け替えも D1 へ書くか LB_REASSIGN を off に（設計82 §12-2）
+  ✅ 予約の担当だけを替える機能（設計82 改訂1・決定0254 の Q1〜Q9）：12/17 全トレーナーに開いた（LB_REASSIGN=on・決定0262）
+      ★設計69 S3（設計105）で truth を d1 に変える前に、付け替えも D1 へ書くか LB_REASSIGN を off に（設計82 §12-2・設計105 §3-1 で reassign op に振り分け予定）
+  🔄 担当替えの守り（設計82 §14・関門②③の中4件）：知らせは宛先ごとに送れたかを見る・元の予定の残りと B1 の説明欄を日次点検の段「担当替え」が照合して直す・題と説明欄の読み直し・ロックの中の開始前（I-RA7〜I-RA10・GAS 版 2026-12-17a）
+      12/17 実装・検査（claude/reassign-hardening・未 push）→ 関門② ⬜ CEO → main へ（オーナー・worker/src/lib/squad-schema.js の key 追加で Worker も流れる）→ GAS の反映1回 ⬜ オーナー
+      → 反映後：会社リポジトリの 90_ops/maintenance-squad/squad-schema.mjs を同じ内容に写す ⬜ CEO
+  🔄 未登録客の枠（admin_hold）の担当を替える（設計82 改訂2・オーナー決定 2026-12-20）：12/20 実装・検査・関門①②済（claude/reassign-combo＝§14 の守りの上に載せた1本・未 push・GAS 2026-12-20a・LIFF 2026-12-20a）→ GAS の反映（他とまとめて）・main へ → lbReassignHoldSetOwner でオーナーが1件 → 関門③ → lbReassignHoldSetOn（別のスイッチ LB_REASSIGN_HOLD・既定 off）。対象は通常／モニター（体験は体験の記録の担当が残るため対象外＝提案）。★S3 で truth を d1 に変える前に off か D1 への書き込みを（D1 の reassign の op は customer 必須＝admin_hold は別の op が要る）
 
 作ったがスイッチを入れていない
   キャンセル理由を会員画面に（CXL_DEFAULT_ON=false）＝取消が13〜18秒で上限20秒に近い  ⬜

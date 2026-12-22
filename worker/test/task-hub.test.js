@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import worker from '../src/index.js';
 import { setup, token, ORIGIN } from './karte-sqlite-env.mjs';
 import { runTaskHubCron, sendOne, holidayDecision, transition, taskHubStatus, morningDigest, _hubDeps } from '../src/routes/task-hub.js';
-import { ymdJst, addDays, jstMs, hubText, itemsFor, nameInBody, isClosed, hubMode, HUB_DEFAULTS } from '../src/lib/task-hub.js';
+import { ymdJst, addDays, jstMs, notBefore, hubText, itemsFor, nameInBody, isClosed, hubMode, HUB_DEFAULTS } from '../src/lib/task-hub.js';
 import { ruleVersionOf } from '../src/routes/slots.js';
 
 let pass = 0, fail = 0;
@@ -17,6 +17,12 @@ function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, '../src');
 
+// ★検査の「今」は昼に固定する（実装の QUIET_FROM 22・QUIET_TO 7＝夜の即時の通知は 7:00 まで待つ）。
+//   実時刻のまま夜に走らせると「すぐ送る」の検査が全部落ちる（2026-12-21 22:14 JST に 7 件）。
+//   時計は JST の今日の 12:00 から実時間で進める。夜の待ちは末尾で固定時刻の夜として確かめる
+const REAL_NOW = Date.now, T0 = REAL_NOW();
+let clockBase = jstMs(ymdJst(T0), 12);
+Date.now = () => clockBase + (REAL_NOW() - T0);
 const S = setup();
 const { env, d, crid, q1, qa, fresh } = S;
 const qn = (sql, ...a) => Number(q1(sql, ...a).n);
@@ -354,6 +360,35 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   const st = await taskHubStatus(env, Date.now(), { w0: true });
   ok('I-HUB8 状態の口：最後の見回り・届かない人・W0 の数', st.lastCronAt > 0 && st.reach.not_friend === 1 && st.w0 && st.w0.line && st.w0.line.used === 123 && st.w0.trainers.length >= 1, JSON.stringify(st.w0));
   ok('I-HUB8 状態の口に名前・本文が無い', !/見本/.test(JSON.stringify(st)));
+}
+
+// ================================================================ 夜の待ち（固定時刻の夜・QUIET_FROM 22／QUIET_TO 7）
+{
+  const tmr7 = jstMs(addDays(TODAY, 1), 7);
+  ok('夜：notBefore の表（12:00＝今・21:59＝今・22:00＝翌7:00・23:59＝翌7:00・00:00＝7:00・06:59＝7:00・07:00＝今）',
+    notBefore(jstMs(TODAY, 12)) === jstMs(TODAY, 12) && notBefore(jstMs(TODAY, 22) - 60000) === jstMs(TODAY, 22) - 60000
+    && notBefore(jstMs(TODAY, 22)) === tmr7 && notBefore(jstMs(TODAY, 24) - 60000) === tmr7
+    && notBefore(jstMs(TODAY, 0)) === jstMs(TODAY, 7) && notBefore(jstMs(TODAY, 7) - 60000) === jstMs(TODAY, 7) && notBefore(jstMs(TODAY, 7)) === jstMs(TODAY, 7));
+  clockBase = jstMs(TODAY, 23) - (REAL_NOW() - T0);   // 時計を 23:00 JST へ
+  fresh();   // 役割の写しの鮮度も同じ時計で
+  const before = sent.length;
+  const an = await mk('U_OWN', { assigneeKind: 'one', assigneeId: 't1', customerId: 'C1', recurrence: 'once', dueDate: addDays(TODAY, 4), body: '見本の夜の依頼', needsConfirm: false });
+  await drain();
+  ok('夜：23:00 に作った依頼は作れる', an.status === 200 && an.occIds && an.occIds.length === 1, JSON.stringify(an));
+  const nr = q1(`SELECT id, not_before, state FROM hub_notify WHERE ref = ? AND kind = 'new'`, an.occIds && an.occIds[0]);
+  ok('★夜：23:00 の「新しい依頼」はすぐ送らない（not_before＝翌 7:00・pending）', sent.length === before && nr && Number(nr.not_before) === tmr7 && nr.state === 'pending', JSON.stringify(nr));
+  ok('夜：翌 6:59 でもまだ送らない', nr && (await sendOne(env, nr.id, tmr7 - 60000)) !== 'sent' && sent.length === before);
+  //   ★7:00 に送れるかは 02:30 に作った通知で見る（23:00 の通知は retry_deadline＝作った時刻＋6時間＝05:00 で、
+  //     7:00 には期限切れになる＝実装の側の問いとして設計113 の持ち主へ返した。ここでは実装を変えない）
+  clockBase = jstMs(TODAY, 2) + 30 * 60000 - (REAL_NOW() - T0); fresh();   // 02:30 JST
+  const b2 = sent.length;
+  const am = await mk('U_OWN', { assigneeKind: 'one', assigneeId: 't1', customerId: 'C1', recurrence: 'once', dueDate: addDays(TODAY, 4), body: '見本の明け方の依頼', needsConfirm: false });
+  await drain();
+  const mr = q1(`SELECT id, not_before, state FROM hub_notify WHERE ref = ? AND kind = 'new'`, am.occIds && am.occIds[0]);
+  ok('夜：02:30 の「新しい依頼」は 7:00 まで待つ', am.status === 200 && sent.length === b2 && mr && Number(mr.not_before) === jstMs(TODAY, 7) && mr.state === 'pending', JSON.stringify(mr));
+  ok('夜：06:59 はまだ送らない', mr && (await sendOne(env, mr.id, jstMs(TODAY, 7) - 60000)) !== 'sent' && sent.length === b2);
+  ok('夜：7:00 に送る', mr && (await sendOne(env, mr.id, jstMs(TODAY, 7))) === 'sent' && sent.length === b2 + 1 && /見本の明け方の依頼/.test(sent[sent.length - 1].text));
+  clockBase = jstMs(TODAY, 12); fresh();
 }
 
 // ================================================================ 名前の判定（Worker 側の答え・表は task-hub-name.test.js）

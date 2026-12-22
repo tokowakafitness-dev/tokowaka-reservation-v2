@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -2115,9 +2115,15 @@ function pushToEdgeAllText() {
 }
 
 // 枠だけを短い間隔で押し出す（予約の反映を早くするため）
-function pushToEdgeSlots() {
+function pushToEdgeSlots(e) {
   if (!_edgeEnabled()) return 'EDGE_OFF';
   var _t0Slots = Date.now();
+  //   ★設計112b I-ES1：10分ごとのトリガーの回か（時間主導のトリガーは第1引数にイベント＝triggerUid が文字）。
+  //     手・設計42（_lbCalSlotsAfter）・連続ルールの切り替えは引数なし＝tick にも OPEN にも触らない
+  var _tick = (typeof e === 'object' && e !== null && typeof e.triggerUid === 'string');
+  var _unfinished = _tick ? _edgeSlotsTickOpen(_t0Slots) : false;
+  var _buildFail = false, _tBuild = 0, r, _threw = false;
+  try {
 
   //   ★順番が大事（2026-10-11・関門②の指摘）。
   //
@@ -2148,6 +2154,7 @@ function pushToEdgeSlots() {
   } catch (e) {
     //   作り直せなくても押し出しは続ける。前のキャッシュが出る。
     //   古い枠が出るのは「枠が1つも出ない」より軽い（予約できなくなるのを防ぐ）。
+    _buildFail = true;
     Logger.log('[edge] 枠を作り直せませんでした（前のキャッシュで押し出します）: ' + (e && e.message));
   }
 
@@ -2156,14 +2163,14 @@ function pushToEdgeSlots() {
   //     既存の _wlap はカレンダー読みまでしか測っておらず、
   //     キャッシュ保存・公開シート更新・送信が入っていない。
   //     ★測らずに「6分に遠い」と言わない（前の版でそう書いて指摘された）。
-  var _tBuild = Date.now() - _t0Slots;
+  _tBuild = Date.now() - _t0Slots;
   var _tLock0 = Date.now();
 
   //   ★90秒待つ。15分ごとの押し出しは約43秒かかる。
   //     5秒で諦めると「次は10分後」になり、カレンダーの編集が最大30分届かない。
   //     ここで待つのは**送るだけ**なので、作り直しを待たせない。
   if (!builtSlots) readStartAt = 0;   // 前のキャッシュで送る回は読み始めを名乗らない
-  var r = _edgeLocked(function () { return _pushToEdgeSlotsImpl(builtAt, builtSlots, readStartAt); }, 90000, 'slots');
+  r = _edgeLocked(function () { return _pushToEdgeSlotsImpl(builtAt, builtSlots, readStartAt); }, 90000, 'slots');
 
   var _timing = '作り直し=' + _tBuild + 'ms / ロック待ち＋送信=' + (Date.now() - _tLock0) + 'ms'
     + ' / 合計=' + (Date.now() - _t0Slots) + 'ms';
@@ -2172,8 +2179,109 @@ function pushToEdgeSlots() {
   Logger.log('[edge] 枠の所要時間 ' + _timing);
   try { PropertiesService.getScriptProperties().setProperty('LB_SLOTS_TIMING', _timing + ' @' + Date.now()); }
   catch (e) {}
+  } catch (eRun) { _threw = true; throw eRun; }
+  finally {
+    //   ★設計112b I-ES1：結果を種類ごとに数える（例外で終わった回も）。6分の打ち切りではここに来ない＝次の10分の回が unfinished に数える
+    _edgeSlotsNoteOut(_threw ? 'err' : _edgeSlotsOutcome(r), { tick: _tick, unfinished: _unfinished, buildFail: _buildFail,
+      buildMs: _tBuild, runMs: Date.now() - _t0Slots, t0: _t0Slots });
+  }
   //   ★設計42：結果を状態で返す。_edgeLocked が undefined を返した＝ロックを取れず見送った
   return (r === undefined) ? 'LOCK_SKIP' : r;
+}
+
+// ============================================================
+// 設計112b（2026-12-21 夜・ops/design/112-edge-lock-skip.md 追記 112b）
+//   空き枠の写しが 18:13〜19:08・19:37〜20:55 に届かなかった。経路（見送り・作り直しの例外・送信の失敗・6分の打ち切り）を
+//   区別する数が無かった（slots.n は送れなくても増える）。結果を種類ごとに数え、25分より古ければオーナーへ1通
+// ============================================================
+var LB_SLOTS_OUT = {
+  LAST_PROP: 'LB_SLOTS_LAST_OUT',     // '結果の名前|時刻|全体ms|作り直しms'（固定の名前と数だけ）
+  OPEN_PROP: 'LB_SLOTS_TICK_OPEN',    // 10分ごとの回が始めに書く自分の開始時刻（最後に自分の値なら消す）
+  MAIL_PROP: 'LB_EDGE_SLOTS_MAIL',    // '知らせた時点の LB_SLOTS_PUSHED_AT|日(JST)|その日の通数'（役割の写しとは別）
+  ALERT_MS: 25 * 60000,               // 画面の古さの線 20分（worker slots.js CACHE_STALE_MS）＋1回の見送り＝2回続けて届かない
+  MAIL_MAX_DAY: 3,
+  FIELD: { sent: 'sent', stale: 'sStale', unknown: 'sUnknown', recFail: 'sRecFail', err: 'sErr' }   // skip は既存の slots.skip
+};
+//   pushToEdgeSlots の戻り値の名前（純粋）。ここに無い値は err
+function _edgeSlotsOutcome(r) {
+  if (r === undefined) return 'skip';
+  if (typeof r === 'number' && isFinite(r)) return 'sent';
+  if (typeof r === 'string' && /^\d+件(中\d+件を書込|$)/.test(r)) return 'sent';
+  if (r === 'STALE_SNAPSHOT') return 'stale';
+  if (r === 'UNKNOWN_SNAPSHOT') return 'unknown';
+  if (r === 'RECORD_FAILED') return 'recFail';
+  return 'err';
+}
+//   10分ごとの回の始め：前の回の印が残っていれば（最後まで来なかった）真。自分の開始時刻を書く
+function _edgeSlotsTickOpen(t0) {
+  try {
+    if (LockService.getScriptLock().hasLock() === true) return false;   // ロックの中では書かない（10分の回はロックの外から始まる）
+    var p = PropertiesService.getScriptProperties();
+    var prev = String(p.getProperty(LB_SLOTS_OUT.OPEN_PROP) || '');
+    p.setProperty(LB_SLOTS_OUT.OPEN_PROP, String(t0));
+    return prev !== '';
+  } catch (e) { return false; }
+}
+//   結果を溜めて（ロックを持っていなければ）書く。例外は外へ出さない（写しの結果を変えない）
+function _edgeSlotsNoteOut(out, o) {
+  try {
+    if (!_EDGE_PUSH_TALLY) _EDGE_PUSH_TALLY = {};
+    var t = _EDGE_PUSH_TALLY.slotsOut || (_EDGE_PUSH_TALLY.slotsOut = {});
+    var f = LB_SLOTS_OUT.FIELD[out];
+    if (f) t[f] = Number(t[f] || 0) + 1;
+    if (o.tick) t.tick = Number(t.tick || 0) + 1;
+    if (o.unfinished) t.unfinished = Number(t.unfinished || 0) + 1;
+    if (o.buildFail) t.buildFail = Number(t.buildFail || 0) + 1;
+    t.buildMax = Math.max(Number(t.buildMax || 0), Math.max(0, Number(o.buildMs) || 0));
+    t.runMax = Math.max(Number(t.runMax || 0), Math.max(0, Number(o.runMs) || 0));
+  } catch (e) {}
+  //   ★ロックを持っていれば何も書かない（溜めるだけ・外側の持ち主が放した後に書く＝作業依頼の _ejPushFlush・関門②）
+  var held = false;
+  try { held = LockService.getScriptLock().hasLock() === true; } catch (eH) { held = false; }
+  if (held) return;
+  try {
+    var p = PropertiesService.getScriptProperties();
+    p.setProperty(LB_SLOTS_OUT.LAST_PROP, out + '|' + Date.now() + '|' + Math.round(Number(o.runMs) || 0) + '|' + Math.round(Number(o.buildMs) || 0));
+    //   ★自分の開始時刻のときだけ消す（遅れて終わった古い回が新しい回の印を消さない・関門① 中4）
+    if (o.tick && String(p.getProperty(LB_SLOTS_OUT.OPEN_PROP) || '') === String(o.t0)) p.deleteProperty(LB_SLOTS_OUT.OPEN_PROP);
+  } catch (e2) {}
+  _edgePushFlush();
+}
+//   見張り（設計112b I-ES2）。pushToEdgeLight の lbEdgeRolesWatch の直後（別の try）から。戻り値は固定の文字（検査用）
+function lbEdgeSlotsWatch(nowMs) {
+  var now = (typeof nowMs === 'number') ? nowMs : Date.now();
+  if (!_edgeEnabled()) return 'edge_off';
+  var p = PropertiesService.getScriptProperties();
+  var at = Number(p.getProperty(LB_SLOTS_PUSHED_AT_PROP) || 0);
+  if (!(isFinite(at) && at > 0)) return 'no_record';
+  var age = now - at;
+  if (age < LB_SLOTS_OUT.ALERT_MS) return 'fresh';
+  if (p.getProperty(LB_EDGE_ROLES.OFF_PROP) === '0') return 'off';   // 役割の写しと共通のスイッチ
+  var day = Utilities.formatDate(new Date(now), 'Asia/Tokyo', 'yyyy-MM-dd');
+  var m = String(p.getProperty(LB_SLOTS_OUT.MAIL_PROP) || '').split('|');
+  if (Number(m[0]) === Math.floor(at)) return 'already';
+  var dayN = (m[1] === day) ? Number(m[2] || 0) : 0;
+  if (!(isFinite(dayN) && dayN >= 0)) dayN = 0;   // 壊れた記録で黙らない
+  if (!(dayN < LB_SLOTS_OUT.MAIL_MAX_DAY)) return 'capped';
+  var to = (typeof _lbAlertEmail === 'function') ? _lbAlertEmail() : '';
+  if (!to) return 'no_to';
+  var last = String(p.getProperty(LB_SLOTS_OUT.LAST_PROP) || '').split('|');
+  var lastName = /^(sent|skip|stale|unknown|recFail|err)$/.test(last[0] || '') ? last[0] : '記録なし';
+  var lastHm = Number(last[1]) > 0 ? Utilities.formatDate(new Date(Number(last[1])), 'Asia/Tokyo', 'M/d HH:mm') : '';
+  var open = String(p.getProperty(LB_SLOTS_OUT.OPEN_PROP) || '') !== '';
+  var hm = Utilities.formatDate(new Date(at), 'Asia/Tokyo', 'M/d HH:mm');
+  var min = Math.floor(age / 60000);
+  var subject = '【予約システム】予約画面の空き時間の写しが ' + min + '分 更新されていません';
+  var body = '空き時間の写し（GAS から Worker へ10分ごと・pushToEdgeSlots）が、' + hm + ' を最後に ' + min + '分 届いていません。\n'
+    + '20分を超えると、お客様の予約画面の空き時間は GAS から読み直すため遅くなります（表示は正しいまま）。\n\n'
+    + '最後の回の結果: ' + lastName + (lastHm ? '（' + lastHm + '）' : '') + (open ? '・最後まで終わっていない回があります（6分の上限の疑い）' : '') + '\n'
+    + '（skip＝ほかの処理がロックを握っていて見送り／unknown＝カレンダーから枠を作り直せなかった／err＝送信か組み立ての失敗）\n\n'
+    + '戻し方：GAS エディタで pushToEdgeSlots を1回実行してください（約1分）。\n'
+    + '原因を見るには：実行数の画面で pushToEdgeSlots の状態（完了／失敗／時間超過）と、ログの [edge] の行を見てください。\n\n'
+    + '（このメールは古い状態1回につき1通・1日' + LB_SLOTS_OUT.MAIL_MAX_DAY + '通まで。止めるには Script Property LB_EDGE_STALE_MAIL を 0 に。版 ' + String(LB_EDGE_BUILD).slice(0, 11) + '）';
+  try { GmailApp.sendEmail(to, subject, body); } catch (eM) { Logger.log('[edge] 空き枠の写しの古さのメールに失敗: ' + ((eM && eM.name) || 'Error')); return 'mail_fail'; }
+  try { p.setProperty(LB_SLOTS_OUT.MAIL_PROP, Math.floor(at) + '|' + day + '|' + (dayN + 1)); } catch (eS) {}
+  return 'sent';
 }
 var LB_SLOTS_PUSHED_AT_PROP = 'LB_SLOTS_PUSHED_AT';   // 最後に枠を押し出せた時刻（★成功だけ）
 
@@ -2265,6 +2373,8 @@ function pushToEdgeLight() {
   try { pushToEdgeAll(false); } catch (e) { Logger.log('[edge] 押し出しで例外: ' + (e && e.message)); }
   //   ★設計112：写しが25分より古ければオーナーへ1通（押し出しの直後＝後段が長くても遅れない・別の try）
   try { lbEdgeRolesWatch(); } catch (e) { Logger.log('[edge] 写しの古さの見張りで例外'); }
+  //   ★設計112b：空き枠の写しが25分より古ければオーナーへ1通（別の try）
+  try { lbEdgeSlotsWatch(); } catch (e) { Logger.log('[edge] 空き枠の写しの古さの見張りで例外'); }
   try { _edgeHealJobTrigger(); } catch (e) { Logger.log('[edge] 見回りの回復で例外: ' + (e && e.message)); }
   //   ★遅れている会員を拾ってキューに積む（2026-10-11・設計16）。
   //     drain の**前**に置く。積んだぶんがこの回の drain で処理され始める。

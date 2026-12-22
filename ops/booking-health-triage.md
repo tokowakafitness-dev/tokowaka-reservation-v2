@@ -119,8 +119,12 @@ cal_manual・cancel_notify_slow・consec_counts・d1_read_served・gen_behind・
 | summary_check_fail | AB | まとめのLINE：上の点検そのものが失敗した（Worker の口が読めない）。facts は exception だけ |
 | taskhub_warn | B | タスク（設計113）：タスク連携の見回りが30分超止まった・保留（hold）のまま・写しの途中が30分超・前日に LINE を送れなかった・LINE が届かない人・回の作成の遅れ・通数／書き込みの上限（Worker の ?taskhub=1）。社内の知らせ＝お客様に誤った数字は出ない。数と理由だけ |
 | taskhub_check_fail | AB | タスク：上の点検そのものが失敗した（Worker の口が読めない）。facts は exception だけ |
+| reassign_ok | info | 担当替え（設計82 §14）：昨日の担当替えの回数・知らせが届かなかった宛先の数・直し直しの数（直した・残り・オーナーへ・期限切れ・記録できなかった）。数だけ |
+| reassign_fix_left | B | 担当替えの後に残った元の担当の予定（枠が塞がる）・B1 の説明欄の直し直しが残っている（カレンダーが読めない・ロックが混んだ＝翌日もう一度） |
+| reassign_fix_owner | C | 担当替えの直し直しで照合（予約ID・担当・時刻・印）が合わず消さなかった・直せないまま開始を過ぎた・記録できなかった・記録が壊れている。オーナーがカレンダーを見て直し lbReassignFixClear |
+| reassign_check_fail | AB | 担当替え：上の点検そのものが失敗した。facts は exception だけ |
 
-## 数え（128）
+## 数え（132）
 A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ 記録 8 ＝ **76**（抜き出した74 key ＋ `_ppKey` の2種）。
 ＋ P1 で足した 5（2026-11-24 に heal_save_fail・selfheal_watch_fail を足した）＝ 81。
 ＋ 設計54 S1a で足した 9（表の8・A→B の ws_check_fail）＝ 90（2026-11-24・ws_erase_stuck は関門② 再審3回目）。
@@ -132,7 +136,8 @@ A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ �
 ＋ 設計90 で足した 11（trial_ok・trial_sweep_stale・trial_ticket_overdue・trial_repair・trial_notice_stuck・trial_notice_late・trial_late_noshow・trial_recon_added・trial_push_many・trial_schema_bad・trial_check_fail）＝ 122（2026-12-07）。
 ＋ 設計92 で足した 2（light_input_bad・light_check_fail）＝ 124（2026-12-11）。
 ＋ 設計111 で足した 2（summary_send_fail・summary_check_fail）＝ 126（2026-12-17）。
-＋ 設計113 で足した 2（taskhub_warn・taskhub_check_fail）＝ **128**（2026-12-21）。
+＋ 設計113 で足した 2（taskhub_warn・taskhub_check_fail）＝ 128（2026-12-21）。
+＋ 設計82 §14 で足した 4（reassign_ok・reassign_fix_left・reassign_fix_owner・reassign_check_fail）＝ **132**（2026-12-17・main の設計113 と合流 2026-12-21）。
 部隊だけが出す key（GAS は出さない＝この表の数えに入れない）：`squad_gas_quiet`（心拍・要約が届かない）・`squad_read_fail`（部隊が読めない）・`squad_not_completed`（未完走が続く）。Mac の台本が作り、報告（④）でオーナーへ届く。
 子の点検（calslots・karte_ai・contract_input）が出す細かい項目は未分類＝P1 で足す。
 

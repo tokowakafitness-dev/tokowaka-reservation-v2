@@ -32,6 +32,10 @@ export const TABLE = {
   renameSurnameTitlesToFullName: 'R', fixDoubleSamaTitles: 'R', seedShadowTest: 'R', migrateParkfitReservations: 'R',
   //   設計82 §14（枝 claude/reassign-hardening・2026-12-17）：日次で元の担当の予定を消し B1 の説明欄を直す。断るのは呼び手 lbReassignDailyCheck の頭
   _lbRaFixOne: 'R',
+  //   設計82 改訂2（2026-12-20）：未登録客の枠の担当替え。admin_hold には D1 の op が無い＝D1 の間は頭で断る（R）
+  _lbReassignHoldCore: 'R',
+  //   設計82 関門②（2026-12-21）：題を元へ戻す部品（_lbReassignCore〔W〕・_lbReassignHoldCore〔R〕のロックの中からだけ呼ぶ）
+  _lbRaRestoreTitle: 'H',
   // 部品（W の関数からだけ呼ばれる）
   recordReservationLine: 'H', _lbGrantTransferCredit: 'H', _lbUseTransferCredit: 'H', _lbRevertTransferCredit: 'H',
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
@@ -46,7 +50,7 @@ export const TABLE = {
   _lbTcreditSheet: '—',
 };
 // 他の枝で足されて、この枝の gas/ にはまだ無い書き手（main に入ったら消す）。表には先に載せておく
-const FUTURE = new Set(['_lbRaFixOne']);
+const FUTURE = new Set([]);   // _lbRaFixOne は claude/reassign-hardening で入った（2026-12-17）
 // 実装が入って「確定を先に呼ぶ／頭で断る」を確かめられるようになった関数（S3 の実装の PR ごとに足す）
 const WIRED = new Set([
   // W（設計105 §4-1。gas-resv-s3-*.test.js が入口から通す）
@@ -56,6 +60,8 @@ const WIRED = new Set([
   'mergeMemberLink', 'runMergeDuplicates', 'runDedupeReservations', 'runSetCustomerTrainer', 'repairReservationLineIds',
   'backfillCalendarEventIds', 'backfillSessionIds', 'convertRecurringBookingsToSingles', 'deleteFutureRecurringOccurrences',
   'renameSurnameTitlesToFullName', 'fixDoubleSamaTitles', 'seedShadowTest', 'migrateParkfitReservations',
+  //   設計82 §14（main の S3 の上に載せ直し・2026-12-21）：日次の直し直しの1件。D1 の間は retry（記録を残して次の日）
+  '_lbRaFixOne', '_lbReassignHoldCore',
 ]);
 
 const PATS = {
@@ -96,8 +102,8 @@ ok('T1-2 表の関数は今も書いている（消えた・名前が変わっ�
 const stale = [...FUTURE].filter((n) => found.has(n));
 ok('T1-2b ★FUTURE の関数が gas/ に入ったら FUTURE から消す（消し忘れで欠落を見逃さない）', stale.length === 0, 'FUTURE に残っている: ' + stale.join(', '));
 ok('T1-3 振り分けは W・R・H・— のどれか', Object.values(TABLE).every((v) => ['W', 'R', 'H', '—'].includes(v)));
-ok('T1-4 振り分けの数（設計105 §3：W 26 の入口は関数にすると15）', Object.values(TABLE).filter((v) => v === 'W').length === 15
-   && Object.values(TABLE).filter((v) => v === 'R').length === 14, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
+ok('T1-4 振り分けの数（設計105 §3：W 26 の入口は関数にすると15・R は14＋設計82 改訂2 の _lbReassignHoldCore＝15）', Object.values(TABLE).filter((v) => v === 'W').length === 15
+   && Object.values(TABLE).filter((v) => v === 'R').length === 15, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
 //   WIRED に入った関数だけ、確定を先に呼ぶ（W）／頭で断る（R）を形で確かめる
 const SRC = readdirSync(GAS).filter((x) => x.endsWith('.js')).map((f) => readFileSync(join(GAS, f), 'utf8')).join('\n');
 for (const n of WIRED) {

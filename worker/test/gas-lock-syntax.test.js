@@ -167,8 +167,12 @@ console.log('=== ④ 本物の gas/ ===');
     //   ★設計82：担当の付け替え _lbReassignCore（12関数目）
     //   ★設計105 改訂3：自動予約（d1）の会員1人ぶんの回 _lbS3ManyWithLock（13関数目）
     //   ★設計105 改訂4：後始末の拾い役 _lbS3PickupWithLock（14関数目）
-  ok('④-2 ★_lbTakeWriteLock を呼ぶ関数が対象14関数と完全一致', JSON.stringify(fns) === JSON.stringify(['_lbAddRecurPattern', '_lbReserveCoreImpl', 'addOfflineMember', 'cancelReservationLine',
-    'changeReservationLine', 'deleteRecurringPattern', 'mergeMemberLink', 'selfRegister', 'undoSameDayCancel', 'verifyMembership', '_lbTrialWithLock', '_lbReassignCore', '_lbS3ManyWithLock', '_lbS3PickupWithLock'].sort()) && tw.length === 14, JSON.stringify(tw));
+    //   ★§14 日次の直し直し（同じ op reassign） lbReassignDailyCheck（15関数目）
+    //   ★§14 直し直しの記録を消す（同じ op reassign） lbReassignFixClear（16関数目）
+    //   ★設計82 改訂2 未登録客の枠の付け替え（op reassign） _lbReassignHoldCore（17関数目）
+  ok('④-2 ★_lbTakeWriteLock を呼ぶ関数が対象17関数と完全一致', JSON.stringify(fns) === JSON.stringify(['_lbAddRecurPattern', '_lbReserveCoreImpl', 'addOfflineMember', 'cancelReservationLine',
+    'changeReservationLine', 'deleteRecurringPattern', 'mergeMemberLink', 'selfRegister', 'undoSameDayCancel', 'verifyMembership', '_lbTrialWithLock', '_lbReassignCore', '_lbS3ManyWithLock', '_lbS3PickupWithLock',
+    'lbReassignDailyCheck', 'lbReassignFixClear', '_lbReassignHoldCore'].sort()) && tw.length === 17, JSON.stringify(tw));
   ok('④-3 op は文字列リテラルで許可リストの値', tw.length > 0 && tw.every((x) => WRITE_OPS.includes(x.op)), JSON.stringify(tw));
   ok('④-4 取れなかったら BUSY を返す（各呼び出しの直後の行に if (!_wl.got) { … return … }）', tw.length > 0 && files.every((f) => {
     const s = strip(SRC[f]);
@@ -186,7 +190,7 @@ console.log('=== ④-5 releaseLock は「自分で取ったとき」の条件の
   for (const fl of files) for (const fn of unguardedReleases(SRC[fl])) all.push(fl + ':' + fn);
   ok('④-5 ★本物の gas/：_lbTakeWriteLock を使う10関数の releaseLock は全部 if (_wl.owned)／if (_lbOwnedLock) の中', all.length === 0, JSON.stringify(all));
   const cnt = files.reduce((a, fl) => a + (strip(SRC[fl]).match(/if \((_wl\.owned|_lbOwnedLock)\) lock\.releaseLock\(/g) || []).length, 0);
-  ok('④-5c 条件つきの releaseLock を14か所拾えている（0件で素通りしない）', cnt === 14, String(cnt));
+  ok('④-5c 条件つきの releaseLock を17か所拾えている（0件で素通りしない）', cnt === 17, String(cnt));
 }
 
 console.log('=== ⑪ 記録の関数の引数 ===');
