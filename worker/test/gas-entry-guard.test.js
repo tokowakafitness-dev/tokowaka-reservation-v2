@@ -65,6 +65,8 @@ const EXEMPT = {
     '予約の変更も「予約行の担当トレーナーまたはオーナー」で判定する。⑤で別途検査。',
   line_reassignTrainer:
     '担当の付け替え（設計82）も「予約行の担当トレーナーまたはオーナー」で判定する（顧客の担当ではない・決定0254）。下の②-r と gas-reassign.test.js 4-* で別途検査。',
+  line_reassignCheck:
+    '担当の付け替えの事前の確かめ（設計82 改訂3・読むだけ）。line_reassignTrainer と同じ _lbReassignCore を opts.check で通す＝認可も同じ「予約行の担当トレーナーまたはオーナー」。下の②-r2 と gas-reassign-imported.test.js I4-* で別途検査。',
 };
 
 // ★外から来る入口は1か所ではない（2026-10-03・Codexの5回目の判定）。
@@ -182,8 +184,11 @@ for (const [name, why] of Object.entries(EXEMPT)) {
 // 例外を増やしすぎていないこと（増えるときは必ず人の目に触れる）
 //   ②-r 設計82：担当の付け替えは名簿を読み直した後に予約行の担当（r[4]）かオーナーかで決める
 ok('②-r 担当の付け替えは予約行の担当かオーナーだけを通す', /if \(!isOwner && String\(r\[4\]\) !== String\(actor\.trainerId\)\) return _lbRaNg\('FORBIDDEN'/.test(LB));
+//   ②-r2 設計82 改訂3：事前の確かめは付け替えと同じ関数（_lbReassignCore）を通す＝認可を別に書かない
+ok('②-r2 担当替えの事前の確かめは _lbReassignCore（同じ認可）だけを呼ぶ', /function reassignCheckReservation\([\s\S]*?_lbReassignCore\(lineUserId, rid, '', eid, \{ check: true \}\)[\s\S]*?\n\}/.test(LB));
 //   ★2026-12-10：設計82 で4つ目（予約行の担当で決める入口）を足した。増やすときは必ず理由と別の検査を書く
-ok('②例外は4つまで', Object.keys(EXEMPT).length <= 4,
+//   ★2026-12-22：設計82 改訂3 で5つ目（付け替えの事前の確かめ・読むだけ・同じ関数）を足した（②-r2・I4-*）
+ok('②例外は5つまで', Object.keys(EXEMPT).length <= 5,
    `いまの例外: ${Object.keys(EXEMPT).join(', ')}`);
 
 // ---------- ⑤ 例外にしたものが、別の規則でちゃんと守られていること ----------

@@ -469,3 +469,66 @@ GAS の反映1回（他とまとめる）＋main へのマージ（画面）。�
 | 中 | S3 の `_lbS3Reassign`（truth=d1 の経路）に B1 の題の読み直しが無い | **持ち主へ（理由）**：S3 の経路は予約の移行（設計105）の会話の持ち物で、この枝では触らない。CEO 経由で移行の会話へ渡す |
 | 軽 | 未登録客の枠はスイッチをロックの前だけで読む | **採用**：ロックの中でも `_lbReassignHoldMode` を読み直す（H9-4） |
 | — | 入口の opId・holdEventId、`_lbReassignCore` → `_lbS3Reassign` の配線、R の2関数の頭とロックの中の読み直し、`_lbWlHoldWrap` の数え方 | 問題なし |
+
+## 改訂3（2026-12-22）：会員登録の後に同期で取り込まれた「もとが未登録客の枠」の予約も担当を替えられるようにする
+
+> オーナー決定（2026-12-22）：会員登録の後に毎日の同期（`syncExistingReservations`）で台帳に取り込まれた予約のうち、もとが未登録客の枠確保（admin_hold）だったものも担当を替えられるようにする。HPB など外から入った予約・手の紐付け（manual_link）・レンタル・体験は今まで通り対象外。
+> 公開リポジトリのため、顧客の氏名・ID・日時は書かない。
+
+### R3-0. 目的（1行）
+顧客の詳細「今後のご予約」の取り込んだ行から、**改訂2 の枠と同じ判定で「もとが未登録客の枠」と確かめられた行だけ**、台帳の行の経路（§4）で担当を替える。
+
+### R3-1. いまの事実（コードで確かめたもの）
+| | 事実 | 場所 |
+|---|---|---|
+| J1 | 取り込みの行：channel `calendar_sync`・**予約 ID（列9）＝`G<yyyyMMddHHmmss>_<担当の ID>`**（`S`+uuid は session_id＝列12）・列13＝B1 の予定 ID・顧客名（列2）＝B1 の題の名前＋「様」（`_lbClassifyBooking` の cname）。truth=d1 では Worker の `W<14桁>_…` | `syncExistingReservations` |
+| J2 | 本番の「この予約は担当を替えられません。」は `_lbReassignCore` の `ch === 'calendar_sync'`（と ID が `L/W` でない）＝行は見つかっている（NOT_FOUND ではない） | `_lbReassignCore` |
+| J3 | 同期は B1 の予定を書き換えない＝取り込んだ後も B1 と担当の ✅ の説明欄は admin_hold のまま（`channel：admin_hold`・`作成：…`）。**customer_id の行は無い**＝§4 の予定の決め方（`_lbRaIsTrainerEv`・`_lbRaB1Kind` は customer_id の行を要る）では決まらない | `makeAdminBooking`・`_lbRaIsTrainerEv` |
+| J4 | 取り込みの重複の除外は列13（B1 の予定 ID）＝B1 を作り直さず題を書き換えれば、次の同期で増えない | `syncExistingReservations` |
+| J5 | 画面の予約の一覧（Worker `compatTrainerReservations`・GAS `getTrainerReservations`）は channel を返していなかった＝画面は取り込んだ行を見分けられず、［担当を替える］が出て押すと断られていた | `compat.js`・`LineBooking.js` |
+
+### R3-2. 比べた手段
+| | 手段 | 判定 |
+|---|---|---|
+| A | 改訂2 の枠の経路（`_lbReassignHoldCore`）が ALREADY_LINKED のとき台帳の行へ回す | ✕ 台帳の行の守り（§14 の巻き戻し・直し直し・S3 の `_lbS3Reassign`）を二重に持つ |
+| B | **`_lbReassignCore` の calendar_sync の行のうち、列13 の B1 の予定が改訂2 と同じ判定で「admin_hold の枠」の行だけを通す。予定の決め方だけ差し替え、書く順番・巻き戻し・直し直し・S3 は §4・§14 のまま** | ◎ 採用 |
+| C | 同期の取り込みで channel を別の値にする | ✕ channel は Worker（`LINK_CH`）・請求・写しが読む＝面積が大きい |
+
+### R3-3. 対象と対象外（`_lbReassignCore`）
+- 対象：channel `calendar_sync`・予約 ID が `G<14桁>_`／`W<14桁>_`（`LB_REASSIGN.IMP_ID_RE`・この場合だけ）・customer_id と名前がある・**列13 の B1 の予定（ID で引く）が**：説明欄に `channel：admin_hold` の行（完全一致）／題が `[RESERVED] <通常|モニター>_<台帳の担当の姓>_<台帳の名前>様_line`／説明欄の `担当：` の行が1行で台帳の担当の名前／開始が台帳と同じ／**同じ開始に名前を含む B1 の予定がこの1件だけ**。**元の担当の ✅** が同じ開始で名前を含むものちょうど1件・題が `✅ <名前>様｜セッション_line` の完全一致・admin_hold の行・終わりが B1 と同じ・印（lbResId）があれば予約 ID と同じ。新旧の担当の姓が名簿で1人
+- 対象外：B1 に admin_hold の行が無い（HPB など外から入った予定）＝NOT_SUPPORTED（今まで通り）／体験・レンタル・その他の種別＝NOT_SUPPORTED／manual_link・transfer（取り込んだ振替）＝NOT_SUPPORTED（今まで通り）／予定が決まらない＝B1_EVENT_UNCLEAR・TRAINER_EVENT_UNCLEAR（何も書かない）
+- スイッチ：**`LB_REASSIGN_HOLD`**（`_lbReassignHoldMode`＝LB_REASSIGN との弱いほう）。off、owner でオーナー以外は **NOT_SUPPORTED（今まで通りの返事）**。ロックの中でも読み直す
+
+### R3-4. 処理の流れ
+ロックの前：§4-1 の 1〜6 → 上の対象の判定（読むだけ）→ ロック → §4-2 の 9（台帳の読み直し）に加えて、スイッチ・列13・channel の読み直しと予定の判定をもう一度 → §4-2 の 10〜14 をそのまま（新しい担当に作る → 台帳の E・F列 → B1 の題（読み直し・戻し）→ B1 の説明欄 → 元の担当から消す）。B1 の説明欄の `channel：admin_hold`・`作成：…` の行は残す（枠の一覧・削除の認可は今のまま）。
+- 直し直し（§14）：`LB_REASSIGN_FIX` の記録に `h:1` を付け、日次の照合（`_lbRaFixOne`）は customer_id の行ではなく admin_hold の形（`_lbRaImpTrIs`・`_lbRaImpB1Shape`）で予定を決める
+- 応答・記録・写しは §4-3 のまま（customerId を返す＝会員の予約の写しを作り直す・`REASSIGN_<コード>`・kind=hold は付けない）。知らせの文は「様」を重ねない
+
+### R3-5. 画面（業務画面に説明文は書かない）
+- 予約の一覧に `channel`（Worker・GAS の両方。古い Worker は鍵が無い＝今まで通りの出し方）
+- `manual_link` の行には出さない。`calendar_sync` の行は `LB_REASSIGN_HOLD` が許すときだけ、**GAS に `line_reassignCheck`（読むだけ・ロックを取らない・書かない・記録しない）で確かめ、ok のときだけ［担当を替える］を出す**。読めない・古い GAS（知らない操作）は出さない
+- 押した後は今のまま（予約 ID で `line_reassignTrainer`）
+
+### R3-6. 足す不変条件
+| | 不変条件 | 守る検査 |
+|---|---|---|
+| I-RA13 | **取り込んだ行（calendar_sync）の担当替えは、列13 の B1 の予定が改訂2 と同じ判定で admin_hold の枠（admin_hold の行・題の種別が通常／モニター・題の姓と名前と説明欄の担当が台帳と同じ・同じ開始に同じ名前の B1 の予定がこの1件・元の担当の ✅ が1件で完全一致・admin_hold・終わりが同じ・姓が1人）と、ロックの前と中の両方で確かめられた行だけ。スイッチは LB_REASSIGN_HOLD（off・owner でオーナー以外は NOT_SUPPORTED）。HPB など admin_hold の行が無い calendar_sync・manual_link・取り込んだ振替・レンタルは今まで通り断る。書く順番・巻き戻し・知らせ・S3 は §4・§14 と同じで、直し直しの記録は h:1。画面は確かめ（line_reassignCheck・読むだけ）が ok の行にだけボタンを出す** | `gas-reassign-imported.test.js` I1-*〜I7-*、`liff-reassign.test.js` 5-* |
+
+### R3-7. S3（設計105）との関係
+- 正本が D1 の間（truth=d1）は今の台帳の行と同じく `_lbS3Reassign` に渡す（Worker の `reassign` は D1 の bookings に booked・customer・開始・今の担当が合う行が無ければ STATE_CONFLICT＝CHANGED で断る）。検査 I6-1
+- **移行の会話へ渡すこと**（このコードでは直していない）：① D1 の `cal_session`（取り込み）は `link` と違い、同じ B1 の予定の customer NULL の仮押さえ（admin_hold の bookings 行）を cancelled にしない＝truth=d1 では取り込んだ後も admin_hold の行が booked のまま残り、担当を替えても仮押さえの行の trainer_id は元のまま（元の担当が D1 で埋まって見える）。② truth=d1 で作った枠の ✅ には仮押さえの予約 ID の印（lbResId）が付く＝取り込みの予約 ID と違うので、この改訂の判定では TRAINER_EVENT_UNCLEAR（断る側）に倒れる。d1 で替えられるようにするなら、cal_session で仮押さえを閉じ・印を付け替える作業が要る
+
+### R3-8. 反映
+GAS の反映1回（`LB_HEALTH_BUILD 2026-12-22m`）＋main へのマージ（LIFF `2026-12-22m`・Worker `2026-12-22m`）。スイッチは今の `LB_REASSIGN_HOLD`（owner）のまま＝オーナーにだけ開く。オーナーが本番の1件（鈴木→沖）で替わったこと（台帳の担当・B1 の題と説明欄・2人のカレンダー・次の日の同期で増えない）を見て、関門③ → `lbReassignHoldSetOn()`。
+
+### 改訂3 の関門の記録（2026-12-22・Codex read-only・設計と差分を1周で）
+| 重さ | 指摘 | 対処 |
+|---|---|---|
+| 重 | truth=d1 の経路 `_lbS3Reassign` は B1 の題を書いた後に読み直さず、失敗しても題を戻さない（§14 の守りが ledger の経路だけ） | **持ち主へ（理由）**：改訂2 の関門②で同じ指摘を受け、S3 の経路は予約の移行（設計105）の会話の持ち物として渡し済み。この改訂は `_lbS3Reassign` を触らない。なお d1 で作った枠の ✅ は仮押さえの予約 ID の印を持つ＝取り込みの予約 ID と違うので、この改訂の判定では TRAINER_EVENT_UNCLEAR に倒れる（R3-7 ②）。ledger の間に作って取り込んだ枠だけが d1 で `_lbS3Reassign` に届く＝今の台帳の行と同じ穴。CEO 経由で移行の会話へ再掲 |
+| 中 | 予約 ID を直接推測すると FORBIDDEN と NOT_FOUND の差で他のトレーナーの予約の有無が分かる（`line_reassignCheck` も同じ経路） | **残す（理由）**：`line_reassignTrainer`（§6）からある既存の性質で、呼べるのはログインしたトレーナーだけ・分かるのは「その ID の行があるか」だけで氏名・日時は返さない。ID は G＋日時＋担当 ID の形で推測の余地はあるが、オーナーは全件を見られ、トレーナー間で隠す情報ではない |
+| 中 | 成功の応答に customerId が含まれる | **却下（理由）**：§4-3 の 18 の既存の仕様（`edgeAfterWrite` が会員の予約の写しを作り直すために要る・氏名は返さない）。事前の確かめの応答は `{success, ok}` だけで customerId を返さない（I4-1） |
+| — | HPB・別の顧客・別の予定を通す経路、ledger の書く順番と巻き戻し、h:1 の日次の照合、同期・請求との整合、R3-7 の2点、`line_reassignCheck` が書かない・ロックを取らない・記録しない、画面の出し分けと古い版の組み合わせ、LB_REASSIGN_FIX に個人情報なし | 問題なし |
+
+**入口の守りの検査**（`gas-entry-guard.test.js`）：`line_reassignCheck` を例外表に足し（5つ目・理由つき）、`reassignCheckReservation` が `_lbReassignCore(…, { check: true })` だけを呼ぶこと（②-r2・同じ認可）を検査に固定した。
+
+**壊して確かめた**（各1行ずつ書き換え、落ちることを確認して戻した）：admin_hold の行の判定→I2-1・I2-2・I3-8・I4-2／スイッチを LB_REASSIGN に→I4-3・I4-4／同じ開始の同名の数え→I2-4・I2-5／日次の照合の h→I5-5／IMP_ID_RE→I2-13・I2-14／事前の確かめの判定→I4-2・I4-8／ロックの中の読み直し→I3-8／ロックの中のスイッチ→I3-7／imp の分岐→I1-*／✅ の完全一致→I2-7・I2-8／記録の h→I5-4・I5-5・I5-7・I5-8／Worker の channel→I7-1／入口の②-r2→②-r2／画面：確かめてから出す→5-1〜5-4・manual_link→5-9・スイッチ→5-5・5-6・5-8・ok の判定→5-3
