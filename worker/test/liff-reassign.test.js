@@ -37,8 +37,9 @@ function boot(o = {}) {
   const w = dom.window;
   w.sent = []; w.alerts = []; w.reloaded = 0; w.alert = (m) => w.alerts.push(String(m)); w.confirm = () => o.confirm !== false;
   w.__routes = {
-    line_getAllTrainers: o.allTrainers || { success: true, isOwner: !!o.owner, myTrainerId: o.me || 'T1', trainers: TRS, reassign: o.mode === undefined ? 'on' : o.mode },
+    line_getAllTrainers: o.allTrainers || { success: true, isOwner: !!o.owner, myTrainerId: o.me || 'T1', trainers: TRS, reassign: o.mode === undefined ? 'on' : o.mode, reassignHold: o.holdMode === undefined ? 'on' : o.holdMode },
     line_reassignTrainer: o.reassignResp || { success: true, warn: [] },
+    line_reassignCheck: o.checkResp || { success: true, ok: true },   // 設計82 改訂3
   };
   if (o.mode === 'none') delete w.__routes.line_getAllTrainers.reassign;
   w.__pending = null;
@@ -50,6 +51,7 @@ function boot(o = {}) {
     function api(p){ window.sent.push(p);
       if (p.action === 'line_reassignTrainer' && ${!!o.hang}) return new Promise(function(res, rej){ window.__pending = { res: res, rej: rej }; });
       if (p.action === 'line_reassignTrainer' && ${!!o.reject}) return Promise.reject('timeout');
+      if (p.action === 'line_reassignCheck' && ${!!o.checkReject}) return Promise.reject('timeout');
       return Promise.resolve(window.__routes[p.action] || { success: true }); }
     function show(){} function staffHead(){} function dbg(){} function showError(m){ window.lastError = m; }
     function t(k){ return k; }
@@ -156,6 +158,47 @@ console.log('=== 4 失敗の扱い・集合 ===');
   const ewa = (HTML.match(/var EDGE_WRITE_ACTIONS = (\/.*\/);/) || [])[1] || '';
   ok('4-5 ★EDGE_WRITE_ACTIONS に reassignTrainer（書き込みの後は GAS に聞く・処理中の帯）', new RegExp(ewa.slice(1, -1)).test('reassignTrainer'));
   ok('4-6 ★_NO_RETRY に reassignTrainer（送り直さない）', /var _NO_RETRY = \[[\s\S]*?'reassignTrainer'[\s\S]*?\];/.test(HTML));
+}
+
+console.log('=== 5 設計82 改訂3：取り込んだ行（calendar_sync）・手の紐付け（manual_link）===');
+{
+  const RI = Object.assign({}, R0, { reservationId: 'G20261215100000_T1', channel: 'calendar_sync' });
+  const nCheck = (w) => w.sent.filter((p) => p.action === 'line_reassignCheck');
+  let w = await open({ resv: [RI] });
+  ok('5-1 ★取り込んだ行：GAS が許す（ok）ときだけ出す・確かめは予約ID と今の担当つきで1回', rbtn(w).length === 1 && nCheck(w).length === 1
+     && nCheck(w)[0].reservationId === RI.reservationId && nCheck(w)[0].expectTrainerId === 'T1', JSON.stringify(w.sent));
+  w = await open({ resv: [RI], checkResp: { success: false, code: 'NOT_SUPPORTED', message: 'この予約は担当を替えられません。' } });
+  ok('5-2 ★HPB など（GAS が NOT_SUPPORTED）には出さない・エラーも出さない', rbtn(w).length === 0 && !w.lastError);
+  w = await open({ resv: [RI], checkResp: { success: true } });
+  ok('5-3 ok が無い返事（古い GAS の知らない操作など）には出さない', rbtn(w).length === 0);
+  w = await open({ resv: [RI], checkReject: true });
+  ok('5-4 確かめが失敗したら出さない', rbtn(w).length === 0);
+  w = await open({ resv: [RI], holdMode: 'off' });
+  ok('5-5 ★LB_REASSIGN_HOLD が off なら確かめもせず出さない', rbtn(w).length === 0 && nCheck(w).length === 0);
+  w = await open({ resv: [RI], holdMode: 'owner' });
+  ok('5-6 ★owner では担当には出さない（確かめもしない）', rbtn(w).length === 0 && nCheck(w).length === 0);
+  w = await open({ resv: [Object.assign({}, RI, { trainerId: 'T2' })], owner: true, me: 'T3', holdMode: 'owner' });
+  ok('5-7 owner ではオーナーには出る', rbtn(w).length === 1);
+  w = await open({ resv: [RI], allTrainers: { success: true, isOwner: false, myTrainerId: 'T1', trainers: TRS, reassign: 'on' } });
+  ok('5-8 古い GAS（reassignHold が無い）では出さない', rbtn(w).length === 0 && nCheck(w).length === 0);
+  w = await open({ resv: [Object.assign({}, R0, { channel: 'manual_link' })] });
+  ok('5-9 ★手の紐付けの行には出さない（確かめもしない）', rbtn(w).length === 0 && nCheck(w).length === 0);
+  w = await open({ resv: [Object.assign({}, R0, { channel: 'line' })] });
+  ok('5-10 システムの行（channel line）は今まで通り確かめずに出す', rbtn(w).length === 1 && nCheck(w).length === 0);
+  w = await open({ resv: [R0] });
+  ok('5-11 channel の無い行（古い Worker）は今まで通り', rbtn(w).length === 1 && nCheck(w).length === 0);
+  w = await open({ resv: [RI] });
+  rbtn(w)[0].click(); w.document.querySelector('button[data-reassign-to="T2"]').click(); await settle();
+  const sent = w.sent.filter((p) => p.action === 'line_reassignTrainer');
+  ok('5-12 押すと予約ID で line_reassignTrainer（holdEventId は送らない）', sent.length === 1 && sent[0].reservationId === RI.reservationId && !('holdEventId' in sent[0]), JSON.stringify(sent));
+  ok('5-13 確かめは読むだけ：BATCH_READ_ONLY に reassignCheck・EDGE_WRITE_ACTIONS に無い', /reassignCheck:1/.test(HTML.slice(HTML.indexOf('var BATCH_READ_ONLY'), HTML.indexOf('var BATCH_READ_ONLY') + 800))
+     && !new RegExp(((HTML.match(/var EDGE_WRITE_ACTIONS = (\/.*\/);/) || [])[1] || '//').slice(1, -1)).test('reassignCheck'));
+  //   開き直した画面に古い確かめの結果を足さない
+  w = boot({ resv: [RI] });
+  w.__t.renderCustomerDetail('C1', 'テスト 太郎');
+  w.__t.renderCustomerDetail('C1', 'テスト 太郎');
+  await settle();
+  ok('5-14 開き直しても1つだけ', rbtn(w).length === 1, String(rbtn(w).length));
 }
 
 console.log(`\n${pass} 合格 / ${fail} 不合格`);

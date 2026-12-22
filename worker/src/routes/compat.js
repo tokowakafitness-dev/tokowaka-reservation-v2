@@ -224,6 +224,7 @@ export async function compatTrainerReservations({ env, who, body, ctx }) {
     startISO: new Date(r.start_at).toISOString(),
     freeCancel: isFreeCancel(r.start_at, now),
     transfer: String(r.channel || '') === 'transfer',
+    channel: String(r.channel || ''),   // 設計82 改訂3：calendar_sync の行は画面が GAS に事前に確かめてから［担当を替える］を出す（GAS の getTrainerReservations と同じ鍵）
     _sort: r.start_at,
   }));
 

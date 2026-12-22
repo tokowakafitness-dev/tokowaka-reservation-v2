@@ -801,6 +801,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_ownerFreeCancel':    return cancelReservationLine(lineUserId, params.reservationId, { ownerFree: true, opId: _lbScreenOpId(params.opId) });                    // オーナーのみ・当日でも無料（設計26）
     case 'line_ownerFreeChange':    return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { ownerFree: true, opId: _lbScreenOpId(params.opId) }); // オーナーのみ・当日でも無料（設計26）
     case 'line_reassignTrainer':    return reassignReservationTrainer(lineUserId, params.reservationId, params.newTrainerId, params.expectTrainerId, { opId: _lbScreenOpId(params.opId), holdEventId: params.holdEventId });   // 設計82：担当だけを替える（オーナー・今の担当・LB_REASSIGN）／改訂2：未登録客の枠は holdEventId（B1 の予定 ID）
+    case 'line_reassignCheck':      return reassignCheckReservation(lineUserId, params.reservationId, params.expectTrainerId);   // 設計82 改訂3：取り込んだ枠の行に［担当を替える］を出すか（読むだけ・書かない）
     case 'line_getTrainerReservations': return getTrainerReservations(lineUserId);
     case 'line_getPaceBoard':       return getPaceBoard(lineUserId);
     case 'line_getHealthBoard':     return getHealthBoard(lineUserId);
@@ -2637,7 +2638,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-22a 設計113 直し1 日次点検の段「タスク」に前日の skipped(scope)（範囲の外の人宛てで送らなかった LINE の数）／前版 2026-12-21r 合流（設計82 §14＋改訂2 担当替え・設計112b 空き枠の写しの見張り）：設計82 改訂2 未登録客の枠（admin_hold）の担当を替える（line_reassignTrainer の holdEventId・台帳を書かない・B1 の予定は ID のまま題の姓と説明欄・2人の担当のカレンダー・通常／モニターだけ・取り込み済みは断る）・listAdminSlots に trainerId・別のスイッチ LB_REASSIGN_HOLD（既定 off・lbReassignHoldSetOwner/On/Off）・S3 の R（正本が D1 の間は断る）・ロックの保持は op reassign で数える（設計112）・§14 の日次の直し _lbRaFixOne も R に配線・題を書いた後に失敗したら題も元へ（_lbRaRestoreTitle）＋設計82 §14 担当替えの守り（知らせは宛先ごとに送れたかを見て NOTIFY_FAIL に残す・元の担当の予定の残りと B1 の説明欄は LB_REASSIGN_FIX に積み日次点検の段「担当替え」がロックの中で照合して直す・B1 は題と説明欄を読み直して確かめる・ロックの中でも開始前を確かめる・lbReassignFixClear）＋設計112b 日次点検に slots_push_fail・slots_tick_low・slots_push_stale（空き枠の写しの結果の内訳・10分の回の数・いまの古さ）／前版 2026-12-21m 設計113 日次点検に段「タスク」（lbTaskHubDailyCheck・?taskhub=1・taskhub_warn／taskhub_check_fail）／前版 2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-22m 設計82 改訂3 会員登録の後に同期で取り込んだ「もとが未登録客の枠（admin_hold）」の予約も担当を替えられる（_lbReassignCore の calendar_sync のうち列13 の B1 の予定に channel：admin_hold の行が残る行だけ・予約 ID は G/W の形・スイッチは LB_REASSIGN_HOLD・HPB 由来は今まで通り断る・直し直しの h・画面の事前の確かめ line_reassignCheck・getTrainerReservations に channel）／前版 2026-12-22a 設計113 直し1 日次点検の段「タスク」に前日の skipped(scope)（範囲の外の人宛てで送らなかった LINE の数）／前版 2026-12-21r 合流（設計82 §14＋改訂2 担当替え・設計112b 空き枠の写しの見張り）：設計82 改訂2 未登録客の枠（admin_hold）の担当を替える（line_reassignTrainer の holdEventId・台帳を書かない・B1 の予定は ID のまま題の姓と説明欄・2人の担当のカレンダー・通常／モニターだけ・取り込み済みは断る）・listAdminSlots に trainerId・別のスイッチ LB_REASSIGN_HOLD（既定 off・lbReassignHoldSetOwner/On/Off）・S3 の R（正本が D1 の間は断る）・ロックの保持は op reassign で数える（設計112）・§14 の日次の直し _lbRaFixOne も R に配線・題を書いた後に失敗したら題も元へ（_lbRaRestoreTitle）＋設計82 §14 担当替えの守り（知らせは宛先ごとに送れたかを見て NOTIFY_FAIL に残す・元の担当の予定の残りと B1 の説明欄は LB_REASSIGN_FIX に積み日次点検の段「担当替え」がロックの中で照合して直す・B1 は題と説明欄を読み直して確かめる・ロックの中でも開始前を確かめる・lbReassignFixClear）＋設計112b 日次点検に slots_push_fail・slots_tick_low・slots_push_stale（空き枠の写しの結果の内訳・10分の回の数・いまの古さ）／前版 2026-12-21m 設計113 日次点検に段「タスク」（lbTaskHubDailyCheck・?taskhub=1・taskhub_warn／taskhub_check_fail）／前版 2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -10246,7 +10247,7 @@ function getTrainerReservations(lineUserId) {
       trainerId:     String(r[4] || ''),
       startISO: dt.toISOString(),   // 代行変更時に旧予定を空き判定から除外（問題2）
       freeCancel: _lbIsFreeCancelWindow(dt),
-      transfer: (String(r[9]) === 'transfer'), _sort: dt.getTime()
+      transfer: (String(r[9]) === 'transfer'), channel: String(r[9] || ''), _sort: dt.getTime()   // channel＝設計82 改訂3（calendar_sync は画面が事前に確かめる）
     });
   }
   list.sort(function (a, b) { return a._sort - b._sort; });
@@ -11783,7 +11784,7 @@ function changeReservationLine(lineUserId, reservationId, newStartISO, opts) {
 //       照合が合わなければ消さない・書かない（オーナーへ＝reassign_fix_owner）
 //     ・B1 は題と説明欄を書いた後に読み直して確かめる。題が違えば今どおり台帳を戻す（請求は題を読む）
 // ============================================================
-var LB_REASSIGN = { PROP: 'LB_REASSIGN', LOG_CH: 'reassign', TAG: 'lbResId', ID_RE: /^[LW]\d{14}_/ };   // W＝設計105 S3 の Worker が作った予約（同じくシステムが作った行）
+var LB_REASSIGN = { PROP: 'LB_REASSIGN', LOG_CH: 'reassign', TAG: 'lbResId', ID_RE: /^[LW]\d{14}_/, IMP_ID_RE: /^[GW]\d{14}_/ };   // IMP_ID_RE＝改訂3 取り込んだ枠だけ（同期の G・truth=d1 の Worker の W）   // W＝設計105 S3 の Worker が作った予約（同じくシステムが作った行）
 function _lbReassignMode() {
   try { var v = String(PropertiesService.getScriptProperties().getProperty(LB_REASSIGN.PROP) || ''); return (v === 'owner' || v === 'on') ? v : 'off'; }
   catch (e) { return 'off'; }
@@ -11897,6 +11898,8 @@ function _lbRaRestoreTitle(b1, raw) {
     return String(b1.getTitle()) === raw;
   } catch (e) { return false; }
 }
+//   改訂3：取り込んだ枠の直し直しには h:1（日次の照合は customer_id の行ではなく admin_hold の形で予定を決める）
+function _lbRaFixEntry(imp, e) { if (imp) e.h = 1; return e; }
 function _lbRaNg(code, message, extra) { var o = { success: false, code: code, message: message }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
 
 function reassignReservationTrainer(lineUserId, reservationId, newTrainerId, expectTrainerId, opts) {
@@ -11916,7 +11919,8 @@ function reassignReservationTrainer(lineUserId, reservationId, newTrainerId, exp
 }
 
 function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
-  if (!rid || !newId || !expectId) return _lbRaNg('BAD_REQUEST', '担当の変更に必要な情報が不足しています。');
+  var check = !!(opts && opts.check);   // 改訂3：画面の事前の確かめ（読むだけ・新しい担当はまだ無い）
+  if (!rid || (!newId && !check) || !expectId) return _lbRaNg('BAD_REQUEST', '担当の変更に必要な情報が不足しています。');
   var actor0 = getTrainerByLine(lineUserId);
   _lbWpMark('preTrainer');
   if (!actor0) return _lbRaNg('FORBIDDEN', 'トレーナーのみ操作できます。');
@@ -11940,18 +11944,33 @@ function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
   if (!isOwner && String(r[4]) !== String(actor.trainerId)) return _lbRaNg('FORBIDDEN', 'この予約の担当を替えられるのは、今の担当とオーナーだけです。');
   if (String(r[6]) !== 'confirmed') return _lbRaNg('ALREADY', 'この予約は既に取消・変更済みです。');
   if (String(r[4]) !== expectId) return _lbRaNg('CHANGED', '予約の担当が変わっています。一覧を読み直してください。');
-  if (newId === String(r[4])) return _lbRaNg('SAME_TRAINER', '今と同じ担当です。');
-  var newTr = _lbTrainerById(newId), oldTr = _lbTrainerById(String(r[4]));
-  if (!newTr) return _lbRaNg('BAD_REQUEST', '選んだトレーナーが見つかりません。');
+  if (!check && newId === String(r[4])) return _lbRaNg('SAME_TRAINER', '今と同じ担当です。');
+  var newTr = check ? null : _lbTrainerById(newId), oldTr = _lbTrainerById(String(r[4]));
+  if (!check && !newTr) return _lbRaNg('BAD_REQUEST', '選んだトレーナーが見つかりません。');
   var start = _lbParseResvDate(r[0]);
   if (!start) return _lbRaNg('SERVER_ERROR', '予約日時を解釈できません。');
   var startMs = start.getTime();
   if (startMs <= Date.now()) return _lbRaNg('PAST', '始まった予約・過ぎた予約は担当を替えられません。');
   var cid = String(r[2] || ''), name = String(r[1] || ''), ch = String(r[9] || '');
   //   ★対象外（決定0254 Q4・Q5）：システムが作っていない行（ID が L で始まらない・カレンダーの取り込み・手の紐付け）・レンタル・顧客が分からない行
-  if (!oldTr || !cid || !name || !LB_REASSIGN.ID_RE.test(rid) || ch === 'calendar_sync' || ch === 'manual_link' || String(r[13] || '') === 'レンタル') {
+  //   ★改訂3：calendar_sync のうち、もとが未登録客の枠（列13 の B1 の予定に channel：admin_hold の行が残る）だけは替えられる（imp）。スイッチは LB_REASSIGN_HOLD
+  var imp = (ch === 'calendar_sync');
+  if (!oldTr || !cid || !name || ch === 'manual_link' || String(r[13] || '') === 'レンタル'
+      || (imp ? !LB_REASSIGN.IMP_ID_RE.test(rid) : !LB_REASSIGN.ID_RE.test(rid))) {
     return _lbRaNg('NOT_SUPPORTED', 'この予約は担当を替えられません。');
   }
+  if (imp) {
+    var hm = _lbReassignHoldMode();
+    if (hm === 'off' || (hm === 'owner' && !isOwner)) return _lbRaImpNg('NOT_SUPPORTED');   // 今まで通り断る
+    //   同期・請求は B1 の題の姓で担当を決める＝姓が1人に決まらない担当へは（からは）替えない（改訂2 と同じ）
+    var oT0 = _lbRaTrainerBySur(String(oldTr.name).split(' ')[0]);
+    if (!oT0 || String(oT0.id) !== String(oldTr.id)) return _lbRaImpNg('NOT_SUPPORTED');
+    if (!check) { var nT0 = _lbRaTrainerBySur(String(newTr.name).split(' ')[0]); if (!nT0 || String(nT0.id) !== String(newTr.id)) return _lbRaImpNg('NOT_SUPPORTED'); }
+    //   ロックの前に読むだけで確かめる（HPB 由来の行でロックを取らない・画面の事前の確かめも同じ判定）。ロックの中でもう一度読み直す
+    var f0 = _lbRaImpFind(String(r[12] || ''), startMs, name, oldTr, rid);
+    if (f0.ng) return _lbRaImpNg(f0.ng);
+  }
+  if (check) return { success: true, ok: true };   // 改訂3：画面の事前の確かめはここまで（ロックを取らない・書かない）
   var by = isOwner ? 'owner' : 'trainer';
   _lbWpMark('pre');
 
@@ -11973,8 +11992,21 @@ function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
     //   ★§14：ロックを待つ間に始まった予約も替えない（Q9 開始前だけ＝過ぎた予約は請求の締め〔前月〕と交わらない）
     if (startMs <= Date.now()) return _lbRaNg('PAST', '始まった予約・過ぎた予約は担当を替えられません。', { _by: by });
 
+    var oldLast = String(oldTr.name).split(' ')[0], newLast = String(newTr.name).split(' ')[0];
+    var oldEv = null, end = null, oldEvId = '', b1 = null, b1Kind = '';
+    if (imp) {
+    //   ★改訂3：取り込んだ枠（ロックの中で読み直す）。スイッチ・列13 の B1 の予定・admin_hold の行・元の担当の ✅
+    var _hm2 = _lbReassignHoldMode();
+    if (_hm2 === 'off' || (_hm2 === 'owner' && !isOwner)) return _lbRaImpNg('NOT_SUPPORTED', by);
+    if (String(cur[12] || '') !== String(r[12] || '') || String(cur[9] || '') !== 'calendar_sync') return _lbRaNg('CHANGED', '予約が変わっています。一覧を読み直してください。', { _by: by });
+    var f1i = _lbRaImpFind(String(cur[12] || ''), startMs, name, oldTr, rid);
+    if (f1i.ng) return _lbRaImpNg(f1i.ng, by);
+    oldEv = f1i.oldEv; end = f1i.end; b1 = f1i.b1; b1Kind = f1i.b1Kind;
+    var endMs = end.getTime();
+    try { oldEvId = String(oldEv.getId() || ''); } catch (eOi0) { oldEvId = ''; }
+    } else {   // ▼台帳の行（今のまま）
+
     //   元の担当の予定を1件に決める（I-RA5・ロックの中）
-    var oldEv = null;
     try {
       var oldCal = CalendarApp.getCalendarById(oldTr.email);
       if (oldCal) {
@@ -11985,12 +12017,10 @@ function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
     if (!oldEv) return _lbRaNg('TRAINER_EVENT_UNCLEAR', 'カレンダーの予定を特定できないため、担当を替えられません。', { _by: by });
     var endMs = 0; try { endMs = oldEv.getEndTime().getTime(); } catch (eE) { endMs = 0; }
     if (!(endMs > startMs)) return _lbRaNg('TRAINER_EVENT_UNCLEAR', 'カレンダーの予定を特定できないため、担当を替えられません。', { _by: by });
-    var end = new Date(endMs);   // ★体験は90分＝元の予定の終わりで確かめる（60分と決め打ちしない）
-    var oldEvId = ''; try { oldEvId = String(oldEv.getId() || ''); } catch (eOi) { oldEvId = ''; }
+    end = new Date(endMs);   // ★体験は90分＝元の予定の終わりで確かめる（60分と決め打ちしない）
+    try { oldEvId = String(oldEv.getId() || ''); } catch (eOi) { oldEvId = ''; }
 
     //   B1 の予定を1件に決める（請求が題の担当の姓を読む＝書き換えられない行は替えない）
-    var oldLast = String(oldTr.name).split(' ')[0], newLast = String(newTr.name).split(' ')[0];
-    var b1 = null, b1Kind = '';
     try {
       var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
       if (calB1) {
@@ -12004,6 +12034,7 @@ function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
       }
     } catch (eB2) { b1 = null; }
     if (!b1) return _lbRaNg('B1_EVENT_UNCLEAR', '施設の予定を特定できないため、担当を替えられません。', { _by: by });
+    }   // ▲台帳の行
     if (b1Kind === 'レンタル') return _lbRaNg('NOT_SUPPORTED', 'この予約は担当を替えられません。', { _by: by });
     _lbWpMark('calread');
 
@@ -12078,13 +12109,13 @@ function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
     } catch (eDs) { descOk = false; }
     if (!descOk) {
       warn.push('b1_desc_not_updated');
-      if (!_lbRaFixAdd({ k: 'b1d', rid: rid, nt: newTr.id, ot: oldTr.id, s: startMs, ev: b1IdNow, tg: '', at: Date.now(), st: 'open' })) warn.push('fix_not_recorded');
+      if (!_lbRaFixAdd(_lbRaFixEntry(imp, { k: 'b1d', rid: rid, nt: newTr.id, ot: oldTr.id, s: startMs, ev: b1IdNow, tg: '', at: Date.now(), st: 'open' }))) warn.push('fix_not_recorded');
     }
 
     //   ④ 元の担当の予定を消す。消せなくても元の担当が余分に埋まるだけ（安全側）。★§14：消せなければ直し直しに積む（日次点検が照合して消す）
     try { oldEv.deleteEvent(); } catch (eDo) {
       warn.push('old_event_left');
-      if (!_lbRaFixAdd({ k: 'old', rid: rid, nt: newTr.id, ot: oldTr.id, s: startMs, ev: oldEvId, tg: oldTag || '', at: Date.now(), st: 'open' })) warn.push('fix_not_recorded');
+      if (!_lbRaFixAdd(_lbRaFixEntry(imp, { k: 'old', rid: rid, nt: newTr.id, ot: oldTr.id, s: startMs, ev: oldEvId, tg: oldTag || '', at: Date.now(), st: 'open' }))) warn.push('fix_not_recorded');
     }
     _lbWpMark('cal');
     }   // ▲ledger
@@ -12094,7 +12125,7 @@ function _lbReassignCore(lineUserId, rid, newId, expectId, opts) {
   }
 
   //   ロックの後：新しい担当と元の担当へ（お客様へは送らない・残数の文なし）
-  var text = '【担当の変更】' + name + '様\n' + label + '\n担当：' + newTr.name + '（前：' + oldTr.name + '）';
+  var text = '【担当の変更】' + String(name).replace(/様+$/, '') + '様\n' + label + '\n担当：' + newTr.name + '（前：' + oldTr.name + '）';
   var ctx = { resId: rid, customerId: cid, startMs: startMs };
   //   ★§14：宛先ごとに送れたかを見る。送れなければ warn（notify_new_failed／notify_old_failed）。_lbPush の失敗は _lbPush が
   //     NOTIFY_FAIL_<理由> に残し通知の待ち（alert＝オーナーへのメール）に積む。LINE ID が空・引けないは _lbPush を呼ばないので、ここで同じ形で残す
@@ -12128,7 +12159,8 @@ function _lbRaFixOne(e, vals, nowMs) {
     var cal = null; try { cal = CalendarApp.getCalendarById(otr.email); } catch (eC) { cal = null; }
     if (!cal) return { r: 'retry', why: 'cal' };
     var evs = cal.getEvents(new Date(s), new Date(s + 60000));
-    var shape = evs.filter(function (ev) { return _lbRaIsTrainerEv(ev, s, String(e.rid), cid, name); });
+    //   改訂3：取り込んだ枠（h）は customer_id の行が無い＝admin_hold の形（_lbRaImpTrIs）で決める
+    var shape = evs.filter(function (ev) { return e.h ? _lbRaImpTrIs(ev, s, name, String(e.rid)) : _lbRaIsTrainerEv(ev, s, String(e.rid), cid, name); });
     if (!shape.length) return { r: 'gone' };
     var target = null;
     if (e.ev) { for (var j = 0; j < shape.length; j++) { var id = ''; try { id = String(shape[j].getId()); } catch (eI) {} if (id === String(e.ev)) target = shape[j]; } }
@@ -12145,7 +12177,7 @@ function _lbRaFixOne(e, vals, nowMs) {
     if (!calB1) return { r: 'retry', why: 'cal' };
     var newLast = String(ntr.name).split(' ')[0];
     var hit = calB1.getEvents(new Date(s), new Date(s + 60000)).filter(function (ev) { var id = ''; try { id = String(ev.getId()); } catch (eI2) {} return !!e.ev && id === String(e.ev); });
-    if (hit.length !== 1 || !_lbRaB1Kind(hit[0], s, cid, name, newLast)) return { r: 'owner', why: 'event' };
+    if (hit.length !== 1 || !(e.h ? _lbRaImpB1Shape(hit[0], s, name, newLast) : _lbRaB1Kind(hit[0], s, cid, name, newLast))) return { r: 'owner', why: 'event' };
     var d0 = _lbRaDesc(hit[0]);
     if (d0 == null) return { r: 'retry', why: 'read' };
     if (_lbRaHasTanto(d0, ntr.name)) return { r: 'gone' };
@@ -12260,6 +12292,103 @@ function _lbRaHoldTrainerId(title, desc) {
   if (!p || !LB_RA_HOLD_KINDS[p.kind]) return '';
   var t = _lbRaTrainerBySur(p.sur);
   return t ? String(t.id) : '';
+}
+
+// ============================================================
+// 設計82 改訂3（2026-12-22）：会員登録の後に毎日の同期（syncExistingReservations）で台帳に取り込まれた「もとが未登録客の枠（admin_hold）」の予約
+//   ★台帳の行の経路（_lbReassignCore）に乗せる。対象＝channel calendar_sync・列13 の B1 の予定がちょうど1件・その説明欄に channel：admin_hold の行がそのまま残る行だけ
+//     （HPB など外から入った予定・admin_hold の行が無い calendar_sync は今まで通り NOT_SUPPORTED）
+//   ★予約 ID は同期が付けた G<14桁>_（truth=d1 の Worker は W<14桁>_）。この場合だけ受ける（LB_REASSIGN.IMP_ID_RE）
+//   ★取り込んだ予定には customer_id の行が無い（admin_hold の説明欄のまま）＝予定は題の完全一致・admin_hold の行・開始と終わりで決める
+//   ★スイッチは LB_REASSIGN_HOLD（_lbReassignHoldMode・LB_REASSIGN との弱いほう）。off・owner でオーナー以外は今まで通り NOT_SUPPORTED
+// ============================================================
+//   トレーナーのカレンダーの ✅ の題から名前（✅ <名前>様｜セッション_line・[TEST] を外して）。形が違えば null
+function _lbRaImpTrName(t) {
+  var m = String(t || '').match(/^✅ (.+)様｜セッション_line$/);
+  return m ? m[1] : null;
+}
+//   B1 の予定（列13 の ID）を1件に決める。返り値 { b1, p, endMs } か { ng: コード }（何も書かない・読むだけ）
+//     name＝台帳の顧客名（同期は B1 の題の名前＋様を入れる）・oldTr＝台帳の今の担当
+function _lbRaImpB1(b1Id, startMs, name, oldTr) {
+  if (!b1Id) return { ng: 'B1_EVENT_UNCLEAR' };
+  var calB1 = null;
+  try { calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1); } catch (eC) { calB1 = null; }
+  if (!calB1) return { ng: 'B1_EVENT_UNCLEAR' };
+  var b1 = null;
+  try { b1 = calB1.getEventById(b1Id); } catch (eG) { b1 = null; }
+  if (!b1) return { ng: 'B1_EVENT_UNCLEAR' };
+  var desc = _lbRaDesc(b1);
+  if (desc == null) return { ng: 'B1_EVENT_UNCLEAR' };
+  if (!_lbRaHoldLine(desc)) return { ng: 'NOT_SUPPORTED' };   // ★HPB など外から入った予定（admin_hold の行が無い）＝今まで通り
+  var p = _lbRaHoldTitle(_lbRaTitle(b1));
+  if (!p) return { ng: 'B1_EVENT_UNCLEAR' };
+  if (!LB_RA_HOLD_KINDS[p.kind]) return { ng: 'NOT_SUPPORTED' };
+  var oldLast = String(oldTr.name).split(' ')[0];
+  if (p.sur !== oldLast || _lbNormName(p.name) !== _lbNormName(name)) return { ng: 'B1_EVENT_UNCLEAR' };
+  var tl = _lbRaTantoLines(desc);
+  if (tl.length !== 1 || tl[0].replace(/\s+$/, '') !== '担当：' + oldTr.name) return { ng: 'B1_EVENT_UNCLEAR' };
+  if (_lbRaStartMs(b1) !== startMs) return { ng: 'B1_EVENT_UNCLEAR' };
+  var endMs = 0; try { endMs = b1.getEndTime().getTime(); } catch (eE) { endMs = 0; }
+  if (!(endMs > startMs)) return { ng: 'B1_EVENT_UNCLEAR' };
+  //   同じ開始に同じ名前（部分一致も数える＝断る側）の B1 の予定がこの1件だけ
+  var same = [];
+  try { same = calB1.getEvents(new Date(startMs), new Date(startMs + 60000)).filter(function (ev) { return _lbRaStartMs(ev) === startMs && _lbRaTitle(ev).indexOf(p.name) >= 0; }); }
+  catch (eS) { return { ng: 'B1_EVENT_UNCLEAR' }; }
+  var sid = ''; try { sid = same.length === 1 ? String(same[0].getId()) : ''; } catch (eI) { sid = ''; }
+  if (same.length !== 1 || sid !== String(b1Id)) return { ng: 'B1_EVENT_UNCLEAR' };
+  return { b1: b1, p: p, endMs: endMs };
+}
+//   元の担当の ✅ を1件に決める（同じ開始で名前を含む ✅ がちょうど1件・それが題の完全一致・admin_hold の行・終わりが B1 と同じ・印があれば予約 ID）
+function _lbRaImpTrainerEv(tr, startMs, endMs, name, rid) {
+  var cal = null;
+  try { cal = CalendarApp.getCalendarById(tr.email); } catch (eC) { cal = null; }
+  if (!cal) return null;
+  var oc;
+  try {
+    oc = cal.getEvents(new Date(startMs), new Date(startMs + 60000)).filter(function (ev) {
+      var t = _lbRaTitle(ev);
+      return _lbRaStartMs(ev) === startMs && t.indexOf('✅') === 0 && t.indexOf('[消化]') < 0 && t.indexOf(name) >= 0;
+    });
+  } catch (eG) { return null; }
+  if (oc.length !== 1 || !_lbRaImpTrIs(oc[0], startMs, name, rid)) return null;
+  var oe = 0; try { oe = oc[0].getEndTime().getTime(); } catch (eOe) { oe = 0; }
+  return oe === endMs ? oc[0] : null;
+}
+//   1件の ✅ が取り込んだ枠の形か（日次の直しも同じ判定）
+//   日次の直し（b1d）：B1 の予定が取り込んだ枠の形で、題の姓が新しい担当か
+function _lbRaImpB1Shape(ev, startMs, name, last) {
+  if (_lbRaStartMs(ev) !== startMs || !_lbRaHoldLine(_lbRaDesc(ev))) return false;
+  var p = _lbRaHoldTitle(_lbRaTitle(ev));
+  return !!p && p.sur === last && _lbNormName(p.name) === _lbNormName(name) && !!LB_RA_HOLD_KINDS[p.kind];
+}
+function _lbRaImpTrIs(ev, startMs, name, rid) {
+  var n = _lbRaImpTrName(_lbRaTitle(ev));
+  if (n == null || _lbNormName(n) !== _lbNormName(name) || _lbRaStartMs(ev) !== startMs) return false;
+  if (!_lbRaHoldLine(_lbRaDesc(ev))) return false;
+  var tag = _lbRaTag(ev);
+  return !tag || tag === rid;
+}
+//   取り込んだ枠の予定一式（B1 と元の担当の ✅）。返り値 { b1, b1Kind, oldEv, end } か { ng }
+function _lbRaImpFind(b1Id, startMs, name, oldTr, rid) {
+  var f = _lbRaImpB1(b1Id, startMs, name, oldTr);
+  if (f.ng) return f;
+  var oldEv = _lbRaImpTrainerEv(oldTr, startMs, f.endMs, f.p.name, rid);
+  if (!oldEv) return { ng: 'TRAINER_EVENT_UNCLEAR' };
+  return { b1: f.b1, b1Kind: f.p.kind, oldEv: oldEv, end: new Date(f.endMs) };
+}
+var LB_RA_IMP_MSG = {
+  NOT_SUPPORTED: 'この予約は担当を替えられません。',
+  B1_EVENT_UNCLEAR: '施設の予定を特定できないため、担当を替えられません。',
+  TRAINER_EVENT_UNCLEAR: 'カレンダーの予定を特定できないため、担当を替えられません。'
+};
+function _lbRaImpNg(code, by) { return _lbRaNg(code, LB_RA_IMP_MSG[code] || LB_RA_IMP_MSG.NOT_SUPPORTED, by ? { _by: by } : null); }
+//   画面が［担当を替える］を出す前に聞く（読むだけ・ロックを取らない・書かない・記録しない）。取り込んだ枠の行だけに使う
+//     返り値 { success:true, ok:true } か、_lbReassignCore と同じ断りのコード
+function reassignCheckReservation(lineUserId, reservationId, expectTrainerId) {
+  var rid = String(reservationId == null ? '' : reservationId).trim(), eid = String(expectTrainerId == null ? '' : expectTrainerId).trim();
+  var res = _lbReassignCore(lineUserId, rid, '', eid, { check: true });
+  delete res._by;
+  return res;
 }
 
 function _lbReassignHoldCore(lineUserId, hid, newId, expectId) {
