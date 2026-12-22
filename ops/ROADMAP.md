@@ -6,6 +6,7 @@
 
 > 2026-12-15：公式LINEの友だちでない会員は登録・予約を終えられないように（設計108・claude/friend-gate・画面＋GAS・どちらも既定 off）🔄 関門②待ち → 反映（Pages＋GAS 1回）→ Developers の設定（リンク・Aggressive）★オーナー → ?fg=1 で実機 → lbFriendGateSetLog で数える → 関門③ → FRIEND_GATE_ON=true＋lbFriendGateSetOn
 > 2026-12-15：未登録客の予約枠の日時を担当の週の空き枠の表から（設計107・claude/admin-hold-week-grid・画面だけ・GAS 反映なし）🔄 関門②待ち
+> 2026-12-22：開始を過ぎた予約もオーナーだけが無料で取り消せる（設計115・claude/owner-free-cancel-after・GAS＋LIFF＋Worker・既定 off）🔄 実装・検査・関門①②済み・未 push → 反映（GAS 1回・main で Pages と Worker）→ lbOwnerCancelAfterSetOn ★オーナー → 関門③
 
 ## ■ 全体像（2026-11-24・まずここを見る）
 ```

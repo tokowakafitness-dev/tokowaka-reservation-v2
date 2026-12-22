@@ -97,14 +97,16 @@ ok('③-b 削除は引当を変えないと明記',
 //   ownerFreeCancel / ownerFreeChange（設計26）はオーナーが操作する＝③では会員を引けない。
 //     中身は取消・変更と同じ関数（台帳の行の customerId を返す）を { ownerFree: true } で呼ぶだけであることを確かめる
 ok('②-c ownerFreeCancel は取消の関数をオーナー権限で呼ぶ', /case 'line_ownerFreeCancel':\s*return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFree: true, opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
+//   設計115：開始後の無料取消（line_ownerFreeCancelAfter）も同じ取消の関数（台帳の行の customerId を返す）を { ownerFreeAfter: true } で呼ぶだけ
+ok('②-c ownerFreeCancelAfter は取消の関数を開始後のオーナー権限で呼ぶ', /case 'line_ownerFreeCancelAfter': return cancelReservationLine\(lineUserId, params\.reservationId, \{ ownerFreeAfter: true, opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
 ok('②-c ownerFreeChange は変更の関数をオーナー権限で呼ぶ', /case 'line_ownerFreeChange':\s*return changeReservationLine\(lineUserId, params\.reservationId, params\.newStartISO, \{ ownerFree: true, opId: _lbScreenOpId\(params\.opId\) \}\);/.test(LB));
 //   設計82：担当の付け替え（line_reassignTrainer）はトレーナー・オーナーが操作する＝③では会員を引けない。台帳の行の会員IDを res で返す
 ok('②-d ★reassignTrainer は成功時に台帳の行の customerId を返す', /var cid = String\(r\[2\] \|\| ''\)[\s\S]*?return \{ success: true, customerId: cid,/.test(LB.slice(LB.indexOf('function _lbReassignCore('))));
-//   ★許可リストの20キーを全部、この検査で触っていること
+//   ★許可リストの21キーを全部、この検査で触っていること
 {
   const m = PE.match(/var EDGE_AFTER_WRITE = \{([\s\S]*?)\};/);
   const keys = m ? (m[1].match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g) || []).map((x) => x.replace(/\s*:$/, '')) : [];
-  eq('③-b 許可リストは20キー', keys.length, 20);
+  eq('③-b 許可リストは21キー', keys.length, 21);
   //   この検査ファイルが各キーに触れているか（名前の一部で照合）
   const notCovered = keys.filter((k) => {
     const fn = k.replace(/^line_/, '');

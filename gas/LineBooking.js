@@ -338,7 +338,8 @@ var LB_WP_CODES = { NOT_FRIEND: 1, UNAUTHORIZED: 1, UNKNOWN_ACTION: 1, BAD_REQUE
   CONTRACT_INACTIVE: 1, SLOT_TAKEN: 1, SLOT_CHECK_UNAVAILABLE: 1, TOO_SOON: 1, NO_REMAINING: 1, REVIEW_REQUIRED: 1, INVALID_ATTENDEE_COUNT: 1,
   BALANCE_NOT_APPROVED: 1, BOOKING_FROZEN: 1, NOT_LIVE: 1, RESERVATION_SOURCE_UNAVAILABLE: 1, NOT_OPEN_YET: 1, BUSY: 1,
   NO_TRANSFER_ENTITLEMENT: 1, OUT_OF_CONTRACT: 1, RECURRING_DISABLED: 1,
-  SAME_TRAINER: 1, CHANGED: 1, NOT_SUPPORTED: 1, TRAINER_EVENT_UNCLEAR: 1, B1_EVENT_UNCLEAR: 1 };   // 設計82
+  SAME_TRAINER: 1, CHANGED: 1, NOT_SUPPORTED: 1, TRAINER_EVENT_UNCLEAR: 1, B1_EVENT_UNCLEAR: 1,   // 設計82
+  NOT_ENABLED: 1, NOT_STARTED: 1, TOO_OLD: 1, PAST_MONTH: 1, CLOSED_MONTH: 1, CAL_UNCLEAR: 1, CAL_1F: 1, CAL_FAILED: 1 };   // 設計115
 var _LB_WP = null;   // GAS の実行は要求ごとに独立＝この要求だけの記録器
 //   ★設計54 S1a：予約の芯（_lbReserveCoreImpl）が「どこで決まったか」と材料を置く場所。芯を呼ぶたびに作り直す（Script Property は使わない）
 var _LB_WS = null;
@@ -799,6 +800,8 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_undoSameDayCancel':  return undoSameDayCancel(lineUserId, params.reservationId, { opId: _lbScreenOpId(params.opId) });        // オーナーのみ（設計24）
     case 'line_changeReservation':  return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { opId: _lbScreenOpId(params.opId) });
     case 'line_ownerFreeCancel':    return cancelReservationLine(lineUserId, params.reservationId, { ownerFree: true, opId: _lbScreenOpId(params.opId) });                    // オーナーのみ・当日でも無料（設計26）
+    case 'line_ownerFreeCancelAfter': return cancelReservationLine(lineUserId, params.reservationId, { ownerFreeAfter: true, opId: _lbScreenOpId(params.opId) });   // 設計115：オーナーのみ・開始後7日以内・LB_OWNER_CANCEL_AFTER
+    case 'line_listOwnerCancelAfter': return listOwnerCancelAfter(lineUserId, params.customerId);   // 設計115：読むだけ・オーナーのみ
     case 'line_ownerFreeChange':    return changeReservationLine(lineUserId, params.reservationId, params.newStartISO, { ownerFree: true, opId: _lbScreenOpId(params.opId) }); // オーナーのみ・当日でも無料（設計26）
     case 'line_reassignTrainer':    return reassignReservationTrainer(lineUserId, params.reservationId, params.newTrainerId, params.expectTrainerId, { opId: _lbScreenOpId(params.opId), holdEventId: params.holdEventId });   // 設計82：担当だけを替える（オーナー・今の担当・LB_REASSIGN）／改訂2：未登録客の枠は holdEventId（B1 の予定 ID）
     case 'line_reassignCheck':      return reassignCheckReservation(lineUserId, params.reservationId, params.expectTrainerId);   // 設計82 改訂3：取り込んだ枠の行に［担当を替える］を出すか（読むだけ・書かない）
@@ -2638,7 +2641,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-22m 設計82 改訂3 会員登録の後に同期で取り込んだ「もとが未登録客の枠（admin_hold）」の予約も担当を替えられる（_lbReassignCore の calendar_sync のうち列13 の B1 の予定に channel：admin_hold の行が残る行だけ・予約 ID は G/W の形・スイッチは LB_REASSIGN_HOLD・HPB 由来は今まで通り断る・直し直しの h・画面の事前の確かめ line_reassignCheck・getTrainerReservations に channel）／前版 2026-12-22a 設計113 直し1 日次点検の段「タスク」に前日の skipped(scope)（範囲の外の人宛てで送らなかった LINE の数）／前版 2026-12-21r 合流（設計82 §14＋改訂2 担当替え・設計112b 空き枠の写しの見張り）：設計82 改訂2 未登録客の枠（admin_hold）の担当を替える（line_reassignTrainer の holdEventId・台帳を書かない・B1 の予定は ID のまま題の姓と説明欄・2人の担当のカレンダー・通常／モニターだけ・取り込み済みは断る）・listAdminSlots に trainerId・別のスイッチ LB_REASSIGN_HOLD（既定 off・lbReassignHoldSetOwner/On/Off）・S3 の R（正本が D1 の間は断る）・ロックの保持は op reassign で数える（設計112）・§14 の日次の直し _lbRaFixOne も R に配線・題を書いた後に失敗したら題も元へ（_lbRaRestoreTitle）＋設計82 §14 担当替えの守り（知らせは宛先ごとに送れたかを見て NOTIFY_FAIL に残す・元の担当の予定の残りと B1 の説明欄は LB_REASSIGN_FIX に積み日次点検の段「担当替え」がロックの中で照合して直す・B1 は題と説明欄を読み直して確かめる・ロックの中でも開始前を確かめる・lbReassignFixClear）＋設計112b 日次点検に slots_push_fail・slots_tick_low・slots_push_stale（空き枠の写しの結果の内訳・10分の回の数・いまの古さ）／前版 2026-12-21m 設計113 日次点検に段「タスク」（lbTaskHubDailyCheck・?taskhub=1・taskhub_warn／taskhub_check_fail）／前版 2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-22w 設計115 開始を過ぎた予約もオーナーだけが無料で取り消せる（line_ownerFreeCancelAfter・一覧 line_listOwnerCancelAfter・開始から7日以内・今月・締めていない月・confirmed だけ・B1／1F の予定を1件に決めて B1 を消して読み直してから台帳・S3 は Worker へ afterStart・既定 off＝LB_OWNER_CANCEL_AFTER・lbOwnerCancelAfterSetOn／Off）／前版 2026-12-22m 設計82 改訂3 会員登録の後に同期で取り込んだ「もとが未登録客の枠（admin_hold）」の予約も担当を替えられる（_lbReassignCore の calendar_sync のうち列13 の B1 の予定に channel：admin_hold の行が残る行だけ・予約 ID は G/W の形・スイッチは LB_REASSIGN_HOLD・HPB 由来は今まで通り断る・直し直しの h・画面の事前の確かめ line_reassignCheck・getTrainerReservations に channel）／前版 2026-12-22a 設計113 直し1 日次点検の段「タスク」に前日の skipped(scope)（範囲の外の人宛てで送らなかった LINE の数）／前版 2026-12-21r 合流（設計82 §14＋改訂2 担当替え・設計112b 空き枠の写しの見張り）：設計82 改訂2 未登録客の枠（admin_hold）の担当を替える（line_reassignTrainer の holdEventId・台帳を書かない・B1 の予定は ID のまま題の姓と説明欄・2人の担当のカレンダー・通常／モニターだけ・取り込み済みは断る）・listAdminSlots に trainerId・別のスイッチ LB_REASSIGN_HOLD（既定 off・lbReassignHoldSetOwner/On/Off）・S3 の R（正本が D1 の間は断る）・ロックの保持は op reassign で数える（設計112）・§14 の日次の直し _lbRaFixOne も R に配線・題を書いた後に失敗したら題も元へ（_lbRaRestoreTitle）＋設計82 §14 担当替えの守り（知らせは宛先ごとに送れたかを見て NOTIFY_FAIL に残す・元の担当の予定の残りと B1 の説明欄は LB_REASSIGN_FIX に積み日次点検の段「担当替え」がロックの中で照合して直す・B1 は題と説明欄を読み直して確かめる・ロックの中でも開始前を確かめる・lbReassignFixClear）＋設計112b 日次点検に slots_push_fail・slots_tick_low・slots_push_stale（空き枠の写しの結果の内訳・10分の回の数・いまの古さ）／前版 2026-12-21m 設計113 日次点検に段「タスク」（lbTaskHubDailyCheck・?taskhub=1・taskhub_warn／taskhub_check_fail）／前版 2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -7441,7 +7444,7 @@ var LB_NOTIFY_DEFER = {
 };
 //   後ろへ回す操作（handleLineGet の action）。ここに無い操作・要求の外（トリガー等）は今のまま送る
 var LB_NOTIFY_DEFER_OPS = { line_makeReservationLine: 1, line_makeReservationLineProxy: 1, line_makeTransferReservation: 1,
-                            line_cancelReservation: 1, line_ownerFreeCancel: 1 };
+                            line_cancelReservation: 1, line_ownerFreeCancel: 1, line_ownerFreeCancelAfter: 1 };
 var LB_NOTIFY_DEFER_KINDS = ['held', 'inline_noTrigger', 'inline_pendFail', 'inline_throw', 'sentAfter', 'sentTick', 'sentWarm',
                              'sendFail', 'leaseLost', 'handover', 'staleDropped', 'flushTimeout', 'badCleared', 'reclaimLeft', 'sendMsSum', 'sendN'];
 var LB_NOTIFY_DEFER_MAXES = ['maxAgeMs', 'sendMsMax', 'lockMsMax'];
@@ -10916,6 +10919,7 @@ function _lbConsumeReservationEvents(customerName, trainer, start, lenMin) {
 
 //   opts.ownerFree（設計26）：オーナーが当日（前日17時以降）でも無料で取り消す。専用の入口 line_ownerFreeCancel からだけ付く。
 //     オーナー以外が頼んだら何も書かずに FORBIDDEN（黙って当日消化にしない）
+//   opts.ownerFreeAfter（設計115）：開始後の無料取消（専用の入口 line_ownerFreeCancelAfter からだけ付く）。オーナーの無料取消の一種＝_ownerFreeReq も真にする
 //   opts.cxl（設計36）：会員の取消の理由 reason・ひとこと note・同意した結果 expect（free／consumed）。
 //     ★理由とひとことは「おまけ」：どんな値でも取消を止めない（捨てて成立させる）。expect だけは同意の内容なので、壊れていれば止める
 //     ★ロックの中は「判定・台帳・振替権・cancel_notes の1行」だけ（I-C7）。通知・検索・掃除・記録はロックの後（_lbCxlAfter・I-C11）
@@ -10926,8 +10930,10 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
   var rec = getCustomerByLine(lineUserId);
   _lbWpMark('member');   // 設計45：会員名簿の読み
   var _actorTrainer = getTrainerByLine(lineUserId);   // トレーナーも操作可（管理ページ）＝会員verified必須の対象外。行単位で担当を再検証する。
-  var _ownerFreeReq = !!(opts && opts.ownerFree === true);
+  var _afterReq = !!(opts && opts.ownerFreeAfter === true);
+  var _ownerFreeReq = !!(opts && (opts.ownerFree === true || _afterReq));
   if (_ownerFreeReq && !_lbIsOwnerRole(_actorTrainer)) return { success: false, code: 'FORBIDDEN', message: 'オーナーのみ操作できます。' };
+  if (_afterReq && !_lbOcaOn()) return { success: false, code: 'NOT_ENABLED', message: LB_OCA.MSG.NOT_ENABLED };
   if (!_actorTrainer && (!rec || String(rec.data[MAP_COL.AUTH_STATE - 1]) !== 'verified')) return { success: false, code: 'NOT_VERIFIED', message: '会員登録が必要です。' };
 
   // ★「表そのものが読めない」と「その予約が見つからない」を分ける（2026-10-04）。
@@ -10978,9 +10984,17 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
       if (String(r[6]) !== 'confirmed') return { success: false, code: 'ALREADY', message: 'この予約は既に取消・変更済みです。' };
       var start = _lbParseResvDate(r[0]);
       if (!start) return { success: false, code: 'SERVER_ERROR', message: '予約日時を解釈できません。' };
-      if (start.getTime() < new Date().getTime()) return { success: false, code: 'PAST', message: '過ぎた予約は取消できません。' };
+      if (_afterReq) {
+        //   ★設計115：開始後の無料取消は開始から7日以内・今月・締めていない月だけ（判定は一覧と同じ関数・締めはここで読む）
+        var _ocaAs = null;
+        var _ocaV = _lbOcaVerdict(start.getTime(), new Date().getTime(), function (mk) { if (!_ocaAs) _ocaAs = _lbAllocSheet(); return !!_lbFindClosedManifest(_ocaAs, mk); });
+        if (_ocaV !== 'OK') return { success: false, code: _ocaV, message: LB_OCA.MSG[_ocaV] || _ocaV };
+        //   ★請求が読む予定（B1・1F）が1件に決まらなければ何も書かない（I-OCA2）
+        var _ocaPre = _lbOcaCalCheck(r, start);
+        if (!_ocaPre.ok) return { success: false, code: _ocaPre.code, message: LB_OCA.MSG[_ocaPre.code] || _ocaPre.code };
+      } else if (start.getTime() < new Date().getTime()) return { success: false, code: 'PAST', message: '過ぎた予約は取消できません。' };
 
-      var _freeWin = _lbIsFreeCancelWindow(start);
+      var _freeWin = _afterReq ? false : _lbIsFreeCancelWindow(start);
       var _ownerApplied = _ownerFreeReq && !_freeWin;   // ★オーナー権限で無料にした（期限前はもともと無料＝通常の無料として扱う）
       var free = _freeWin || _ownerApplied;
       //   ★判定が「画面で同意した結果」と違えば何も書かない（I-C8・設計36 改訂1-5）。画面を開いたまま前日17時をまたいだとき。
@@ -10992,18 +11006,24 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
       if (_rg.mode === 'd1') {
         var _d1Actor = (_isOwner && !_ownerFreeReq) ? 'customer' : (_lbIsOwnerRole(_actorTr) ? 'owner' : 'trainer');
         var _d1x = _lbS3Cancel({ opId: opts && opts.opId, row: r, rowNo: i + 2, sheet: sh, reservationId: reservationId, start: start, trainer: trainer,
-          customerName: customerName, outcome: _ownerApplied ? 'owner_free' : (free ? 'free' : 'consumed'), actor: _d1Actor, cx: _cx, cn: _cn });
+          customerName: customerName, outcome: _ownerApplied ? 'owner_free' : (free ? 'free' : 'consumed'), actor: _d1Actor, cx: _cx, cn: _cn, afterStart: _afterReq });
         if (!_d1x.ok) return _d1x.res;
         done = { resId: reservationId, customerId: String(r[2] || ''), customerLineId: String(r[3] || ''), customerName: customerName,
                  slotTrainerId: String(r[4] || ''), trainer: trainer, start: start, rawStart: r[0], free: _d1x.outcome !== 'consumed', ownerApplied: _d1x.outcome === 'owner_free',
                  actor: _d1Actor, key: _d1x.key, note: _d1x.note, saved: _d1x.saved, dropped: _d1x.dropped,
                  keyDropped: _d1Actor === 'customer' && _cx.keyDropped, cnOk: !!_cn.ok, cnWhy: _cn.ok ? '' : String(_cn.why || '') };
+        if (_afterReq) done.afterMin = Math.max(0, Math.floor((new Date().getTime() - start.getTime()) / 60000));
         break;
       }
 
       // 無料＝両方削除（枠開放・計上なし）／当日消化＝B1を[消化]化（billing計上・空き枠系から除外）・トレーナー✅削除
       //   設計92：範囲は台帳の16列目の長さ（契約から決め直さない・スイッチに依らない・I-LIGHT3）
-      if (free) _lbDeleteReservationEvents(customerName, trainer, start, null, ((typeof _lbResvLenCounted === 'function') ? _lbResvLenCounted(r, 'cancel') : undefined));
+      //   ★設計115：開始後は B1 の1件を消して読み直す。残っていれば台帳を書かない（I-OCA2）
+      if (_afterReq) {
+        var _ocaDel = _lbOcaDeleteEvents(_ocaPre, r, trainer, start);
+        if (!_ocaDel.ok) return { success: false, code: _ocaDel.code, message: LB_OCA.MSG[_ocaDel.code] || _ocaDel.code };
+      }
+      else if (free) _lbDeleteReservationEvents(customerName, trainer, start, null, ((typeof _lbResvLenCounted === 'function') ? _lbResvLenCounted(r, 'cancel') : undefined));
       else _lbConsumeReservationEvents(customerName, trainer, start, ((typeof _lbResvLenCounted === 'function') ? _lbResvLenCounted(r, 'consume') : undefined));
       _lbWpMark('cal');
 
@@ -11039,6 +11059,7 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
                slotTrainerId: String(r[4] || ''), trainer: trainer, start: start, rawStart: r[0], free: free, ownerApplied: _ownerApplied,
                actor: _actor, key: _cxKey, note: _cxNote, saved: _cxSaved, dropped: _cxDropped,
                keyDropped: _actor === 'customer' && _cx.keyDropped, cnOk: !!_cn.ok, cnWhy: _cn.ok ? '' : String(_cn.why || '') };
+      if (_afterReq) done.afterMin = Math.max(0, Math.floor((new Date().getTime() - start.getTime()) / 60000));
       break;
     }
     if (!done) return { success: false, code: 'NOT_FOUND', message: '予約が見つかりません。' };
@@ -11051,6 +11072,8 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
   var _af = null;
   try { _af = _lbCxlAfter(done, _cxT0); } catch (eAf) { _lbCxlLogErr('after', eAf); }
   _lbWpMark('notify');
+  //   設計115：誰がいつ（操作したオーナーの trainerId と開始から何分後）。氏名・会員 ID・予約 ID は書かない
+  if (_afterReq) { try { _lbLogOutcome('CXL_OWNER_AFTER', 'cancel', 'by=' + String((_actorTrainer && (_actorTrainer.trainerId || _actorTrainer.id)) || '') + ' after_min=' + String(done.afterMin)); } catch (eOa) { _lbCxlLogErr('oca_log', eOa); } }
 
   //   ★会員IDを返す（2026-10-08・二重書きの穴を塞ぐ）。
   //     返さないと、edgeAfterWrite は lineUserId から会員を引く。
@@ -11062,8 +11085,10 @@ function cancelReservationLine(lineUserId, reservationId, opts) {
   //     edgeAfterWrite は氏名が無ければ customerId から引き直す。
   //     応答に不要な個人情報を増やす理由がない。
   //   ★設計36：recordSaved（cancel_notes に行を書けた）・messageAccepted（空でないひとことを保存して通知の文に載せた）・noteDropped を足すだけ
-  return { success: true, penalty: !done.free, ownerFree: done.ownerApplied, customerId: String(r[2] || ''),
+  var _ret = { success: true, penalty: !done.free, ownerFree: done.ownerApplied, customerId: String(r[2] || ''),
            recordSaved: done.saved, messageAccepted: !!(_af && _af.relayed === true), noteDropped: done.dropped };
+  if (_afterReq) _ret.afterStart = true;   // 設計115：開始後のときだけ鍵を足す（今の応答の形を変えない）
+  return _ret;
 }
 
 // ============================================================
@@ -11606,6 +11631,139 @@ function undoSameDayCancel(lineUserId, reservationId, opts) {
   } finally {
     if (_wl.owned) lock.releaseLock();   /* 設計47：自分で取ったときだけ放す */
   }
+}
+
+// ============================================================
+// 設計115（2026-12-22 オーナー決定）：開始時刻を過ぎた予約を、オーナーだけが無料で取り消す
+//   入口 line_ownerFreeCancelAfter → cancelReservationLine(…, { ownerFreeAfter:true })。認可・台帳・cancel_notes・通知・S3 は今の取消のまま。
+//   ★開始から7日以内・今月・締めていない月・confirmed の行だけ（I-OCA1）。スイッチ LB_OWNER_CANCEL_AFTER='1' のときだけ
+//   ★請求（billing の importCalendarLog）が読む予定＝B1 と 1F。開始が同じで顧客名を含む予定が1件に決まらなければ何も書かない。
+//     B1 の1件を消して読み直し、残っていれば台帳を書かない（I-OCA2）
+// ============================================================
+var LB_OCA = {
+  PROP: 'LB_OWNER_CANCEL_AFTER',
+  DAYS: 7,   // 開始からの日数の上限（ちょうど7日は通す・worker/src/routes/resv-confirm.js の OWNER_AFTER_DAYS と同じ）
+  MSG: {
+    NOT_ENABLED:  'この操作はいま使えません。',
+    NOT_STARTED:  '開始前の予約です。［無料で取り消す（オーナー）］をお使いください。',
+    TOO_OLD:      '開始から7日を過ぎた予約は取り消せません。',
+    PAST_MONTH:   '先月以前の予約は取り消せません（精算と食い違うため）。',
+    CLOSED_MONTH: 'この月は締め済みのため取り消せません。',
+    CAL_UNCLEAR:  'カレンダーの予定を特定できませんでした。何も変えていません。',
+    CAL_1F:       '1F のカレンダーに予定があります。何も変えていません。',
+    CAL_FAILED:   'カレンダーの予定を消せませんでした。予約はそのままです。もう一度お試しください。'
+  }
+};
+function _lbOcaOn() {
+  try { return String(PropertiesService.getScriptProperties().getProperty(LB_OCA.PROP) || '') === '1'; } catch (e) { return false; }
+}
+//   エディタで押す（画面から Script Property を足さない・off は値を消す）
+function _lbOcaSet(on) {
+  var p = PropertiesService.getScriptProperties(), before = _lbOcaOn();
+  if (on) p.setProperty(LB_OCA.PROP, '1'); else p.deleteProperty(LB_OCA.PROP);
+  var msg = LB_OCA.PROP + ': ' + (before ? 'on' : 'off') + ' → ' + (_lbOcaOn() ? 'on' : 'off');
+  Logger.log(msg);
+  return msg;
+}
+function lbOwnerCancelAfterSetOn() { return _lbOcaSet(true); }
+function lbOwnerCancelAfterSetOff() { return _lbOcaSet(false); }
+//   取り消してよい期間か（純関数・順番は固定）。isClosed(monthKey)→締めの記録があるか。一覧は締めを見ない（() => false）
+//   返す 'OK'／'NOT_STARTED'／'TOO_OLD'／'PAST_MONTH'／'CLOSED_MONTH'
+function _lbOcaVerdict(startMs, nowMs, isClosed) {
+  if (!(startMs < nowMs)) return 'NOT_STARTED';
+  if (nowMs - startMs > LB_OCA.DAYS * 86400000) return 'TOO_OLD';
+  var tz = SETTINGS.TIMEZONE;
+  var mk = Utilities.formatDate(new Date(startMs), tz, 'yyyy-MM'), nowMk = Utilities.formatDate(new Date(nowMs), tz, 'yyyy-MM');
+  if (mk < nowMk) return 'PAST_MONTH';
+  if (isClosed(mk)) return 'CLOSED_MONTH';
+  return 'OK';
+}
+//   題の顧客名（'[RESERVED] 種別_姓_顧客名様_line'・'[消化] …'・同期の '種別_姓_顧客名'）。読めなければ null
+function _lbOcaTitleName(t) {
+  var s = String(t || '').replace(/^\[TEST\]\s*/, '').replace(/^(\[RESERVED\]|\[消化\]|【消化】|［消化］)\s*/, '');
+  var parts = s.split('_');
+  if (parts.length < 3) return null;
+  return _lbNormName(parts.slice(2).join('_').replace(/\s*_line\s*$/, ''));
+}
+function _lbOcaEvsAt(cal, start) {
+  var s = start.getTime();
+  return cal.getEvents(start, new Date(s + 60000)).filter(function (ev) { return ev.getStartTime().getTime() === s; });
+}
+//   請求が読む予定を確かめる（書かない）。返す { ok:true, b1: 消す B1 の予定 or null（既に無い） }／{ ok:false, code }
+//     B1：開始が同じで題に顧客名を含む予定（✅ は請求が読まないので見ない）。題の顧客名が完全一致・[消化] でない予定がちょうど0か1件・
+//         それ以外（部分一致・[消化]・2件以上・13列目の ID と違う）は CAL_UNCLEAR
+//     1F：請求が読む形（[RESERVED]・体験・_line・✅ 以外）で顧客名を含む予定があれば CAL_1F（消してよいか決められない）
+function _lbOcaCalCheck(r, start) {
+  try {
+    var name = _lbNormName(r[1]);
+    if (!name) return { ok: false, code: 'CAL_UNCLEAR' };
+    var has = function (t) { return String(t).replace(/\s+/g, '').indexOf(name) >= 0; };
+    var b1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+    if (!b1) return { ok: false, code: 'CAL_UNCLEAR' };
+    var live = [], odd = 0;
+    _lbOcaEvsAt(b1, start).forEach(function (ev) {
+      var t = String(ev.getTitle() || '');
+      if (t.replace(/^\[TEST\]\s*/, '').indexOf('✅') === 0 || !has(t)) return;
+      var consumed = /^(\[TEST\]\s*)?(\[消化\]|【消化】|［消化］)/.test(t);
+      if (!consumed && _lbOcaTitleName(t) === name) live.push(ev); else odd++;
+    });
+    if (odd || live.length > 1) return { ok: false, code: 'CAL_UNCLEAR' };
+    var evId = String(r[12] == null ? '' : r[12]);
+    if (live.length && evId && String(live[0].getId()) !== evId) return { ok: false, code: 'CAL_UNCLEAR' };
+    var f1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_1F);
+    if (f1) {
+      var n1 = _lbOcaEvsAt(f1, start).filter(function (ev) {
+        var t = String(ev.getTitle() || '').trim();
+        return !(t.indexOf('✅') === 0 || t.indexOf('[RESERVED]') === 0 || t.indexOf('体験') >= 0 || t.indexOf('_line') >= 0) && has(t);
+      }).length;
+      if (n1) return { ok: false, code: 'CAL_1F' };
+    }
+    return { ok: true, b1: live[0] || null };
+  } catch (e) { return { ok: false, code: 'CAL_UNCLEAR' }; }
+}
+//   B1 の1件とトレーナーの予定（開始が同じ・'顧客名様' を含む・消化の印でない予定が**ちょうど1件**のときだけ）を消し、B1 を読み直す。
+//     残っていれば CAL_FAILED（台帳を書かない）。トレーナーのカレンダーは請求・同期が読まない＝2件以上・消せないときは消さずに進む（記録だけ・関門②）
+function _lbOcaDeleteEvents(pre, r, trainer, start) {
+  try { if (pre.b1) pre.b1.deleteEvent(); } catch (e) { return { ok: false, code: 'CAL_FAILED' }; }
+  if (trainer && trainer.email) {
+    try {
+      var tcal = CalendarApp.getCalendarById(trainer.email), want = _lbStripSama(String(r[1] || '')).replace(/\s+/g, '') + '様';
+      var tc = tcal ? _lbOcaEvsAt(tcal, start).filter(function (ev) {
+        var t = String(ev.getTitle() || '').replace(/^\[TEST\]\s*/, '');
+        return !/^(\[消化\]|【消化】|［消化］)/.test(t) && t.replace(/\s+/g, '').indexOf(want) >= 0;
+      }) : [];
+      if (tc.length === 1) { try { tc[0].deleteEvent(); } catch (eD) { Logger.log('[oca] トレーナーの予定を消せませんでした（請求・同期は読まない）'); } }
+      else if (tc.length > 1) Logger.log('[oca] トレーナーの予定が2件以上あり消しませんでした（請求・同期は読まない）');
+    } catch (eT) { Logger.log('[oca] トレーナーのカレンダーを読めませんでした'); }
+  }
+  var again = _lbOcaCalCheck(r, start);
+  if (!again.ok || again.b1) return { ok: false, code: 'CAL_FAILED' };
+  return { ok: true };
+}
+//   一覧（オーナーのみ・読むだけ）：この会員の開始後7日以内・今月の confirmed の予約。締めの判定は取り消すときに見る
+//     返すのは予約ID・日時の表示・氏名・種別の印だけ（会員 ID は返さない）
+function listOwnerCancelAfter(lineUserId, customerId) {
+  var tr = getTrainerByLine(lineUserId);
+  if (!_lbIsOwnerRole(tr)) return { success: false, code: 'FORBIDDEN', message: 'オーナーのみ操作できます。' };
+  if (!_lbOcaOn()) return { success: true, enabled: false, items: [] };
+  var cid = String(customerId || '');
+  if (!cid) return { success: false, code: 'BAD_REQUEST', message: '会員の指定がありません。' };
+  if (!_lbTrainerMaySeeCustomer(tr, _lbCustOwnerOf(cid))) return { success: false, code: 'FORBIDDEN', message: 'この会員は表示できません。' };
+  var sh = _lbSheet(LINE_BOOKING.RESV_SHEET);
+  if (!sh) return { success: false, code: 'NO_SHEET', message: '予約の台帳が読めません。' };
+  var last = sh.getLastRow();
+  if (last < 2) return { success: true, enabled: true, items: [] };
+  var v = sh.getRange(2, 1, last - 1, 11).getValues(), now = new Date().getTime(), out = [];
+  for (var i = 0; i < v.length; i++) {
+    var r = v[i];
+    if (String(r[2]) !== cid || String(r[6]) !== 'confirmed') continue;
+    var d = _lbParseResvDate(r[0]);
+    if (!d || _lbOcaVerdict(d.getTime(), now, function () { return false; }) !== 'OK') continue;
+    out.push({ reservationId: String(r[8]), dateLabel: _lbFmtResvLabel(r[0]), customerName: String(r[1] || ''), transfer: String(r[9]) === 'transfer', _s: d.getTime() });
+  }
+  out.sort(function (a, b) { return b._s - a._s; });
+  out.forEach(function (o) { delete o._s; });
+  return { success: true, enabled: true, items: out };
 }
 
 // ============================================================
@@ -16201,7 +16359,7 @@ function _lbS3Cancel(o) {
   var dropped = o.actor === 'customer' ? o.cx.dropped : (o.cx.sent ? 'not_customer' : '');
   var tr = o.actor === 'customer' ? '' : o.cx.trainerReason;
   var c = _lbResvConfirm({ op: 'cancel', opId: opId, actor: o.actor, customerId: String(r[2] || ''), rulesVer: LB_RESV_RULES_VER,
-    reservationId: o.reservationId, expectStart: o.start.getTime(), outcome: o.outcome,
+    reservationId: o.reservationId, expectStart: o.start.getTime(), outcome: o.outcome, afterStart: o.afterStart === true ? true : undefined,
     cancelNote: { reasonKey: key, trainerReason: tr, note: note, notified: o.trainer ? 'slot' : 'none' } });
   if (!c.ok) {
     if (c.code === 'OUTCOME_CHANGED') return { ok: false, res: { success: false, code: 'OUTCOME_CHANGED', freeCancel: !(c.body && c.body.outcome === 'consumed'), message: '前日17時を過ぎたため、キャンセルの扱いが変わりました。' } };

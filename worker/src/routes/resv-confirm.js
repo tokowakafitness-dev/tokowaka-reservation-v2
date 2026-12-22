@@ -532,15 +532,32 @@ export function normalizeCancel(body) {
   const outcome = String(body.outcome || '');
   if (!(outcome === 'free' || outcome === 'consumed' || outcome === 'owner_free')) return { code: 'BAD_OUTCOME' };
   if (outcome === 'owner_free' && actor !== 'owner') return { code: 'BAD_OUTCOME' };
+  //   設計115：開始後のオーナーの無料取消。true だけを受ける（他の値は今の取消＝開始前だけ）。オーナー・owner_free 以外が付けたら断る
+  const afterStart = body.afterStart === true;
+  if (body.afterStart != null && typeof body.afterStart !== 'boolean') return { code: 'BAD_AFTER_START' };
+  if (afterStart && !(actor === 'owner' && outcome === 'owner_free')) return { code: 'BAD_AFTER_START' };
   const c = body.cancelNote || {};
   const note = { reasonKey: String(c.reasonKey == null ? '' : c.reasonKey), trainerReason: String(c.trainerReason == null ? '' : c.trainerReason),
     note: String(c.note == null ? '' : c.note), notified: String(c.notified == null ? 'none' : c.notified) };
   if (!CN_REASON[note.reasonKey] || !CN_TR[note.trainerReason] || !CN_NOTIFIED[note.notified] || note.note.length > CN_NOTE_MAX) return { code: 'BAD_CANCEL_NOTE' };
-  return { op: 'cancel', opId, actor, cid, rid, expectStart, outcome, note };
+  return { op: 'cancel', opId, actor, cid, rid, expectStart, outcome, note, afterStart };
 }
 export async function cancelHash(n) {
-  return sha256hex(JSON.stringify({ op: 'cancel', actor: n.actor, cid: n.cid, rid: n.rid, start: n.expectStart, outcome: n.outcome,
-    cn: [n.note.reasonKey, n.note.trainerReason, n.note.note, n.note.notified] }));
+  //   ★afterStart は真のときだけ指紋に入れる（今の取消の指紋を1文字も変えない＝反映をまたぐ再送が OP_REUSED にならない）
+  const o = { op: 'cancel', actor: n.actor, cid: n.cid, rid: n.rid, start: n.expectStart, outcome: n.outcome,
+    cn: [n.note.reasonKey, n.note.trainerReason, n.note.note, n.note.notified] };
+  if (n.afterStart === true) o.afterStart = true;
+  return sha256hex(JSON.stringify(o));
+}
+//   設計115：開始後の無料取消の期間（GAS の LB_OCA.DAYS と同じ・ちょうど7日は通す）
+export const OWNER_AFTER_DAYS = 7;
+const jstMonth = (ms) => { const d = new Date(Number(ms) + 9 * 3600000); return d.getUTCFullYear() * 100 + d.getUTCMonth(); };
+/** 開始後の無料取消を受けてよいか（GAS の _lbOcaVerdict と同じ順・締めの月は GAS が判定する）。返す null＝よい／why */
+export function ownerAfterRefusal(startMs, nowMs) {
+  if (!(Number(startMs) < nowMs)) return 'not_started';
+  if (nowMs - Number(startMs) > OWNER_AFTER_DAYS * 86400000) return 'too_old';
+  if (jstMonth(startMs) < jstMonth(nowMs)) return 'past_month';
+  return null;
 }
 /** 取消の結果（Worker の判定）。GAS の判定と違えば呼び手が OUTCOME_CHANGED */
 export function cancelOutcomeAt(startMs, nowMs, requested) {
@@ -561,7 +578,10 @@ async function buildCancelPlan(env, n, hash, now) {
   if (!meta || meta.truth !== 'd1') return { response: refuse('NOT_READY', { why: 'truth' }) };
   const b = await env.DB.prepare('SELECT reservation_id, customer_id, trainer_id, start_at, status, channel, kind FROM bookings WHERE reservation_id = ?').bind(n.rid).first();
   if (!b || b.status !== 'booked' || String(b.customer_id) !== n.cid || Number(b.start_at) !== n.expectStart) return { response: refuse('STATE_CONFLICT') };
-  if (!(Number(b.start_at) > now)) return { response: refuse('STATE_CONFLICT', { why: 'past' }) };
+  if (n.afterStart) {
+    const why = ownerAfterRefusal(Number(b.start_at), now);
+    if (why) return { response: refuse('STATE_CONFLICT', { why }) };
+  } else if (!(Number(b.start_at) > now)) return { response: refuse('STATE_CONFLICT', { why: 'past' }) };
   const outcome = cancelOutcomeAt(Number(b.start_at), now, n.outcome);
   if (outcome !== n.outcome) return { response: refuse('OUTCOME_CHANGED', { outcome }) };
   const revRow = await env.DB.prepare('SELECT rev FROM booking_member_rev WHERE customer_id = ?').bind(n.cid).first();
