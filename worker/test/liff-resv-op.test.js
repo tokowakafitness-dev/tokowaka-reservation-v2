@@ -189,8 +189,8 @@ const J = (w) => w.__g.I18N.ja;
 // L9
 {
   const n = (HTML.match(/opId: _opNew\(\)/g) || []).length;
-  //   設計82 改訂2：担当替えは予約の行と未登録客の枠（holdEventId）の2つの送り方＝9
-  ok('L9-1 トレーナーの書く操作（当日取消の訂正・予約枠・ブロック・枠の削除・担当替え2つ（予約・未登録客の枠）・無料取消・まとめて予約2つ）も opId を送る', n === 9, String(n));
+  //   設計82 改訂2：担当替えは予約の行と未登録客の枠（holdEventId）の2つの送り方＝9／設計115：開始後の無料取消＝10
+  ok('L9-1 トレーナーの書く操作（当日取消の訂正・予約枠・ブロック・枠の削除・担当替え2つ（予約・未登録客の枠）・無料取消・開始後の無料取消・まとめて予約2つ）も opId を送る', n === 10, String(n));
   const TRI = readFileSync(join(ROOT, 'liff/trial.js'), 'utf8');
   ok('L9-2 体験の招待（trial.js）も opId を送る', /line_trialInviteCreate'[^\n]*opId: \(typeof _opNew === 'function' \? _opNew\(\) : undefined\)/.test(TRI));
 }

@@ -36,6 +36,8 @@ export const TABLE = {
   _lbReassignHoldCore: 'R',
   //   設計82 関門②（2026-12-21）：題を元へ戻す部品（_lbReassignCore〔W〕・_lbReassignHoldCore〔R〕のロックの中からだけ呼ぶ）
   _lbRaRestoreTitle: 'H',
+  //   設計115（2026-12-22）：開始後のオーナーの無料取消で B1 の1件・トレーナーの予定を消して読み直す部品（cancelReservationLine〔W〕の ledger の経路からだけ呼ぶ。d1 は _lbS3CancelEvents）
+  _lbOcaDeleteEvents: 'H',
   // 部品（W の関数からだけ呼ばれる）
   recordReservationLine: 'H', _lbGrantTransferCredit: 'H', _lbUseTransferCredit: 'H', _lbRevertTransferCredit: 'H',
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
@@ -136,14 +138,14 @@ for (const n of WIRED) {
   const disp = SRC.slice(SRC.indexOf('function _lbDispatch('), SRC.indexOf('function _lbRequireAdmin('));
   const ACT = ['line_makeReservationLine', 'line_makeBatchReservation', 'line_makeBatchReservationProxy', 'line_makeTransferReservation', 'line_cancelReservation',
     'line_undoSameDayCancel', 'line_changeReservation', 'line_ownerFreeCancel', 'line_ownerFreeChange', 'line_reassignTrainer', 'line_makeReservationLineProxy',
-    'line_makeAdminBooking', 'line_makeBlock', 'line_deleteAdminSlot', 'line_trialInviteCreate'];
+    'line_makeAdminBooking', 'line_makeBlock', 'line_deleteAdminSlot', 'line_trialInviteCreate', 'line_ownerFreeCancelAfter'];
   const miss = ACT.filter((a) => {
     const i = disp.indexOf("case '" + a + "'");
     if (i < 0) return true;
     const j = disp.indexOf('\n    case ', i + 10);
     return !/opId: _lbScreenOpId\(params\.opId\)/.test(disp.slice(i, j < 0 ? undefined : j));
   });
-  ok('T1-8 ★画面の入口の15の case が opId を渡す', miss.length === 0, '渡していない: ' + miss.join(', '));
+  ok('T1-8 ★画面の入口の16の case が opId を渡す', miss.length === 0, '渡していない: ' + miss.join(', '));
 }
 // T1-10 旧い公開の入口（doPost・liffApi）も body.opId を _lbScreenOpId に通してから書く関数へ渡す
 {

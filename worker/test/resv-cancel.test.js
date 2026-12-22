@@ -3,7 +3,7 @@
 //   ★当日（consumed）で振替でなければ振替権を同じ batch で付与・キャンセルの記録は batch の後
 //   実行: node worker/test/resv-cancel.test.js
 import { fresh, post, reserve, q, n1, snap, at, NOW, newOp } from './_resv-s3-fixture.mjs';
-import { RESV_RULES_VER, cancelSuffix, cancelOutcomeAt } from '../src/routes/resv-confirm.js';
+import { RESV_RULES_VER, cancelSuffix, cancelOutcomeAt, cancelHash, normalizeCancel, ownerAfterRefusal, OWNER_AFTER_DAYS } from '../src/routes/resv-confirm.js';
 
 let pass = 0, fail = 0;
 function ok(name, cond, extra) { cond ? pass++ : (fail++, console.log(`❌ ${name}${extra ? '\n   ' + extra : ''}`)); }
@@ -80,6 +80,58 @@ ok('P-2 前日17時より前は無料・後は当日（オーナーの無料は�
   const r4 = await post(env, '/resv/confirm', reserve({ customerId: 'M002', startAt: st + 3 * 3600000 }));
   const s4 = snap(env);
   ok('T25-3 確認中の op がある会員の取消は PREVIOUS_PENDING', (await post(env, '/resv/confirm', cancel({ customerId: 'M002', reservationId: r4.reservations[0].reservationId, expectStart: st + 3 * 3600000, outcome: 'consumed' }))).code === 'PREVIOUS_PENDING' && snap(env) === s4);
+}
+
+// ============================================================
+// 設計115：開始後のオーナーの無料取消（afterStart）。時計を進めて「開始を過ぎた」予約を作る
+// ============================================================
+{
+  const env = fresh();
+  env._db.prepare("UPDATE calc_contract_rows SET start_ms = ? WHERE customer_id = 'M002'").run(NOW - 40 * 86400000);
+  const st = Math.ceil((NOW + 2 * 3600000) / 600000) * 600000;
+  const r = await post(env, '/resv/confirm', reserve({ customerId: 'M002', startAt: st }));
+  const rid = r.reservations && r.reservations[0].reservationId;
+  commitAll(env);
+  const b0 = q(env, 'SELECT * FROM bookings WHERE reservation_id = ?', rid)[0];
+  const usedBefore = n1(env, "SELECT SUM(used) FROM monthly_quota WHERE customer_id = 'M002'");
+  const realNow = Date.now;
+  const jm = (ms) => { const d = new Date(ms + 9 * 3600000); return d.getUTCFullYear() * 100 + d.getUTCMonth(); };
+  //   開始の1時間後（月をまたぐ時刻なら1分後）
+  const later = jm(st + 3600000) === jm(st) ? st + 3600000 : st + 60000;
+  const ownerAfter = (o) => cancel(Object.assign({ actor: 'owner', customerId: 'M002', reservationId: rid, expectStart: st, outcome: 'owner_free', afterStart: true,
+    cancelNote: { reasonKey: '', trainerReason: '', note: '', notified: 'slot' } }, o));
+  try {
+    Date.now = () => later;
+    const s0 = snap(env);
+    ok('A-1 ★afterStart なしの開始後は今どおり STATE_CONFLICT（何も書かない）', (await post(env, '/resv/confirm', ownerAfter({ afterStart: undefined }))).code === 'STATE_CONFLICT' && snap(env) === s0);
+    ok('A-2 ★オーナー以外・owner_free 以外の afterStart は 400', (await post(env, '/resv/confirm', ownerAfter({ actor: 'trainer' })))._status === 400
+       && (await post(env, '/resv/confirm', ownerAfter({ outcome: 'free' })))._status === 400 && (await post(env, '/resv/confirm', ownerAfter({ afterStart: 'true' })))._status === 400 && snap(env) === s0);
+    Date.now = () => st + (OWNER_AFTER_DAYS * 86400000) + 60000;
+    ok('A-3 ★7日を超えた afterStart は STATE_CONFLICT（何も書かない）', (await post(env, '/resv/confirm', ownerAfter({}))).code === 'STATE_CONFLICT' && snap(env) === s0);
+    Date.now = () => later;
+    env._db.prepare('UPDATE sync_state SET synced_at = ?').run(later);   // 写しの鮮度（2時間）は時計を進めた分だけ新しくする
+    const body = ownerAfter({});
+    const c = await post(env, '/resv/confirm', body);
+    const b = q(env, 'SELECT * FROM bookings WHERE reservation_id = ?', rid)[0];
+    ok('A-4 ★開始後＋afterStart：cancelled・オーナー権限の備考・引当が消え used が1戻る・振替権なし', r.success && c.success && c.outcome === 'owner_free' && b.status === 'cancelled'
+       && /^\|無料取消（オーナー権限 \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}）$/.test(b.note_suffix) && n1(env, 'SELECT COUNT(*) FROM reservation_allocations WHERE reservation_id = ?', b0.session_id) === 0
+       && n1(env, "SELECT SUM(used) FROM monthly_quota WHERE customer_id = 'M002'") === usedBefore - 1 && n1(env, 'SELECT COUNT(*) FROM booking_transfer_credits WHERE source_reservation_id = ?', rid) === 0, JSON.stringify([r.code, c]));
+    ok('A-5 キャンセルの記録：owner・owner_free・cancelled_at > start_at', q(env, 'SELECT actor, outcome, cancelled_at, start_at FROM booking_cancel_notes WHERE res_id = ?', rid).map((x) => x.actor + x.outcome + (x.cancelled_at > x.start_at)).join() === 'ownerowner_freetrue');
+    const s1 = snap(env);
+    ok('A-6 ★同じ op の再送は元の結果・何も書かない／別の op は STATE_CONFLICT', (await post(env, '/resv/confirm', body)).replay === true && snap(env) === s1
+       && (await post(env, '/resv/confirm', ownerAfter({}))).code === 'STATE_CONFLICT' && snap(env) === s1);
+  } finally { Date.now = realNow; }
+  //   指紋：afterStart が無い／偽は今の指紋と同じ・真だけ変わる
+  const base = { opId: newOp(), actor: 'owner', customerId: 'M002', reservationId: 'R1', expectStart: 1, outcome: 'owner_free', cancelNote: {} };
+  const h0 = await cancelHash(normalizeCancel(base)), hF = await cancelHash(normalizeCancel(Object.assign({}, base, { afterStart: false }))), hT = await cancelHash(normalizeCancel(Object.assign({}, base, { afterStart: true })));
+  //   今の取消の指紋（設計105 の形のまま）を手で作って比べる
+  const legacy = await (async () => { const n = normalizeCancel(base); const t = JSON.stringify({ op: 'cancel', actor: n.actor, cid: n.cid, rid: n.rid, start: n.expectStart, outcome: n.outcome,
+    cn: [n.note.reasonKey, n.note.trainerReason, n.note.note, n.note.notified] }); const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''); })();
+  ok('A-7 ★指紋：afterStart なし・偽は今の指紋と1文字も同じ・真だけ違う（反映をまたぐ再送を OP_REUSED にしない）', h0 === legacy && hF === legacy && hT !== legacy);
+  const J = (y, m, d, h) => Date.UTC(y, m - 1, d, h - 9);
+  ok('A-8 期間の判定（開始ちょうど・7日ちょうど・7日超・先月・JST の月初）', ownerAfterRefusal(J(2026, 12, 20, 12), J(2026, 12, 20, 12)) === 'not_started'
+     && ownerAfterRefusal(J(2026, 12, 13, 12), J(2026, 12, 20, 12)) === null && ownerAfterRefusal(J(2026, 12, 13, 12) - 1, J(2026, 12, 20, 12)) === 'too_old'
+     && ownerAfterRefusal(J(2026, 11, 30, 18), J(2026, 12, 2, 12)) === 'past_month' && ownerAfterRefusal(J(2026, 12, 1, 8), J(2026, 12, 3, 12)) === null);
 }
 
 console.log('');

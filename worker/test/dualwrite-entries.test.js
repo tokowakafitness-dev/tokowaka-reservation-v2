@@ -72,6 +72,7 @@ console.log('=== 2. 予約台帳を書き換える操作が、許可リストに
     'line_makeBatchReservationProxy', 'line_makeTransferReservation',
     'line_cancelReservation', 'line_changeReservation', 'line_undoSameDayCancel',   // 当日キャンセルの訂正（設計24）
     'line_ownerFreeCancel', 'line_ownerFreeChange',   // オーナーの当日無料取消・変更（設計26）
+    'line_ownerFreeCancelAfter',                      // 開始後のオーナーの無料取消（設計115）
     'line_makeAdminBooking', 'line_makeBlock', 'line_deleteAdminSlot',
     'line_addTicketRefill', 'line_linkUnlinked', 'line_selfRegister',
     'line_addRecurringPatternByTrainer', 'line_deleteRecurringPattern',

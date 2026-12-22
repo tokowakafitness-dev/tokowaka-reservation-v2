@@ -531,6 +531,10 @@ trg_alloc_return_pack       同
 | I-MX6 | **範囲は暦の月だけ（YYYY-MM・from≦to・最大3か月・to は JST の今月まで）。外れたら bad_range** | `mgmt-export.test.js`（X17） |
 | I-MX7 | **D1 の集計の文は W 1本＋S1〜S6 の batch 1回＝7本（ほかに表の形の確かめ2本・記録2本＝書く・180日より古い行を消すを1回の batch で）。1つの文が2,001行、または合計が2,000行を超えたら JSON を作らずに too_large。応答が 256KB を超えても返さずに too_large。鍵が通った後の結果は mgmt_export_log（0051・時刻・道・理由・行数・時間だけ・保持180日）に残す** | `mgmt-export.test.js`（X19・X3・X26） |
 | I-MX8 | **SQL は会社の設計書 §3-2-5 の完成文と一字一句同じ（写しは worker/test/fixtures/mgmt-export-sql）。媒体の規則は routes/mgmt-export.js の CHANNEL_RULES_TRIAL・CHANNEL_RULES_PAGE の2つだけに書き、そこから CASE 式を組み立てる。規則・語を変えたら MX_VERSIONS.spec を上げる** | `mgmt-export.test.js`（X25・X20） |
+| I-OCA1 | **開始後の無料取消（設計115）はオーナーだけ・スイッチ `LB_OWNER_CANCEL_AFTER='1'` のときだけ・開始から7日以内（ちょうど7日は通す）・開始の月が今月（JST）・締めていない月・`confirmed` の行だけ。判定の順は NOT_STARTED→TOO_OLD→PAST_MONTH→CLOSED_MONTH（Worker も同じ順・締めは GAS）。どれかが崩れたら何も書かない。入口は line_ownerFreeCancelAfter だけ（今の取消・オーナーの無料取消は開始後は今どおり PAST）** | `owner-cancel-after.test.js` ①・②・⑤・⑦-1〜3、`resv-cancel.test.js` A-1〜A-3・A-8 |
+| I-OCA2 | **書く前に請求が読む予定（B1・1F）を、開始の一致と題の顧客名の完全一致で1件以下に決める（部分一致・[消化]・2件以上・13列目の ID と違う＝CAL_UNCLEAR・1F に請求が読む形の予定＝CAL_1F・何も書かない・D1 のときも Worker の前に）。台帳が正本のときは B1 の1件を消して読み直し、残れば（読めなければ）CAL_FAILED で台帳を書かない** | `owner-cancel-after.test.js` ③・④-3 |
+| I-OCA3 | **Worker の cancel は `afterStart:true` のときだけ開始後を受け、actor owner・outcome owner_free・7日・同じ月を確かめる。`afterStart` は真のときだけ指紋に入る（今の取消の指紋は1文字も変えない）** | `resv-cancel.test.js` A-1〜A-8、`owner-cancel-after.test.js` ④-1・④-4 |
+
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
 
