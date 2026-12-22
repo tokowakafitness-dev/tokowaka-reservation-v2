@@ -405,8 +405,13 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   const nr = q1(`SELECT id, not_before, state FROM hub_notify WHERE ref = ? AND kind = 'new'`, an.occIds && an.occIds[0]);
   ok('★夜：23:00 の「新しい依頼」はすぐ送らない（not_before＝翌 7:00・pending）', sent.length === before && nr && Number(nr.not_before) === tmr7 && nr.state === 'pending', JSON.stringify(nr));
   ok('夜：翌 6:59 でもまだ送らない', nr && (await sendOne(env, nr.id, tmr7 - 60000)) !== 'sent' && sent.length === before);
+  ok('★夜：23:00 に作った通知の期限は翌 7:00 から数える（7:00 前に切れない・2026-12-22）', nr && Number(q1(`SELECT retry_deadline FROM hub_notify WHERE id = ?`, nr.id).retry_deadline) === tmr7 + 6 * 3600000);
+  ok('★夜：23:00 に作った通知は翌 7:00 に送る', nr && (await sendOne(env, nr.id, tmr7)) === 'sent' && sent.length === before + 1);
+  const dn23 = await act('U_t1', 'done', { occId: an.occIds[0] });
+  const dnr = q1(`SELECT retry_deadline, not_before FROM hub_notify WHERE ref = ? AND kind = 'done'`, an.occIds[0]);
+  ok('★夜：23:00 の遷移（済）の通知も期限は翌 7:00 から数える', dn23.status === 200 && dnr && Number(dnr.not_before) === tmr7 && Number(dnr.retry_deadline) === tmr7 + 6 * 3600000, JSON.stringify(dnr));
   //   ★7:00 に送れるかは 02:30 に作った通知で見る（23:00 の通知は retry_deadline＝作った時刻＋6時間＝05:00 で、
-  //     7:00 には期限切れになる＝実装の側の問いとして設計113 の持ち主へ返した。ここでは実装を変えない）
+  //     7:00 には期限切れになっていた→2026-12-22 に期限を not_before から数える形に直した＝上の★で固定）
   clockBase = jstMs(TODAY, 2) + 30 * 60000 - (REAL_NOW() - T0); fresh();   // 02:30 JST
   const b2 = sent.length;
   const am = await mk('U_OWN', { assigneeKind: 'one', assigneeId: 't1', customerId: 'C1', recurrence: 'once', dueDate: addDays(TODAY, 4), body: '見本の明け方の依頼', needsConfirm: false });

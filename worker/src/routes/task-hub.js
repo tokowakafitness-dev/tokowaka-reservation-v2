@@ -131,7 +131,7 @@ export async function transition(env, o, patch, ev, extra = [], notifs = [], mod
     const held = mode === 'hold';
     stmts.push(env.DB.prepare(`INSERT OR IGNORE INTO hub_notify (id, to_id, kind, ref, event_id, not_before, state, reason, tries, retry_key, retry_deadline, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ? WHERE (SELECT last_event_id FROM hub_occ WHERE occ_id = ?) = ?`)
-      .bind(id, n.to, n.kind, o.occ_id, evId, notBefore(now), held ? 'skipped' : 'pending', held ? 'mode' : null, crypto.randomUUID(), now + hubLimits(env).RETRY_WINDOW_MS, now, o.occ_id, evId));
+      .bind(id, n.to, n.kind, o.occ_id, evId, notBefore(now), held ? 'skipped' : 'pending', held ? 'mode' : null, crypto.randomUUID(), notBefore(now) + hubLimits(env).RETRY_WINDOW_MS, now, o.occ_id, evId));   // 期限は送ってよい時刻から数える（夜に作った通知が 7:00 前に切れない）
   }
   let res;
   try { res = await env.DB.batch(stmts); }
@@ -331,7 +331,7 @@ async function save(c) {
     for (const to of (tos || [s.assignee]).filter((x) => x && x !== me)) {
       const id = newId(); notifyIds.push(id);
       stmts.push(env.DB.prepare(`INSERT INTO hub_notify (id, to_id, kind, ref, event_id, not_before, state, reason, tries, retry_key, retry_deadline, created_at)
-          VALUES (?, ?, 'new', ?, ?, ?, ?, ?, 0, ?, ?, ?)`).bind(id, to, occId, evId, notBefore(now), held ? 'skipped' : 'pending', held ? 'mode' : null, crypto.randomUUID(), now + hubLimits(env).RETRY_WINDOW_MS, now));
+          VALUES (?, ?, 'new', ?, ?, ?, ?, ?, 0, ?, ?, ?)`).bind(id, to, occId, evId, notBefore(now), held ? 'skipped' : 'pending', held ? 'mode' : null, crypto.randomUUID(), notBefore(now) + hubLimits(env).RETRY_WINDOW_MS, now));
     }
   }
   if (cid && nameInBody(body, cname)) stmts.push(statStmt(env, today, 'name_in_body', now));
