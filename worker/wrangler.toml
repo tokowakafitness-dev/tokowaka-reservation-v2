@@ -224,6 +224,8 @@ SQUAD_READ_KEY_SHA256_NEXT = ""
 #     ★on にする・広げる変更は単独の PR（段1 owner → 段2 pilot → 段3 on・関門③の後）
 #   TASK_HUB_LINE_PER_MONTH … タスクの LINE の月の枠（既定 1000）。W0（/quota/status?taskhub=1&w0=1 の line.used・quota）から「余力の半分以下」で置く。即時は枠の70%まで・残りは朝のまとめ。枠を使い切った後もオーナー宛ての朝のまとめは1日1通＝天井は C＋31 通
 #   TASK_HUB_GEN_PER_DAY … 1日に作る回の行数の上限（既定 2000）。D1 の1日の書き込みの余力から置く
+#   2026-12-21 段1：オーナーだけ（決定0310・PR #144 の後・オーナーの実機で見た目と B1・B3 を確かめる）。戻すときはこの行を消す（＝hold）
+TASK_HUB = "owner"
 # ---- 公式 LINE の受け口（設計72・/line/webhook）--------------------------------------------
 #   LINE_BODY_WORKER = "on" … テスター（line_body_testers）の体重のイベントを Worker が処理する（★LINE_BODY_WORKER_ONLY の1人だけ。それ以外は全部、本文そのまま GAS へ転送）
 #   書かない（既定）        … Worker は何も処理せず、署名を確かめて全部 GAS へ転送するだけ（今と同じ動き）
