@@ -35,6 +35,8 @@ ok('G2-6 回の作成の遅れ（2日）', w({ genLag: 2 }).some((x) => /2日遅
 ok('G2-7 即時の上限', w({ today: { ...GOOD.today, lineCap: 2 } }).some((x) => /即時の上限/.test(x.detail)));
 ok('G2-8 ★枠を使い切った', w({ yesterday: { ...GOOD.yesterday, lineCapFull: 1 } }).some((x) => /月の枠を使い切った/.test(x.detail)));
 ok('G2-9 書き込みの上限', w({ today: { ...GOOD.today, writeCap: 1 } }).some((x) => /1日の上限/.test(x.detail)));
+const sc = w({ mode: 'owner', yesterday: { ...GOOD.yesterday, notify: [{ state: 'skipped', reason: 'scope', n: 3 }, { state: 'skipped', reason: 'changed', n: 2 }] } });
+ok('G2-11 ★前日の skipped(scope) を数で出す（changed は数えない）', sc.some((x) => x.count === 3 && /範囲の外の人宛て.*3件.*owner/.test(x.detail)), JSON.stringify(sc));
 ok('G2-10 詳細に名前・ID が無い（数と理由だけ）', !/U_|C\d|t1/.test(JSON.stringify(fl)));
 let threw = false; try { f({ ok: false }, NOW); } catch (_) { threw = true; }
 ok('G4 ★読めない形は投げる（0件と言わない）', threw);

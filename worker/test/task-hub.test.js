@@ -86,11 +86,38 @@ ok('H11 友だちでない人を not_friend に', q1(`SELECT state FROM hub_reac
   const h = await call('U_OWN', 't_list', { view: 'all' });
   ok('H9 写したタスクが新しい一覧に出る（同じ task_id）', h.status === 200 && h.items.some((x) => x.taskId === legacy.taskId), JSON.stringify(h).slice(0, 300));
   ok('H11 owner モード：トレーナーは 503 TASK_HUB_SCOPE', (await call('U_t1', 't_home')).code === 'TASK_HUB_SCOPE');
-  const bad = await call('U_OWN', 't_save', { assigneeKind: 'one', assigneeId: 't1', recurrence: 'once', dueDate: addDays(TODAY, 2), body: 'x', clientReqId: crid() });
-  ok('H11 owner モード：担当はオーナーだけ（400 ASSIGNEE）', bad.status === 400, JSON.stringify(bad));
+  //   ★直し1（2026-12-22）：宛先の候補は範囲で絞らない。範囲の外の人宛ても作って残し、LINE は送らず skipped(scope)
+  const hm = await call('U_OWN', 't_home');
+  ok('★H11b owner モード：オーナーの宛先の候補に在籍の全トレーナー（範囲で絞らない）', hm.status === 200 && ['OWN', 't1', 't2'].every((id) => (hm.people || []).some((p) => p.trainerId === id)), JSON.stringify(hm.people));
+  const sb = sent.length;
+  const one = await call('U_OWN', 't_save', { assigneeKind: 'one', assigneeId: 't1', recurrence: 'once', dueDate: addDays(TODAY, 2), body: '見本の範囲の外への依頼', clientReqId: crid() });
+  const any = await call('U_OWN', 't_save', { assigneeKind: 'any', recurrence: 'once', dueDate: addDays(TODAY, 2), body: '見本の範囲の外への全員宛て', clientReqId: crid() });
+  const each = await call('U_OWN', 't_save', { assigneeKind: 'each', recurrence: 'once', dueDate: addDays(TODAY, 2), body: '見本の範囲の外への全員それぞれ', clientReqId: crid() });
+  await drain();
+  ok('★H11b owner モード：範囲の外のトレーナー宛ての依頼を作る（one・any・each）', one.status === 200 && one.occIds.length === 1 && any.status === 200 && each.status === 200 && each.occIds.length === 2, JSON.stringify([one, any, each]));
+  const nr = qa(`SELECT state, reason, to_id FROM hub_notify WHERE ref IN (?, ?, ?, ?) ORDER BY to_id`, one.occIds[0], any.occIds[0], each.occIds[0], each.occIds[1]);
+  ok('★H11b 範囲の外の人への通知は skipped(scope)（t1・t2 へ合わせて5行・pending も sent も無い）', nr.length === 5 && nr.every((x) => x.state === 'skipped' && x.reason === 'scope'), JSON.stringify(nr));
+  ok('★H11b I-HUB7 範囲の外の人に本文が LINE で出ない（送信0通）', sent.length === sb && !sent.some((x) => /範囲の外/.test(x.text)));
+  const stx = await taskHubStatus(env, Date.now() + 86400000);
+  ok('★H11b 状態の口：前日の skipped(scope) の数が出る', (stx.yesterday.notify.find((x) => x.state === 'skipped' && x.reason === 'scope') || {}).n >= 5, JSON.stringify(stx.yesterday.notify));
+  ok('H11b owner モード：オーナーの一覧に残る（消えない）', (await call('U_OWN', 't_list', { view: 'requested' })).items.filter((x) => /範囲の外/.test(x.taskBody)).length === 4);
+  ok('H11b 在籍でない人は 400 ASSIGNEE のまま', (await call('U_OWN', 't_save', { assigneeKind: 'one', assigneeId: 'nobody', recurrence: 'once', dueDate: addDays(TODAY, 2), body: 'x', clientReqId: crid() })).detail === 'ASSIGNEE');
+  globalThis.__outOne = one.occIds[0]; globalThis.__outAny = any.occIds[0];
 }
 env.TASK_HUB = 'pilot'; env.TASK_HUB_PILOT = 't1';
 ok('H11 pilot：名簿の人は通る', (await call('U_t1', 't_home')).status === 200);
+{
+  const h1 = await call('U_t1', 't_list', { view: 'mine' });
+  ok('★H11b pilot に広げると、owner の間に作った t1 宛て・全員宛てが本人の一覧に出る', [globalThis.__outOne, globalThis.__outAny].every((id) => h1.items.some((x) => x.occId === id)), JSON.stringify(h1.items.map((x) => x.occId)));
+  ok('★H11b 広げた後も過去の skipped(scope) を送り直さない（送信0通のまま）', !sent.some((x) => /範囲の外/.test(x.text)));
+  //   範囲の外の人を担当に替える（pilot の名簿の外の t2）＝作れて、t2 への通知は skipped(scope)
+  const g = await call('U_OWN', 't_get', { occId: globalThis.__outOne });
+  ok('H11b 担当替えの候補も在籍の全員', (g.people || []).some((p) => p.trainerId === 't2'), JSON.stringify(g.people));
+  const ra = await call('U_OWN', 't_act', { occId: globalThis.__outOne, op: 'reassign', assigneeId: 't2', rev: g.task.rev, clientReqId: crid() });
+  await drain();
+  const rn = q1(`SELECT state, reason FROM hub_notify WHERE ref = ? AND to_id = 't2' AND kind = 'new'`, globalThis.__outOne);
+  ok('★H11b 名簿の外への担当替えは通り、通知は skipped(scope)', ra.status === 200 && rn && rn.reason === 'scope', JSON.stringify([ra, rn]));
+}
 ok('H11 pilot：名簿の外は 503', (await call('U_t2', 't_home')).code === 'TASK_HUB_SCOPE');
 env.TASK_HUB = 'on'; delete env.TASK_HUB_PILOT;
 {
@@ -378,8 +405,13 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   const nr = q1(`SELECT id, not_before, state FROM hub_notify WHERE ref = ? AND kind = 'new'`, an.occIds && an.occIds[0]);
   ok('★夜：23:00 の「新しい依頼」はすぐ送らない（not_before＝翌 7:00・pending）', sent.length === before && nr && Number(nr.not_before) === tmr7 && nr.state === 'pending', JSON.stringify(nr));
   ok('夜：翌 6:59 でもまだ送らない', nr && (await sendOne(env, nr.id, tmr7 - 60000)) !== 'sent' && sent.length === before);
+  ok('★夜：23:00 に作った通知の期限は翌 7:00 から数える（7:00 前に切れない・2026-12-22）', nr && Number(q1(`SELECT retry_deadline FROM hub_notify WHERE id = ?`, nr.id).retry_deadline) === tmr7 + 6 * 3600000);
+  ok('★夜：23:00 に作った通知は翌 7:00 に送る', nr && (await sendOne(env, nr.id, tmr7)) === 'sent' && sent.length === before + 1);
+  const dn23 = await act('U_t1', 'done', { occId: an.occIds[0] });
+  const dnr = q1(`SELECT retry_deadline, not_before FROM hub_notify WHERE ref = ? AND kind = 'done'`, an.occIds[0]);
+  ok('★夜：23:00 の遷移（済）の通知も期限は翌 7:00 から数える', dn23.status === 200 && dnr && Number(dnr.not_before) === tmr7 && Number(dnr.retry_deadline) === tmr7 + 6 * 3600000, JSON.stringify(dnr));
   //   ★7:00 に送れるかは 02:30 に作った通知で見る（23:00 の通知は retry_deadline＝作った時刻＋6時間＝05:00 で、
-  //     7:00 には期限切れになる＝実装の側の問いとして設計113 の持ち主へ返した。ここでは実装を変えない）
+  //     7:00 には期限切れになっていた→2026-12-22 に期限を not_before から数える形に直した＝上の★で固定）
   clockBase = jstMs(TODAY, 2) + 30 * 60000 - (REAL_NOW() - T0); fresh();   // 02:30 JST
   const b2 = sent.length;
   const am = await mk('U_OWN', { assigneeKind: 'one', assigneeId: 't1', customerId: 'C1', recurrence: 'once', dueDate: addDays(TODAY, 4), body: '見本の明け方の依頼', needsConfirm: false });
@@ -389,6 +421,30 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   ok('夜：06:59 はまだ送らない', mr && (await sendOne(env, mr.id, jstMs(TODAY, 7) - 60000)) !== 'sent' && sent.length === b2);
   ok('夜：7:00 に送る', mr && (await sendOne(env, mr.id, jstMs(TODAY, 7))) === 'sent' && sent.length === b2 + 1 && /見本の明け方の依頼/.test(sent[sent.length - 1].text));
   clockBase = jstMs(TODAY, 12); fresh();
+}
+
+// ================================================================ 回の作成の上限は行数で（関門② 中・2026-12-22）：在籍の多い「全員それぞれ」で上限を超えない
+{
+  const vals = Array.from({ length: 40 }, (_, i) => `('tx${i}', '見本トレーナー${i}', NULL, 'trainer', 1)`).join(', ');
+  d.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ${vals}`);
+  fresh();
+  await runTaskHubCron(env, NOON);   // 先に他の定義の分を作り切る
+  const ev = await mk('U_OWN', { assigneeKind: 'each', recurrence: 'daily', body: '見本の全員それぞれの毎日' });
+  const slots = qn(`SELECT COUNT(*) AS n FROM trainers WHERE active = 1 AND role = 'trainer'`);
+  ok('前提：全員それぞれの毎日を作る（在籍のトレーナー全員分の最初の回）', ev.status === 200 && ev.occIds.length === slots && slots >= 42, JSON.stringify([ev.status, slots]));
+  const usedRows = () => qn(`SELECT COALESCE(SUM(n), 0) AS n FROM hub_stat WHERE day = ? AND key = 'gen_rows'`, TODAY);
+  const capN = () => qn(`SELECT COALESCE(SUM(n), 0) AS n FROM hub_stat WHERE day = ? AND key = 'write_cap'`, TODAY);
+  const u0 = usedRows(), c0 = capN(), occ0 = qn(`SELECT COUNT(*) AS n FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE t.body = '見本の全員それぞれの毎日'`);
+  env.TASK_HUB_GEN_PER_DAY = String(u0 + 30);   // 残り30行＜1回分（slots 行）
+  await runTaskHubCron(env, NOON);
+  const occ1 = qn(`SELECT COUNT(*) AS n FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE t.body = '見本の全員それぞれの毎日'`);
+  ok('★回の作成：残りの予算に1回分（在籍の人数の行）が入らなければ作らない（1日の上限を超えない）', usedRows() <= u0 + 30 && occ1 === occ0, JSON.stringify({ u0, used: usedRows(), occ0, occ1 }));
+  ok('★回の作成：上限で止めたら write_cap に数える（日次点検の warn に乗る）', capN() > c0);
+  env.TASK_HUB_GEN_PER_DAY = String(u0 + 1000);
+  await runTaskHubCron(env, NOON);
+  const occ2 = qn(`SELECT COUNT(*) AS n FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE t.body = '見本の全員それぞれの毎日'`);
+  ok('回の作成：予算が戻れば次の見回りで作る（失わない）', occ2 === occ0 + slots && usedRows() <= u0 + 1000, JSON.stringify({ occ0, occ2, slots }));
+  delete env.TASK_HUB_GEN_PER_DAY;
 }
 
 // ================================================================ 名前の判定（Worker 側の答え・表は task-hub-name.test.js）

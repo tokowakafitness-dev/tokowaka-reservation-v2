@@ -5,10 +5,14 @@
  *   ★説明文を書かない・押す場所は 44px 以上・確認のダイアログを出さず［元に戻す］5秒（済の後）・名前と本文は textContent
  *   ★本文に選んだ会員の名前が入っていたら［送る］の1回目で名前を塗り［このまま送る］に（止めない・nameInBody は Worker と同じ規則・H13）
  *   ★端末に保存するのはハッシュと日付だけ
+ *   2026-12-22a 直し1：宛先の候補は在籍の全員（範囲で絞らない・Worker の people）・トレーナーの既定はオーナー・宛先なしの［送る］は宛先の題を注意の色に／
+ *     お金・契約はスイッチ（モック）・「?」は題のすぐ右の丸／ボタンの列は収まらなければ折り返す（はみ出さない）／失敗の知らせは消さない（押すと消える）／
+ *     10秒で「時間がかかっています」＋［もう一度］／文字を打つ間は下のタブを隠す（app-ui B3）
+ *   2026-12-22b 関門②：「?」の押せる範囲を題名に重ねない（題名の直後から右へ 44px・丸は左に 6px 空けて置く）
  */
 (function () {
   'use strict';
-  var TASKS_BUILD = '2026-12-21a';
+  var TASKS_BUILD = '2026-12-22b';
   var SEEN_KEY = 'tasks_seen_v1';
   var STATE = { open: '未着手', doing: '対応中', snoozed: '後回し', done: '確認待ち', confirmed: '確認済み', withdrawn: '取り下げ', merged: '束ねた' };
   var STATE_CLS = { open: 'c-open', doing: 'c-doing', snoozed: 'c-snz', done: 'c-wait', confirmed: 'c-done', withdrawn: 'c-done', merged: 'c-done' };
@@ -95,7 +99,7 @@
     '.tk-sheet{position:fixed;left:0;right:0;bottom:0;max-height:72vh;overflow:auto;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);z-index:70;padding:8px 14px 16px}',
     '.tk-grab{width:36px;height:4px;border-radius:2px;background:#d3d9e1;margin:2px auto 8px}',
     '.tk-gh{font-size:12px;color:#5b6661;margin:10px 0 0;font-weight:700}.tk-gh.o{color:#bb4630}',
-    '.tk-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.tk-btns .tk-btn{flex:1;min-width:0}',
+    '.tk-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.tk-btns .tk-btn{flex:1 0 auto}',
     '.tk-fld{margin-bottom:14px}.tk-k{font-size:13px;color:#5b6661;margin-bottom:6px}',
     '.tk-pills{display:flex;gap:6px;flex-wrap:wrap}.tk-pills.dow{gap:3px;flex-wrap:nowrap}',
     '.tk-pill{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid #8692a6;background:#fff;font:inherit;font-size:14px;white-space:nowrap;color:#1c2321}',
@@ -106,7 +110,16 @@
     '.tk-mark{background:#fff0ea;color:#bb4630;font-weight:700;border-radius:3px}',
     '.tk-marked{border:1px solid #e09a86;border-radius:10px;padding:10px;font-size:16px;line-height:1.6;margin-top:6px;white-space:pre-wrap}',
     '.tk-sw{display:flex;align-items:center;justify-content:space-between;min-height:44px}',
+    '.tk-sw .tk-k{display:flex;align-items:center;gap:0;margin:0}',
     '.tk-q{width:44px;height:44px;border:0;background:none;color:#5b6661;font:inherit;font-size:13px}',
+    '.tk-help{width:44px;height:44px;margin:-12px 0;flex:none;border:0;background:none;padding:0 0 0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:flex-start;font:inherit}',
+    '.tk-help span{width:20px;height:20px;border-radius:10px;border:1px solid #8692a6;color:#5b6661;font-size:12px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}',
+    '.tk-tg{position:relative;width:50px;height:44px;flex:none;border:0;background:none;padding:0}',
+    '.tk-tg::before{content:"";position:absolute;left:0;top:7px;width:50px;height:30px;border-radius:15px;background:#cfd6df}',
+    '.tk-tg::after{content:"";position:absolute;left:3px;top:10px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .15s}',
+    '.tk-tg.on::before{background:#243b66}.tk-tg.on::after{left:23px}',
+    '.tk-need>.tk-fld>.tk-k{color:#bb4630;font-weight:700}',
+    'body.tk-kb #numTabs{display:none!important}body.tk-kb .tk-root{bottom:0!important}',
     '.tk-hist{border-left:2px solid #e7ebf0;margin-left:6px;padding-left:12px}.tk-hist div{font-size:13px;padding:6px 0}.tk-hist small{display:block;color:#5b6661;font-size:12px}',
     '.tk-toast{position:fixed;left:14px;right:14px;bottom:70px;background:#1c2321;color:#fff;border-radius:10px;min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 14px;font-size:14px;z-index:80}',
     '.tk-toast button{min-height:44px;padding:0 10px;border:0;background:none;color:#ffd9cc;font:inherit;font-weight:700}',
@@ -114,7 +127,13 @@
     '.tk-spin{width:30px;height:30px;border-radius:50%;border:3px solid #edf2fb;border-top-color:#243b66;margin:40px auto 14px;animation:tkspin .8s linear infinite}@keyframes tkspin{to{transform:rotate(360deg)}}',
     '.tk-badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;margin-left:6px;white-space:nowrap}',
   ].join('');
-  function ensureCss() { if (document.getElementById('tkCss')) return; var s = el('style'); s.id = 'tkCss'; s.textContent = css; document.head.appendChild(s); }
+  function ensureCss() { if (document.getElementById('tkCss')) return; var s = el('style'); s.id = 'tkCss'; s.textContent = css; document.head.appendChild(s); kbWatch(); }
+  //   文字を打つ間（タスクの画面の文字の欄に入っている間）は下のタブを隠す（app-ui B3）。日付・選ぶ欄は端末のキーボードを出さないので数えない
+  function isTextField(t) { return !!(t && t.closest && t.closest('#tkRoot') && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search)$/.test(t.type)))); }
+  function kbWatch() {
+    document.addEventListener('focusin', function (e) { if (isTextField(e.target)) document.body.classList.add('tk-kb'); });
+    document.addEventListener('focusout', function (e) { if (isTextField(e.target)) document.body.classList.remove('tk-kb'); });
+  }
 
   var T = { on: false, root: null, view: 'mine', me: null };
   function enabled() { return T.on; }
@@ -252,7 +271,7 @@
     if (window.NumbersUI && NumbersUI.sync) NumbersUI.sync();
     return w;
   }
-  function closeRoot(keep) { if (T.root && T.root.parentNode) T.root.parentNode.removeChild(T.root); T.root = null; T.stack = keep ? T.stack : []; if (!keep && window.NumbersUI && NumbersUI.sync) NumbersUI.sync(); }
+  function closeRoot(keep) { document.body.classList.remove('tk-kb'); if (T.root && T.root.parentNode) T.root.parentNode.removeChild(T.root); T.root = null; T.stack = keep ? T.stack : []; if (!keep && window.NumbersUI && NumbersUI.sync) NumbersUI.sync(); }
   function isOpen() { return !!(T.root && T.root.isConnected); }
   function back() {
     if (!isOpen()) return false;
@@ -261,11 +280,18 @@
     return true;
   }
   function push(fn) { T.stack = T.stack || []; T.stack.push(fn); }
-  function loading(w) {
+  function loading(w, again) {
     var sp = el('div', 'tk-spin'); sp.hidden = true; w.appendChild(sp);
+    var slow = null;
     var t1 = setTimeout(function () { sp.hidden = false; }, 300);
-    var t2 = setTimeout(function () { if (sp.isConnected) { var e = el('div', 'tk-empty', '時間がかかっています'); w.appendChild(e); } }, 10000);
-    return function () { clearTimeout(t1); clearTimeout(t2); sp.remove(); };
+    var t2 = setTimeout(function () {
+      if (!sp.isConnected) return;
+      slow = el('div'); slow.style.textAlign = 'center';
+      slow.appendChild(el('div', 'tk-empty', '時間がかかっています'));
+      if (again) slow.appendChild(btn('もう一度', 'tk-btn', again));
+      w.appendChild(slow);
+    }, 10000);
+    return function () { clearTimeout(t1); clearTimeout(t2); sp.remove(); if (slow) slow.remove(); };
   }
   function failed(w, again) { w.appendChild(el('div', 'tk-err', '読み込めませんでした')); var b = btn('もう一度', 'tk-btn', again); var d = el('div'); d.style.textAlign = 'center'; d.appendChild(b); w.appendChild(d); }
   function openList(view) {
@@ -277,7 +303,7 @@
       var b = btn(t[1], t[0] === T.view ? 'on' : '', function () { T.stack = []; openList(t[0]); }); tabs.appendChild(b);
     });
     w.appendChild(tabs);
-    var done = loading(w);
+    var done = loading(w, function () { T.stack = []; openList(T.view); });
     post('t_list', { view: T.view }).then(function (r) {
       done();
       if (!T.root) return;
@@ -312,7 +338,7 @@
   function openOne(occId) {
     var w = rootOpen('タスク');
     push(function () { openOne(occId); });
-    var done = loading(w);
+    var done = loading(w, function () { T.stack.pop(); openOne(occId); });
     post('t_get', { occId: occId }).then(function (r) {
       done();
       if (!T.root) return;
@@ -363,11 +389,13 @@
       wake: '後回しから戻った', withdraw: '取り下げ', reassign: '担当替え' + (e.newAssigneeName ? '（' + e.newAssigneeName + '）' : ''), comment: 'コメント', edit_due: '期日を ' + md(e.newDue) + ' に',
       'import': '前のタスクから移した', extend: e.newDue ? '期日 ' + md(e.newDue) : '期日', merge: '次の回に束ねた' })[e.kind] || '';
   }
-  function toast(text, undo) {
+  /** 知らせ。成功は数秒で消える・失敗（bad）は消さず、押すと消える（app-ui F3） */
+  function toast(text, undo, bad) {
     var old = document.getElementById('tkToast'); if (old) old.remove();
     var t = el('div', 'tk-toast'); t.id = 'tkToast'; t.appendChild(el('span', '', text));
     if (undo) t.appendChild(btn('元に戻す', '', function () { t.remove(); undo(); }));
     document.body.appendChild(t);
+    if (bad) { t.setAttribute('data-bad', ''); t.onclick = function () { t.remove(); }; return; }
     setTimeout(function () { if (t.isConnected) t.remove(); }, undo ? 5000 : 3000);
   }
   /** 理由・日付・担当を1つだけ聞く小さなシート（説明文なし） */
@@ -394,7 +422,7 @@
     var send = function (extra) {
       var p = { occId: x.occId, op: op, rev: x.rev }; for (var k in extra) p[k] = extra[k];
       write('t_act', p).then(function (res) {
-        if (!res || res.success !== true) { toast('できませんでした' + (res && res.code === 'CONFLICT' ? '（他の操作が先に入りました）' : '')); T.stack.pop(); openOne(x.occId); return; }
+        if (!res || res.success !== true) { toast('できませんでした' + (res && res.code === 'CONFLICT' ? '（他の操作が先に入りました）' : ''), null, true); T.stack.pop(); openOne(x.occId); return; }
         T.stack.pop();
         if (op === 'done') {
           toast('済にしました', function () { post('t_get', { occId: x.occId }).then(function (g) { if (g && g.success) write('t_act', { occId: x.occId, op: 'undo_done', rev: g.task.rev }).then(function () { if (isOpen()) openOne(x.occId); }); }); });
@@ -429,11 +457,11 @@
     function fld(label, node) { var d = el('div', 'tk-fld'); if (label) d.appendChild(el('div', 'tk-k', label)); d.appendChild(node); return d; }
     var whoBox = el('div'); var recBox = el('div'); var dueBox = el('div');
     function drawWho() {
-      whoBox.textContent = '';
+      whoBox.textContent = ''; whoBox.className = f.need ? 'tk-need' : '';
       var opts = people.map(function (p) { return ['one:' + p.trainerId, p.name]; }).concat([['any', 'トレーナー全員']]);
       whoBox.appendChild(fld('宛先', pills(opts, f.kind === 'one' ? 'one:' + f.assigneeId : (f.kind === 'any' || f.kind === 'each') ? 'any' : '', '', function (v) {
         if (v === 'any') { f.kind = f.kind === 'each' ? 'each' : 'any'; f.assigneeId = null; } else { f.kind = 'one'; f.assigneeId = v.slice(4); }
-        drawWho();
+        f.need = false; drawWho();
       })));
       if (f.kind === 'any' || f.kind === 'each') whoBox.appendChild(fld('', pills([['any', '誰か1人'], ['each', '全員それぞれ']], f.kind, '', function (v) { f.kind = v; })));
     }
@@ -472,21 +500,26 @@
       };
       var d = fld('お客様', q); d.appendChild(res); custBox.appendChild(d);
     }
+    //   お金・契約：題＋すぐ右の「?」・右端にスイッチ（モックの .tg）
     var money = el('div', 'tk-sw');
-    var ml = el('div', 'tk-k', 'お金・契約'); ml.style.margin = '0';
-    var q = btn('?', 'tk-q', function () { toast('依頼した人の確認まで閉じない・期日を延ばさない'); }); ml.appendChild(q);
+    var ml = el('div', 'tk-k', 'お金・契約');
+    var q = btn('', 'tk-help', function () { toast('依頼した人の確認まで閉じない・期日を延ばさない'); }); q.setAttribute('aria-label', 'お金・契約とは'); q.appendChild(el('span', '', '?')); ml.appendChild(q);
     money.appendChild(ml);
-    var tg = btn(f.money ? 'オン' : 'オフ', 'tk-pill', function () { f.money = !f.money; tg.textContent = f.money ? 'オン' : 'オフ'; tg.className = 'tk-pill' + (f.money ? ' on' : ''); });
+    var tg = btn('', 'tk-tg', function () { f.money = !f.money; tg.className = 'tk-tg' + (f.money ? ' on' : ''); tg.setAttribute('aria-checked', f.money ? 'true' : 'false'); });
+    tg.setAttribute('role', 'switch'); tg.setAttribute('aria-checked', 'false'); tg.setAttribute('aria-label', 'お金・契約');
     money.appendChild(tg);
     w.appendChild(whoBox); w.appendChild(custBox); w.appendChild(recBox); w.appendChild(dueBox); w.appendChild(fld('', money));
     var tf = fld('内容', ta); tf.appendChild(marked); w.appendChild(tf);
     drawCust(); drawRec(); drawWho();
+    //   宛先の候補：在籍の全員から自分を除く（Worker が範囲で絞らずに返す）・オーナーを先頭に（モック）。トレーナーの既定はオーナー
     people = (T.people || []).filter(function (p) { return p.trainerId !== T.me; });
+    people = people.filter(function (p) { return p.owner; }).concat(people.filter(function (p) { return !p.owner; }));
+    if (f.kind === 'one' && !f.assigneeId && !isOwner() && people.length && people[0].owner) f.assigneeId = people[0].trainerId;
     drawWho();
     function submit() {
       var body = String(ta.value || '').trim();
       if (!body) { ta.focus(); return; }
-      if (f.kind === 'one' && !f.assigneeId) return;
+      if (f.kind === 'one' && !f.assigneeId) { f.need = true; drawWho(); if (whoBox.scrollIntoView) whoBox.scrollIntoView({ block: 'center' }); return; }
       if (f.rec === 'weekly' && f.dow == null) return;
       if (f.customerId && !f.warned && nameInBody(body, f.customerName)) {
         f.warned = true; sendBtn.textContent = 'このまま送る';
@@ -504,7 +537,7 @@
       sendBtn.disabled = true;
       write('t_save', p).then(function (r) {
         sendBtn.disabled = false;
-        if (!r || r.success !== true) { toast('送れませんでした'); return; }
+        if (!r || r.success !== true) { toast('送れませんでした', null, true); return; }
         toast('依頼しました'); T.stack = []; openList(T.view || 'requested');
       });
     }
