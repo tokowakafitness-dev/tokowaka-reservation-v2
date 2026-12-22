@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-21a';
+  var NUMBERS_BUILD = '2026-12-22a';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -47,6 +47,12 @@
   function yen(n) { return '¥' + Number(n).toLocaleString('ja-JP'); }
   function isOwner() { return !!(typeof state !== 'undefined' && state && state._isOwner); }
   function fresh() { try { var f = (window.liff && liff.getIDToken) ? (liff.getIDToken() || '') : ''; if (f) idToken = f; } catch (e) {} }
+  function postBody(action, extra) {
+    fresh();
+    var b = { action: action, idToken: idToken }; Object.keys(extra || {}).forEach(function (k) { b[k] = extra[k]; });
+    return fetch(EDGE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+      .then(function (r) { return r.json().catch(function () { return { success: false, code: 'BAD_RESPONSE' }; }); }, function () { return { success: false, code: 'NETWORK' }; });
+  }
   function post(action) {
     fresh();
     return fetch(EDGE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: action, idToken: idToken }) })
@@ -117,9 +123,11 @@
     '.num-mrow .nm{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.num-rowinfo{display:block;font-size:12px;color:#5b6661;font-weight:400;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.num-nmwrap{flex:1;min-width:0}',
+    '.num-chipbtn{display:inline-flex;align-items:center;border:0;font-family:inherit;min-height:44px;cursor:pointer}',
+    '.num-kvbtn{width:100%;background:transparent;border:0;padding:0;font-family:inherit;color:#1c2321;text-align:left;min-height:44px;cursor:pointer}',
     '#numTabs{z-index:65}',
-    'body.num-tabs-on #app{padding-bottom:calc(76px + env(safe-area-inset-bottom))}',
-    '.num-root .num-wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}',
+    'body.num-tabs-on #app{padding-bottom:calc(var(--num-tabs-h, calc(76px + env(safe-area-inset-bottom))) + 16px)}',
+    '.num-root .num-wrap{padding-bottom:calc(var(--num-tabs-h, calc(76px + env(safe-area-inset-bottom))) + 16px)}',
     'button.num-mrow{display:block;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid #e7ebf0;font-family:inherit;color:#1c2321;min-height:44px;cursor:pointer}',
     'button.num-mrow:first-of-type{border-top:0}',
     '.num-trow .v{flex:none;white-space:nowrap;font-size:16px}',
@@ -148,15 +156,55 @@
     return b;
   }
   /** 印：確認中（淡い紺）・頻度の未記入と休会（ゴールド）・超過（淡い紺） */
-  function chips(parent, tg) {
-    if (tg.checking > 0) parent.appendChild(el('span', 'num-chip', '確認中 ' + tg.checking + '人は含まない'));
-    if (tg.freqMissing > 0) parent.appendChild(el('span', 'num-gold', '頻度の未記入 ' + tg.freqMissing + '人'));
-    if (tg.paused > 0) parent.appendChild(el('span', 'num-gold', '休会 ' + tg.paused + '人'));
-    if (tg.over > 0) parent.appendChild(el('span', 'num-chip', '超過 ' + tg.over + '回'));
+  //   rows（会員ごとの行）を渡したときだけ札を押せる＝押すとその会員の一覧（名前と理由）。店舗タブ（全員が見る）は rows を渡さない＝押せない（2026-12-22）
+  function chips(parent, tg, rows) {
+    var box = rows ? el('div') : null;
+    var add = function (cls, text, kind) {
+      if (!rows) { parent.appendChild(el('span', cls, text)); return; }
+      var b = el('button', cls + ' num-chipbtn', text); b.type = 'button'; b.setAttribute('data-num-chip', kind);
+      b.onclick = function () { memberToggle(box, kind, rows); };
+      parent.appendChild(b);
+    };
+    if (tg.checking > 0) add('num-chip', '確認中 ' + tg.checking + '人は含まない', 'checking');
+    if (tg.freqMissing > 0) add('num-gold', '頻度の未記入 ' + tg.freqMissing + '人', 'freq_missing');
+    if (tg.paused > 0) add('num-gold', '休会 ' + tg.paused + '人', 'paused');
+    if (tg.over > 0) add('num-chip', '超過 ' + tg.over + '回', 'over');
+    if (box) parent.appendChild(box);
+    return box;
+  }
+  // ---------------------------------------------------------------- 札を押すと出る会員の一覧（名前は手元の名簿で置き換える・Worker は customer_id と理由の鍵だけ）
+  var WHY_M = { not_fresh: '残数の計算が新しくない（作り直し待ち）', lent_missing: '前借りの数が無い（作り直し待ち）', coverage_missing: '契約の覆い方が無い（作り直し待ち）', as_of_stale: '今月の枠をまだ作っていない',
+    unlimited: '頻度が未設定の古い枠', bad_numbers: '枠の数が読めない', no_contract: '契約の行が見つからない', no_reward_rate: '報酬割合が空', no_price: '単価が空', contracts_stale: '契約の写しが古い', schema: '契約の写しの見出しが読めない' };
+  var M_FILTER = {
+    checking: function (m) { return m.state === 'checking'; },
+    freq_missing: function (m) { return m.state === 'freq_missing'; },
+    paused: function (m) { return m.state === 'paused'; },
+    over: function (m) { return m.over > 0; },
+    yen: function (m) { return m.state === 'ok' && m.unit == null; },
+  };
+  function mReason(kind, m) {
+    if (kind === 'checking') return WHY_M[m.why] || '判定できない';
+    if (kind === 'freq_missing') return m.pack && m.pack.from ? '回数券（' + md(m.pack.from) + ' から・' + m.pack.total + '回）' : '回数券（パックが読めない）';
+    if (kind === 'paused') return '休会';
+    if (kind === 'over') return '枠を ' + m.over + '回超えて予約';
+    return WHY_M[m.unitWhy] || '報酬を決められない';
+  }
+  function memberToggle(box, kind, rows) {
+    if (!box) return;
+    if (box.getAttribute('data-open') === kind) { box.innerHTML = ''; box.removeAttribute('data-open'); return; }
+    box.innerHTML = ''; box.setAttribute('data-open', kind); box.setAttribute('data-num', 'member-list-' + kind);
+    (rows || []).filter(M_FILTER[kind]).forEach(function (m) {
+      var nm = CTX.names[m.customerId] || '';
+      var row = el(nm && typeof CTX.open === 'function' ? 'button' : 'div', 'num-mrow'); row.setAttribute('data-num-who', m.customerId);
+      if (row.tagName === 'BUTTON') { row.type = 'button'; row.onclick = function () { close(); CTX.open(m.customerId, nm); }; }
+      row.appendChild(el('div', 'nm', nm ? nm + ' 様' : '名簿に無い会員'));
+      row.appendChild(el('div', 'num-sub', mReason(kind, m)));
+      box.appendChild(row);
+    });
   }
   /** 担当会員の契約の枠：セッションの総数（24px）→ 棒 → 予約済み（実施済み・予約〔これから〕）→ 未予約の帯 */
   //   noHead：カードの見出しが既に「〇月の合計（担当会員）」だけのとき（最初のページ）は小見出しを重ねない（2026-12-18）
-  function frameBody(c, tg, noHead) {
+  function frameBody(c, tg, noHead, rows) {
     if (!noHead) c.appendChild(el('div', 'num-h2', '担当会員の契約の枠'));
     kv(c, 'セッションの総数（契約の枠）', tg.target + '回', 'top', 'target-total');
     c.appendChild(bar(tg));
@@ -164,7 +212,7 @@
     kv(c, '実施済み', tg.done + '回', 'ind', 'done');
     kv(c, '予約（これから）', tg.upcoming + '回', 'ind', 'upcoming');
     unbookedBand(c, tg.unbooked);
-    chips(c, tg);
+    chips(c, tg, rows);
   }
   // ================================================================ 入口（トレーナー画面の一覧の最上段）
   //   ★n_mine の応答に target が無い（NUMBERS_TARGET が off）なら、今までどおりの1行（済・予約）。描く中身を変えない・下のタブも出さない
@@ -226,6 +274,7 @@
       NAV.obs.observe(document.body, { childList: true });
       var sc = document.getElementById('s-tadmin'); if (sc) NAV.obs.observe(sc, { attributes: true, attributeFilter: ['class', 'hidden'] });
       NAV.obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+      window.addEventListener('resize', function () { navSync(); });   // 回転・幅の変化で下のタブの高さが変わる
     }
     return n;
   }
@@ -243,6 +292,8 @@
     var on = (listShown() || !!(V.root && V.root.isConnected) || tasksOpen) && !otherOpen();
     if (n.hidden !== !on) n.hidden = !on;
     document.body.classList.toggle('num-tabs-on', on);
+    //   ★下のタブの実際の高さ（safe-area・320px 級の折り返しを含む）だけ下を空ける（2026-12-18 オーナー「最後の行が隠れる」）
+    if (on) { var h = Math.ceil(n.getBoundingClientRect().height || n.offsetHeight || 0); if (h >= 40 && document.body.style.getPropertyValue('--num-tabs-h') !== h + 'px') document.body.style.setProperty('--num-tabs-h', h + 'px'); }
     var cur = tasksOpen ? 'task' : V.root && V.root.isConnected ? (V.tab === 'person' ? 'all' : V.tab) : 'cust';
     Array.prototype.forEach.call(n.querySelectorAll('[data-num-tab]'), function (b) {
       var me = b.getAttribute('data-num-tab') === cur;
@@ -311,15 +362,33 @@
   }
 
   // ================================================================ 数字の画面（下のタブの 自分・店舗・体験・経営）
-  var V = { root: null, tab: 'mine', cache: {} };
+  var V = { root: null, tab: 'mine', cache: {}, at: {}, pend: {} };
   function open(tab, first) {
     ensureCss();
     NAV.ok = true;   // 開ける＝n_mine が通った（入口から）
     close(true);
     V.root = el('div', 'num-root'); V.root.id = 'numRoot';
     document.body.appendChild(V.root);
-    V.cache = {}; if (first) V.cache.mine = first;
+    //   ★開いた時点で 自分・店舗（オーナーは経営も）を並行して先に読む。切り替えたら読んだ結果をすぐ描く（2026-12-18 オーナー「遅い」）
+    //     開き直したら読み直す（閉じる前の結果は使わない＝古い数字を出さない。読み直しは Worker の作り置きで速い）
+    V.cache = {}; V.at = {}; V.pend = {};
+    if (first) { V.cache.mine = first; V.at.mine = Date.now(); }
     show(tab || 'mine');
+    PREFETCH.forEach(function (id) { load(id); });
+  }
+  var PREFETCH = ['mine', 'store', 'all'];
+  /** そのタブの応答を1回だけ読む（読み中は同じ約束を返す）。オーナーだけのタブはオーナーだけ */
+  function load(tab) {
+    var t = TABS.filter(function (x) { return x.id === tab; })[0];
+    if (!t || !t.action || (t.owner && !isOwner())) return null;
+    if (V.cache[tab]) return Promise.resolve(V.cache[tab]);
+    if (V.pend[tab]) return V.pend[tab];
+    V.pend[tab] = post(t.action).then(function (r) {
+      delete V.pend[tab];
+      if (r && r.success) { V.cache[tab] = r; V.at[tab] = Date.now(); if (r.month) V.month = r.month; }
+      return r;
+    });
+    return V.pend[tab];
   }
   function close(keep) { if (V.root && V.root.parentNode) V.root.parentNode.removeChild(V.root); V.root = null; if (!keep) navSync(); }
   function show(tab) {
@@ -330,7 +399,7 @@
     if (V.cache[tab]) return paint(V.cache[tab]);
     if (!t.action) return paint(null);
     paint(null);
-    post(t.action).then(function (r) { if (!V.root || V.tab !== tab) return; if (r && r.success) { V.cache[tab] = r; if (r.month) V.month = r.month; } paint(r); });
+    load(tab).then(function (r) { if (!V.root || V.tab !== tab) return; paint(r); });
   }
   function paint(r) {
     if (!V.root) return;
@@ -452,7 +521,7 @@
     if (!r.target) { sessionsCard(w, r.sessions, '担当したセッション（全種別）'); estimateCard(w, r.month, r.estimate); closedCard(w, r.closed); membersCard(w, r.members); return; }
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'target');
     c.appendChild(el('div', 'num-h', '担当会員の契約の枠（' + ml + '）' + (r.trainerName ? ' ' + r.trainerName : '')));
-    if (!tg) c.appendChild(el('div', 'num-big', '—')); else frameBody(c, tg, true);
+    if (!tg) c.appendChild(el('div', 'num-big', '—')); else frameBody(c, tg, true, tg.rows || null);
     w.appendChild(c);
     if (tg && tg.rows) memberList(w, r, tg);
     if (tg && tg.yen) {
@@ -462,7 +531,10 @@
       kv(rc, '実施済みの報酬', yen(tg.yen.done), 'ind');
       kv(rc, '予約（これから）の報酬', yen(tg.yen.booked - tg.yen.done), 'ind');
       kv(rc, '未予約の分の報酬', yen(tg.yen.unbooked));
-      if (tg.yenExcluded > 0) rc.appendChild(el('span', 'num-chip', '確認中 ' + tg.yenExcluded + '人は報酬に含まない'));
+      if (tg.yenExcluded > 0) {
+        if (tg.rows) { var yb = el('div'); var yc = el('button', 'num-chip num-chipbtn', '確認中 ' + tg.yenExcluded + '人は報酬に含まない'); yc.type = 'button'; yc.setAttribute('data-num-chip', 'yen'); yc.onclick = function () { memberToggle(yb, 'yen', tg.rows); }; rc.appendChild(yc); rc.appendChild(yb); }
+        else rc.appendChild(el('span', 'num-chip', '確認中 ' + tg.yenExcluded + '人は報酬に含まない'));
+      }
       var cl = r.closed || {};
       kv(rc, monthLabel(cl.month) + 'の報酬（確定）', cl.state === 'ok' ? '✓ ' + yen(cl.amount) : '締め待ち', '', 'reward-closed');
       w.appendChild(rc);
@@ -559,20 +631,75 @@
     m.appendChild(el('div', 'num-h', '管理'));
     var qu = q && q.target && q.target.state === 'ok' ? q.target.unbooked : null;
     if (qu != null) { var u = kv(m, '担当なしの会員（未予約）', qu + '回', '', 'admin-unassigned'); if (qu > 0) u.className += ' num-ub'; }
-    if (tg) { kv(m, '金額の確認中の会員', tg.yenExcluded + '人', '', 'admin-yen-checking'); kv(m, '頻度の未記入', tg.freqMissing + '人', '', 'admin-freq'); }
+    if (tg) {
+      //   オーナーだけ：押すと全員分の会員の一覧（担当ごとの行をまとめる・担当なしも）
+      var allRows = []; (r.trainers || []).forEach(function (t) { if (t.target && t.target.rows) allRows = allRows.concat(t.target.rows); });
+      var ab = el('div');
+      [['yen', '金額の確認中の会員', tg.yenExcluded, 'admin-yen-checking'], ['checking', '確認中の会員', tg.checking, 'admin-checking'], ['freq_missing', '頻度の未記入', tg.freqMissing, 'admin-freq'], ['paused', '休会', tg.paused, 'admin-paused']].forEach(function (x) {
+        if (!(x[2] > 0)) { kv(m, x[1], (x[2] || 0) + '人', '', x[3]); return; }
+        var b = el('button', 'num-kv num-kvbtn'); b.type = 'button'; b.setAttribute('data-num', x[3]); b.setAttribute('data-num-chip', x[0]);
+        b.appendChild(el('span', 'k', x[1])); b.appendChild(el('span', 'v', x[2] + '人 ›'));
+        b.onclick = function () { memberToggle(ab, x[0], allRows); };
+        m.appendChild(b);
+      });
+      m.appendChild(ab);
+    }
     kv(m, '答え合わせの差', bad.length + '件', '', 'admin-reconcile');
     var sa = st.sales;
     if (sa) kv(m, '売上の見込み' + (sa.partial ? '（途中の値）' : '（店舗）'), sa.state === 'ok' ? yen(sa.total) : '—', '', 'admin-sales');
     w.appendChild(m);
-    if (bad.length) {
-      var d = el('div', 'num-card'); d.setAttribute('data-num', 'reconcile');
-      d.appendChild(el('div', 'num-h', '答え合わせの差'));
-      bad.forEach(function (x) {
-        d.appendChild(el('div', 'num-row', monthLabel(x.month_key) + ' ' + (x.kind === 'reward' ? '報酬' : '売上') + ' ' + (x.trainer_key === '*' ? '店舗' : x.trainer_key)
-          + '  差 ' + yen(x.diff_yen) + '・行 ' + (x.amount_diff_n + x.worker_only_n + x.billing_only_n + x.no_key_n)));
-      });
-      w.appendChild(d);
-    }
+    if (bad.length) reconCard(w, r, bad);
+  }
+  //   答え合わせの差（オーナーだけ）：行の内訳と理由を項目名つきで・担当は名前・差の向き（予約システム − billing）。押すと行ごとの明細（n_recon・氏名なし）
+  var WHY = { not_truth: '正本がまだ台帳', ledger_only: '予約システムにだけ', calendar_only: 'billing にだけ（カレンダー）', not_imported: 'billing にだけ（取り込めていない）', unknown: 'billing にだけ（判定できない）',
+    no_key: '結べない', amount_diff: '金額が違う', trainer_diff: '担当が違う', summary_missing: '店舗のまとめが無い', bookings_none: '予約の材料が無い', schema: '契約の写しの見出しが読めない' };
+  function whyLabel(k) {
+    if (WHY[k]) return WHY[k];
+    if (/^summary:/.test(k)) return '店舗のまとめの違い（' + k.slice(8) + '）';
+    if (/^unresolved:/.test(k)) return '金額を決められない（' + k.slice(11) + '）';
+    if (/^contracts_/.test(k)) return '契約の写しが使えない（' + k.slice(10) + '）';
+    return k;
+  }
+  function reconCard(w, r, bad) {
+    var names = {}; (r.trainers || []).forEach(function (t) { names[t.trainerId] = t.name; });
+    var d = el('div', 'num-card'); d.setAttribute('data-num', 'reconcile');
+    d.appendChild(el('div', 'num-h', '答え合わせの差'));
+    bad.forEach(function (x) {
+      var who = x.trainer_key === '*' ? '店舗' : x.trainer_key === '?' ? '担当不明' : (names[x.trainer_key] || '担当不明');
+      var money = x.kind === 'reward' ? '報酬' : '売上';
+      var row = el('button', 'num-trow'); row.type = 'button'; row.setAttribute('data-recon', x.month_key + ':' + x.kind + ':' + x.trainer_key);
+      var hd = el('div', 'hd'); hd.appendChild(el('span', 'nm', monthLabel(x.month_key) + ' ' + money + ' ' + who));
+      hd.appendChild(el('span', 'v', '差 ' + money + ' ' + yen(x.diff_yen))); row.appendChild(hd);
+      row.appendChild(el('div', 'num-sub', '差は 予約システム − billing'));
+      var box = el('div'); box.setAttribute('data-num', 'recon-kinds');
+      [['worker_only_n', '予約システムにだけ'], ['billing_only_n', 'billing にだけ'], ['amount_diff_n', '金額が違う'], ['no_key_n', '結べない']].forEach(function (k) { if (Number(x[k[0]]) > 0) kv(box, k[1], x[k[0]] + '行', 'ind'); });
+      row.appendChild(box);
+      var rs = (x.blocked && x.blocked.reasons) || {};
+      var rb = el('div'); rb.setAttribute('data-num', 'recon-why');
+      Object.keys(rs).forEach(function (k) { rb.appendChild(el('span', 'num-chip', whyLabel(k) + ' ' + rs[k] + '件')); });
+      row.appendChild(rb);
+      var det = el('div'); det.setAttribute('data-num', 'recon-lines');
+      row.onclick = function () {
+        if (det.childNodes.length) { det.innerHTML = ''; return; }
+        det.appendChild(el('div', 'num-sub', '…'));
+        postBody('n_recon', { month: x.month_key, kind: x.kind, trainer: x.trainer_key }).then(function (v) {
+          det.innerHTML = '';
+          if (!v || !v.success || v.state !== 'ok') { det.appendChild(el('div', 'num-sub', '明細を読めませんでした')); return; }
+          var WHERE = { both: '両方', worker: '予約システムにだけ', billing: 'billing にだけ' };
+          (v.lines || []).forEach(function (l) {
+            var li = el('div', 'num-sub'); li.setAttribute('data-recon-line', '1');
+            li.textContent = (l.at ? md(l.at) + ' ' + ('0' + new Date(l.at + 9 * 3600000).getUTCHours()).slice(-2) + ':' + ('0' + new Date(l.at + 9 * 3600000).getUTCMinutes()).slice(-2) : '日時なし') + ' ・ ' + (l.type || '種別なし')
+              + ' ・ 予約システム ' + money + ' ' + (l.worker == null ? '—' : yen(l.worker)) + ' ・ billing ' + money + ' ' + (l.billing == null ? '—' : yen(l.billing)) + ' ・ ' + (WHERE[l.where] || l.where) + '（' + whyLabel(l.why) + '）';
+            det.appendChild(li);
+          });
+          if (v.truncated) det.appendChild(el('div', 'num-sub', 'ほか ' + (v.total - v.lines.length) + '行'));
+          if (!(v.lines || []).length) det.appendChild(el('div', 'num-sub', '行の違いはありません'));
+        });
+      };
+      d.appendChild(row); d.appendChild(det);
+    });
+    w.appendChild(d);
+
   }
 
   // 体験（設計90）：判定できないときは数を出さない（確認中・—・まだ無い）。未入力・未結合は推定せずそのまま

@@ -22,6 +22,7 @@ const CUR = monthKeyJst(NOW), PREV = addMonths(CUR, -1);
 const S = setup();
 const { env, d, call, q1, qa } = S;
 env.SHARED_SECRET = SECRET;
+env.NUMBERS_CACHE_MS = '0';   // 各段で D1 を直接書き換えて確かめるため作り置かない（作り置きの検査は numbers-cache.test.js）
 
 // ---- 契約の写し（numbers-cases の見出し・C1＝t1・C2＝t2）----
 d.prepare(`INSERT INTO calc_meta (key, payload, synced_at) VALUES ('contract_cols', ?, 1)`).run(JSON.stringify({ cols: {}, headers: F.headers }));
@@ -209,6 +210,21 @@ const sumRows = (o = {}) => ['normal', 'monitor', 'rental', 'ticket', 'transfer'
   ok('答え合わせ：worker_only は P2（明細に無い）', rec.worker_only_n === 1);
   ok('答え合わせ：差の円が残る', rec.diff_yen === 4000 - 99999, String(rec.diff_yen));
   const firstBlocked = rec.first_blocked_at;
+  // 答え合わせの差の行ごとの明細（n_recon・オーナーだけ・2026-12-18）
+  {
+    const v = await call('U_OWN', 'n_recon', { month: PREV, kind: 'reward', trainer: 't1' });
+    const amt = (v.lines || []).find((x) => x.why === 'amount_diff'), lo = (v.lines || []).find((x) => x.why === 'ledger_only');
+    ok('n_recon：金額が違う行（両方にある・予約システムと billing の金額）と予約システムにだけある行', v.status === 200 && v.state === 'ok' && amt && amt.where === 'both' && amt.billing === 99999 && amt.worker === 2000 && amt.at === P0 + 86400000 && amt.type === '通常'
+      && lo && lo.where === 'worker' && lo.billing === null && lo.at === P0 + 86400000 * 2, JSON.stringify(v));
+    ok('n_recon：氏名・顧客・予約の ID を返さない', !/見本|"C1"|customer|reservation|"EV/.test(JSON.stringify(v)));
+    ok('n_recon：答え合わせの表を書き換えない', JSON.stringify(q1(`SELECT * FROM numbers_reconcile WHERE month_key = ? AND kind = 'reward' AND trainer_key = 't1'`, PREV)) === JSON.stringify(rec));
+    const v2 = await call('U_OWN', 'n_recon', { month: PREV, kind: 'reward', trainer: 't2' });
+    ok('n_recon：担当ごとに分ける（t2 の明細に t1 の行が無い）', v2.state === 'ok' && v2.total === 0 && v2.lines.length === 0, JSON.stringify(v2));
+    ok('n_recon：トレーナーは 403', (await call('U_t1', 'n_recon', { month: PREV, kind: 'reward', trainer: 't1' })).status === 403);
+    ok('n_recon：月・種類・担当の形が違えば 400', (await call('U_OWN', 'n_recon', { month: '2020-01', kind: 'reward', trainer: 't1' })).status === 400 && (await call('U_OWN', 'n_recon', { month: PREV, kind: 'sales', trainer: 't1' })).status === 400 && (await call('U_OWN', 'n_recon', { month: PREV, kind: 'reward', trainer: "t1' OR 1" })).status === 400);
+    const sv = await call('U_OWN', 'n_recon', { month: PREV, kind: 'sales', trainer: '*' });
+    ok('n_recon：売上（店舗）の明細', sv.state === 'ok' && sv.lines.some((x) => x.why === 'ledger_only'), JSON.stringify(sv));
+  }
 
   // 正本が D1・明細が全部一致する回 → ok・解けた時刻（§19-1）
   setTruth('d1');

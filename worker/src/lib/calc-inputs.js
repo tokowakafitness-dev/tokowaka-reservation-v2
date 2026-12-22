@@ -74,7 +74,7 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
       env.DB.prepare(`SELECT customer_id, COALESCE(default_trainer_id, '') AS t, COALESCE(contract_status, '') AS st FROM customers WHERE ${scope.sql}`).bind(...scope.args).all(),
       env.DB.prepare(`SELECT customer_id, quota, used, lent, coverage, as_of_month FROM monthly_quota WHERE month_key = ? AND ${scope.sql}`).bind(monthKey, ...scope.args).all(),
       env.DB.prepare(`SELECT customer_id, CASE WHEN ${FRESH_SQL} THEN 1 ELSE 0 END AS f FROM customer_sync_version WHERE ${scope.sql}`).bind(...scope.args).all(),
-      env.DB.prepare(`SELECT customer_id, COUNT(*) AS n FROM ticket_packs WHERE valid_from < ? AND valid_to >= ? AND ${scope.sql} GROUP BY customer_id`).bind(to, from, ...scope.args).all(),
+      env.DB.prepare(`SELECT customer_id, COUNT(*) AS n, MAX(valid_from) AS vf, total FROM ticket_packs WHERE valid_from < ? AND valid_to >= ? AND ${scope.sql} GROUP BY customer_id`).bind(to, from, ...scope.args).all(),
       env.DB.prepare(`SELECT a.customer_id, a.source, (SELECT MIN(b.start_at) FROM bookings b WHERE b.alloc_key = a.reservation_id) AS start_at
           FROM reservation_allocations a
          WHERE ((a.source = 'monthly' AND a.month_key = ?) OR (a.source IN ('ticket', 'pair', 'transfer') AND a.resv_month = ?)) AND a.${scope.sql}`).bind(monthKey, monthKey, ...scope.args).all(),
@@ -84,6 +84,7 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
   const quota = new Map(res(qs).map((r) => [r.customer_id, r]));
   const fresh = new Map(res(fs).map((r) => [r.customer_id, Number(r.f) === 1]));
   const packs = new Map(res(ps).map((r) => [r.customer_id, Number(r.n)]));
+  const packRow = new Map(res(ps).map((r) => [r.customer_id, r]));
   const al = new Map();
   for (const a of res(as)) {
     const o = al.get(a.customer_id) || { monthlyDone: 0, ticketUsed: 0, ticketDone: 0, transfer: 0 };
@@ -123,8 +124,15 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
     const m = { customerId: cid, status: c.st, quota: quota.get(cid) || null, fresh: fresh.get(cid) === true, hasTicket: (packs.get(cid) || 0) > 0,
       monthlyDone: a.monthlyDone, ticketUsed: a.ticketUsed, ticketDone: a.ticketDone, transfer: a.transfer, idealFreq: idealFreqOf(cid), unit: null };
     const pre = memberTarget(m, monthKeyOfMs(nowMs));
-    if (pre.kind && pre.state === 'ok') { m.unit = unitRewardOf(byCust.get(cid) || [], pre.kind, dates).unit; }
+    let unitWhy = '';
+    if (pre.kind && pre.state === 'ok') {
+      if (C.state !== 'ok' || !mc.ok) unitWhy = C.state !== 'ok' ? 'contracts_stale' : 'schema';
+      else { const u = unitRewardOf(byCust.get(cid) || [], pre.kind, dates); m.unit = u.unit; unitWhy = u.unit == null ? u.reason : ''; }
+    }
     const r = m.unit == null ? pre : memberTarget(m, monthKeyOfMs(nowMs));
+    //   会員の一覧（札を押す）の理由：単価が決まらない理由・回数券の契約（いちばん新しい有効なパックの開始と回数）。氏名は持たない
+    if (unitWhy) r.unitWhy = unitWhy;
+    if (r.state === 'freq_missing') { const pk = packRow.get(cid); if (pk) r.pack = { from: Number(pk.vf), total: Number(pk.total) }; }
     rows.push({ customerId: cid, trainerKey: c.t || '?', ...r });
   }
   return { state: 'ok', monthKey, rows };

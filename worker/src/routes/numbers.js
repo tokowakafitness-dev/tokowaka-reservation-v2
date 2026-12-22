@@ -34,6 +34,7 @@ export const NUMBERS_LIMITS = {
   RECHECK_HOUR_JST: 7,
 };
 const JST = 9 * 3600000;
+const RECON_LINES_MAX = 200;   // n_recon で返す行の上限
 const SUMMARY_KEYS = ['normal', 'monitor', 'rental', 'ticket', 'transfer', 'hpb', 'pair', 'admission', 'total'];
 const MEMBER_EXCLUDE = ['退会', '休会', '統合済み'];   // 質問3：休会中は数えない（在籍＝この3つ以外）
 const BLOCK_REASONS_IGNORED = ['unit_fallback'];      // 質問17：チケット単価が空のフォールバックは止めない（件数だけ出す）
@@ -222,7 +223,14 @@ function groupTargets(T) {
 /** 本人の担当会員の行（customer_id と数と単価だけ・氏名は返さない＝画面が名簿から引く）。未予約の多い順 */
 function memberRows(T, withYen) {
   return T.rows.filter((r) => r.state !== 'excluded')
-    .map((r) => { const o = { customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer }; if (withYen !== false) o.unit = r.unit; return o; })
+    .map((r) => {
+      const o = { customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer };
+      //   理由の鍵（2026-12-22：札を押すと会員の一覧）。氏名は返さない＝画面が名簿で置き換える（I-NUM1）
+      if (r.why) o.why = r.why;
+      if (r.pack) o.pack = { from: r.pack.from, total: r.pack.total };
+      if (withYen !== false) { o.unit = r.unit; if (r.unitWhy) o.unitWhy = r.unitWhy; }
+      return o;
+    })
     .sort((a, b) => (b.unbooked - a.unbooked) || String(a.customerId).localeCompare(String(b.customerId)));
 }
 
@@ -231,120 +239,213 @@ function memberRows(T, withYen) {
 //   ★判定できない行は合計に入れず「確認中 N件」。材料が無い・契約の写しが古いときは数字を返さない（I-NUM2）
 //   ★トレーナーに出すのは、正本が D1・今月に種別の分からない行が無い・前月の店舗の売上の答え合わせが ok のときだけ（見込みの報酬と同じ門・I-NUM12）。オーナーは partial の印つき
 const SALES_GROUP = { monthly: ['normal', 'monitor', 'pair'], ticket: ['ticket'], other: ['rental', 'transfer', 'hpb', 'admission'] };
-async function storeSales(env, mk, I, forOwner) {
+/** 作り置く側（役割に関係ない店舗の合計の材料）。門は salesGate で返す直前に */
+function salesCore(mk, I) {
   if (noResvInput(I)) return { state: 'none' };
   if (I.contracts.state !== 'ok') return { state: 'stale', reason: I.contracts.state };
   const S = salesForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk });
   if (S.state !== 'ok') return { state: 'stale', reason: S.state };
-  const typeUnknown = Number((S.unresolved || {}).type_unknown || 0);
+  const out = { state: 'ok', total: S.summary.total, unresolved: sumVals(S.unresolved), typeUnknown: Number((S.unresolved || {}).type_unknown || 0), truth: I.truth };
+  for (const g of Object.keys(SALES_GROUP)) out[g] = SALES_GROUP[g].reduce((a, k) => a + Number(S.summary[k] || 0), 0);
+  return out;
+}
+/** 返す直前の門：トレーナーには正本が D1・種別の分からない行なし・前月の店舗の売上の答え合わせ ok のときだけ。鍵は店舗の合計だけに組み直す */
+async function salesGate(env, mk, core, forOwner) {
+  if (!core || core.state !== 'ok') return core ? { state: core.state, ...(core.reason ? { reason: core.reason } : {}) } : { state: 'none' };
   if (!forOwner) {
     const pr = await env.DB.prepare(`SELECT state FROM numbers_reconcile WHERE month_key = ? AND kind = 'sales' AND trainer_key = '*'`).bind(addMonths(mk, -1)).first();
-    if (!(I.truth === 'd1' && typeUnknown === 0 && pr && pr.state === 'ok')) return { state: 'hidden' };
+    if (!(core.truth === 'd1' && core.typeUnknown === 0 && pr && pr.state === 'ok')) return { state: 'hidden' };
   }
-  const out = { state: 'ok', total: S.summary.total, unresolved: sumVals(S.unresolved) };
-  for (const g of Object.keys(SALES_GROUP)) out[g] = SALES_GROUP[g].reduce((a, k) => a + Number(S.summary[k] || 0), 0);
-  if (forOwner) out.partial = I.truth !== 'd1';
+  const out = { state: 'ok', total: core.total, unresolved: core.unresolved, monthly: core.monthly, ticket: core.ticket, other: core.other };
+  if (forOwner) out.partial = core.truth !== 'd1';
   return out;
 }
 
 // ================================================================ 窓口
+// ================================================================ 作り置き（2026-12-18 オーナー「開いてから数字が出るまでが遅い」）
+//   ★重い計算（calcInputs・reward・target・sales）の結果を、担当ごと・窓口ごとの鍵で短い間（既定 5分・NUMBERS_CACHE_MS）作り置く。
+//     入力の写しの世代（sync_state の写し・件数・正本の印・取り込み・S3 の操作・締め・会員の写し）が変われば作り直す
+//   ★作り置くのは隠す前の材料だけ。隠す条件（I-NUM12・trainerMay・前月の答え合わせ）と役割での絞り（I-NUM1・I-NUM4・I-NUM19）は返す直前に毎回通す
+//   ★鍵に担当（trainer_id）を必ず入れる＝他の担当の材料が混ざらない。作り置きは env ごと（isolate の中だけ・D1 にも KV にも書かない）
+const NUM_CACHE = new WeakMap();
+const NUM_CACHE_MAX = 64;
+function cacheMs(env) {
+  const v = env && env.NUMBERS_CACHE_MS;
+  if (v == null || v === '') return 5 * 60000;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : 5 * 60000;
+}
+export async function numbersGen(env) {
+  try {
+    const r = await env.DB.prepare(`SELECT
+      (SELECT GROUP_CONCAT(k) FROM (SELECT key || ':' || synced_at AS k FROM sync_state WHERE key IN ('customers', 'trainers', 'calcContracts', 'calcMeta', 'calcReservations', 'opening') ORDER BY key)) AS s,
+      (SELECT computed_at FROM numbers_counts_meta WHERE id = 1) AS c,
+      (SELECT truth FROM booking_meta WHERE id = 1) AS t,
+      (SELECT MAX(finished_at) FROM booking_import_runs) AS i,
+      (SELECT MAX(rowid) FROM booking_ops) AS o,
+      (SELECT MAX(batch_id) FROM numbers_closed_batches) AS b,
+      (SELECT MAX(day) FROM numbers_member_snap) AS m,
+      -- ★関門②（2026-12-22）：既存の行の書き換え（予約の取消・void・担当の付け替え・枠と引当・会員の作り直し）でも世代が変わるように
+      (SELECT MAX(updated_at) FROM bookings) AS bu,
+      (SELECT COUNT(*) || ':' || IFNULL(MAX(decided_at), 0) FROM reservation_allocations) AS ra,
+      (SELECT COUNT(*) || ':' || TOTAL(used) || ':' || TOTAL(quota) FROM monthly_quota) AS mq,
+      (SELECT COUNT(*) || ':' || TOTAL(used) FROM ticket_packs) AS tp,
+      (SELECT IFNULL(MAX(updated_at), 0) || ':' || TOTAL(source_version) || ':' || TOTAL(built_version) FROM customer_sync_version) AS cv`).first();
+    return r ? JSON.stringify(r) : null;
+  } catch (_) { return null; }   // 世代が読めない＝作り置かない（毎回計算する側へ倒す）
+}
+async function cached(env, key, nowMs, build) {
+  const ttl = cacheMs(env);
+  if (!(ttl > 0)) return { val: await build(), at: nowMs, hit: false };
+  const gen = await numbersGen(env);
+  let m = NUM_CACHE.get(env);
+  if (!m) { m = new Map(); NUM_CACHE.set(env, m); }
+  const e = m.get(key);
+  if (gen != null && e && e.gen === gen && nowMs >= e.at && nowMs - e.at < ttl) return { val: e.val, at: e.at, hit: true };
+  const val = await build();
+  if (gen != null) { m.delete(key); m.set(key, { gen, at: nowMs, val }); while (m.size > NUM_CACHE_MAX) m.delete(m.keys().next().value); }
+  return { val, at: nowMs, hit: false };
+}
+
 async function nMine({ env, ctx, who }) {
   const nowMs = Date.now(), mk = monthKeyJst(nowMs);
   const tid = String(who.trainerId || '');
   if (!tid) return { _error: 'NO_TRAINER', _status: 403 };
   const isOwner = who.role === 'owner';
-  const [sessions, I, closed, members] = await Promise.all([
-    sessionCounts(env, mk, nowMs, tid),
-    calcInputs(env, mk, nowMs, { trainerId: tid }),
-    closedFor(env, mk, tid),
-    membersFor(env, mk, tid),
-  ]);
-  const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
-  let estimate = estimateOf(R, I);
-  //   ★トレーナーに見込みの金額を出すのは、正本が D1 で・種別の分からない行が無く・前月の答え合わせが ok のときだけ（I-NUM12・§6・§13-1）
+  const tOn = targetOn(env);
+  //   ★作り置きの鍵は担当ごと（I-NUM1）。中身は隠す前の材料
+  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-'), nowMs, async () => {
+    const [sessions, I, closed, members] = await Promise.all([
+      sessionCounts(env, mk, nowMs, tid),
+      calcInputs(env, mk, nowMs, { trainerId: tid }),
+      closedFor(env, mk, tid),
+      membersFor(env, mk, tid),
+    ]);
+    const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
+    const T = tOn ? await targetInputs(env, mk, nowMs, { trainerId: tid }, I.contracts) : null;
+    return { sessions, closed, members, truth: I.truth, typeUnknown: Number(R.store.unresolved.type_unknown || 0), estimate: estimateOf(R, I), T };
+  });
+  const V = C.val;
+  let estimate = V.estimate.state === 'ok' ? { ...V.estimate, updatedAt: C.at } : V.estimate;
+  //   ★トレーナーに見込みの金額を出すのは、正本が D1 で・種別の分からない行が無く・前月の答え合わせが ok のときだけ（I-NUM12・§6・§13-1）。返す直前に毎回見る
   //   ★種別の分からない行があれば出さない（I-NUM12）。ほかの確認中（契約が無い 等）は質問5 のとおり出し、画面が金額の横に「確認中 N件は含まず」を出す（関門② 高1）
-  const trainerMay = I.truth === 'd1' && !(R.store.unresolved.type_unknown > 0) && await prevReconcileOk(env, mk, tid);
-  if (estimate.state === 'ok' && !trainerMay) estimate = isOwner ? { ...estimate, ownerOnly: true, partial: I.truth !== 'd1' } : { state: 'hidden' };
-  const res = { month: mk, now: nowMs, sessions: publicSessions(sessions, isOwner), estimate, closed, members };
-  if (targetOn(env)) {
-    //   ★SQL で本人の担当会員に絞る（targetInputs の trainerId・I-NUM1）
-    const T = await targetInputs(env, mk, nowMs, { trainerId: tid }, I.contracts);
-    //   ★関門③ 高（2026-12-18）：見込みの報酬をトレーナーに隠す条件（I-NUM12：正本が D1・種別の分からない行なし・前月の答え合わせ ok が揃わない）では、
-    //     あるべきの金額（yen・yenExcluded・会員ごとの unit）も作らない＝回数だけ。オーナーは今のまま
+  const trainerMay = V.truth === 'd1' && !(V.typeUnknown > 0) && await prevReconcileOk(env, mk, tid);
+  if (estimate.state === 'ok' && !trainerMay) estimate = isOwner ? { ...estimate, ownerOnly: true, partial: V.truth !== 'd1' } : { state: 'hidden' };
+  const res = { month: mk, now: nowMs, builtAt: C.at, sessions: publicSessions(V.sessions, isOwner), estimate, closed: V.closed, members: V.members };
+  if (tOn) {
+    //   ★関門③ 高（2026-12-18）：見込みの報酬をトレーナーに隠す条件では、あるべきの金額（yen・yenExcluded・会員ごとの unit）も作らない＝回数だけ。オーナーは今のまま
     const withYen = isOwner || trainerMay;
-    res.target = T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), withYen), rows: memberRows(T, withYen) } : { state: 'none', month: mk };
+    const T = V.T;
+    res.target = T && T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), withYen), rows: memberRows(T, withYen) } : { state: 'none', month: mk };
   }
-  deferStat(ctx, env, 'n_mine:' + sessions.state + (sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
+  deferStat(ctx, env, 'n_mine:' + V.sessions.state + (V.sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
+  deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
   return res;
 }
 
 async function nStore({ env, ctx, who }) {
   const nowMs = Date.now(), mk = monthKeyJst(nowMs);
-  const [sessions, members] = await Promise.all([sessionCounts(env, mk, nowMs, null), membersFor(env, mk, null)]);
-  //   ★店舗は件数だけ（金額の欄は無い）。担当の当たらない行も合計に入る（I-NUM4）
-  const res = { month: mk, now: nowMs, sessions: publicSessions(sessions, who.role === 'owner'), members };
-  if (targetOn(env)) {
-    //   ★種別の分からない予定の件数は店舗の合計の件数として全員に（担当・顧客は出さない）
-    if (sessions.state === 'ok') res.sessions.unknown = sessions.unknown || 0;
-    res.sales = await storeSales(env, mk, await calcInputs(env, mk, nowMs, {}), who.role === 'owner');
-    //   ★回数だけ（金額の鍵を作らない・契約の写しも読まない＝単価を計算しない・I-NUM19）。担当なし（'?'）はオーナーにだけ（I-NUM4）
+  const isOwner = who.role === 'owner';
+  const tOn = targetOn(env);
+  //   ★店舗の材料は役割に関係なく同じ（店舗の合計・担当ごとの回数）。役割での絞り（'?'・unknown・売上の門）は返す直前
+  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-'), nowMs, async () => {
+    const [sessions, members] = await Promise.all([sessionCounts(env, mk, nowMs, null), membersFor(env, mk, null)]);
+    if (!tOn) return { sessions, members };
+    const I = await calcInputs(env, mk, nowMs, {});
+    const sales = salesCore(mk, I);
+    //   ★回数だけ（契約の写しを渡さない＝単価を計算しない・I-NUM19）
     const T = await targetInputs(env, mk, nowMs, {}, null);
-    if (T.state !== 'ok') res.target = { state: 'none', month: mk };
+    const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
+    return { sessions, members, sales, T, trs };
+  });
+  const V = C.val;
+  //   ★店舗は件数だけ（金額の欄は無い）。担当の当たらない行も合計に入る（I-NUM4）
+  const res = { month: mk, now: nowMs, builtAt: C.at, sessions: publicSessions(V.sessions, isOwner), members: V.members };
+  if (tOn) {
+    //   ★種別の分からない予定の件数は店舗の合計の件数として全員に（担当・顧客は出さない）
+    if (V.sessions.state === 'ok') res.sessions.unknown = V.sessions.unknown || 0;
+    res.sales = await salesGate(env, mk, V.sales, isOwner);
+    //   ★回数だけ（金額の鍵を作らない・I-NUM19）。担当なし（'?'）はオーナーにだけ（I-NUM4）
+    const T = V.T;
+    if (!T || T.state !== 'ok') res.target = { state: 'none', month: mk };
     else {
-      const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
       const by = groupTargets(T);
-      const keys = [...trs.map((t) => t.trainer_id), ...(who.role === 'owner' ? ['?'] : [])];
-      const rows = keys.filter((k) => by.has(k)).map((k) => ({ trainerId: k, name: k === '?' ? '?' : String((trs.find((t) => t.trainer_id === k) || {}).name || ''), ...publicTarget(mk, sumTargets(by.get(k)), false) }));
+      const keys = [...V.trs.map((t) => t.trainer_id), ...(isOwner ? ['?'] : [])];
+      const rows = keys.filter((k) => by.has(k)).map((k) => ({ trainerId: k, name: k === '?' ? '?' : String((V.trs.find((t) => t.trainer_id === k) || {}).name || ''), ...publicTarget(mk, sumTargets(by.get(k)), false) }));
       res.target = { ...publicTarget(mk, sumTargets(T.rows), false), trainers: rows };
     }
   }
-  deferStat(ctx, env, 'n_store:' + sessions.state + (sessions.fellBack ? '+fb' : ''), nowMs);
+  deferStat(ctx, env, 'n_store:' + V.sessions.state + (V.sessions.fellBack ? '+fb' : ''), nowMs);
+  deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
   return res;
 }
 
-async function nAll({ env, ctx }) {
+async function nAll({ env, ctx, who }) {
   const nowMs = Date.now(), mk = monthKeyJst(nowMs);
-  const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
-  const I = await calcInputs(env, mk, nowMs, {});
-  const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
-  const closed = await closedFor(env, mk, null);
+  if (!who || who.role !== 'owner') return { _error: 'FORBIDDEN', _status: 403 };   // 許可表でも owner だけ（作り置きはオーナーの鍵だけ）
+  const tOn = targetOn(env);
+  const C = await cached(env, 'all:' + mk + ':' + (tOn ? 't' : '-'), nowMs, async () => {
+    const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
+    const I = await calcInputs(env, mk, nowMs, {});
+    const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
+    const closed = await closedFor(env, mk, null);
+    const keys = [...trs.map((t) => t.trainer_id), '?'];
+    const rows = [];
+    for (const k of keys) {
+      const [s, m] = await Promise.all([sessionCounts(env, mk, nowMs, k), k === '?' ? Promise.resolve(null) : membersFor(env, mk, k)]);
+      const T = R.byTrainer[k];
+      const est = noResvInput(I) ? { state: 'none' } : (I.bookings.state === 'ok' && I.contracts.state === 'ok' && R.state === 'ok' && T)
+        ? { state: 'ok', amount: T.done.amount + T.upcoming.amount, doneAmount: T.done.amount, unresolved: sumVals(T.unresolved), unresolvedBy: T.unresolved, unitFallback: T.unitFallback, transferProvisional: T.transferProvisional, partial: I.truth !== 'd1' }
+        : (I.contracts.state !== 'ok' ? { state: 'stale' } : (T ? { state: 'none' } : { state: 'ok', amount: 0, doneAmount: 0, unresolved: 0, unitFallback: 0, partial: I.truth !== 'd1' }));
+      const name = k === '?' ? '?' : String((trs.find((t) => t.trainer_id === k) || {}).name || '');
+      rows.push({ trainerId: k, name, sessions: publicSessions(s, true), estimate: est,
+        closed: closed.state === 'ok' ? { state: 'ok', month: closed.month, amount: Number((closed.byTrainer || {})[k] || 0), closedAt: closed.closedAt } : closed, members: m });
+    }
+    const out = { truth: I.truth, trainers: rows,
+      store: { sessions: publicSessions(await sessionCounts(env, mk, nowMs, null), true), members: await membersFor(env, mk, null) } };
+    if (tOn) {
+      //   ★全員タブの一番上の店舗の合計（設計84 §23-3・オーナーだけ）：見込み・確定（'?' を含む）・あるべき
+      out.store.estimate = { ...estimateOf(R, I), partial: I.truth !== 'd1' };
+      out.store.closed = closed.state === 'ok' ? { state: 'ok', month: closed.month, closedAt: closed.closedAt, amount: Object.values(closed.byTrainer || {}).reduce((a, b) => a + Number(b || 0), 0) } : closed;
+      const T = await targetInputs(env, mk, nowMs, {}, I.contracts);
+      if (T.state !== 'ok') out.store.target = { state: 'none', month: mk };
+      else {
+        const by = groupTargets(T);
+        out.store.target = publicTarget(mk, sumTargets(T.rows), true);
+        //   ★オーナーだけ：担当ごとの会員の行（customer_id と数・単価）＝「担当ごとの未予約」を押してその担当の会員ごとを見る
+        for (const r of out.trainers) r.target = by.has(r.trainerId) ? { ...publicTarget(mk, sumTargets(by.get(r.trainerId)), true), rows: memberRows({ rows: by.get(r.trainerId) }) } : publicTarget(mk, sumTargets([]), true);
+        out.store.salesCore = salesCore(mk, I);
+      }
+    }
+    return out;
+  });
+  const V = C.val;
+  //   答え合わせは毎回読む（軽い・オーナーが直した後すぐ見たい）
   const recon = ((await env.DB.prepare(`SELECT month_key, kind, trainer_key, state, match_n, worker_only_n, billing_only_n, amount_diff_n, no_key_n, worker_yen, billing_yen, diff_yen, blocked_json, first_blocked_at, resolved_at, last_checked_at
     FROM numbers_reconcile WHERE month_key >= ? ORDER BY month_key DESC, kind, trainer_key`).bind(addMonths(mk, -3)).all()) || {}).results || [];
-  const keys = [...trs.map((t) => t.trainer_id), '?'];
-  const rows = [];
-  for (const k of keys) {
-    const [s, m] = await Promise.all([sessionCounts(env, mk, nowMs, k), k === '?' ? Promise.resolve(null) : membersFor(env, mk, k)]);
-    const T = R.byTrainer[k];
-    const est = noResvInput(I) ? { state: 'none' } : (I.bookings.state === 'ok' && I.contracts.state === 'ok' && R.state === 'ok' && T)
-      ? { state: 'ok', amount: T.done.amount + T.upcoming.amount, doneAmount: T.done.amount, unresolved: sumVals(T.unresolved), unresolvedBy: T.unresolved, unitFallback: T.unitFallback, transferProvisional: T.transferProvisional, partial: I.truth !== 'd1' }
-      : (I.contracts.state !== 'ok' ? { state: 'stale' } : (T ? { state: 'none' } : { state: 'ok', amount: 0, doneAmount: 0, unresolved: 0, unitFallback: 0, partial: I.truth !== 'd1' }));
-    const name = k === '?' ? '?' : String((trs.find((t) => t.trainer_id === k) || {}).name || '');
-    rows.push({ trainerId: k, name, sessions: publicSessions(s, true), estimate: est,
-      closed: closed.state === 'ok' ? { state: 'ok', month: closed.month, amount: Number((closed.byTrainer || {})[k] || 0), closedAt: closed.closedAt } : closed, members: m });
-  }
-  const res = { month: mk, now: nowMs, truth: I.truth, trainers: rows, reconcile: recon.map((r) => ({ ...r, blocked: safeJson(r.blocked_json) })),
-    store: { sessions: publicSessions(await sessionCounts(env, mk, nowMs, null), true), members: await membersFor(env, mk, null) } };
-  if (targetOn(env)) {
-    //   ★全員タブの一番上の店舗の合計（設計84 §23-3・オーナーだけ）：見込み・確定（'?' を含む）・あるべき
-    res.store.estimate = { ...estimateOf(R, I), partial: I.truth !== 'd1' };
-    res.store.closed = closed.state === 'ok' ? { state: 'ok', month: closed.month, closedAt: closed.closedAt, amount: Object.values(closed.byTrainer || {}).reduce((a, b) => a + Number(b || 0), 0) } : closed;
-    const T = await targetInputs(env, mk, nowMs, {}, I.contracts);
-    if (T.state !== 'ok') res.store.target = { state: 'none', month: mk };
-    else {
-      const by = groupTargets(T);
-      res.store.target = publicTarget(mk, sumTargets(T.rows), true);
-      //   ★オーナーだけ：担当ごとの会員の行（customer_id と数・単価）＝「担当ごとの未予約」を押してその担当の会員ごとを見る
-      for (const r of res.trainers) r.target = by.has(r.trainerId) ? { ...publicTarget(mk, sumTargets(by.get(r.trainerId)), true), rows: memberRows({ rows: by.get(r.trainerId) }) } : publicTarget(mk, sumTargets([]), true);
-      res.store.sales = await storeSales(env, mk, I, true);
-    }
-  }
-  for (const r of res.reconcile) delete r.blocked_json;
+  const store = { ...V.store };
+  if (store.estimate && store.estimate.state === 'ok') store.estimate = { ...store.estimate, updatedAt: C.at };
+  if (store.salesCore) { store.sales = await salesGate(env, mk, store.salesCore, true); delete store.salesCore; }
+  const res = { month: mk, now: nowMs, builtAt: C.at, truth: V.truth, trainers: V.trainers, store,
+    reconcile: recon.map((r) => { const o = { ...r, blocked: safeJson(r.blocked_json) }; delete o.blocked_json; return o; }) };
   deferStat(ctx, env, 'n_all', nowMs);
+  deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
   return res;
 }
 function safeJson(s) { try { return JSON.parse(s); } catch (_) { return null; } }
 
-export const NUMBERS_HANDLERS = { n_mine: nMine, n_store: nStore, n_all: nAll };
+/** n_recon（オーナーだけ）：答え合わせの差の行ごとの明細（開始日時・種別・予約システムの金額・billing の金額・どちらにあるか・理由）。氏名・顧客は返さない */
+async function nRecon({ env, body, who }) {
+  if (!who || who.role !== 'owner') return { _error: 'FORBIDDEN', _status: 403 };
+  const nowMs = Date.now(), cur = monthKeyJst(nowMs);
+  const mk = String((body && body.month) || ''), kind = String((body && body.kind) || ''), key = String((body && body.trainer) || '');
+  if (!isMonthKey(mk) || mk > cur || mk < addMonths(cur, -3) || !['reward', 'sales'].includes(kind) || !/^(\*|\?|[A-Za-z0-9_-]{1,40})$/.test(key) || (kind === 'sales' && key !== '*')) return { _error: 'BAD_REQUEST', _status: 400 };
+  const r = await reconcileMonth(env, mk, nowMs, 'view', { lines: { kind, key } });
+  if (!r || !r.ok) return { month: mk, kind, trainerKey: key, state: 'none', code: (r && r.code) || 'NONE' };
+  return { month: mk, kind, trainerKey: key, state: 'ok', total: r.total, truncated: r.truncated, lines: r.lines };
+}
+
+export const NUMBERS_HANDLERS = { n_mine: nMine, n_store: nStore, n_all: nAll, n_recon: nRecon };
 
 // ================================================================ 受け口（GAS・合言葉）
 async function gasBody(request, env, maxBytes) {
@@ -441,10 +542,11 @@ export async function handleNumbersCounts(request, env) {
  * 締めた月の最新の回（close／export のどちらでも）と reward.js／sales.js を行ごとに突き合わせ、numbers_reconcile に残す。
  *   鍵は予定 ID か session_id だけ（I-NUM13）。止める理由が全部0のときだけ ok（I-NUM12・§19-1）
  */
-export async function reconcileMonth(env, mk, nowMs, runId) {
+export async function reconcileMonth(env, mk, nowMs, runId, opts) {
+  //   opts.lines＝{ kind, key }：書かずに、その月・種類・担当の行ごとの違い（時刻・種別・金額・どちらにあるか・理由。氏名なし）を返す（n_recon・オーナーだけ）
   const bt = await env.DB.prepare('SELECT batch_id, source FROM numbers_closed_batches WHERE month_key = ? AND complete = 1 ORDER BY batch_id DESC LIMIT 1').bind(mk).first();
   if (!bt) return { ok: false, code: 'NO_BATCH' };
-  const cr = ((await env.DB.prepare('SELECT n, row_kind, key_kind, key, trainer_key, type, attendees, sale, reward FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? ORDER BY n').bind(mk, bt.batch_id).all()) || {}).results || [];
+  const cr = ((await env.DB.prepare('SELECT n, row_kind, key_kind, key, start_at, trainer_key, type, attendees, sale, reward FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? ORDER BY n').bind(mk, bt.batch_id).all()) || {}).results || [];
   const I = await calcInputs(env, mk, nowMs, {});
   const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
   const S = salesForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk });
@@ -461,6 +563,8 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
   const acc = { reward: new Map(), sales: new Map() };
   const A = (kind, k) => { const m = acc[kind]; if (!m.has(k)) m.set(k, { match_n: 0, worker_only_n: 0, billing_only_n: 0, amount_diff_n: 0, no_key_n: 0, worker_yen: 0, billing_yen: 0, reasons: {} }); return m.get(k); };
   const reason = (o, k, n = 1) => { o.reasons[k] = (o.reasons[k] || 0) + n; };
+  const lines = [];
+  const L = (kind, key, at, type, worker, billing, where, why) => { lines.push({ kind, key, at: at == null ? null : Number(at), type: String(type || ''), worker: worker == null ? null : Number(worker), billing: billing == null ? null : Number(billing), where, why }); };
   const both = (fn) => { fn('reward'); fn('sales'); };
   for (const c of detail) { A('reward', c.trainer_key).billing_yen += Number(c.reward); A('sales', '*').billing_yen += Number(c.sale); }
   //   ★人数の決まらないペア（pair_attendees_unknown）は、鍵で結べた billing の明細の人数を当てて計算し直して比べる（関門② 2周目 1・billing の人数を使った数を残す）。
@@ -484,17 +588,17 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
     const rt = A('reward', c.trainer_key), st = A('sales', '*');
     rt.match_n++; st.match_n++;
     //   ★担当の照合は金額と別に必ず見る（人数の決まらないペアの partial でも飛ばさない・関門② 3周目）
-    if ((b.trainer_id || '?') !== c.trainer_key) { rt.amount_diff_n++; reason(rt, 'trainer_diff'); }
+    if ((b.trainer_id || '?') !== c.trainer_key) { rt.amount_diff_n++; reason(rt, 'trainer_diff'); L('reward', c.trainer_key, b.start_at, c.type, rl ? rl.reward : null, c.reward, 'both', 'trainer_diff'); }
     //   partial（明細の人数が読めないペア）は金額の比較だけを保留する
     if (pairPartial.has(b.reservation_id)) continue;
-    if (!rl || rl.reward == null || rl.reward !== Number(c.reward)) { rt.amount_diff_n++; reason(rt, 'amount_diff'); }
-    if (!sl || sl.sale == null || sl.sale !== Number(c.sale)) { st.amount_diff_n++; reason(st, 'amount_diff'); }
+    if (!rl || rl.reward == null || rl.reward !== Number(c.reward)) { rt.amount_diff_n++; reason(rt, 'amount_diff'); L('reward', c.trainer_key, b.start_at, c.type, rl ? rl.reward : null, c.reward, 'both', 'amount_diff'); }
+    if (!sl || sl.sale == null || sl.sale !== Number(c.sale)) { st.amount_diff_n++; reason(st, 'amount_diff'); L('sales', '*', b.start_at, c.type, sl ? sl.sale : null, c.sale, 'both', 'amount_diff'); }
   }
-  for (const c of rc.calendar_only) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'calendar_only'); });
-  for (const c of rc.not_imported) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'not_imported'); });
-  for (const c of rc.no_key) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.no_key_n++; reason(o, 'no_key'); });
-  for (const c of rc.unknown) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'unknown'); });
-  for (const b of rc.ledger_only) both((k) => { const o = A(k, k === 'reward' ? (b.trainer_id || '?') : '*'); o.worker_only_n++; reason(o, 'ledger_only'); });
+  for (const c of rc.calendar_only) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'calendar_only'); L(k, k === 'reward' ? c.trainer_key : '*', c.start_at, c.type, null, k === 'reward' ? c.reward : c.sale, 'billing', 'calendar_only'); });
+  for (const c of rc.not_imported) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'not_imported'); L(k, k === 'reward' ? c.trainer_key : '*', c.start_at, c.type, null, k === 'reward' ? c.reward : c.sale, 'billing', 'not_imported'); });
+  for (const c of rc.no_key) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.no_key_n++; reason(o, 'no_key'); L(k, k === 'reward' ? c.trainer_key : '*', c.start_at, c.type, null, k === 'reward' ? c.reward : c.sale, 'billing', 'no_key'); });
+  for (const c of rc.unknown) both((k) => { const o = A(k, k === 'reward' ? c.trainer_key : '*'); o.billing_only_n++; reason(o, 'unknown'); L(k, k === 'reward' ? c.trainer_key : '*', c.start_at, c.type, null, k === 'reward' ? c.reward : c.sale, 'billing', 'unknown'); });
+  for (const b of rc.ledger_only) both((k) => { const o = A(k, k === 'reward' ? (b.trainer_id || '?') : '*'); o.worker_only_n++; reason(o, 'ledger_only'); const wl = (k === 'reward' ? rLine : sLine).get(b.reservation_id); L(k, k === 'reward' ? (b.trainer_id || '?') : '*', b.start_at, (wl && wl.type) || b.book_type, wl ? (k === 'reward' ? wl.reward : wl.sale) : null, null, 'worker', 'ledger_only'); });
   // Worker の側の金額と「確認中」（フォールバックは止めない・質問17）
   for (const l0 of R.lines) {
     if (pairPartial.has(l0.b.reservation_id)) continue;
@@ -520,6 +624,10 @@ export async function reconcileMonth(env, mk, nowMs, runId) {
   // 紹介報酬は見込みに入れない（質問13）＝止めないが額を残す
   for (const r of cr.filter((x) => x.row_kind === 'r')) { const o = A('reward', r.trainer_key); o.referral_yen = (o.referral_yen || 0) + Number(r.reward); }
 
+  if (opts && opts.lines) {
+    const want = lines.filter((x) => x.kind === opts.lines.kind && x.key === opts.lines.key).sort((a, b) => (a.at || 0) - (b.at || 0));
+    return { ok: true, total: want.length, truncated: want.length > RECON_LINES_MAX, lines: want.slice(0, RECON_LINES_MAX).map(({ kind, key, ...x }) => x) };
+  }
   const sts = [];
   let blocked = 0;
   for (const kind of ['reward', 'sales']) {

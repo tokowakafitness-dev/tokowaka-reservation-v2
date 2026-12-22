@@ -96,7 +96,7 @@ const MINE = { success: true, month: '2026-12', now: NOW,
   ok('担当ごとの報酬：確認中があれば同じ行に「確認中 N件は含まず」（淡い紺の札・関門② 2周目 3）', er && [...er.querySelectorAll('.num-chip')].some((x) => x.textContent === '確認中 3件は含まず') && /報酬 ¥500/.test(er.querySelector('[data-num="est-row"]').textContent), er && er.outerHTML);
   const e1 = doc.querySelector('[data-tid="t1"]');
   ok('担当ごとの報酬：確認中0なら札も文言も無し', e1 && !e1.querySelector('.num-chip') && !/含まず/.test(e1.textContent));
-  ok('答え合わせの差（オーナーだけ）', /差 ¥-500/.test(doc.querySelector('[data-num="reconcile"]').textContent));
+  ok('答え合わせの差（オーナーだけ）', /差 報酬 ¥-500/.test(doc.querySelector('[data-num="reconcile"]').textContent));
 }
 // ---- 44px・配線 ----
 ok('押す場所は 44px 以上（入口・戻る・タブ・?）', /\.num-entry\{[^}]*min-height:48px/.test(SRC) && /\.num-back\{[^}]*min-height:44px/.test(SRC) && /\.num-tab\{[^}]*min-height:44px/.test(SRC) && /\.num-q\{[^}]*min-height:44px/.test(SRC));
