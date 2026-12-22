@@ -223,7 +223,14 @@ function groupTargets(T) {
 /** 本人の担当会員の行（customer_id と数と単価だけ・氏名は返さない＝画面が名簿から引く）。未予約の多い順 */
 function memberRows(T, withYen) {
   return T.rows.filter((r) => r.state !== 'excluded')
-    .map((r) => { const o = { customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer }; if (withYen !== false) o.unit = r.unit; return o; })
+    .map((r) => {
+      const o = { customerId: r.customerId, kind: r.kind, state: r.state, target: r.target, booked: r.booked, done: r.done, upcoming: r.upcoming, unbooked: r.unbooked, over: r.over, transfer: r.transfer };
+      //   理由の鍵（2026-12-22：札を押すと会員の一覧）。氏名は返さない＝画面が名簿で置き換える（I-NUM1）
+      if (r.why) o.why = r.why;
+      if (r.pack) o.pack = { from: r.pack.from, total: r.pack.total };
+      if (withYen !== false) { o.unit = r.unit; if (r.unitWhy) o.unitWhy = r.unitWhy; }
+      return o;
+    })
     .sort((a, b) => (b.unbooked - a.unbooked) || String(a.customerId).localeCompare(String(b.customerId)));
 }
 

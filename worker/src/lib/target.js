@@ -32,26 +32,27 @@ export function memberTarget(m, nowKey, rules) {
   const st = String(m.status || '');
   const out = { kind: null, state: 'none', target: 0, booked: 0, done: 0, upcoming: 0, unbooked: 0, over: 0, transfer: Number(m.transfer || 0), unit: null };
   if (R.excludedStatuses.includes(st)) { out.state = 'excluded'; return out; }
-  if (R.pausedZero && R.pausedStatuses.includes(st)) { out.state = 'paused'; return out; }
+  if (R.pausedZero && R.pausedStatuses.includes(st)) { out.state = 'paused'; out.why = 'paused'; return out; }
   const q = m.quota;
   let target = null, used = 0, done = 0;
   if (q && (q.coverage !== 'uncovered' || R.uncoveredCounts) && (R.monthlyOverTicket || !m.hasTicket)) {
     out.kind = 'monthly';
     const rem = monthlyRemainOf(q);
-    if (!m.fresh || !rem.ok || q.coverage === 'unlimited' || !rowAsOfOk(q, nowKey)) { out.state = 'checking'; return out; }
+    //   why＝何が判定できないか（2026-12-22 オーナー：確認中の会員の一覧に理由）
+    if (!m.fresh || !rem.ok || q.coverage === 'unlimited' || !rowAsOfOk(q, nowKey)) { out.state = 'checking'; out.why = !m.fresh ? 'not_fresh' : q.coverage === 'unlimited' ? 'unlimited' : !rem.ok ? (rem.why || 'coverage_missing') : 'as_of_stale'; return out; }
     if (q.coverage === 'uncovered') target = 0;   // uncoveredCounts のときだけ来る（繰越の分は新しく予約できない＝0）
     else target = Number(q.quota) - (R.subtractLent ? Number(q.lent) : 0);
     used = Number(q.used); done = Number(m.monthlyDone || 0);
   } else if (m.hasTicket) {
     out.kind = 'ticket';
-    if (!m.fresh) { out.state = 'checking'; return out; }
+    if (!m.fresh) { out.state = 'checking'; out.why = 'not_fresh'; return out; }
     const f = m.idealFreq;
-    if (!(Number.isInteger(f) && f > 0 && f <= R.idealFreqMax)) { out.state = 'freq_missing'; out.booked = Number(m.ticketUsed || 0); out.done = Number(m.ticketDone || 0); out.upcoming = Math.max(0, out.booked - out.done); return out; }
+    if (!(Number.isInteger(f) && f > 0 && f <= R.idealFreqMax)) { out.state = 'freq_missing'; out.why = 'freq_missing'; out.booked = Number(m.ticketUsed || 0); out.done = Number(m.ticketDone || 0); out.upcoming = Math.max(0, out.booked - out.done); return out; }
     target = f; used = Number(m.ticketUsed || 0); done = Number(m.ticketDone || 0);
   } else {
     return out;   // その月に有効な契約が無い（月額の行も回数券も無い・契約が切れた月）
   }
-  if (!Number.isFinite(target) || target < 0 || !Number.isFinite(used) || used < 0) { out.state = 'checking'; return out; }
+  if (!Number.isFinite(target) || target < 0 || !Number.isFinite(used) || used < 0) { out.state = 'checking'; out.why = 'bad_numbers'; return out; }
   out.state = 'ok';
   out.target = target;
   out.booked = R.clampPerMember ? Math.min(used, target) : used;

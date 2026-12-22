@@ -123,6 +123,8 @@
     '.num-mrow .nm{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.num-rowinfo{display:block;font-size:12px;color:#5b6661;font-weight:400;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.num-nmwrap{flex:1;min-width:0}',
+    '.num-chipbtn{display:inline-flex;align-items:center;border:0;font-family:inherit;min-height:44px;cursor:pointer}',
+    '.num-kvbtn{width:100%;background:transparent;border:0;padding:0;font-family:inherit;color:#1c2321;text-align:left;min-height:44px;cursor:pointer}',
     '#numTabs{z-index:65}',
     'body.num-tabs-on #app{padding-bottom:calc(var(--num-tabs-h, calc(76px + env(safe-area-inset-bottom))) + 16px)}',
     '.num-root .num-wrap{padding-bottom:calc(var(--num-tabs-h, calc(76px + env(safe-area-inset-bottom))) + 16px)}',
@@ -154,15 +156,55 @@
     return b;
   }
   /** 印：確認中（淡い紺）・頻度の未記入と休会（ゴールド）・超過（淡い紺） */
-  function chips(parent, tg) {
-    if (tg.checking > 0) parent.appendChild(el('span', 'num-chip', '確認中 ' + tg.checking + '人は含まない'));
-    if (tg.freqMissing > 0) parent.appendChild(el('span', 'num-gold', '頻度の未記入 ' + tg.freqMissing + '人'));
-    if (tg.paused > 0) parent.appendChild(el('span', 'num-gold', '休会 ' + tg.paused + '人'));
-    if (tg.over > 0) parent.appendChild(el('span', 'num-chip', '超過 ' + tg.over + '回'));
+  //   rows（会員ごとの行）を渡したときだけ札を押せる＝押すとその会員の一覧（名前と理由）。店舗タブ（全員が見る）は rows を渡さない＝押せない（2026-12-22）
+  function chips(parent, tg, rows) {
+    var box = rows ? el('div') : null;
+    var add = function (cls, text, kind) {
+      if (!rows) { parent.appendChild(el('span', cls, text)); return; }
+      var b = el('button', cls + ' num-chipbtn', text); b.type = 'button'; b.setAttribute('data-num-chip', kind);
+      b.onclick = function () { memberToggle(box, kind, rows); };
+      parent.appendChild(b);
+    };
+    if (tg.checking > 0) add('num-chip', '確認中 ' + tg.checking + '人は含まない', 'checking');
+    if (tg.freqMissing > 0) add('num-gold', '頻度の未記入 ' + tg.freqMissing + '人', 'freq_missing');
+    if (tg.paused > 0) add('num-gold', '休会 ' + tg.paused + '人', 'paused');
+    if (tg.over > 0) add('num-chip', '超過 ' + tg.over + '回', 'over');
+    if (box) parent.appendChild(box);
+    return box;
+  }
+  // ---------------------------------------------------------------- 札を押すと出る会員の一覧（名前は手元の名簿で置き換える・Worker は customer_id と理由の鍵だけ）
+  var WHY_M = { not_fresh: '残数の計算が新しくない（作り直し待ち）', lent_missing: '前借りの数が無い（作り直し待ち）', coverage_missing: '契約の覆い方が無い（作り直し待ち）', as_of_stale: '今月の枠をまだ作っていない',
+    unlimited: '頻度が未設定の古い枠', bad_numbers: '枠の数が読めない', no_contract: '契約の行が見つからない', no_reward_rate: '報酬割合が空', no_price: '単価が空', contracts_stale: '契約の写しが古い', schema: '契約の写しの見出しが読めない' };
+  var M_FILTER = {
+    checking: function (m) { return m.state === 'checking'; },
+    freq_missing: function (m) { return m.state === 'freq_missing'; },
+    paused: function (m) { return m.state === 'paused'; },
+    over: function (m) { return m.over > 0; },
+    yen: function (m) { return m.state === 'ok' && m.unit == null; },
+  };
+  function mReason(kind, m) {
+    if (kind === 'checking') return WHY_M[m.why] || '判定できない';
+    if (kind === 'freq_missing') return m.pack && m.pack.from ? '回数券（' + md(m.pack.from) + ' から・' + m.pack.total + '回）' : '回数券（パックが読めない）';
+    if (kind === 'paused') return '休会';
+    if (kind === 'over') return '枠を ' + m.over + '回超えて予約';
+    return WHY_M[m.unitWhy] || '報酬を決められない';
+  }
+  function memberToggle(box, kind, rows) {
+    if (!box) return;
+    if (box.getAttribute('data-open') === kind) { box.innerHTML = ''; box.removeAttribute('data-open'); return; }
+    box.innerHTML = ''; box.setAttribute('data-open', kind); box.setAttribute('data-num', 'member-list-' + kind);
+    (rows || []).filter(M_FILTER[kind]).forEach(function (m) {
+      var nm = CTX.names[m.customerId] || '';
+      var row = el(nm && typeof CTX.open === 'function' ? 'button' : 'div', 'num-mrow'); row.setAttribute('data-num-who', m.customerId);
+      if (row.tagName === 'BUTTON') { row.type = 'button'; row.onclick = function () { close(); CTX.open(m.customerId, nm); }; }
+      row.appendChild(el('div', 'nm', nm ? nm + ' 様' : '名簿に無い会員'));
+      row.appendChild(el('div', 'num-sub', mReason(kind, m)));
+      box.appendChild(row);
+    });
   }
   /** 担当会員の契約の枠：セッションの総数（24px）→ 棒 → 予約済み（実施済み・予約〔これから〕）→ 未予約の帯 */
   //   noHead：カードの見出しが既に「〇月の合計（担当会員）」だけのとき（最初のページ）は小見出しを重ねない（2026-12-18）
-  function frameBody(c, tg, noHead) {
+  function frameBody(c, tg, noHead, rows) {
     if (!noHead) c.appendChild(el('div', 'num-h2', '担当会員の契約の枠'));
     kv(c, 'セッションの総数（契約の枠）', tg.target + '回', 'top', 'target-total');
     c.appendChild(bar(tg));
@@ -170,7 +212,7 @@
     kv(c, '実施済み', tg.done + '回', 'ind', 'done');
     kv(c, '予約（これから）', tg.upcoming + '回', 'ind', 'upcoming');
     unbookedBand(c, tg.unbooked);
-    chips(c, tg);
+    chips(c, tg, rows);
   }
   // ================================================================ 入口（トレーナー画面の一覧の最上段）
   //   ★n_mine の応答に target が無い（NUMBERS_TARGET が off）なら、今までどおりの1行（済・予約）。描く中身を変えない・下のタブも出さない
@@ -479,7 +521,7 @@
     if (!r.target) { sessionsCard(w, r.sessions, '担当したセッション（全種別）'); estimateCard(w, r.month, r.estimate); closedCard(w, r.closed); membersCard(w, r.members); return; }
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'target');
     c.appendChild(el('div', 'num-h', '担当会員の契約の枠（' + ml + '）' + (r.trainerName ? ' ' + r.trainerName : '')));
-    if (!tg) c.appendChild(el('div', 'num-big', '—')); else frameBody(c, tg, true);
+    if (!tg) c.appendChild(el('div', 'num-big', '—')); else frameBody(c, tg, true, tg.rows || null);
     w.appendChild(c);
     if (tg && tg.rows) memberList(w, r, tg);
     if (tg && tg.yen) {
@@ -489,7 +531,10 @@
       kv(rc, '実施済みの報酬', yen(tg.yen.done), 'ind');
       kv(rc, '予約（これから）の報酬', yen(tg.yen.booked - tg.yen.done), 'ind');
       kv(rc, '未予約の分の報酬', yen(tg.yen.unbooked));
-      if (tg.yenExcluded > 0) rc.appendChild(el('span', 'num-chip', '確認中 ' + tg.yenExcluded + '人は報酬に含まない'));
+      if (tg.yenExcluded > 0) {
+        if (tg.rows) { var yb = el('div'); var yc = el('button', 'num-chip num-chipbtn', '確認中 ' + tg.yenExcluded + '人は報酬に含まない'); yc.type = 'button'; yc.setAttribute('data-num-chip', 'yen'); yc.onclick = function () { memberToggle(yb, 'yen', tg.rows); }; rc.appendChild(yc); rc.appendChild(yb); }
+        else rc.appendChild(el('span', 'num-chip', '確認中 ' + tg.yenExcluded + '人は報酬に含まない'));
+      }
       var cl = r.closed || {};
       kv(rc, monthLabel(cl.month) + 'の報酬（確定）', cl.state === 'ok' ? '✓ ' + yen(cl.amount) : '締め待ち', '', 'reward-closed');
       w.appendChild(rc);
@@ -586,7 +631,19 @@
     m.appendChild(el('div', 'num-h', '管理'));
     var qu = q && q.target && q.target.state === 'ok' ? q.target.unbooked : null;
     if (qu != null) { var u = kv(m, '担当なしの会員（未予約）', qu + '回', '', 'admin-unassigned'); if (qu > 0) u.className += ' num-ub'; }
-    if (tg) { kv(m, '金額の確認中の会員', tg.yenExcluded + '人', '', 'admin-yen-checking'); kv(m, '頻度の未記入', tg.freqMissing + '人', '', 'admin-freq'); }
+    if (tg) {
+      //   オーナーだけ：押すと全員分の会員の一覧（担当ごとの行をまとめる・担当なしも）
+      var allRows = []; (r.trainers || []).forEach(function (t) { if (t.target && t.target.rows) allRows = allRows.concat(t.target.rows); });
+      var ab = el('div');
+      [['yen', '金額の確認中の会員', tg.yenExcluded, 'admin-yen-checking'], ['checking', '確認中の会員', tg.checking, 'admin-checking'], ['freq_missing', '頻度の未記入', tg.freqMissing, 'admin-freq'], ['paused', '休会', tg.paused, 'admin-paused']].forEach(function (x) {
+        if (!(x[2] > 0)) { kv(m, x[1], (x[2] || 0) + '人', '', x[3]); return; }
+        var b = el('button', 'num-kv num-kvbtn'); b.type = 'button'; b.setAttribute('data-num', x[3]); b.setAttribute('data-num-chip', x[0]);
+        b.appendChild(el('span', 'k', x[1])); b.appendChild(el('span', 'v', x[2] + '人 ›'));
+        b.onclick = function () { memberToggle(ab, x[0], allRows); };
+        m.appendChild(b);
+      });
+      m.appendChild(ab);
+    }
     kv(m, '答え合わせの差', bad.length + '件', '', 'admin-reconcile');
     var sa = st.sales;
     if (sa) kv(m, '売上の見込み' + (sa.partial ? '（途中の値）' : '（店舗）'), sa.state === 'ok' ? yen(sa.total) : '—', '', 'admin-sales');

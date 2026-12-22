@@ -152,6 +152,26 @@ const noYen = (t) => !/"yen"|"yenExcluded"|"unit"/.test(JSON.stringify(t));
   d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('ledger');
 }
 
+// ================================================================ 会員の一覧（札を押す・2026-12-22）：customer_id と理由の鍵だけ（氏名なし）
+{
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('d1');
+  const m = await call('U_t1', 'n_mine');
+  const by = Object.fromEntries(m.target.rows.map((x) => [x.customerId, x]));
+  ok('理由の鍵：確認中＝何が判定できないか（not_fresh）・休会・頻度の未記入＝回数券のパックの開始と回数', by.C6.state === 'checking' && by.C6.why === 'not_fresh' && by.C7.why === 'paused'
+    && by.C5.why === 'freq_missing' && by.C5.pack && by.C5.pack.from === M0 - 86400000 && by.C5.pack.total === 8, JSON.stringify([by.C5, by.C6, by.C7]));
+  ok('理由の鍵：報酬を決められない理由（報酬割合が空＝no_reward_rate）', by.C8.unit === null && by.C8.unitWhy === 'no_reward_rate', JSON.stringify(by.C8));
+  ok('会員の行に名前の鍵が無い（氏名を返さない）', !/"name"|会員[A-Z一-龥]|見本会員/.test(JSON.stringify(m.target.rows)), JSON.stringify(m.target.rows).slice(0, 200));
+  ok('トレーナーの応答に他の担当の会員の行が無い', m.target.rows.every((x) => ['C1', 'C4', 'C5', 'C6', 'C7', 'C8'].includes(x.customerId)));
+  const st = await call('U_t1', 'n_store');
+  ok('店舗の応答に会員ごとの行・理由の鍵が無い（店舗タブの札は押せない）', !/"rows"|"why"|"pack"|"unitWhy"|customerId/.test(JSON.stringify(st.target)));
+  const a = await call('U_OWN', 'n_all');
+  const allRows = a.trainers.flatMap((t) => (t.target && t.target.rows) || []);
+  ok('オーナー（経営）は全員分の会員の行と理由（担当2 の超過・担当なしの会員も）', allRows.some((x) => x.customerId === 'C2' && x.over === 1) && allRows.some((x) => x.customerId === 'C3') && allRows.some((x) => x.customerId === 'C6' && x.why === 'not_fresh'));
+  d.prepare('UPDATE booking_meta SET truth = ? WHERE id = 1').run('ledger');
+  const h = await call('U_t1', 'n_mine');
+  ok('金額を隠す条件では報酬の理由（unitWhy）も返さない', h.target.rows.every((x) => !('unitWhy' in x) && !('unit' in x)) && h.target.rows.some((x) => x.why === 'not_fresh'));
+}
+
 // ================================================================ 純粋関数（TARGET_RULES の答えを1か所で変えられる）
 {
   const base = { status: '', quota: { quota: 8, used: 3, lent: 1, coverage: 'limited', as_of_month: CUR }, fresh: true, hasTicket: false, monthlyDone: 2, unit: 1000 };
