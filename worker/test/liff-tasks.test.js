@@ -93,9 +93,66 @@ const HOME = { success: true, today: '2026-12-21', me: 't1', items: [item()], pe
   const sv = calls.find((c) => c.action === 't_save');
   ok('2回目で送る・clientReqId つき・担当と会員', sv && /^t[0-9a-f]{24}$/.test(sv.clientReqId) && sv.assigneeId === 'OWN' && sv.customerId === 'C1' && sv.recurrence === 'once', JSON.stringify(sv));
 }
+// ---- 直し1（2026-12-22）：宛先の候補・お金・契約のスイッチ・「?」・失敗の知らせ・打つ間のタブ
+const PEOPLE3 = [{ trainerId: 't1', name: '見本一郎' }, { trainerId: 'OWN', name: '見本店主', owner: true }, { trainerId: 't2', name: '見本二郎' }];
+{
+  const OWNHOME = { ...HOME, me: 'OWN', items: [], people: PEOPLE3 };
+  let saveReply = { success: false, code: 'BAD_REQUEST' };
+  const { w, doc, calls } = win({ owner: true, reply: (b) => (b.action === 't_save' ? saveReply : b.action === 't_list' ? { success: true, items: [] } : OWNHOME) });
+  await w.TasksUI.home(); await settle();
+  w.TasksUI.openCreate({}); await settle();
+  const root = doc.getElementById('tkRoot');
+  const whoPills = () => Array.from(root.querySelectorAll('.tk-fld')[0].querySelectorAll('.tk-pill')).map((b) => b.textContent);
+  ok('★直し1 オーナー：宛先に在籍のトレーナー1人ずつ＋トレーナー全員（自分は出さない）', whoPills().join() === '見本一郎,見本二郎,トレーナー全員', whoPills().join());
+  ok('直し1 オーナー：既定は誰も選ばない', root.querySelectorAll('.tk-fld')[0].querySelectorAll('.tk-pill.on').length === 0);
+  const subShown = () => /誰か1人/.test(root.textContent);
+  ok('直し1［誰か1人］［全員それぞれ］はトレーナー全員を選ぶまで出ない', !subShown());
+  Array.from(root.querySelectorAll('.tk-pill')).find((b) => b.textContent === 'トレーナー全員').click(); await settle();
+  ok('直し1 トレーナー全員を選ぶと出る', subShown());
+  Array.from(root.querySelectorAll('.tk-pill')).find((b) => b.textContent === '見本二郎').click(); await settle();
+  ok('直し1 1人を選ぶと消える', !subShown());
+  //   宛先なしで［送る］：送らず、宛先の題を注意の色に（文は出さない）
+  w.TasksUI.openCreate({}); await settle();
+  const r2 = doc.getElementById('tkRoot');
+  r2.querySelector('textarea').value = '見本の本文';
+  const before = r2.textContent;
+  r2.querySelector('.tk-head .tk-btn.pri').click(); await settle();
+  ok('★直し1 宛先なしの［送る］は送らず、宛先の題を注意の色に（説明の文は足さない）', !calls.some((c) => c.action === 't_save') && r2.querySelector('.tk-need') && r2.textContent === before);
+  //   お金・契約：スイッチ・「?」は題の中（すぐ右）
+  const tg = r2.querySelector('.tk-tg');
+  ok('★直し1 お金・契約はスイッチ（role=switch・オン／オフの字を出さない）', tg && tg.getAttribute('role') === 'switch' && tg.getAttribute('aria-checked') === 'false' && !/オフ|オン/.test(r2.textContent));
+  ok('★直し1「?」は題「お金・契約」の要素の中（すぐ右）', !!r2.querySelector('.tk-sw .tk-k .tk-help'));
+  tg.click();
+  ok('直し1 スイッチを押すとオン', tg.getAttribute('aria-checked') === 'true' && /\bon\b/.test(tg.className));
+  Array.from(r2.querySelectorAll('.tk-pill')).find((b) => b.textContent === '見本一郎').click(); await settle();
+  r2.querySelector('.tk-head .tk-btn.pri').click(); await settle();
+  const sv = calls.find((c) => c.action === 't_save');
+  ok('★直し1 範囲の外のトレーナー宛てでも送る（needsConfirm・assigneeId）', sv && sv.assigneeId === 't1' && sv.needsConfirm === true && sv.assigneeKind === 'one', JSON.stringify(sv));
+  await new Promise((r) => setTimeout(r, 3200));
+  const tt = doc.getElementById('tkToast');
+  ok('★直し1 失敗の知らせは消えない（3秒たっても残る）・押すと消える', tt && /送れませんでした/.test(tt.textContent) && (tt.click(), !doc.getElementById('tkToast')));
+  //   打つ間は下のタブを隠す
+  const ta = r2.querySelector('textarea');
+  ta.dispatchEvent(new w.FocusEvent('focusin', { bubbles: true }));
+  ok('★直し1 文字の欄に入ると body.tk-kb（下のタブを隠す）', doc.body.classList.contains('tk-kb'));
+  ta.dispatchEvent(new w.FocusEvent('focusout', { bubbles: true }));
+  ok('直し1 欄を出ると戻す', !doc.body.classList.contains('tk-kb'));
+  ok('直し1 CSS：tk-kb で #numTabs を隠し、画面の下を 0 に', /body\.tk-kb #numTabs\{display:none!important\}body\.tk-kb \.tk-root\{bottom:0!important\}/.test(SRC));
+}
+{
+  //   トレーナー：既定はオーナー（モック）・オーナーが先頭
+  const { w, doc } = win({ reply: () => ({ ...HOME, people: PEOPLE3 }) });
+  await w.TasksUI.home(); await settle();
+  w.TasksUI.openCreate({}); await settle();
+  const root = doc.getElementById('tkRoot');
+  const ps = Array.from(root.querySelectorAll('.tk-fld')[0].querySelectorAll('.tk-pill'));
+  ok('★直し1 トレーナー：オーナーが先頭で既定で選ばれる・自分は出ない', ps.map((b) => b.textContent).join() === '見本店主,見本二郎,トレーナー全員' && /\bon\b/.test(ps[0].className), ps.map((b) => b.textContent + ':' + b.className).join());
+}
+ok('★直し1 ボタンの列は縮めて字をはみ出させない（min-width:0 をやめ折り返す）', /\.tk-btns \.tk-btn\{flex:1 0 auto\}/.test(SRC) && !/\.tk-btns \.tk-btn\{[^}]*min-width:0/.test(SRC));
+ok('直し1 10秒で［もう一度］（一覧と1件）', (SRC.match(/loading\(w, function/g) || []).length === 2 && /btn\('もう一度', 'tk-btn', again\)/.test(SRC));
 // ---- 名前の判定は Worker と同じ（表は task-hub-name.test.js）・配線
 ok('nameInBody：名だけでは塗らない', (() => { const { w } = win({ reply: OFF }); return w.TasksUI.nameInBody('太郎さんへ', 'テスト 太郎') === false; })());
-ok('押せる大きさ 44px（ボタン・タブ・ピル）', /\.tk-btn\{min-height:44px/.test(SRC) && /\.tk-tabs button\{flex:1;min-height:44px/.test(SRC) && /\.tk-pill\{min-height:44px/.test(SRC));
+ok('押せる大きさ 44px（ボタン・タブ・ピル・スイッチ・「?」）', /\.tk-btn\{min-height:44px/.test(SRC) && /\.tk-tabs button\{flex:1;min-height:44px/.test(SRC) && /\.tk-pill\{min-height:44px/.test(SRC) && /\.tk-tg\{[^}]*height:44px/.test(SRC) && /\.tk-help\{width:44px;height:44px/.test(SRC));
 ok('入力の文字 16px', /\.tk-inp\{[^}]*font-size:16px/.test(SRC));
 ok('index.html：tasks.js を読む・ホーム・詳細・戻る・一覧の印の配線', /<script src="tasks\.js\?v=/.test(HTML) && /TasksUI\.home\(\)/.test(HTML) && /TasksUI\.member\(customerId, name, box\)/.test(HTML)
   && /TasksUI\.back && TasksUI\.back\(\)/.test(HTML) && /TasksUI\.flags\(_cards, custList\)/.test(HTML));

@@ -86,11 +86,38 @@ ok('H11 友だちでない人を not_friend に', q1(`SELECT state FROM hub_reac
   const h = await call('U_OWN', 't_list', { view: 'all' });
   ok('H9 写したタスクが新しい一覧に出る（同じ task_id）', h.status === 200 && h.items.some((x) => x.taskId === legacy.taskId), JSON.stringify(h).slice(0, 300));
   ok('H11 owner モード：トレーナーは 503 TASK_HUB_SCOPE', (await call('U_t1', 't_home')).code === 'TASK_HUB_SCOPE');
-  const bad = await call('U_OWN', 't_save', { assigneeKind: 'one', assigneeId: 't1', recurrence: 'once', dueDate: addDays(TODAY, 2), body: 'x', clientReqId: crid() });
-  ok('H11 owner モード：担当はオーナーだけ（400 ASSIGNEE）', bad.status === 400, JSON.stringify(bad));
+  //   ★直し1（2026-12-22）：宛先の候補は範囲で絞らない。範囲の外の人宛ても作って残し、LINE は送らず skipped(scope)
+  const hm = await call('U_OWN', 't_home');
+  ok('★H11b owner モード：オーナーの宛先の候補に在籍の全トレーナー（範囲で絞らない）', hm.status === 200 && ['OWN', 't1', 't2'].every((id) => (hm.people || []).some((p) => p.trainerId === id)), JSON.stringify(hm.people));
+  const sb = sent.length;
+  const one = await call('U_OWN', 't_save', { assigneeKind: 'one', assigneeId: 't1', recurrence: 'once', dueDate: addDays(TODAY, 2), body: '見本の範囲の外への依頼', clientReqId: crid() });
+  const any = await call('U_OWN', 't_save', { assigneeKind: 'any', recurrence: 'once', dueDate: addDays(TODAY, 2), body: '見本の範囲の外への全員宛て', clientReqId: crid() });
+  const each = await call('U_OWN', 't_save', { assigneeKind: 'each', recurrence: 'once', dueDate: addDays(TODAY, 2), body: '見本の範囲の外への全員それぞれ', clientReqId: crid() });
+  await drain();
+  ok('★H11b owner モード：範囲の外のトレーナー宛ての依頼を作る（one・any・each）', one.status === 200 && one.occIds.length === 1 && any.status === 200 && each.status === 200 && each.occIds.length === 2, JSON.stringify([one, any, each]));
+  const nr = qa(`SELECT state, reason, to_id FROM hub_notify WHERE ref IN (?, ?, ?, ?) ORDER BY to_id`, one.occIds[0], any.occIds[0], each.occIds[0], each.occIds[1]);
+  ok('★H11b 範囲の外の人への通知は skipped(scope)（t1・t2 へ合わせて5行・pending も sent も無い）', nr.length === 5 && nr.every((x) => x.state === 'skipped' && x.reason === 'scope'), JSON.stringify(nr));
+  ok('★H11b I-HUB7 範囲の外の人に本文が LINE で出ない（送信0通）', sent.length === sb && !sent.some((x) => /範囲の外/.test(x.text)));
+  const stx = await taskHubStatus(env, Date.now() + 86400000);
+  ok('★H11b 状態の口：前日の skipped(scope) の数が出る', (stx.yesterday.notify.find((x) => x.state === 'skipped' && x.reason === 'scope') || {}).n >= 5, JSON.stringify(stx.yesterday.notify));
+  ok('H11b owner モード：オーナーの一覧に残る（消えない）', (await call('U_OWN', 't_list', { view: 'requested' })).items.filter((x) => /範囲の外/.test(x.taskBody)).length === 4);
+  ok('H11b 在籍でない人は 400 ASSIGNEE のまま', (await call('U_OWN', 't_save', { assigneeKind: 'one', assigneeId: 'nobody', recurrence: 'once', dueDate: addDays(TODAY, 2), body: 'x', clientReqId: crid() })).detail === 'ASSIGNEE');
+  globalThis.__outOne = one.occIds[0]; globalThis.__outAny = any.occIds[0];
 }
 env.TASK_HUB = 'pilot'; env.TASK_HUB_PILOT = 't1';
 ok('H11 pilot：名簿の人は通る', (await call('U_t1', 't_home')).status === 200);
+{
+  const h1 = await call('U_t1', 't_list', { view: 'mine' });
+  ok('★H11b pilot に広げると、owner の間に作った t1 宛て・全員宛てが本人の一覧に出る', [globalThis.__outOne, globalThis.__outAny].every((id) => h1.items.some((x) => x.occId === id)), JSON.stringify(h1.items.map((x) => x.occId)));
+  ok('★H11b 広げた後も過去の skipped(scope) を送り直さない（送信0通のまま）', !sent.some((x) => /範囲の外/.test(x.text)));
+  //   範囲の外の人を担当に替える（pilot の名簿の外の t2）＝作れて、t2 への通知は skipped(scope)
+  const g = await call('U_OWN', 't_get', { occId: globalThis.__outOne });
+  ok('H11b 担当替えの候補も在籍の全員', (g.people || []).some((p) => p.trainerId === 't2'), JSON.stringify(g.people));
+  const ra = await call('U_OWN', 't_act', { occId: globalThis.__outOne, op: 'reassign', assigneeId: 't2', rev: g.task.rev, clientReqId: crid() });
+  await drain();
+  const rn = q1(`SELECT state, reason FROM hub_notify WHERE ref = ? AND to_id = 't2' AND kind = 'new'`, globalThis.__outOne);
+  ok('★H11b 名簿の外への担当替えは通り、通知は skipped(scope)', ra.status === 200 && rn && rn.reason === 'scope', JSON.stringify([ra, rn]));
+}
 ok('H11 pilot：名簿の外は 503', (await call('U_t2', 't_home')).code === 'TASK_HUB_SCOPE');
 env.TASK_HUB = 'on'; delete env.TASK_HUB_PILOT;
 {

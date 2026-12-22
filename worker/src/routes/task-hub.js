@@ -29,9 +29,15 @@ async function trainersMap(env) {
   for (const t of (r.results || [])) m.set(String(t.trainer_id), { id: String(t.trainer_id), name: String(t.name || ''), role: t.role === 'owner' ? 'owner' : 'trainer', active: Number(t.active) === 1 });
   return m;
 }
-/** 範囲の中の在籍のトレーナー（role trainer）。オーナーは「トレーナー全員」に入れない */
-function scopeTrainers(env, mode, tm) {
-  return [...tm.values()].filter((t) => t.active && t.role === 'trainer' && inScope(env, mode, 'trainer', t.id));
+/** 在籍のトレーナー（role trainer）。オーナーは「トレーナー全員」に入れない。
+ *  ★範囲（TASK_HUB の owner・pilot）で絞らない（2026-12-22 決定・設計113 §13 直し1）：範囲の外の人宛ての依頼・回も作って残す。
+ *    その人への LINE は sendOne が skipped(scope) にし、範囲が広がったとき（pilot・on）に本人の画面に出る */
+function activeTrainers(tm) {
+  return [...tm.values()].filter((t) => t.active && t.role === 'trainer');
+}
+/** 依頼を作る・担当替えの宛先の候補（在籍の全員・表示名だけ）。範囲で絞らない（同上） */
+function peopleOf(tm) {
+  return [...tm.values()].filter((t) => t.active).map((t) => ({ trainerId: t.id, name: t.name, owner: t.role === 'owner' }));
 }
 const OCC_COLS = `o.occ_id, o.task_id, o.occ_key, o.slot, o.assignee_id, o.customer_id, o.needs_confirm, o.due_base, o.due_eff, o.due_basis, o.state, o.prev_state,
   o.snooze_until, o.snooze_count, o.return_count, o.merged_into, o.gap_n, o.last_event_id, o.rev, o.created_at, o.closed_at,
@@ -175,8 +181,8 @@ async function home(c) {
     if (!section) continue;
     items.push({ section, ...(await view(env, who, o, tm, cache, names, today)) });
   }
-  //   依頼を作る画面の宛先（範囲の中の在籍の人・表示名だけ）
-  const people = [...tm.values()].filter((t) => t.active && inScope(env, mode, t.role, t.id)).map((t) => ({ trainerId: t.id, name: t.name, owner: t.role === 'owner' }));
+  //   依頼を作る画面の宛先（在籍の全員・表示名だけ・範囲で絞らない）
+  const people = peopleOf(tm);
   return { today, me, items, people };
 }
 async function flags(c) {
@@ -246,7 +252,7 @@ async function getOne(c) {
     events: (ev.results || []).map((e) => ({ kind: e.kind, from: e.from_state, to: e.to_state, byName: e.by_role === 'auto' ? null : (tm.get(String(e.by_id)) || {}).name || null,
       taskNote: e.reason || null, snoozeUntil: e.snooze_until || null, newAssigneeName: e.new_assignee ? (tm.get(String(e.new_assignee)) || {}).name || null : null, newDue: e.new_due || null, at: Number(e.at) })),
     people: who.role === 'owner' || String(o.requester_id) === String(who.trainerId)
-      ? [...tm.values()].filter((t) => t.active && inScope(env, mode, t.role, t.id)).map((t) => ({ trainerId: t.id, name: t.name, owner: t.role === 'owner' })) : undefined,
+      ? peopleOf(tm) : undefined,
   };
 }
 async function opCtx(env, who, o, tm, mode, now) {
@@ -280,9 +286,8 @@ async function save(c) {
   if (kind === 'one') {
     assigneeId = String(b.assigneeId || '');
     const a = tm.get(assigneeId);
-    if (!a || !a.active || !inScope(env, mode, a.role, a.id)) return err('BAD_REQUEST', 400, 'ASSIGNEE');
+    if (!a || !a.active) return err('BAD_REQUEST', 400, 'ASSIGNEE');
   }
-  if (mode === 'owner' && !(kind === 'one' && tm.get(assigneeId).role === 'owner')) return err('BAD_REQUEST', 400, 'ASSIGNEE_MODE');
   const rec = ['once', 'daily', 'weekly', 'monthly'].includes(b.recurrence) ? b.recurrence : null; if (!rec) return err('BAD_REQUEST', 400, 'RECURRENCE');
   const dow = rec === 'weekly' ? Number(b.recDow) : null, dom = rec === 'monthly' ? Number(b.recDom) : null;
   if (rec === 'weekly' && !(Number.isInteger(dow) && dow >= 0 && dow <= 6)) return err('BAD_REQUEST', 400, 'DOW');
@@ -307,15 +312,16 @@ async function save(c) {
   //   最初の回：単発は期日・くり返しは期間の中で今日以後の最初の回
   const first = rec === 'once' ? { key: 'once', due: dueDate } : occsBetween(t, validFrom > today ? validFrom : today, addDays(validFrom > today ? validFrom : today, 400), 1)[0];
   if (!first) return err('BAD_REQUEST', 400, 'NO_OCCURRENCE');
-  const slots = kind === 'each' ? scopeTrainers(env, mode, tm).map((x) => ({ slot: x.id, assignee: x.id })) : [{ slot: '-', assignee: kind === 'one' ? assigneeId : null }];
+  const slots = kind === 'each' ? activeTrainers(tm).map((x) => ({ slot: x.id, assignee: x.id })) : [{ slot: '-', assignee: kind === 'one' ? assigneeId : null }];
   if (!slots.length) return err('BAD_REQUEST', 400, 'NO_ASSIGNEE');
   const role = who.role === 'owner' ? 'owner' : 'trainer';
   const stmts = [env.DB.prepare(`INSERT INTO hub_tasks (task_id, requester_id, requester_role, assignee_kind, assignee_id, customer_id, body, needs_confirm, recurrence, rec_dow, rec_dom,
       due_date, valid_from, valid_to, gen_through, rev, created_at, updated_at, req_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`)
     .bind(t.task_id, me, role, kind, assigneeId, cid, body, money, rec, dow, dom, dueDate, validFrom, validTo, first.due, now, now, req)];
   const notifyIds = []; const occIds = []; const held = mode === 'hold';
-  //   宛先：one は担当・any は範囲の中の在籍のトレーナー全員（個別に1通ずつ）・each は人ごとの回の担当。自分には送らない
-  const tos = kind === 'any' ? scopeTrainers(env, mode, tm).map((x) => x.id) : null;
+  //   宛先：one は担当・any は在籍のトレーナー全員（個別に1通ずつ）・each は人ごとの回の担当。自分には送らない
+  //   ★範囲の外の人の行も pending で作り、送る瞬間に sendOne が skipped(scope) にする（本文は LINE に出ない・数は状態の口と日次点検に出る）
+  const tos = kind === 'any' ? activeTrainers(tm).map((x) => x.id) : null;
   for (const s of slots) {
     const occId = newId(), evId = newId(); occIds.push(occId);
     stmts.push(env.DB.prepare(`INSERT INTO hub_occ (occ_id, task_id, occ_key, slot, assignee_id, customer_id, needs_confirm, due_base, state, last_event_id, rev, created_at)
@@ -363,7 +369,7 @@ async function saveEdit(c, req, mode, now) {
   if (b.assigneeId !== undefined) {
     if (t.assignee_kind !== 'one') return err('BAD_REQUEST', 400, 'ASSIGNEE');
     const tm = await trainersMap(env); const a = tm.get(String(b.assigneeId));
-    if (!a || !a.active || !inScope(env, mode, a.role, a.id)) return err('BAD_REQUEST', 400, 'ASSIGNEE');
+    if (!a || !a.active) return err('BAD_REQUEST', 400, 'ASSIGNEE');
     asg = a.id;
   }
   const r = await env.DB.prepare('UPDATE hub_tasks SET body = ?, valid_to = ?, assignee_id = ?, rev = rev + 1, updated_at = ? WHERE task_id = ? AND rev = ? AND ended_at IS NULL')
@@ -423,7 +429,7 @@ async function act(c) {
     }
     case 'reassign': {
       const a = tm.get(String(b.assigneeId || ''));
-      if (!a || !a.active || !inScope(env, mode, a.role, a.id)) return err('BAD_REQUEST', 400, 'ASSIGNEE');
+      if (!a || !a.active) return err('BAD_REQUEST', 400, 'ASSIGNEE');
       if (String(a.id) === String(o.assignee_id || '')) return err('BAD_REQUEST', 400, 'SAME');
       if (o.customer_id && a.role !== 'owner' && !(await canSeeCustomer(env, { role: 'trainer', trainerId: a.id }, o.customer_id))) return err('BAD_REQUEST', 400, 'ASSIGNEE_CANT_SEE');
       patch.assignee_id = a.id; ev.new_assignee = a.id;
@@ -482,7 +488,8 @@ export async function sendOne(env, id, now) {
   if (Number(n.tries) >= L.TRIES_MAX) return fin(env, id, 'failed', 'tries_out', null, now);
   const tr = await env.DB.prepare('SELECT trainer_id, role, active, line_user_id FROM trainers WHERE trainer_id = ?').bind(n.to_id).first();
   if (!tr || Number(tr.active) !== 1) return fin(env, id, 'skipped', 'inactive', null, now);
-  if (!inScope(env, mode, tr.role === 'owner' ? 'owner' : 'trainer', tr.trainer_id)) return fin(env, id, 'skipped', 'mode', null, now);
+  //   ★範囲の外（owner モードのトレーナー・pilot の名簿の外）には送らない＝skipped(scope)。回は残り、範囲が広がれば本人の画面に出る
+  if (!inScope(env, mode, tr.role === 'owner' ? 'owner' : 'trainer', tr.trainer_id)) return fin(env, id, 'skipped', 'scope', null, now);
   if (!tr.line_user_id) return fin(env, id, 'skipped', 'no_line_id', null, now);
   const q = await quotaLeft(env, n.kind === 'morning' ? (tr.role === 'owner' ? 'morning:owner' : 'morning') : 'immediate', now);
   if (!q.ok) { await statInc(env, ymdJst(now), q.full ? 'line_cap_full' : 'line_cap', now); return fin(env, id, 'skipped', 'quota', null, now); }
@@ -686,7 +693,7 @@ async function generate(env, now, mode) {
   return made;
 }
 async function slotsFor(env, t, mode, tm) {
-  if (t.assignee_kind === 'each') return scopeTrainers(env, mode, tm).map((x) => ({ slot: x.id, assignee: x.id }));
+  if (t.assignee_kind === 'each') return activeTrainers(tm).map((x) => ({ slot: x.id, assignee: x.id }));
   if (t.assignee_kind === 'one') return [{ slot: '-', assignee: t.assignee_id }];
   if (t.assignee_kind === 'any') return [{ slot: '-', assignee: null }];
   const cu = t.customer_id ? await env.DB.prepare('SELECT default_trainer_id FROM customers WHERE customer_id = ?').bind(t.customer_id).first() : null;
