@@ -17,6 +17,7 @@ import { lightOnFor, lightAny, lightLenByDay, pickByDay, slotDays, rangeDays, li
 import { runDeferred } from './boot.js';
 import { dayKeyJst, DAILY_CAP } from '../lib/remain-read-on.js';
 import { oneClosed, anyResvClosed, countCovers } from '../lib/write-covers.js';   // 設計45・I79
+import { vhBounds, buildVisitHistory } from '../lib/visit-history.js';   // 設計117
 
 const JST = 9 * 3600 * 1000;
 const DOW = { ja: ['日', '月', '火', '水', '木', '金', '土'],
@@ -391,6 +392,34 @@ export async function compatMyReservations({ env, who, body, ctx }) {
   history.forEach((o) => { delete o._sort; });
 
   return { reservations: upcoming, history };
+}
+
+// ---------------------------------------------------------------
+// 来店の履歴（設計117・getVisitHistory と同じ形）。トレーナー・オーナーの「お客様の詳細」のいちばん下
+//   ★読むだけ。見られる範囲は残数と同じ（canSeeCustomer：トレーナーは担当と担当なし・オーナーは全員）
+//   ★写しが古い・その会員の書き込みの印を含まない（I79）ときは答えない＝画面は GAS へ（遅いが正しい）
+// ---------------------------------------------------------------
+export async function compatVisitHistory({ env, who, body, ctx }) {
+  const customerId = String(body.customerId || '');
+  if (!customerId) return { _fallback: true };
+  if (!(await canSeeCustomer(env, who, customerId))) return { _forbidden: true };
+  //   ★名簿に無い会員は誰にも出さない（オーナーも・GAS の _lbTrainerMaySeeCustomer と同じ・関門① 中）
+  if (!(await env.DB.prepare('SELECT 1 AS x FROM customers WHERE customer_id = ?').bind(customerId).first())) return { _forbidden: true };
+  if (await listTooOld(env, 'reservations')) return { _fallback: true };
+  if (await oneClosed(env, customerId, 'resv')) { await countCovers(env, ctx, 'resv'); return { _fallback: true }; }
+  const now = Date.now();
+  const { fromMs } = vhBounds(now);
+  const [rows, trainers] = await Promise.all([
+    env.DB.prepare(
+      `SELECT start_at, status, trainer_id FROM reservations
+        WHERE customer_id = ? AND start_at >= ? AND status IN ('booked', 'consumed')`
+    ).bind(customerId, fromMs).all(),
+    env.DB.prepare('SELECT trainer_id, name FROM trainers').all(),
+  ]);
+  if (await oneClosed(env, customerId, 'resv')) { await countCovers(env, ctx, 'resv'); return { _fallback: true }; }
+  const nameOf = {};
+  for (const t of (trainers.results || [])) nameOf[String(t.trainer_id)] = String(t.name || '');
+  return buildVisitHistory(rows.results || [], nameOf, now, (ms) => resvLabel(ms, 'ja'));
 }
 
 // ---------------------------------------------------------------

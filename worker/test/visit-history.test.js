@@ -1,0 +1,291 @@
+// 設計117：来店の履歴（2026-12-22 オーナー決定）。お客様の詳細のいちばん下。
+//   実行: node worker/test/visit-history.test.js（TZ=UTC と TZ=Asia/Tokyo の両方で通す）
+//
+//   B 境目：3か月の鍵と一覧の下限（日本時間の月・月末の詰め）
+//   G GAS：getVisitHistoryForTrainer を本物のまま（台帳を身代わり）。来店だけ数える・当日取消は一覧だけ・無料取消と変更前は出さない・担当外は FORBIDDEN
+//   W Worker：台帳の行を本物の押し出し（_edgeReservations）で D1 の語彙に変え、本物の SQLite（全 migration）に入れて c_visitHistory を呼ぶ
+//     ★GAS と Worker が同じ台帳から同じ答えを返す（数え方の写しの食い違いを捕まえる）
+//   P 入口の許可表：会員の端末から届かない
+//   S 画面：本番の liff/index.html を jsdom で起動 → 顧客一覧 → お客様の詳細を開く（入口から）。いちばん下・回数・札・5件→［もっと見る］
+//   ★名前は架空（甲野・乙川・丙田）。実在の会員・トレーナーを書かない
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
+import vm from 'node:vm';
+import * as compat from '../src/routes/compat.js';
+import { resvLabel } from '../src/routes/compat.js';
+import { vhBounds, buildVisitHistory, VH_COUNT_SAMEDAY } from '../src/lib/visit-history.js';
+import { isAllowed } from '../src/perms.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const W = join(HERE, '..');
+const ROOT = join(W, '..');
+const LB = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
+const PE = readFileSync(join(ROOT, 'gas/PushToEdge.js'), 'utf8');
+const HTML = readFileSync(join(ROOT, 'liff/index.html'), 'utf8');
+
+let pass = 0, fail = 0;
+function ok(name, cond, detail) { if (cond) pass++; else { fail++; console.log(`❌ ${name}${detail ? '\n   ' + detail : ''}`); } }
+function pluckFn(src, name) {
+  const m = src.match(new RegExp('\\nfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}'));
+  if (!m) throw new Error('見つからない: ' + name);
+  return m[0];
+}
+const jst = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 9, mi);
+const NOW = jst(2026, 12, 22, 15, 0);
+
+// ================= B 境目 =================
+{
+  const b = vhBounds(NOW);
+  ok('B1 今月・先月・先々月の鍵（日本時間）', b.months.join(',') === '2026-12,2026-11,2026-10', b.months.join(','));
+  ok('B2 一覧の下限＝3か月前の同じ日の0時（日本時間）', b.fromMs === jst(2026, 9, 22), new Date(b.fromMs).toISOString());
+  const e = vhBounds(jst(2026, 5, 31, 12));
+  ok('B3 月末：3か月前の月に同じ日が無ければその月の末日', e.fromMs === jst(2026, 2, 28) && e.months.join(',') === '2026-05,2026-04,2026-03');
+  const j = vhBounds(jst(2027, 1, 1, 0, 30));
+  ok('B4 ★年をまたぐ・日本時間の元日0時半（UTC ではまだ12月31日）＝今月は1月', j.months.join(',') === '2027-01,2026-12,2026-11' && j.fromMs === jst(2026, 10, 1), j.months.join(','));
+  const k = vhBounds(jst(2026, 12, 1, 8, 59));
+  ok('B5 ★日本時間の12月1日 8:59（UTC は11月30日）＝今月は12月', k.months[0] === '2026-12');
+}
+
+// ================= 台帳の身代わり =================
+//   [日時, 氏名, 会員ID, LINE, 担当ID, 担当名, 状態, , 備考(resId), 経路, , session_id, 予定ID, 種別, 人数, 長さ]
+const TRN = { T1: '甲野 一郎', T2: '乙川　二郎', T3: '丙田' };
+let seq = 0;
+function lrow(ms, cid, tid, st, ch) {
+  seq++;
+  return [new Date(ms), '架空 会員', cid, 'U' + cid, tid, TRN[tid] || '', st, '', 'R' + seq + '|', ch || 'line', '', 'S' + seq, 'EV' + seq, '通常', 1, ''];
+}
+const LEDGER = [
+  lrow(jst(2026, 12, 22, 18), 'C1', 'T1', 'confirmed'),   // 今日の夜（まだ来ていない）＝出さない
+  lrow(jst(2026, 12, 23, 10), 'C1', 'T1', 'consumed'),    // 明日の当日取消（前日17時以降）＝一覧に「当日取消」
+  lrow(jst(2026, 12, 22, 10), 'C1', 'T1', 'confirmed'),   // 今日の朝＝来店
+  lrow(jst(2026, 12, 19, 19), 'C1', 'T1', 'confirmed'),
+  lrow(jst(2026, 12, 12, 19), 'C1', 'T2', 'confirmed', 'transfer'),   // 振替でも来店
+  lrow(jst(2026, 12, 9, 20), 'C1', 'T1', 'consumed'),      // 当日取消＝数えない
+  lrow(jst(2026, 12, 5, 19), 'C1', 'T3', 'confirmed'),
+  lrow(jst(2026, 12, 4, 19), 'C1', 'T1', 'changed'),       // 変更前＝出さない
+  lrow(jst(2026, 12, 3, 19), 'C1', 'T1', 'cancelled'),     // 無料取消＝出さない
+  lrow(jst(2026, 12, 1, 0, 0), 'C1', 'T1', 'confirmed'),   // ★日本時間の12月1日0時（UTC は11月30日）＝12月
+  lrow(jst(2026, 11, 30, 23, 59), 'C1', 'T1', 'confirmed'),// ★日本時間の11月30日23:59＝11月
+  lrow(jst(2026, 11, 15, 10), 'C1', 'T1', 'confirmed'),
+  lrow(jst(2026, 11, 2, 10), 'C1', 'T1', 'consumed'),
+  lrow(jst(2026, 10, 31, 23, 30), 'C1', 'T1', 'confirmed'),
+  lrow(jst(2026, 10, 1, 0, 0), 'C1', 'T1', 'confirmed'),
+  lrow(jst(2026, 9, 30, 23, 59), 'C1', 'T1', 'confirmed'),  // 先々月より前＝回数に入らないが一覧には出る
+  lrow(jst(2026, 9, 22, 0, 0), 'C1', 'T1', 'confirmed'),    // 一覧の下限ちょうど＝出る
+  lrow(jst(2026, 9, 21, 23, 59), 'C1', 'T1', 'confirmed'),  // 下限の1分前＝出ない
+  lrow(jst(2026, 12, 20, 10), 'C2', 'T2', 'confirmed'),     // 別の会員（T2 の担当）
+  lrow(jst(2026, 12, 18, 10), 'C3', 'T2', 'confirmed'),     // 担当の決まっていない会員
+];
+const WANT = {
+  counts: [{ month: '2026-12', n: 5 }, { month: '2026-11', n: 2 }, { month: '2026-10', n: 2 }],
+  kinds: 'sameday,visit,visit,visit,sameday,visit,visit,visit,visit,sameday,visit,visit,visit,visit',
+  names: '甲野,甲野,甲野,乙川,甲野,丙田,甲野,甲野,甲野,甲野,甲野,甲野,甲野,甲野',
+};
+const OWNER_OF = { C1: 'T1', C2: 'T2', C3: '' };
+
+// ================= G GAS（本物のまま）=================
+class FakeDate extends Date { constructor(...a) { if (a.length === 0) super(NOW); else super(...a); } static now() { return NOW; } }
+function gas(actor, ledger) {
+  const sheet = ledger === null ? null : {
+    getLastRow: () => ledger.length + 1, getLastColumn: () => 16,
+    getRange: (r, c, nr, nc) => ({ getValues: () => ledger.slice(r - 2, r - 2 + nr).map((row) => row.slice(c - 1, c - 1 + nc)) }),
+  };
+  const ctx = {
+    Date: FakeDate, Math, String, Number, isNaN, JSON, Array, Object, RegExp,
+    LINE_BOOKING: { RESV_SHEET: 'line_reservations' },
+    getTrainerByLine: () => actor,
+    _lbIsOwnerRole: (t) => !!(t && t.role === 'owner'),
+    _lbCustOwnerOf: (cid) => (cid in OWNER_OF ? OWNER_OF[cid] : null),
+    _lbSheet: () => sheet,
+    _lbFmtResvLabel: (v) => resvLabel(new Date(v).getTime(), 'ja'),   // 表示の文字は既存の関数（今回の変更の外）。Worker と同じ文字で比べる
+  };
+  vm.createContext(ctx);
+  const vars = (LB.match(/\nvar LB_VH_COUNT_SAMEDAY = [^\n]*\nvar LB_VH_MAX_ITEMS = [^\n]*/) || [])[0];
+  if (!vars) throw new Error('LB_VH_ の定数が見つからない');
+  vm.runInContext([vars, ...['_lbVhP2', '_lbVhBounds', '_lbVhMonthKey', '_lbVhKind', '_lbVhSurname', '_lbTrainerMaySeeCustomer',
+    '_lbParseResvDate', 'getVisitHistoryForTrainer'].map((n) => pluckFn(LB, n))].join('\n'), ctx);
+  return ctx;
+}
+const T1 = { trainerId: 'T1', role: 'trainer' }, T2 = { trainerId: 'T2', role: 'trainer' }, OWN = { trainerId: 'T0', role: 'owner' };
+const shape = (r) => ({ counts: r.counts, kinds: (r.items || []).map((x) => x.kind).join(','), names: (r.items || []).map((x) => x.trainerName).join(',') });
+let gasC1;
+{
+  const r = gas(T1, LEDGER).getVisitHistoryForTrainer('Ut1', 'C1');
+  gasC1 = r;
+  ok('G1-0 担当のトレーナーが読める', r.success === true, JSON.stringify(r).slice(0, 200));
+  ok('G1-1 ★回数は来店だけ（当日取消は数えない）・月の境目は日本時間', JSON.stringify(r.counts) === JSON.stringify(WANT.counts), JSON.stringify(r.counts));
+  ok('G1-2 ★一覧は新しい順・当日取消は「当日取消」で出る・無料取消／変更前／まだ来ていない予約／下限より前は出ない', shape(r).kinds === WANT.kinds, shape(r).kinds);
+  ok('G1-3 担当は姓だけ（半角・全角の空白・空白なし）', shape(r).names === WANT.names, shape(r).names);
+  ok('G1-4 ★顧客の氏名・予約 ID・会員 ID を返さない（鍵は dateLabel・trainerName・kind だけ）',
+    r.items.every((x) => Object.keys(x).sort().join(',') === 'dateLabel,kind,trainerName') && !JSON.stringify(r).includes('架空') && !/R\d|C1|S\d|EV\d/.test(JSON.stringify(r.items)));
+  ok('G1-5 一覧の最初は明日の当日取消、2番目は今日の朝の来店', r.items[0].dateLabel === '12月23日(水) 10:00' && r.items[1].dateLabel === '12月22日(火) 10:00', r.items.slice(0, 2).map((x) => x.dateLabel).join('|'));
+  ok('G1-6 当日取消を数えない既定（1か所）', VH_COUNT_SAMEDAY === false && /\nvar LB_VH_COUNT_SAMEDAY = false;/.test(LB));
+  ok('G2-1 ★トレーナーは担当外の会員を見られない（FORBIDDEN・中身なし）', (() => { const x = gas(T1, LEDGER).getVisitHistoryForTrainer('Ut1', 'C2'); return x.code === 'FORBIDDEN' && !x.items && !x.counts; })());
+  ok('G2-2 担当の決まっていない会員は見られる', gas(T1, LEDGER).getVisitHistoryForTrainer('Ut1', 'C3').success === true);
+  ok('G2-3 オーナーは全員', gas(OWN, LEDGER).getVisitHistoryForTrainer('Uo', 'C2').success === true);
+  ok('G2-4 名簿に無い会員（判定できない）は誰にも出さない', gas(OWN, LEDGER).getVisitHistoryForTrainer('Uo', 'C9').code === 'FORBIDDEN');
+  ok('G2-5 トレーナーでない人は FORBIDDEN', gas(null, LEDGER).getVisitHistoryForTrainer('Uc', 'C1').code === 'FORBIDDEN');
+  ok('G2-6 ★台帳が読めない＝0回と言わない（NO_SHEET）', gas(T1, null).getVisitHistoryForTrainer('Ut1', 'C1').code === 'NO_SHEET');
+  const empty = gas(T1, []).getVisitHistoryForTrainer('Ut1', 'C1');
+  ok('G2-7 行が無い＝0回が3つ・一覧は空', empty.success && empty.counts.every((x) => x.n === 0) && empty.items.length === 0);
+  ok('G3 入口：line_getVisitHistory → getVisitHistoryForTrainer', /case 'line_getVisitHistory':\s+return getVisitHistoryForTrainer\(lineUserId, params\.customerId\);/.test(LB));
+}
+
+// ================= W Worker（本物の押し出し → 本物の SQLite）=================
+const db = new DatabaseSync(':memory:');
+db.exec(readFileSync(join(W, 'schema.sql'), 'utf8'));
+for (const f of readdirSync(join(W, 'migrations')).filter((x) => x.endsWith('.sql')).sort()) {
+  try { db.exec(readFileSync(join(W, 'migrations', f), 'utf8')); } catch (e) { if (!/duplicate column/.test(e.message)) throw e; }
+}
+const exec = (q, args, how) => {
+  const st = db.prepare(q);
+  if (how === 'first') { const r = st.get(...args); return r === undefined ? null : Object.assign({}, r); }
+  if (how === 'all') return { results: st.all(...args).map((r) => Object.assign({}, r)) };
+  const r = st.run(...args);
+  return { meta: { changes: Number(r.changes) } };
+};
+const env = { _kv: {} };
+env.KV = { async get() { return null; }, async put() {} };
+env.DB = {
+  prepare(q) { return { _q: q, _args: [], bind(...a) { this._args = a; return this; }, async run() { return exec(q, this._args, 'run'); }, async first() { return exec(q, this._args, 'first'); }, async all() { return exec(q, this._args, 'all'); } }; },
+  async batch(stmts) { return stmts.map((s) => exec(s._q, s._args, 'run')); },
+};
+//   本物の押し出しで台帳の語彙（confirmed…）を D1 の語彙（booked…）に変える（MODEL §4）
+function pushRows(ledger) {
+  const ctx = { Date: FakeDate, Math, String, Number, isNaN, JSON, Array, Object, RegExp,
+    LINE_BOOKING: { RESV_SHEET: 'r' }, SETTINGS: { SESSION_MINUTES: 60, TRIAL_SESSION_MINUTES: 90 },
+    _edgeIdOrNull: (v) => (v ? String(v) : null),
+    _lbSheet: () => ({ getLastRow: () => ledger.length + 1, getLastColumn: () => 16,
+      getRange: (r, c, nr, nc) => ({ getValues: () => ledger.slice(r - 2, r - 2 + nr).map((row) => row.slice(c - 1, c - 1 + nc)) }) }) };
+  vm.createContext(ctx);
+  vm.runInContext(pluckFn(LB, '_lbParseResvDate') + '\n' + pluckFn(PE, '_edgeReservations'), ctx);
+  return ctx._edgeReservations();
+}
+const pushed = pushRows(LEDGER);
+ok('W0 押し出しが全部の行を D1 の語彙で返す', pushed.length === LEDGER.length && pushed.filter((r) => r.status === 'booked').length === 15 && pushed.filter((r) => r.status === 'consumed').length === 3, JSON.stringify(pushed.map((r) => r.status)));
+for (const r of pushed) {
+  db.prepare(`INSERT INTO reservations (reservation_id, customer_id, customer_name, trainer_id, start_at, end_at, kind, book_type, attendee_count, status, channel, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(r.reservation_id, r.customer_id, r.customer_name, r.trainer_id, r.start_at, r.end_at, r.kind, r.book_type, r.attendee_count, r.status, r.channel, r.created_at);
+}
+for (const [cid, tid] of Object.entries(OWNER_OF)) db.prepare('INSERT INTO customers (customer_id, name, default_trainer_id, created_at, updated_at) VALUES (?, ?, ?, 1, 1)').run(cid, '架空 会員', tid || null);
+for (const [tid, nm] of Object.entries(TRN)) db.prepare('INSERT INTO trainers (trainer_id, name) VALUES (?, ?)').run(tid, nm);
+const fresh = (at) => db.exec(`INSERT OR REPLACE INTO sync_state (key, synced_at, rows, ok) VALUES ('reservations', ${at}, 1, 1), ('customers', ${at}, 1, 1), ('trainers', ${at}, 1, 1)`);
+const realNow = Date.now;
+Date.now = () => NOW;
+try {
+  fresh(NOW);
+  const call = (who, cid) => compat.compatVisitHistory({ env, who, body: { customerId: cid }, ctx: { waitUntil() {} } });
+  const w = await call(T1, 'C1');
+  ok('W1-0 D1 から答えた', w && !w._fallback && !w._forbidden && Array.isArray(w.items), JSON.stringify(w).slice(0, 200));
+  ok('W1-1 ★回数は来店だけ・月の境目は日本時間', JSON.stringify(w.counts) === JSON.stringify(WANT.counts), JSON.stringify(w.counts));
+  ok('W1-2 ★一覧の並びと札', shape(w).kinds === WANT.kinds, shape(w).kinds);
+  ok('W1-3 担当は姓だけ', shape(w).names === WANT.names, shape(w).names);
+  ok('W1-4 ★GAS と Worker が同じ台帳から同じ答え（日時の文字まで）', JSON.stringify({ counts: w.counts, items: w.items, more: w.more }) === JSON.stringify({ counts: gasC1.counts, items: gasC1.items, more: gasC1.more }),
+    JSON.stringify(w.items.slice(0, 3)) + '\n   ' + JSON.stringify(gasC1.items.slice(0, 3)));
+  ok('W1-5 ★顧客の氏名・予約 ID・会員 ID を返さない', Object.keys(w).sort().join(',') === 'counts,items,more' && w.items.every((x) => Object.keys(x).sort().join(',') === 'dateLabel,kind,trainerName') && !JSON.stringify(w).includes('架空'));
+  const f = await call(T1, 'C2');
+  ok('W2-1 ★トレーナーは担当外の会員を見られない（_forbidden・中身なし）', f._forbidden === true && !f.items && !f.counts);
+  ok('W2-2 担当の決まっていない会員は見られる', !(await call(T1, 'C3'))._forbidden);
+  ok('W2-3 オーナーは全員', (await call(OWN, 'C2')).counts[0].n === 1);
+  ok('W2-4 名簿に無い会員は出さない', (await call(T2, 'C9'))._forbidden === true);
+  ok('W2-5 会員の指定が無い＝答えない', (await call(T1, ''))._fallback === true);
+  ok('W2-6 ★名簿に無い会員はオーナーにも出さない（GAS と同じ）', (await call(OWN, 'C9'))._forbidden === true);
+  //   写しが古い・書き込みの印を含まない（I79）＝答えない（画面は GAS へ）
+  fresh(NOW - 21 * 60 * 1000);
+  ok('W3-1 ★予約の写しが20分より古い＝答えない', (await call(T1, 'C1'))._fallback === true);
+  fresh(NOW);
+  db.prepare('INSERT OR REPLACE INTO customer_sync_version (customer_id, dirty_seq, resv_covers_seq) VALUES (?, ?, ?)').run('C1', 5, 4);
+  ok('W3-2 ★その会員の書き込みを写しがまだ含まない（I79）＝答えない', (await call(T1, 'C1'))._fallback === true);
+  db.prepare('UPDATE customer_sync_version SET resv_covers_seq = 5 WHERE customer_id = ?').run('C1');
+  ok('W3-3 含んだら答える', !(await call(T1, 'C1'))._fallback);
+  //   5件より多い会員の上限（壊れた写しで膨らまない）
+  const many = []; for (let i = 0; i < 205; i++) many.push({ start_at: jst(2026, 12, 21, 10) - i * 600000, status: 'booked', trainer_id: 'T1' });
+  const big = buildVisitHistory(many, TRN, NOW, (ms) => resvLabel(ms, 'ja'));
+  ok('W4 一覧は200件で切り、more で知らせる', big.items.length === 200 && big.more === true && big.counts[0].n === 205);
+} finally { Date.now = realNow; }
+
+// ================= P 入口の許可表 =================
+ok('P1 ★会員・未登録の端末から届かない', !isAllowed('c_visitHistory', 'customer') && !isAllowed('c_visitHistory', 'guest'));
+ok('P2 トレーナーとオーナーは届く', isAllowed('c_visitHistory', 'trainer') && isAllowed('c_visitHistory', 'owner'));
+ok('P3 画面の窓口表：getVisitHistory → c_visitHistory・書き込みの直後は GAS・受け皿を捨てない',
+  /getVisitHistory:\s+'c_visitHistory'/.test(HTML) && /EDGE_HOME_ACTIONS = \{[\s\S]*?getVisitHistory:1 \};/.test(HTML) && /BATCH_READ_ONLY = \{[\s\S]*?getVisitHistory:1[^}]*\};/.test(HTML));
+
+// ================= S 画面（入口から）=================
+const require = createRequire(join(homedir(), '.cache/claude-node/package.json'));
+const { JSDOM } = require('jsdom');
+const STYLE = HTML.slice(HTML.indexOf('<style>') + 7, HTML.indexOf('</style>'));
+const BODY = HTML.slice(HTML.indexOf('<body'), HTML.indexOf('<script'));
+const S0 = HTML.indexOf('<script>\n') + 9;
+let SRC = HTML.slice(S0, HTML.indexOf('</script>', S0));
+const API_HEAD = '  function api(params){\n';
+const BOOT_HEAD = '  function fetchBoot(){\n';
+ok('S0 本番のスクリプトから api と fetchBoot の入口が1つずつ見つかる', SRC.split(API_HEAD).length === 2 && SRC.split(BOOT_HEAD).length === 2);
+SRC = SRC.replace(API_HEAD, '  function api(params){ return window.__api(params); }\n  function __realApi(params){\n')
+         .replace(BOOT_HEAD, '  function fetchBoot(){ return window.__boot(); }\n  function __realBoot(){\n');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function settle() { for (let i = 0; i < 20; i++) await tick(); }
+function boot(vh) {
+  const dom = new JSDOM('<!doctype html><html><head><style>' + STYLE + '</style></head>' + BODY + '</html>', { runScripts: 'outside-only', url: 'https://reservation.tokowaka-gym.com/liff/', pretendToBeVisual: true });
+  const w = dom.window;
+  w.confirm = () => true; w.alert = () => {};
+  const st = w.setTimeout.bind(w); w.setTimeout = (f, ms) => st(f, Math.min(ms || 0, 3));
+  try { w.localStorage.setItem('tkw_lang', 'ja'); } catch (e) {}
+  const sent = [];
+  const H = { line_getTrainerReservations: { success: true, reservations: [], customers: [{ customerId: 'C1', name: '架空 会員', kana: '' }] },
+    line_getTrainers: { success: true, trainers: [] }, line_getVisitHistory: vh };
+  w.__api = (p) => { sent.push(p); return Promise.resolve(JSON.parse(JSON.stringify(H[p.action] || { success: true }))); };
+  w.__boot = () => Promise.resolve({ success: true, role: 'trainer', trainerId: 'T1', trainerName: '甲野 一郎', isOwner: false });
+  w.liff = { init: () => Promise.resolve(), isLoggedIn: () => true, getIDToken: () => 'tok', getAppLanguage: () => 'ja', getLanguage: () => 'ja', closeWindow() {}, isInClient: () => true };
+  w.eval(SRC);
+  return { w, sent };
+}
+async function openDetail(vh) {
+  const b = boot(vh); await settle();
+  const row = [...b.w.document.querySelectorAll('#tadminList .slist .srow')].find((x) => x.querySelector('.nm'));
+  if (row) row.click();
+  await settle();
+  return b;
+}
+const heads = (w) => [...w.document.querySelectorAll('#tadminList .sect-h')].map((h) => h.textContent);
+{
+  const b = await openDetail(gasC1);
+  const d = b.w.document;
+  const hs = heads(b.w);
+  ok('S1-0 お客様の詳細が開き、line_getVisitHistory を会員 ID で1回呼ぶ', b.sent.filter((p) => p.action === 'line_getVisitHistory' && p.customerId === 'C1').length === 1, hs.join('|') + ' / ' + b.sent.map((p) => p.action).join(','));
+  ok('S1-1 ★「来店の履歴」はいちばん下（固定枠の自動予約の後）', hs[hs.length - 1] === '来店の履歴' && hs.indexOf('固定枠の自動予約') >= 0 && hs.indexOf('固定枠の自動予約') < hs.indexOf('来店の履歴'), hs.join('|'));
+  const cols = [...d.querySelectorAll('#tadminList .svisit3 > div')];
+  ok('S1-2 ★回数の3列：今月（12月）5回・先月（11月）2回・先々月（10月）2回', cols.map((c) => c.textContent).join('|') === '今月（12月）5回|先月（11月）2回|先々月（10月）2回', cols.map((c) => c.textContent).join('|'));
+  const rows = [...d.querySelectorAll('#tadminList .svisit-row')];
+  const vis = () => rows.filter((r) => r.style.display !== 'none');
+  ok('S1-3 ★最初は5件', vis().length === 5 && rows.length === 14, vis().length + '/' + rows.length);
+  ok('S1-4 札：来店と当日取消（当日取消は注意の色）', vis()[0].querySelector('.schip').textContent === '当日取消' && vis()[0].querySelector('.schip').className === 'schip warn'
+    && vis()[1].querySelector('.schip').textContent === '来店' && vis()[1].querySelector('.schip').className === 'schip');
+  ok('S1-5 日時は紺の太字・担当の姓は日時の横', vis()[1].querySelector('b').textContent === '12月22日(火) 10:00甲野' && vis()[1].querySelector('.svisit-who').textContent === '甲野');
+  const more = d.querySelector('#tadminList [data-vh-more]');
+  ok('S1-6 ［もっと見る］がある', !!more && more.textContent === 'もっと見る');
+  more.click();
+  ok('S1-7 ★［もっと見る］で3か月前まで全部・ボタンは消える', vis().length === 14 && !d.querySelector('#tadminList [data-vh-more]'));
+  const txt = [...d.querySelectorAll('#tadminList .sect-h')].pop().parentNode.textContent;
+  ok('S1-8 説明文の段落を足さない', ![...d.querySelectorAll('#tadminList .sect-h')].pop().parentNode.querySelector('p') && !/月ごと|数えます|含みません/.test(txt));
+}
+{
+  const few = { success: true, counts: [{ month: '2026-12', n: 1 }, { month: '2026-11', n: 0 }, { month: '2026-10', n: 0 }], items: [{ dateLabel: '12月1日(火) 10:00', trainerName: '甲野', kind: 'visit' }], more: false };
+  const b = await openDetail(few);
+  ok('S2-1 5件以下なら［もっと見る］を出さない', !b.w.document.querySelector('#tadminList [data-vh-more]') && b.w.document.querySelectorAll('#tadminList .svisit-row').length === 1);
+  const zero = await openDetail({ success: true, counts: few.counts.map((x) => ({ month: x.month, n: 0 })), items: [], more: false });
+  ok('S2-2 来店が無い＝回数の0は出し、一覧のカードは出さない', heads(zero.w).includes('来店の履歴') && zero.w.document.querySelectorAll('#tadminList .svisit-row').length === 0);
+  for (const [nm, res] of [['古い GAS（知らない操作）', { success: false, code: 'UNKNOWN_ACTION' }], ['担当外', { success: false, code: 'FORBIDDEN' }], ['形が違う', { success: true, counts: [], items: [] }], ['回数の中身が無い', { success: true, counts: [{}, {}, {}], items: [] }], ['回数が文字', { success: true, counts: [{ month: '2026-12', n: '3' }, { month: '2026-11', n: 0 }, { month: '2026-10', n: 0 }], items: [] }], ['札が知らない語', { success: true, counts: [{ month: '2026-12', n: 1 }, { month: '2026-11', n: 0 }, { month: '2026-10', n: 0 }], items: [{ dateLabel: 'x', trainerName: '', kind: 'cancel' }] }]]) {
+    const x = await openDetail(res);
+    ok('S3 ★' + nm + '＝何も出さない（0回と見せない）', !heads(x.w).includes('来店の履歴') && !x.w.document.querySelector('#tadminList .svisit3'));
+  }
+  const evil = await openDetail({ success: true, counts: few.counts, items: [{ dateLabel: '<img src=x onerror=alert(1)>', trainerName: '<b>x</b>', kind: 'visit' }] });
+  ok('S4 ★文字は HTML にしない', !evil.w.document.querySelector('#tadminList .svisit-row img') && evil.w.document.querySelector('#tadminList .svisit-row').textContent.includes('<img'));
+}
+
+console.log(`${fail ? '❌' : '✅'} visit-history: ${pass} 通過 / ${fail} 失敗`);
+process.exit(fail ? 1 : 0);

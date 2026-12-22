@@ -42,6 +42,7 @@ function env() {
             if (/sync_state/.test(q)) return { synced_at: now - 60000 };
             if (/FROM customers WHERE customer_id/.test(q) && /default_trainer_id/.test(q)) return { default_trainer_id: 't1' };
             if (/SELECT name FROM customers/.test(q)) return { name: '山田 太郎' };
+            if (/SELECT 1 AS x FROM customers/.test(q)) return { x: 1 };   // 設計117：名簿にあるか
             if (/member_home/.test(q)) return { payload: HOME, computed_at: now - 60000 };
             if (/slots_cache/.test(q)) return { payload: SLOTS, computed_at: now - 60000 };
             return null;
@@ -82,6 +83,7 @@ const CALLS = [
   ['compatBoot(会員)',           { who: member,  body: {} }, 'compatBoot'],
   ['compatBoot(トレーナー)',      { who: trainer, body: {} }, 'compatBoot'],
   ['compatCustomerCard',        { who: trainer, body: { customerId: 'c1' } }],
+  ['compatVisitHistory',        { who: trainer, body: { customerId: 'c1' } }],   // 設計117：来店の履歴
 ];
 
 for (const [label, args, realName] of CALLS) {
