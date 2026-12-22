@@ -668,9 +668,14 @@ async function generate(env, now, mode) {
       const past = keys.filter((k) => k.due <= today);
       if (past.length > 1) { gapN = past.length - 1; keys = [past[past.length - 1], ...keys.filter((k) => k.due > today)]; }
     }
-    keys = keys.slice(0, Math.min(L.GEN_PER_TASK_RUN, budget));
     if (!keys.length) continue;
+    //   ★上限は行数で数える（関門② 中・2026-12-22）：1回に作る行＝回の数×slots（each は在籍のトレーナーの数）。
+    //     残りの予算に1回分（slots 行）も入らなければ作らずに止め、次の見回りへ回す（write_cap に数える）
     const slots = await slotsFor(env, t, mode, tm);
+    const perKey = Math.max(1, slots.length);
+    const fit = Math.min(L.GEN_PER_TASK_RUN, Math.floor(budget / perKey));
+    if (fit <= 0) { capped = true; break; }
+    keys = keys.slice(0, fit);
     const stmts = []; let rows = 0;
     keys.forEach((k, i) => {
       for (const s of slots) {

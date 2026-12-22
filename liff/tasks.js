@@ -8,10 +8,11 @@
  *   2026-12-22a 直し1：宛先の候補は在籍の全員（範囲で絞らない・Worker の people）・トレーナーの既定はオーナー・宛先なしの［送る］は宛先の題を注意の色に／
  *     お金・契約はスイッチ（モック）・「?」は題のすぐ右の丸／ボタンの列は収まらなければ折り返す（はみ出さない）／失敗の知らせは消さない（押すと消える）／
  *     10秒で「時間がかかっています」＋［もう一度］／文字を打つ間は下のタブを隠す（app-ui B3）
+ *   2026-12-22b 関門②：「?」の押せる範囲を題名に重ねない（題名の直後から右へ 44px・丸は左に 6px 空けて置く）
  */
 (function () {
   'use strict';
-  var TASKS_BUILD = '2026-12-22a';
+  var TASKS_BUILD = '2026-12-22b';
   var SEEN_KEY = 'tasks_seen_v1';
   var STATE = { open: '未着手', doing: '対応中', snoozed: '後回し', done: '確認待ち', confirmed: '確認済み', withdrawn: '取り下げ', merged: '束ねた' };
   var STATE_CLS = { open: 'c-open', doing: 'c-doing', snoozed: 'c-snz', done: 'c-wait', confirmed: 'c-done', withdrawn: 'c-done', merged: 'c-done' };
@@ -109,9 +110,9 @@
     '.tk-mark{background:#fff0ea;color:#bb4630;font-weight:700;border-radius:3px}',
     '.tk-marked{border:1px solid #e09a86;border-radius:10px;padding:10px;font-size:16px;line-height:1.6;margin-top:6px;white-space:pre-wrap}',
     '.tk-sw{display:flex;align-items:center;justify-content:space-between;min-height:44px}',
-    '.tk-sw .tk-k{display:flex;align-items:center;gap:6px;margin:0}',
+    '.tk-sw .tk-k{display:flex;align-items:center;gap:0;margin:0}',
     '.tk-q{width:44px;height:44px;border:0;background:none;color:#5b6661;font:inherit;font-size:13px}',
-    '.tk-help{width:44px;height:44px;margin:-12px;flex:none;border:0;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;font:inherit}',
+    '.tk-help{width:44px;height:44px;margin:-12px 0;flex:none;border:0;background:none;padding:0 0 0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:flex-start;font:inherit}',
     '.tk-help span{width:20px;height:20px;border-radius:10px;border:1px solid #8692a6;color:#5b6661;font-size:12px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}',
     '.tk-tg{position:relative;width:50px;height:44px;flex:none;border:0;background:none;padding:0}',
     '.tk-tg::before{content:"";position:absolute;left:0;top:7px;width:50px;height:30px;border-radius:15px;background:#cfd6df}',

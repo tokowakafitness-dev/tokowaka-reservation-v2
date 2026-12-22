@@ -149,6 +149,7 @@ const PEOPLE3 = [{ trainerId: 't1', name: '見本一郎' }, { trainerId: 'OWN', 
   ok('★直し1 トレーナー：オーナーが先頭で既定で選ばれる・自分は出ない', ps.map((b) => b.textContent).join() === '見本店主,見本二郎,トレーナー全員' && /\bon\b/.test(ps[0].className), ps.map((b) => b.textContent + ':' + b.className).join());
 }
 ok('★直し1 ボタンの列は縮めて字をはみ出させない（min-width:0 をやめ折り返す）', /\.tk-btns \.tk-btn\{flex:1 0 auto\}/.test(SRC) && !/\.tk-btns \.tk-btn\{[^}]*min-width:0/.test(SRC));
+ok('★関門② 「?」の押せる範囲が題名に重ならない（負の余白は上下だけ・題名との間 0・丸は左に 6px）', /\.tk-help\{width:44px;height:44px;margin:-12px 0;[^}]*padding:0 0 0 6px/.test(SRC) && /\.tk-sw \.tk-k\{[^}]*gap:0/.test(SRC) && !/\.tk-help\{[^}]*margin:-12px;/.test(SRC));
 ok('直し1 10秒で［もう一度］（一覧と1件）', (SRC.match(/loading\(w, function/g) || []).length === 2 && /btn\('もう一度', 'tk-btn', again\)/.test(SRC));
 // ---- 名前の判定は Worker と同じ（表は task-hub-name.test.js）・配線
 ok('nameInBody：名だけでは塗らない', (() => { const { w } = win({ reply: OFF }); return w.TasksUI.nameInBody('太郎さんへ', 'テスト 太郎') === false; })());

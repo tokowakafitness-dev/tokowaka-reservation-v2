@@ -418,6 +418,30 @@ const act = (as, op, o = {}) => call(as, 't_act', { occId: o.occId || occ, op, r
   clockBase = jstMs(TODAY, 12); fresh();
 }
 
+// ================================================================ 回の作成の上限は行数で（関門② 中・2026-12-22）：在籍の多い「全員それぞれ」で上限を超えない
+{
+  const vals = Array.from({ length: 40 }, (_, i) => `('tx${i}', '見本トレーナー${i}', NULL, 'trainer', 1)`).join(', ');
+  d.exec(`INSERT INTO trainers (trainer_id, name, line_user_id, role, active) VALUES ${vals}`);
+  fresh();
+  await runTaskHubCron(env, NOON);   // 先に他の定義の分を作り切る
+  const ev = await mk('U_OWN', { assigneeKind: 'each', recurrence: 'daily', body: '見本の全員それぞれの毎日' });
+  const slots = qn(`SELECT COUNT(*) AS n FROM trainers WHERE active = 1 AND role = 'trainer'`);
+  ok('前提：全員それぞれの毎日を作る（在籍のトレーナー全員分の最初の回）', ev.status === 200 && ev.occIds.length === slots && slots >= 42, JSON.stringify([ev.status, slots]));
+  const usedRows = () => qn(`SELECT COALESCE(SUM(n), 0) AS n FROM hub_stat WHERE day = ? AND key = 'gen_rows'`, TODAY);
+  const capN = () => qn(`SELECT COALESCE(SUM(n), 0) AS n FROM hub_stat WHERE day = ? AND key = 'write_cap'`, TODAY);
+  const u0 = usedRows(), c0 = capN(), occ0 = qn(`SELECT COUNT(*) AS n FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE t.body = '見本の全員それぞれの毎日'`);
+  env.TASK_HUB_GEN_PER_DAY = String(u0 + 30);   // 残り30行＜1回分（slots 行）
+  await runTaskHubCron(env, NOON);
+  const occ1 = qn(`SELECT COUNT(*) AS n FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE t.body = '見本の全員それぞれの毎日'`);
+  ok('★回の作成：残りの予算に1回分（在籍の人数の行）が入らなければ作らない（1日の上限を超えない）', usedRows() <= u0 + 30 && occ1 === occ0, JSON.stringify({ u0, used: usedRows(), occ0, occ1 }));
+  ok('★回の作成：上限で止めたら write_cap に数える（日次点検の warn に乗る）', capN() > c0);
+  env.TASK_HUB_GEN_PER_DAY = String(u0 + 1000);
+  await runTaskHubCron(env, NOON);
+  const occ2 = qn(`SELECT COUNT(*) AS n FROM hub_occ o JOIN hub_tasks t ON t.task_id = o.task_id WHERE t.body = '見本の全員それぞれの毎日'`);
+  ok('回の作成：予算が戻れば次の見回りで作る（失わない）', occ2 === occ0 + slots && usedRows() <= u0 + 1000, JSON.stringify({ occ0, occ2, slots }));
+  delete env.TASK_HUB_GEN_PER_DAY;
+}
+
 // ================================================================ 名前の判定（Worker 側の答え・表は task-hub-name.test.js）
 ok('nameInBody：姓だけで真', nameInBody('見本さんの件', '見本 一郎') === true);
 
