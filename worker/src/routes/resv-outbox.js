@@ -84,7 +84,7 @@ export async function outboxRoute(env, body, now, deps) {
     if (!r) continue;
     const res = parseRes(r);
     ops[id] = { opId: id, kind: r.op_kind, phase: phaseOf(r.result_json), primaryRid: r.primary_rid, createdAt: Number(r.created_at),
-      decideAttempts: null, reassigned: (res.prev && res.prev.reassigned) || null };
+      decideAttempts: null, reassigned: (res.prev && res.prev.reassigned) || null, released: (res.prev && res.prev.released) || null };   // released＝改訂5 V-4 ③
   }
   const rids = [...new Set(jobs.map((j) => j.reservation_id))];
   const rows = {};
@@ -145,6 +145,7 @@ export async function opDetailRoute(env, body) {
   for (const x of prev.created || []) rids.add(String(x));
   for (const x of prev.changed || []) rids.add(String(x.rid));
   if (prev.reassigned) rids.add(String(prev.reassigned.rid));
+  if (prev.released) rids.add(String(prev.released.rid));
   for (const x of (prev.moved && prev.moved.rids) || []) rids.add(String(x));
   if (row.primary_rid) rids.add(String(row.primary_rid));
   const rows = [];
@@ -154,7 +155,7 @@ export async function opDetailRoute(env, body) {
   }
   const jobs = await all(env, 'SELECT job_id, reservation_id, kind, status, attempts, last_code FROM booking_outbox WHERE op_id = ? ORDER BY n', opId);
   return json({ success: true, op: { opId, kind: row.op_kind, phase: phaseOf(row.result_json), customerId: row.customer_id, primaryRid: row.primary_rid,
-    createdAt: Number(row.created_at), resolved: res.resolved || null, reassigned: prev.reassigned || null },
+    createdAt: Number(row.created_at), resolved: res.resolved || null, reassigned: prev.reassigned || null, released: prev.released || null },
     rows, jobs: jobs.map((j) => ({ jobId: j.job_id, reservationId: j.reservation_id, kind: j.kind, status: j.status, attempts: Number(j.attempts), lastCode: j.last_code })) });
 }
 

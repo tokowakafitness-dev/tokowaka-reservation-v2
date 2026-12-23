@@ -145,23 +145,29 @@ export async function ledgerToBooking(cells, ctx) {
 
 /**
  * カレンダーにだけある予定（未登録客の仮押さえ・ブロック）→ bookings の行（origin='calendar'）。
- *   item：{ kind:'admin_hold'|'block', calendarId, eventUid, trainerId, startAt, endAt, b1EventId, trainerEventId }
+ *   item：{ kind:'admin_hold'|'block'|'trial', ticket?, calendarId, eventUid, trainerId, startAt, endAt, b1EventId, trainerEventId }
  *   ★タイトル（氏名）は送られてこない＝guest_name は入れない（S3 で決める）
  */
+//   ★設計105 改訂5 V-2：kind 'trial'＝招待の予定（券 ID で B1 と担当の予定を1組にしたもの）。行は S3 の trial_hold と同じ形（book_type '体験'・channel 'trial_hold'）
+//     券 ID が無い＝trial_no_ticket・B1 の予定が無い＝trial_no_b1・担当が分からない＝no_trainer_future（どれも書かずに数える）
+export const TRIAL_TICKET_RE = /^T\d{14}[0-9a-f]{6}$/;
 export async function calendarToBooking(item, ctx) {
   const o = item || {};
-  const kind = o.kind === 'admin_hold' || o.kind === 'block' ? o.kind : null;
+  const kind = o.kind === 'admin_hold' || o.kind === 'block' || o.kind === 'trial' ? o.kind : null;
   const calId = trim(o.calendarId), uid = trim(o.eventUid);
   if (!kind || !calId || !uid) return { ok: false, code: 'cal_bad', rid: null };
   const rid = await migrationId('C', calId + '|' + uid);
+  if (kind === 'trial' && !TRIAL_TICKET_RE.test(trim(o.ticket))) return { ok: false, code: 'trial_no_ticket', rid };
   if (!isMsInt(o.startAt) || !isMsInt(o.endAt) || !(o.endAt > o.startAt)) return { ok: false, code: 'bad_date', rid };
+  if (kind === 'trial' && !trim(o.b1EventId)) return { ok: false, code: 'trial_no_b1', rid };
   const tid = trim(o.trainerId);
   if (!tid) return { ok: false, code: 'no_trainer_future', rid };
+  const trial = kind === 'trial';
   return { ok: true, b: {
     reservation_id: rid, session_id: null, alloc_key: rid, customer_id: null, guest_name: null,
-    trainer_id: tid, start_at: o.startAt, end_at: o.endAt, session_min: null, kind, book_type: '', attendee_count: 1,
+    trainer_id: tid, start_at: o.startAt, end_at: o.endAt, session_min: null, kind, book_type: trial ? '体験' : '', attendee_count: 1,
     status: 'booked', occupies_facility: 1, occupies_trainer: 1, consumes_quota: 0,
-    payment_status: 'unknown', legacy_derived: 1, channel: kind, payment_flag: '', note_suffix: '', changed_to: null,
+    payment_status: 'unknown', legacy_derived: 1, channel: trial ? 'trial_hold' : kind, payment_flag: '', note_suffix: '', changed_to: null,
     recorded_at_raw: '', b1_event_id: trim(o.b1EventId) || null, trainer_event_id: trim(o.trainerEventId) || null,
     source_calendar_id: null, external_event_id: null, origin: 'calendar', import_run: ctx.runId,
     created_at: ctx.at, updated_at: ctx.at, write_token: 'import:' + ctx.runId,

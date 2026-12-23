@@ -96,8 +96,8 @@ function world({ actor = OWNER, now, start, status = 'confirmed', on = true, may
     _lbAllocSheet: () => ({}), _lbFindClosedManifest: (sh, mk) => (closed.indexOf(mk) >= 0 ? { row: 2 } : null),
     _lbResvLenCounted: () => 60,
     //   d1（設計105 S3）の身代わり
-    _lbResvConfirm: (p) => { log.confirm.push(p); return { ok: true, body: { outcome: p.outcome, noteSuffix: '|無料取消（オーナー権限 2026/12/20 12:00）', jobs: [], at: now } }; },
-    LB_RESV_RULES_VER: 'v-test', _lbS3OpId: () => 'G1', _lbS3CancelEvents: () => { log.s3cal++; return true; }, _lbS3Commit: () => true, _lbResvCount: () => {},
+    _lbResvConfirm: (p) => { log.confirm.push(p); return { ok: true, body: { outcome: p.outcome, noteSuffix: '|無料取消（オーナー権限 2026/12/20 12:00）', jobs: [{ jobId: 'j1', kind: 'cal_b1' }, { jobId: 'j2', kind: 'cal_trainer' }, { jobId: 'j3', kind: 'ledger' }], leaseToken: 'L', at: now } }; },
+    LB_RESV_RULES_VER: 'v-test', _lbS3OpId: () => 'G1', _lbS3CancelEvents: () => { log.s3cal++; return true; }, _lbS3Commit: (op, a) => { log.commit = a; return true; }, _lbResvCount: (k) => { log.count = (log.count || []).concat([k]); },
   };
   vm.createContext(ctx);
   vm.runInContext(writeLockSrc(LB) + [(LB.match(/^var LB_CXL_[A-Z_]+ = [^\n]+$/gm) || []).join('\n'), OCA,
@@ -198,7 +198,14 @@ console.log('=== ④ 正本が D1 ===');
   const r = w.ctx.cancelReservationLine('Uowner', 'R1', { ownerFreeAfter: true, opId: 'G1' });
   const p = w.log.confirm[0] || {};
   ok('④-1 ★Worker へ op cancel・owner・owner_free・afterStart:true・開始の時刻', r.success && p.op === 'cancel' && p.actor === 'owner' && p.outcome === 'owner_free' && p.afterStart === true && p.expectStart === AGO18, JSON.stringify(p));
-  ok('④-2 d1：台帳は Worker の備考・cancelled・予定は S3 の後始末', w.row[6] === 'cancelled' && /オーナー権限/.test(w.row[8]) && w.log.s3cal === 1);
+  ok('④-2 d1：台帳は Worker の備考・cancelled・★予定は ledger と同じ消し方（B1 とトレーナーの予定が消え、名前の照合の後始末は呼ばない・設計105 改訂5 V-4 ④）',
+     w.row[6] === 'cancelled' && /オーナー権限/.test(w.row[8]) && w.log.s3cal === 0 && w.B1.evs[0].deleted === true && w.TR.evs[0].deleted === true
+     && w.log.commit && w.log.commit.done.length === 3 && w.log.commit.release.length === 0 && !r.calLeft, JSON.stringify([w.log.commit, r]));
+  const wl = world({ now: NOW, start: AGO18, mode: 'd1', b1: [{ title: '[RESERVED] 通常_甲野_山田様_line', start: AGO18, id: 'EV1', failDelete: 'silent' }] });
+  const rl = wl.ctx.cancelReservationLine('Uowner', 'R1', { ownerFreeAfter: true, opId: 'G1' });
+  ok('④-5 ★d1 で B1 が消えない → 取消は成功（D1 は取り消し済み）・cal の job は拾い役へ（release）・ledger は done・calLeft・oca_b1_left を数える',
+     rl.success === true && rl.calLeft === true && wl.row[6] === 'cancelled' && wl.log.commit.release.length === 2 && wl.log.commit.done.length === 1
+     && (wl.log.count || []).indexOf('oca_b1_left') >= 0, JSON.stringify([rl, wl.log.commit, wl.log.count]));
   const wf = world({ now: NOW, start: AGO18, mode: 'd1', f1: [{ title: '通常_甲野_山田', start: AGO18, id: 'F1' }] });
   ok('④-3 ★d1 でも 1F の予定は Worker に送る前に断る', wf.ctx.cancelReservationLine('Uowner', 'R1', { ownerFreeAfter: true }).code === 'CAL_1F' && wf.log.confirm.length === 0);
   const wb = world({ now: NOW, start: jst(2026, 12, 20, 19), mode: 'd1' });

@@ -37,7 +37,7 @@ import { loadCalcInput } from '../calc.js';
 import { _lbComputeRemaining, _lbResvValsToSessions } from '../allocate.js';
 import { ruleVersionOf, flag1fOf } from './slots.js';
 
-export const RESV_BUILD = '2026-12-17c 設計105 S3（status に s3・/resv/op）／2026-12-15a 設計69 S2（status に回の ID・受けた行の数・印の持ち主）';
+export const RESV_BUILD = '2026-12-23a 設計105 改訂5 体験の取り込み／前版 2026-12-17c 設計105 S3（status に s3・/resv/op）／2026-12-15a 設計69 S2（status に回の ID・受けた行の数・印の持ち主）';
 const MAX_ROWS = 500;            // 1 part の行数の上限（D1 の1回の batch の文の数に合わせて GAS が決める・§13）
 const MAX_BODY = 1600000;        // 本文の上限（500行×16列×1セル平均200バイトの見積もり・設計92で16列目 session_min を足した。実寸の最大は未確認）
 const MAX_ROWNO_LIST = 50;       // 応答に出す行番号の上限（理由ごと）

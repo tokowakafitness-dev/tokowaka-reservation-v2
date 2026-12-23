@@ -381,9 +381,11 @@ async function buildLink(env, n, hash, now, uuid) {
   const it = n.item;
   const dup = await env.DB.prepare(`SELECT COUNT(*) AS c FROM bookings WHERE b1_event_id = ? AND customer_id IS NOT NULL AND status IN ('booked','consumed')`).bind(it.b1EventId).first();
   if (dup && Number(dup.c) > 0) return { response: refuse('ALREADY_LINKED') };
+  //   ★設計105 改訂5 V-4 ②：cal_session も link と同じく、同じ B1 の予定の仮押さえ（customer NULL・booked）を同じ batch で閉じる
+  //     （残すと新しい会員の行と施設・担当が重なり、確定の重なりの見張りで cal_session が断られる＝会員のセッションが D1 に入らない）
   let hold = null;
-  if (n.op === 'link') {
-    const hs = (await env.DB.prepare(`SELECT reservation_id, start_at, note_suffix FROM bookings WHERE b1_event_id = ? AND customer_id IS NULL AND status = 'booked' AND kind IN ('admin_hold','trial')`)
+  {
+    const hs = (await env.DB.prepare(`SELECT reservation_id, start_at, end_at, trainer_id, b1_event_id, trainer_event_id, note_suffix FROM bookings WHERE b1_event_id = ? AND customer_id IS NULL AND status = 'booked' AND kind IN ('admin_hold','trial')`)
       .bind(it.b1EventId).all()).results || [];
     if (hs.length > 1) return { response: refuse('STATE_CONFLICT', { why: 'ambiguous' }) };
     hold = hs[0] || null;
@@ -392,6 +394,11 @@ async function buildLink(env, n, hash, now, uuid) {
   const nb = newBookingRow({ cid: n.cid }, { trainerId: it.trainerId, startAt: it.startAt, sessionMin: 60, bookType: it.bookType,
     attendeeCount: it.attendeeCount, channel: it.channel }, n.opId, now, uuid());
   nb.end_at = it.endAt; nb.session_min = it.sessionMin; nb.b1_event_id = it.b1EventId;
+  //   閉じた仮押さえの担当が同じなら、担当の予定 ID を引き継ぐ（その予定の印を新しい予約 ID に付け替える＝cal_trainer の job）
+  const sameTr = !!(hold && hold.trainer_event_id != null && String(hold.trainer_event_id) !== '' && String(hold.trainer_id) === String(it.trainerId));
+  if (sameTr) nb.trainer_event_id = String(hold.trainer_event_id);
+  const released = hold ? { rid: String(hold.reservation_id), trainer_id: String(hold.trainer_id || ''), start_at: Number(hold.start_at), end_at: Number(hold.end_at),
+    b1_event_id: hold.b1_event_id == null ? null : String(hold.b1_event_id), trainer_event_id: hold.trainer_event_id == null ? null : String(hold.trainer_event_id) } : null;
   const patch = hold ? { [hold.reservation_id]: { status: 'cancelled' } } : undefined;
   const rb = await readBuild(env, n.cid, now, { addBookings: [nb], patchBookings: patch });
   if (rb.response) return rb;
@@ -411,15 +418,19 @@ async function buildLink(env, n, hash, now, uuid) {
   stmts.push(insertRow(nb));
   stmts.push(...quotaStatements(n.cid, rb.cb, rb.range, rb.ex, mv.srcVer, now, [nb.reservation_id]));
   stmts.push(...confirmOverlapGuards([nb.reservation_id]));
-  const list = n.op === 'link' ? [{ rid: nb.reservation_id, kind: 'cal_b1' }, { rid: nb.reservation_id, kind: 'ledger' }] : [{ rid: nb.reservation_id, kind: 'ledger' }];
+  //   job：link は今の cal_b1・ledger。cal_session は ledger に、仮押さえを閉じたときだけ cal_b1（印の付け替え）を足す。
+  //   どちらも閉じた仮押さえの担当が同じで予定 ID があるときだけ cal_trainer（印の付け替え・改訂5 関門① 3回目 中1）
+  const list = n.op === 'link' || hold ? [{ rid: nb.reservation_id, kind: 'cal_b1' }, { rid: nb.reservation_id, kind: 'ledger' }] : [{ rid: nb.reservation_id, kind: 'ledger' }];
+  if (sameTr) list.push({ rid: nb.reservation_id, kind: 'cal_trainer' });
   const ob = outboxStatements(n.opId, now, list);
   stmts.push(...ob.stmts);
   const reply = { opId: n.opId, leaseToken: ob.token,
     reservation: { reservationId: nb.reservation_id, sessionId: nb.session_id, startAt: nb.start_at, endAt: nb.end_at, kind: nb.kind, alloc: chk.src[0],
       recordedAt: Number(nb.recorded_at_raw) },   // GAS が台帳の記録日時（11列目）に同じ値を書く（#25 と同じ）
-    releasedHold: hold ? String(hold.reservation_id) : null, jobs: ob.jobs };
+    releasedHold: hold ? String(hold.reservation_id) : null, released, jobs: ob.jobs };
   return done(n, n.op, n.cid, nb.reservation_id, hash, now, stmts, reply,
-    { created: [nb.reservation_id], changed: hold ? [{ rid: String(hold.reservation_id), status: 'booked', note_suffix: String(hold.note_suffix || ''), changed_to: null, from: 'cancelled' }] : [] });
+    { created: [nb.reservation_id], changed: hold ? [{ rid: String(hold.reservation_id), status: 'booked', note_suffix: String(hold.note_suffix || ''), changed_to: null, from: 'cancelled' }] : [],
+      released });
 }
 
 // ============================================================
