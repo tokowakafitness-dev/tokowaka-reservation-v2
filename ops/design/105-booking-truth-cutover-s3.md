@@ -909,6 +909,13 @@ ledger の間に D1 の予約の正本へ書く経路は無い（Worker へ送�
 ### 改訂5 の関門②（Codex・read-only・スレッド 01a2a34b・2026-12-23）判定：指摘無し
 run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。壊して確かめた：券の組・b1_event_id・trial_no_b1／trial_no_ticket／kind・題の読み直し・buildLink の仮押さえ・付け替え・拾い役の released・設計115 の d1
 
+### 改訂5 の関門③（Codex・read-only・スレッド 01a2a34e・CEO が当てた・2026-12-23）判定：会員・トレーナーへの直接の害は無し（中2）
+| # | 指摘 | 対処 |
+|---|---|---|
+| 中1 | 照合の calItems は Worker が書かない招待の予定（trial_no_ticket・trial_no_b1・no_trainer_future）も数える＝cal_count_diff が立ち、何が原因か分からないまま ok=0 | 直した。GAS に Worker と同じ条件の1か所の判定 `_lbResvCalSkipCode` を置き、照合は書く予定を**予約 ID（Worker の migrationId と同じ 'C'+指紋）で D1 の行と1件ずつ**突き合わせる（`_lbResvCalCompare`：cal_match／cal_missing／cal_d1_only・件数だけの比べは同じ数の欠けと余計を見落とす＝関門② 01a2a357 重）。書かない予定は `cal_skip:<理由>`（cal_bad を含む・NEUTRAL に足さない＝直すまで ok=0・§5-2 ③ の skipped と同じ向き）。Worker との一致は同じ item を両方に通す検査（I7-1・25通り：trim・正の整数の時刻・cal_bad を含む）・突き合わせは I7-3a〜d |
+| 中2 | GAS が先・Worker が古いと trial の part が cal_bad で止まる | 直さない（運用）。**改訂5 は Worker を先に出し、Worker の反映の成功（WORKER_BUILD 2026-12-23a 以降）を確かめてから GAS を出すことが必須**。逆の順番では取り込みが cal_bad で止まる（書かない＝害は無いが進まない） |
+関門③ 中1 の直しの関門②：01a2a357（重1 件数だけの比べ・中2 cal_bad／trim・時刻 → 直した）→ 01a2a35f 指摘無し。run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC）。LB_EDGE_BUILD 2026-12-23b
+
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
 18回目の4点は成り立ち、二重予約・残数超過・予約の消失に直結する制御は広がっていないと確認された（高は18回目・19回目と続けて0）。

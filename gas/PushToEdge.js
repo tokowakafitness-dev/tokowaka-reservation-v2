@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-23a 設計105 改訂5 取り込みが未来の招待の体験を kind=trial・origin=calendar で入れる（券 ID で B1 と担当を1組・trial_skipped をやめ cal_trial を数える）・照合の結果に段ごとの所要（秒）／前版 2026-12-22g 設計116 計算入力の段（step_calc）を短く：契約（請求ブック）を段の頭で1回だけ読む（_edgeWithContractPreload・会員ごとの開き直しをやめる）・予約／棚卸し／契約＋支払いの写しの3つの段に分け LB_PUSH_YIELD のとき段の間で放す（各段の読み→送りは1回の保持のまま）／前版 2026-12-22w 設計115 line_ownerFreeCancelAfter（開始後のオーナーの無料取消）を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に／前版 2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-23b 設計105 改訂5 関門③ 中1：照合は Worker が書かない招待の予定（券なし・B1 なし・担当の時刻違い）を cal_skip:<理由> で数え、書く予定は予約 ID で D1 と1件ずつ突き合わせる（cal_match／cal_missing／cal_d1_only・_lbResvCalSkipCode・_lbResvCalCompare）／前版 2026-12-23a 設計105 改訂5 取り込みが未来の招待の体験を kind=trial・origin=calendar で入れる（券 ID で B1 と担当を1組・trial_skipped をやめ cal_trial を数える）・照合の結果に段ごとの所要（秒）／前版 2026-12-22g 設計116 計算入力の段（step_calc）を短く：契約（請求ブック）を段の頭で1回だけ読む（_edgeWithContractPreload・会員ごとの開き直しをやめる）・予約／棚卸し／契約＋支払いの写しの3つの段に分け LB_PUSH_YIELD のとき段の間で放す（各段の読み→送りは1回の保持のまま）／前版 2026-12-22w 設計115 line_ownerFreeCancelAfter（開始後のオーナーの無料取消）を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に／前版 2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -6976,6 +6976,31 @@ function _lbResvCalendarOnly(ledger, cals, now) {
   return items;
 }
 
+//   ★設計105 改訂5 関門③ 中1：Worker の calendarToBooking が書かない item の理由（GAS の照合はこの1か所で同じ条件を見る）
+//     ''＝書く／trial_no_ticket・bad_date・trial_no_b1・no_trainer_future（並びも Worker と同じ）。Worker との一致は gas-resv-s3-trial-import I7 が同じ item を両方に通して見る
+function _lbResvCalSkipCode(it) {
+  var x = it || {}, tr = _lbResvTrim, isMs = function (v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v > 0; };   // Worker の trim・isMsInt と同じ
+  if (!(x.kind === 'admin_hold' || x.kind === 'block' || x.kind === 'trial') || !tr(x.calendarId) || !tr(x.eventUid)) return 'cal_bad';
+  if (x.kind === 'trial' && !/^T\d{14}[0-9a-f]{6}$/.test(tr(x.ticket))) return 'trial_no_ticket';
+  if (!isMs(x.startAt) || !isMs(x.endAt) || !(x.endAt > x.startAt)) return 'bad_date';
+  if (x.kind === 'trial' && !tr(x.b1EventId)) return 'trial_no_b1';
+  if (!tr(x.trainerId)) return 'no_trainer_future';
+  return '';
+}
+
+//   照合のカレンダーだけの予定（★関門③ 中1・関門② 重）：Worker が書かない予定は理由ごとに cal_skip:<理由>（ok を妨げる）、
+//     書く予定は件数でなく予約 ID（Worker の migrationId と同じ 'C'+指紋）で D1 の行と1件ずつ：cal_match／cal_missing（D1 に無い）／cal_d1_only（D1 にだけある未来の booked）
+function _lbResvCalCompare(calItems, d1, t0, bump) {
+  var want = {};
+  for (var i = 0; i < calItems.length; i++) {
+    var it = calItems[i], sc = _lbResvCalSkipCode(it);
+    if (sc) { bump('cal_skip:' + sc, null); continue; }
+    want[_lbResvMigId('C', _lbResvTrim(it.calendarId) + '|' + _lbResvTrim(it.eventUid))] = 1;
+  }
+  for (var k in want) { var d = d1[k]; bump(d && d.origin === 'calendar' && d.row[6] === 'confirmed' ? 'cal_match' : 'cal_missing', null); }
+  for (var r in d1) if (d1[r].origin === 'calendar' && d1[r].row[6] === 'confirmed' && d1[r].row[0] >= t0 && !want[r]) bump('cal_d1_only', null);
+}
+
 function _lbResvFmtCounts(o) {
   var ks = Object.keys(o || {}).sort(), out = [];
   for (var i = 0; i < ks.length; i++) out.push(ks[i] + '=' + (typeof o[ks[i]] === 'object' ? JSON.stringify(o[ks[i]]) : o[ks[i]]));
@@ -7210,9 +7235,8 @@ function _lbResvReconcileInner(args, deadline, tm) {
   //   カレンダーにだけある予定：件数で比べる
   chk();
   tm.mark('カレンダーだけ');
-  var calItems = _lbResvCalendarOnly(src.ledger, cals, now), d1Cal = 0;
-  for (var r3 in d1) if (d1[r3].origin === 'calendar' && d1[r3].row[6] === 'confirmed' && d1[r3].row[0] >= t0) d1Cal++;
-  if (calItems.length === d1Cal) counts.cal_match = d1Cal; else counts.cal_count_diff = Math.abs(calItems.length - d1Cal);
+  var calItems = _lbResvCalendarOnly(src.ledger, cals, now);
+  _lbResvCalCompare(calItems, d1, t0, bump);
   //   設計105 改訂5：招待の体験も calItems に入る（trial_skipped は無い・ok を妨げない鍵に足さない）
   //   振替権・キャンセルの記録
   tm.mark('振替権と記録');
