@@ -141,7 +141,7 @@
 | I-TRI13 | **仮押さえと確定済みで説明欄の印を分ける**（仮押さえ＝`channel：invite_hold`／確定済み＝`channel：trial_invite`。どちらも `admin_hold` を入れない）。今の管理枠の削除（`deleteAdminSlot`）はどちらも消せない。確定済みを消すのは招待の取り消し（`line_trialCancel`）だけ | `gas-trial-invite.test.js` |
 | I-TRI15 | **1回目の結果の知らせ**：予定の終わりの時刻を過ぎ・未入力のときだけ作業（r1）を作り、送る前にロックの中で読み直す。送れたかどうかは trial_notices（I-TRI20）で決め、nudged_at はその写し。遅れは最大で見回りの間隔（5分）＋前の段の長さ（§8-5）。2回目と確かめ直しは I-TRI19 | `gas-trial-sweep.test.js` |
 | I-TRI16 | **招待の予定を消すのは、券に保存した ID の2件だけ**。説明欄の印・券 ID・担当・開始と終わりが全部合うときだけ消し、1つでも合わなければ何も消さず repair_required。時刻で走査して消さない | `gas-trial-invite.test.js`（同じ時刻に担当の cal へ別の予約 `✅…_line` を置いても残る） |
-| I-TRI17 | **取り込み `/resv/import` は招待の予定（invite_hold・trial_invite・直し中）を明示して除外し、除外した数を出す**。calsync の埋まりからは除外しない | `gas-trial-contract.test.js`・booking-import の検査 |
+| I-TRI17 | **取り込み `/resv/import` は招待の予定（invite_hold・trial_invite・直し中）を kind=trial・origin=calendar として入れる（券 ID で1組・設計105 改訂5 V-2 で改めた。もとは「明示して除外し数を出す」）**。calsync の埋まりからは除外しない | `gas-trial-contract.test.js`・`gas-resv-s3-trial-import.test.js` |
 | I-TRI18 | **締めの状態は OPEN／CLOSED／UNKNOWN の3つ。予定を消すのは OPEN だけ** | `gas-trial-result.test.js` |
 | I-TRI19 | **知らせは1つの体験に、結果の知らせ2回（終わりの時刻・翌朝）まで＋確かめ直しの日ごとに1回**。種類ごとに別の作業（r1・r2・recheck）として trial_notices に持つ。知らせの段は独自の時間の予算・最大件数を持ち、続きは作業の状態で決め（続きの印は持たない）、既存の同期の段を止めない | `gas-trial-sweep.test.js` |
 | I-TRI20 | **知らせの正本は `trial_notices`（1件1行・鍵＝体験 ID｜種類｜対象の日）。sending のまま10分を過ぎた作業は送り直さない。failed は3回まで。期限（30日）の判定は知らせの候補を読む前に同じロックの中で行う** | `gas-trial-sweep.test.js` |

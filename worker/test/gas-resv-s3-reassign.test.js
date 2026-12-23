@@ -25,7 +25,7 @@ const iso = (ms) => new Date(ms).toISOString();
 const phase = (opId) => (d1.q("SELECT json_extract(result_json, '$.phase') AS p FROM booking_ops WHERE op_id = ?", opId)[0] || {}).p;
 const bk = (rid) => d1.q('SELECT trainer_id, trainer_event_id, status FROM bookings WHERE reservation_id = ?', rid)[0];
 const FNS = ['reassignReservationTrainer', '_lbReassignCore', '_lbReassignMode', '_lbRaTitle', '_lbRaDesc', '_lbRaHasCid', '_lbRaStartMs', '_lbRaTag',
-  '_lbRaIsTrainerEv', '_lbRaB1Kind', '_lbRaSetTanto', '_lbRaNg'];
+  '_lbRaIsTrainerEv', '_lbRaB1Kind', '_lbRaSetTanto', '_lbRaNg', '_lbRaRestoreTitle'];
 function prep(day, o = {}) {
   const w = makeWorld(Object.assign({ d1, fns: FNS, actorTrainer: OWNER, props: Object.assign({ LB_REASSIGN: 'on' }, o.props || {}) }, o.w || {}));
   vm.runInContext(LB.match(/^var LB_REASSIGN = .*;/m)[0], w.ctx);
@@ -79,6 +79,16 @@ const resvB = (w) => w.st.live('tcalB').filter((e) => e.title !== '出勤');
   w.out.UrlFetchApp = { fetch: (url, opt) => { if (/\/resv\/confirm$/.test(url)) throw new Error('net'); return real.fetch(url, opt); } };
   const r = w.ctx.reassignReservationTrainer('Uact', w.rid, 'A', 'B', { opId: 'Gtest-a4-0000000001' });
   ok('A4-1 ★Worker に届かない → OUTCOME_PENDING・何も書かない', r.success === false && r.code === 'OUTCOME_PENDING' && w.snap() === before, JSON.stringify(r));
+}
+// A7 設計105 改訂5 V-4 ①：B1 の題を書いても読み直すと違う（書けていない）→ 題を元のまま確かめ・自分の新しい予定を消して void（何も変えていない）
+{
+  const w = prep(9);
+  const e = w.st.live(B1)[0], t0 = e.title;
+  Object.defineProperty(e, 'title', { get: () => t0, set: () => {}, configurable: true });
+  const r = w.ctx.reassignReservationTrainer('Uact', w.rid, 'A', 'B', { opId: 'Gtest-a7-0000000001' });
+  ok('A7-1 ★題が読み直しで違う → SERVER_ERROR・void・D1 の担当は B のまま・新しい担当に予定は無い・元の予定は残る',
+     r.success === false && r.code === 'SERVER_ERROR' && phase('Gtest-a7-0000000001') === 'voided' && bk(w.rid).trainer_id === 'B' && resv(w).length === 0 && resvB(w).length === 1
+     && w.st.ledger[0][4] === 'B', JSON.stringify([r, phase('Gtest-a7-0000000001'), bk(w.rid), resv(w).length]));
 }
 // A5
 {

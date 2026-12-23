@@ -828,6 +828,87 @@ ledger の間に D1 の予約の正本へ書く経路は無い（Worker へ送�
 | 重（d1 だけ） | trialInviteConfirm が Worker を呼ばない（13739-13783） | **却下**。設計どおり（§3 の表：仮押さえ→確定は枠を変えない・D1 は trial_hold の行のまま） |
 | 中（d1 だけ） | 画面の line_linkUnlinked が opId を送らない（liff/index.html:2722） | **却下**。_lbS3Link の op は予定 ID からの決まった値（'LK'+指紋）＝押し直しても同じ op で二重にならない |
 
+## 改訂5（2026-12-23）次の S3 の GAS（1/6 までに反映・訓練の前）：体験の取り込み・照合の所要時間・切り替えの前の宿題
+> 基準：main bfbc928（#159 まで・設計112・115・116・担当の変更 改訂3 を含む）。handoff「次の S3 の GAS に入れるもの一覧」の1・2・4。3（overage の SUM）は任意＝この版では入れない。4 の⑤（admin_hold の担当の変更の op）は LB_REASSIGN_HOLD が既定 off＝切り替えまで off のまま＝後回し（d1 の間は今どおり `_lbReassignHoldCore` が R で断る）。
+
+### V-1. 事実（実物で確かめた）
+| # | 事実 | 根拠 |
+|---|---|---|
+| VF1 | S2 の取り込み `_lbResvCalendarOnly` は招待の予定（説明欄に `channel：invite_hold`／`channel：trial_invite`）を `trial_skip` で外し、数だけ `trial_skipped` に出す。照合も同じ数を counts に足す | PushToEdge.js `_lbResvCalendarOnly`・`_lbResvReconcileInner` |
+| VF2 | `/resv/check` の reconcile で ok を妨げない鍵は match・note_other・tc_match・cn_match・cal_match・tc_no_source・overage_diff だけ＝`trial_skipped` が0でなければ ok=0（12/22 の ok=0 の原因の1つ） | routes/resv.js NEUTRAL |
+| VF3 | 招待は台帳に行が無い（確定も題と説明だけ＝§3-3）。1つの券＝B1 と担当の予定の2つ。説明欄に `担当：<名前>`・印・`券：T<14桁><16進6>`。開始・終わりは券と同じ | LineBooking.js `_lbTrialHoldDesc`・`_lbTrialEvMatches` |
+| VF4 | truth=ledger の間は Worker が trial_hold を NOT_READY で断る＝今ある招待は全部 D1 に行が無い。d1 の後の取り消し（`_lbTrialDeletePair`）・来なかった（trialResultSave）は、券に resv_id が無ければ B1 の予定 ID（`b1EventId`）で D1 の行を指す（Worker は booked・customer NULL の行がちょうど1つのときだけ当てる） | resv-ops.js normalizeRelease／buildRelease・LineBooking.js 14464・15271 |
+| VF5 | S3 の trial_hold が作る行：kind=trial・customer NULL・book_type '体験'・channel 'trial_hold'・占有2軸・consumes_quota 0 | resv-ops.js holdRow・LineBooking.js 14498 |
+| VF6 | LP の体験（makeReservation）の予定は説明欄に固定の印が無い（担当・電話・メールだけ）。台帳にも行が無い | コード.js 754〜757 |
+| VF7 | 照合は台帳を2回読み・Worker の4表を全部読み・カレンダーを読む。12/23 は 244 秒で予算 210 秒（TIME_BUDGET_MS）を超え、どこで時間を使ったかが結果に出ない | PushToEdge.js `_lbResvReconcileInner`・ROADMAP 12/23 |
+| VF8 | `_lbS3Reassign`（d1）は B1 の題を書いた後に読み直さない。拾い役の `_lbS3PickReassignB1` も同じ。ledger の経路（`_lbReassignCore`）は読み直し、違えば `_lbRaRestoreTitle` で戻す | LineBooking.js 12240〜12257・`_lbS3Reassign` ④・`_lbS3PickReassignB1` |
+| VF9 | Worker の `cal_session` は `link` と違い、同じ B1 の予定の customer NULL の仮押さえ（admin_hold・trial）を cancelled にしない。残ると新しい会員の行と施設・担当が重なり、確定の重なりの見張り（confirmOverlapGuards）で cal_session が断られる＝取り込んだ会員のセッションが D1 に入らない | resv-ops.js buildLink（`if (n.op === 'link')`） |
+| VF10 | d1 で作った仮押さえの予定（B1・担当の ✅）には仮押さえの予約 ID の印（tag lbResId・説明欄の lbrid）が付く。link は B1 の印を付け替えるが担当の ✅ は付け替えない。cal_session はどちらも付け替えない。印が別の予約のままだと、担当替え（`_lbRaImpTrIs`）・拾い役（`_lbS3PickOtherRid`）が断る側に倒れる | `_lbS3Link`・`_lbS3CalSessions`・`_lbRaImpTrIs` |
+| VF11 | 設計115（開始後のオーナーの無料取消）の d1 の経路は、Worker が取り消した後に `_lbS3CancelEvents`（名前と時刻の照合）で消す。消せなければ cal の job を拾い役へ戻して commit する。ledger の経路は B1 の1件を先に決め（`_lbOcaCalCheck`）・消して読み直し・残れば台帳を書かない（I-OCA2） | LineBooking.js `_lbS3Cancel`・`_lbOcaDeleteEvents` |
+
+### V-2. 体験の取り込み（§3-3 ★・§5-2 ③ の実装）
+- **入れるもの**：未来（今日の0時以降に始まる）の招待の予定。B1 と担当の予定を**券 ID で1組にする**（時刻で組むと同じ時刻の2人の招待の B1 を取り違える）。**券 ID が読めない予定は組まない**：その予定1つを券なし（ticket 空）の item で送り、Worker が 'trial_no_ticket' で書かずに数える（時刻で組み直さない・関門① 1回目 高2）。
+- **送る形**：item `{ kind:'trial', ticket, calendarId, eventUid, trainerId, startAt, endAt, b1EventId, trainerEventId }`。開始・終わりは B1 の予定（施設の埋まり）。担当は担当のカレンダーの持ち主。
+- **Worker（calendarToBooking）**：kind 'trial' を受ける（ticket が `T\d{14}[0-9a-f]{6}` でなければ 'trial_no_ticket'）。行は S3 の trial_hold と同じ形（kind=trial・customer NULL・book_type '体験'・channel 'trial_hold'・占有2軸・consumes_quota 0・status booked）＋ origin 'calendar'・b1_event_id／trainer_event_id。**B1 の予定が無い体験（担当の予定だけ）は 'trial_no_b1' で書かない**（施設を塞いでいない予定に施設の占有を付けない・b1EventId で指せない）。B1 と担当の時刻が違う・担当の予定が無いは trainerId が空＝今の 'no_trainer_future' で書かない。どちらも counts の skipped に出る＝§5-2 ③ の「skipped が全部0」で止まる（黙って落とさない）。
+- **trial_skipped を ok を妨げない鍵にしない**（NEUTRAL に足さない）。取り込みで体験が入れば、照合のカレンダーの件数（`cal_items` と D1 の origin=calendar の booked の数）に体験が含まれ、`trial_skipped` は無くなる。GAS は `trial_skipped` を出さない（数える物が無い）。取り込みの counts に `cal_trial`（送った体験の数）を足す（final の記録・ok には関わらない）。
+- **LP の体験（VF6）は入れない**：印が無く、題（氏名を含む）で見分けることになる。台帳の体験の B1 と取り違えると、重なりの検査で台帳の行ごと書かれなくなる。入れないときの扱い：S3 の間は calendar_events の埋まり（印なし＝埋まりのまま・own-copy.js）で二重予約にはならない。切り替えの前に作った LP の体験の「来なかった」は D1 に行が無く `trial_noshow` が STATE_CONFLICT＝予定を消さず `noshow_kept` に理由（今の「消せなかった」と同じ・見える）。**S4（calendar_events の埋まりをやめる）の開始の条件に「切り替えの前に作った LP の体験の未来の予定が0（全部過ぎた）か、体験の記録（設計90 の trial_id＝B1 の予定 ID）から D1 に入れた」を足す**（§14・S4 の設計の持ち物。満たさなければ S4 に入らない・関門① 1回目 低5）。
+- **数字（設計84）への影響**：truth=d1 の後だけ D1 から数える（I-NUM7）。取り込んだ招待の行は S3 の trial_hold の行と同じ形＝S3 で新しく作る招待と同じ数え方（確定済みは billing と同じく体験・仮押さえは開始の前に確定か取り消しで消える）。
+- **設計90 I-TRI17 を改める**：「/resv の取り込みは招待の予定を kind=trial・origin=calendar として入れる（券 ID で1組）。B1 の無い体験は trial_no_b1・担当の分からない体験は no_trainer_future で書かず数える。calsync の埋まりからは除外しない」。Worker が trial_invite を cal_bad で断るのはそのまま（kind は 'trial' だけ受ける）。
+
+### V-3. 照合の所要時間と §5-2 ④
+- 照合の結果（成功・時間切れ・例外の3つとも）に**段ごとの所要（秒）**を1行で出す：台帳の読み・Worker の4表・カレンダー・台帳の突き合わせ・カレンダーだけの予定・振替権とキャンセルの記録・台帳の読み直し・保存。時間切れは「どの段で切れたか」を出す。保存しない・ok を残さない（今のまま）。
+- **§5-2 ④ は「1回の実行で検査を1つ」**（照合・比較・owncopy を別の実行に分ける）。1つの実行で3つを続けて呼ばない。終わらなかった検査は同じ依頼を出し直す（続きは段の記録から・前の検査をやり直さない）。予算は今の TIME_BUDGET_MS のまま（変えるのは所要の数字を見てから）。**判定の値は今の仕組みのまま**：時間切れの照合は保存せず ok を残さない＝⑥の SQL_TRUTH_READY（reconcile の ok が今の回）が通らない＝切り替えない。所要は「どの段を直せば予算に入るか」を決める材料で、合否には使わない（関門① 1回目 中4）。訓練（§5-4）の合格の線に「照合・比較・owncopy がそれぞれ1回の実行で ok を保存できた（所要を記録）」を足す。
+
+### V-4. 切り替えの前の宿題（handoff 4 の①〜④）
+1. **`_lbS3Reassign` の B1 の題を読み直す**（VF8）：書いた後に読み直し、違えば `_lbRaRestoreTitle` で元へ戻す。戻せて・自分の新しい予定を消せたら void（何も変えていない）。戻せない・消せない・再送（committed）は拾い役へ（OUTCOME_PENDING）。拾い役の `_lbS3PickReassignB1` も書いた後に読み直し、違えば false（やり直し・3回で dead＝オーナーへ）。
+2. **`cal_session` も同じ B1 の仮押さえを閉じる**（VF9）：Worker の buildLink で仮押さえを探す条件から `op === 'link'` を外す（kind admin_hold・trial・customer NULL・booked・同じ b1_event_id がちょうど1つ／2つ以上は STATE_CONFLICT）。同じ batch で cancelled・応答に releasedHold。
+3. **閉じた仮押さえの予定の印を付け替える**（VF10）：一度きりの手当てにしない＝**outbox の job にする**（cal_session は毎日同じ op の再送で、2回目からは ALREADY_LINKED で GAS の手当てに届かない・関門① 1回目 高1）。
+   - Worker：仮押さえを閉じたら、op の控え（prev）に `released: { rid, trainer_id, start_at, end_at, b1_event_id, trainer_event_id }`（閉じた行の値）を残し、/resv/outbox の op に添える（reassigned と同じ）。新しい行の trainer_event_id は、閉じた行の担当が同じなら閉じた行の trainer_event_id を引き継ぐ。job は新しい行の cal_b1（link は今のまま・cal_session は ledger に足す）と、**閉じた行の担当が新しい行と同じで trainer_event_id があるときだけ** cal_trainer（担当が違う・担当の予定 ID が無い仮押さえは cal_trainer を作らない＝担当の予定は今のまま触らない・関門① 3回目 中1）。仮押さえが無い cal_session は今のまま ledger だけ。応答の releasedHold も同じ値（GAS がその場で当てる）。
+   - GAS（その場）：B1 の予定（予定 ID）と担当の予定（released の trainer_event_id で引く）が「印が無い」か「閉じた仮押さえの ID の印」で・開始が同じときだけ、印（tag・lbrid）を新しい予約 ID に替える。当てられた job を done、当てられなかった job を release（拾い役へ）。時刻や題で探さない（関門① 1回目 中3）。
+   - ★job の形（関門① 2回目 高1・中3）：`_lbS3CalSessions` は応答の releasedHold（rid・trainer_event_id）を cf に持ち、印の付け替えをその場で試し、**job の種類ごとに** ok を持つ（ledger＝台帳を書けた・cal_b1＝B1 の印・cal_trainer＝担当の印）。`_lbS3CalSessionsAck` は `_lbS3Link` と同じく種類ごとに done／release を分け、commit は done だけ（release した job は pending に戻る＝ack は done の job の分だけの見張り・release は見張らない）。仮押さえの無い cal_session は今どおり ledger だけ。replay（2回目以降の再送）は保存済みの応答＝同じ job ID・同じ releasedHold が返る＝job は増えない。replay の commit 済みの job は ack が done の見張りで断る＝今の _lbS3CalSessionsAck と同じ扱い（ack_fail を数える・拾い役が当てる）。
+   - ★outbox の添え方（関門① 2回目 高2）：/resv/outbox の ops[opId] に `released: prev.released || null` を足す（reassigned と同じ行）。/resv/op-detail の op にも同じ値と、その rid を rows に足す。
+   - 拾い役（_lbS3CalConverge の booked）：予定 ID で引いた予定に別の予約の印があっても、それが op の released.rid なら付け替える（それ以外の別の印は今どおり断る）。3回当てられなければ dead＝オーナーへ（今と同じ）。
+4. **設計115 の d1 の経路**（VF11）：開始後のオーナーの無料取消は、Worker が取り消した後に ledger と同じ消し方（`_lbOcaDeleteEvents`＝前もって決めた B1 の1件を消し読み直す）を使う。消せなければ cal の job を拾い役へ戻して commit する（D1 は正本として取り消し済み・取り消しは void できない）。拾い役が当てるまでの間を見えるようにする：`oca_b1_left` を数え、応答に `calLeft:true`。**請求側が D1 を見る案は採らない**（請求は別のシステム・S4 の範囲）。**commit しない案も採らない**（confirmed のまま残しても拾い役が決めて同じ消し方をするだけで、請求に乗る時間は変わらない）。
+
+### V-5. 検査（入口から・壊して落ちることを確かめる）
+| # | 中身 | 壊し方 |
+|---|---|---|
+| V5-1 | 招待3つ（仮押さえ・確定済み・直し中）が item の kind 'trial' 3つになる・b1EventId が券の hold_b1_id・trainerEventId が担当の予定 | 券 ID の組を時刻の組に戻す（同じ時刻の2人で取り違える）|
+| V5-2 | 同じ時刻の2人の招待が券ごとに正しく組む | 同上 |
+| V5-3 | 本物の Worker（SQLite）で取り込み → trial_release（b1EventId）が当たる＝切り替えの前の券を D1 の行で取り消せる | calendarToBooking の b1_event_id を外す |
+| V5-4 | B1 の無い体験は trial_no_b1 で書かない | trial_no_b1 の分岐を外す |
+| V5-5 | 照合の counts に trial_skipped が出ない・cal_match に体験が入る | |
+| V5-6 | 照合の結果に段ごとの所要が出る（時間切れでも） | |
+| V5-7 | `_lbS3Reassign`：題の読み直しが違う → 題を戻し自分の予定を消して void | 読み直しを外す |
+| V5-8 | cal_session：同じ B1 の admin_hold を cancelled（同じ batch）・2つ以上は STATE_CONFLICT | `op === 'link'` を戻す |
+| V5-9 | cal_session・link：releasedHold の B1 と担当の ✅ の印が新しい予約 ID になる（その場）・その場で当てられなければ job が残り、拾い役が released.rid の印を付け替える・ALREADY_LINKED の再送でも job は残っている | 付け替えを外す／拾い役の released の分岐を外す |
+| V5-11 | 券 ID の無い招待の予定は組まずに trial_no_ticket | ticket の検査を外す |
+| V5-10 | 設計115 d1：B1 が消えない → cal の job が release・calLeft | `_lbOcaDeleteEvents` を `_lbS3CancelEvents` に戻す |
+
+### V-6. MODEL
+- I-BK27（新）：切り替えの取り込みは未来の招待の予定を kind=trial・origin=calendar で入れる（券 ID で1組・B1 の無いものは書かず数える）。照合の ok を妨げない鍵に trial_skipped を足さない。検査 gas-resv-s3-trial-import.test.js
+- I-BK28（新）：cal_session と link は同じ B1 の customer NULL の仮押さえを同じ batch で閉じ、GAS は閉じた仮押さえの予定の印を新しい予約 ID に替える。検査 同上
+- I-TRI17 を V-2 の文に改める
+
+
+### 改訂5 の関門①（Codex・read-only・スレッド 01a2a333→01a2a336→01a2a338・2026-12-23）判定：直してから（高2・中2・低1 → 高2・中1 → 中1）→ 直した → 実装へ
+| 回 | 指摘 | 対処 |
+|---|---|---|
+| 1 高1 | cal_session は毎日同じ op の再送で、2回目から ALREADY_LINKED＝その場の付け替えが失敗すると二度と直らない | 認める。付け替えを outbox の job に（V-4 ③） |
+| 1 高2 | 券 ID が読めない予定を時刻で組むと同じ時刻の別の券と取り違える | 認める。組まずに trial_no_ticket |
+| 1 中3 | 担当の予定を探す情報（予定 ID）が応答に無い | 認める。released に閉じた行の予定 ID・担当・時刻 |
+| 1 中4 | 所要は判定に使う値が無い | 合否は今の仕組み（時間切れは ok を残さない＝⑥に進まない）と明記・訓練の合格の線に足した |
+| 1 低5 | LP の体験の S4 の前の条件の持ち主が無い | S4 の開始の条件として §14・S4 の設計の持ち物に |
+| 2 高1・中3 | _lbS3CalSessionsAck が新しい cal の job を台帳の結果で全部 done にする・種類ごとの契約が無い | 認める。種類ごとの ok で done／release（「★job の形」） |
+| 2 高2 | released が /resv/outbox に渡らない | 認める。ops[opId].released・op-detail（「★outbox の添え方」） |
+| 3 中1 | 担当が違う・担当の予定 ID が無い仮押さえの cal_trainer の契約が無い | 認める。その場合は cal_trainer を作らない |
+
+### 改訂5 の実装で設計から変えたこと
+- 無し（V-5 の検査は gas-resv-s3-trial-import.test.js I1〜I6・gas-resv-s3-sync.test.js S6・S7・gas-resv-s3-reassign.test.js A7・owner-cancel-after.test.js ④-2・④-5・gas-trial-contract.test.js R1〜R5 を改めた）。link の担当の印の付け替えは sync と同じ部品（_lbS3RetagReleased）で、link 単独の検査は足していない（K2 は担当の予定 ID の無い仮押さえ＝cal_trainer を作らない側）
+
+### 改訂5 の関門②（Codex・read-only・スレッド 01a2a34b・2026-12-23）判定：指摘無し
+run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。壊して確かめた：券の組・b1_event_id・trial_no_b1／trial_no_ticket／kind・題の読み直し・buildLink の仮押さえ・付け替え・拾い役の released・設計115 の d1
+
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
 18回目の4点は成り立ち、二重予約・残数超過・予約の消失に直結する制御は広がっていないと確認された（高は18回目・19回目と続けて0）。

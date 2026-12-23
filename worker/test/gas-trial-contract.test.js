@@ -39,12 +39,12 @@ console.log('=== /resv の取り込み（§3-5・I-TRI17） ===');
 w.run(['_lbResvTrim', '_lbResvNormEv', '_lbResvToday0', '_lbResvCalendarOnly'].map((f) => pluck(PE, f)).join('\n'));
 w.run('function _lbResvStartMs(v){ return null; }');
 const items = w.ctx._lbResvCalendarOnly([], { b1: w.live('B1'), trainers: { A: w.live('calA') } }, new w.FakeDate());
-ok('R1 ★招待の予定（仮押さえ・確定済み・直し中）は items に入れない', items.length === 0, JSON.stringify(items));
-ok('R2 ★除外した数を出す（B1 3＋担当の cal 3＝6）', items.trialSkipped === 6, String(items.trialSkipped));
-ok('R3 比べる段に trial_skipped を出す', /if \(calItems\.trialSkipped\) counts\.trial_skipped = calItems\.trialSkipped;/.test(PE));
+ok('R1 ★設計105 改訂5：招待の予定（仮押さえ・確定済み・直し中）は券ごとに kind trial の item 3つ（B1 と担当の予定の1組）', items.length === 3 && items.every((x) => x.kind === 'trial' && x.b1EventId && x.trainerEventId && /^T\d{14}[0-9a-f]{6}$/.test(x.ticket)), JSON.stringify(items));
+ok('R2 ★送った体験の数を出す（trialCount 3・trial_skipped は無い）', items.trialCount === 3 && items.trialSkipped === undefined, String(items.trialCount));
+ok('R3 照合の counts に trial_skipped を入れない（ok を妨げない鍵にも足さない＝gas-resv-s3-trial-import I5）', !/counts\.trial_skipped\s*=/.test(PE));
 const adm = w.cals.B1._make('[RESERVED] 体験_テスト_甲野 様_line', jst(2026, 12, 10, 10, 0), jst(2026, 12, 10, 11, 30), '担当：テスト 一郎\nchannel：admin_hold\n作成：x(A)');
 const items2 = w.ctx._lbResvCalendarOnly([], { b1: w.live('B1'), trainers: { A: w.live('calA') } }, new w.FakeDate());
-ok('R4 今の未登録客の仮押さえ（admin_hold）は今までどおり取り込む', items2.length === 1 && items2[0].kind === 'admin_hold');
+ok('R4 今の未登録客の仮押さえ（admin_hold）は今までどおり取り込む', items2.length === 4 && items2.filter((x) => x.kind === 'admin_hold').length === 1);
 const cb = await calendarToBooking({ kind: 'trial_invite', calendarId: 'B1', eventUid: 'x#1', trainerId: 'A', startAt: 1, endAt: 2 }, {});
 ok('R5 ★Worker の calendarToBooking に trial_invite を渡すと cal_bad（二重の守り）', cb.ok === false && cb.code === 'cal_bad');
 

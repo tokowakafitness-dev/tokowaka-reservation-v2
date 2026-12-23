@@ -26,7 +26,7 @@ var EDGE = {
 //   これが無いと「反映したつもりで入っていない」ことに気づけない。
 //   実際に 2026-10-08、新しいファイルが許可一覧に無くて反映が止まっていたのに、
 //   出力が前日と同じで区別がつかなかった。**反映のたびにここを上げる。**
-var LB_EDGE_BUILD = '2026-12-22g 設計116 計算入力の段（step_calc）を短く：契約（請求ブック）を段の頭で1回だけ読む（_edgeWithContractPreload・会員ごとの開き直しをやめる）・予約／棚卸し／契約＋支払いの写しの3つの段に分け LB_PUSH_YIELD のとき段の間で放す（各段の読み→送りは1回の保持のまま）／前版 2026-12-22w 設計115 line_ownerFreeCancelAfter（開始後のオーナーの無料取消）を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に／前版 2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
+var LB_EDGE_BUILD = '2026-12-23a 設計105 改訂5 取り込みが未来の招待の体験を kind=trial・origin=calendar で入れる（券 ID で B1 と担当を1組・trial_skipped をやめ cal_trial を数える）・照合の結果に段ごとの所要（秒）／前版 2026-12-22g 設計116 計算入力の段（step_calc）を短く：契約（請求ブック）を段の頭で1回だけ読む（_edgeWithContractPreload・会員ごとの開き直しをやめる）・予約／棚卸し／契約＋支払いの写しの3つの段に分け LB_PUSH_YIELD のとき段の間で放す（各段の読み→送りは1回の保持のまま）／前版 2026-12-22w 設計115 line_ownerFreeCancelAfter（開始後のオーナーの無料取消）を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に／前版 2026-12-21r 設計112b 空き枠の写しの結果を種類ごとに数える（LB_EDGE_PUSH_COUNT の slotsOut・LB_SLOTS_LAST_OUT・終わらなかった10分の回）と見張り lbEdgeSlotsWatch（25分でオーナーへメール）／前版 2026-12-21k 設計112 写しの押し出しの取り直し（all・fullSync 55秒・home 25秒）・役割の写しの時刻 LB_EDGE_ROLES_AT と見張り lbEdgeRolesWatch（25分でオーナーへメール）・light の全体の長さ／前版 2026-12-15a 数値の中継：シートの月の欄が日付で返っても YYYY-MM で送る（12/9 から件数・締めが毎回 400）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 担当の付け替え line_reassignTrainer を EDGE_AFTER_WRITE・EDGE_CALSYNC_AFTER に（EDGE_SLOTS_ONLY_LAG には載せない）／前版 2026-12-07c 設計90 体験の記録を D1 へ（lbTrialPushRows・pushToEdgeLight の末尾）・lbCalSyncTick の最後に突き合わせと結果の知らせ・/resv の取り込みは招待の予定を除外して数える（trial_skipped）／前版 2026-12-07b 設計84 トレーナーの数値：billing の numbers_counts・numbers_closed を warmupCache の末尾で読み Worker へ（_lbNumbersForward_・送り元 NUMBERS_SRC_SS_ID・lbNumbersSetSource）・日次点検の段「数値」（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 pushToEdgeLight の先頭で契約状況を上げる（_lbContractStatusUpgrade）→ 同じ実行で customers を D1 へ／前版 2026-12-04b 設計75 §16 支払いの写しに中身の指紋（fp）・Worker が印だけ進めたら残りを送らない・送った／印だけ／PAY off／失敗を LB_PAY_SNAP_STAT に／前版 2026-12-04a 設計69 S2 取り込み・照合・印の付け直し（作業依頼 quotaBuild {resv}）・同期のタグ読み（LB_CALSYNC_TAG 既定 off）・中身の印の項目を Worker とそろえた／2026-12-01b 設計72 段C 統合のときの体の記録の付け替え（_edgeBodyReassign・_edgePushCustomersNow）／2026-12-01a 支払いの写し（/pay/snapshot・独立の段・計算入力と同じ回・設計75）／2026-11-29a 作業依頼 quotaBuild {body:testers|testersClear|linewh}（設計72 段B）／2026-11-28a 会員の読み（名簿の見出し kana の列）を押し出す（設計71）／2026-11-21b カルテのAIの日次点検に、記録まで届かなかった回・形式と考える量の打ち間違い・v2 なのに成功がすべて v1・v2 の失敗が続いた を足す（設計49）';
 
 function _edgeProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
 
@@ -6891,57 +6891,88 @@ function _lbResvMatchEvents(ledger, cals, now) {
   return { byRow: byRow, counts: counts };
 }
 
-// カレンダーにだけある予定（未登録客の仮押さえ・ブロック）。説明欄の固定の文で決める（タイトルの氏名は読まない）
+// カレンダーにだけある予定（未登録客の仮押さえ・ブロック・招待の体験）。説明欄の固定の文で決める（タイトルの氏名は読まない）
 //   B1 の予定とトレーナーの予定（同じ種類・同じ開始と終わり）を1件にまとめる。台帳の生きた行と重なるものは取り込まない
+//   ★設計105 改訂5 V-2：招待の予定（invite_hold・trial_invite・直し中）は kind 'trial' で入れる（§3-3 ★・§5-2 ③）。
+//     B1 と担当の予定は**券 ID で**1組にする（時刻で組まない＝同じ時刻の2人の招待を取り違えない）。券 ID が読めない予定は組まずに
+//     1つずつ ticket 空で送る（Worker が trial_no_ticket で書かずに数える）。B1 と担当の時刻が違えば担当を空に（no_trainer_future）
 function _lbResvCalendarOnly(ledger, cals, now) {
-  function kindOf(ev) {
-    var d = ''; try { d = String(ev.getDescription() || ''); } catch (e) { d = ''; }
-    //   ★設計90 §3-5：招待の予定（仮押さえ・確定済み・直し中）は明示して除外し数える（黙って落とさない）
-    if (d.indexOf('channel：invite_hold') >= 0 || d.indexOf('channel：trial_invite') >= 0) return 'trial_skip';
+  function descOf(ev) { try { return String(ev.getDescription() || ''); } catch (e) { return ''; } }
+  function kindOf(d) {
+    if (d.indexOf('channel：invite_hold') >= 0 || d.indexOf('channel：trial_invite') >= 0) return 'trial';
     if (d.indexOf('channel：admin_hold') >= 0) return 'admin_hold';
     if (d.indexOf('block：枠確保') >= 0) return 'block';
     return null;
   }
-  var t0 = _lbResvToday0(now).getTime(), liveB1 = {}, liveTr = {}, trialSkipped = 0;
+  function ticketOf(d) { var m = d.match(/(?:^|\n)券：(T\d{14}[0-9a-f]{6})(?:\n|$)/); return m ? m[1] : ''; }
+  var t0 = _lbResvToday0(now).getTime(), liveB1 = {}, liveTr = {};
   for (var i = 0; i < (ledger || []).length; i++) {
     var r = ledger[i]; if (_lbResvTrim(r[6]) !== 'confirmed') continue;
     var s = _lbResvStartMs(r[0]); if (s == null || s < t0) continue;
     if (_lbResvTrim(r[12])) liveB1[_lbResvNormEv(r[12])] = 1;
     liveTr[_lbResvTrim(r[4]) + '|' + s] = 1;
   }
-  var groups = {}, order = [];
+  var groups = {}, order = [], lone = [];
+  function evId(ev) { try { return String(ev.getId() || ''); } catch (e) { return ''; } }
   function add(ev, calId, trainerId) {
-    var k = kindOf(ev); if (!k) return;
-    if (k === 'trial_skip') { trialSkipped++; return; }
+    var d = descOf(ev), k = kindOf(d); if (!k) return;
     var st = ev.getStartTime(), en = ev.getEndTime(); if (!st || !en) return;
+    var id = evId(ev);
+    if (k === 'trial') {
+      var tk = ticketOf(d);
+      if (!tk) { lone.push({ kind: 'trial', ticket: '', calId: calId, id: id, startAt: st.getTime(), endAt: en.getTime(), trainerId: trainerId || '', isB1: !trainerId }); return; }
+      var tg = 'trial|' + tk;
+      if (!groups[tg]) { groups[tg] = { kind: 'trial', ticket: tk, startAt: null, endAt: null, trainerId: '', b1: null, tr: null, trS: null, trE: null, dup: false }; order.push(tg); }
+      var g0 = groups[tg];
+      if (!trainerId) { if (g0.b1) g0.dup = true; g0.b1 = { id: id, calId: calId }; g0.startAt = st.getTime(); g0.endAt = en.getTime(); }
+      else { if (g0.tr) g0.dup = true; g0.tr = { id: id, calId: calId }; g0.trainerId = trainerId; g0.trS = st.getTime(); g0.trE = en.getTime(); }
+      return;
+    }
     var gk = k + '|' + st.getTime() + '|' + en.getTime() + '|' + (trainerId || '');
-    var id = ''; try { id = String(ev.getId() || ''); } catch (e) { id = ''; }
     if (!groups[gk]) { groups[gk] = { kind: k, startAt: st.getTime(), endAt: en.getTime(), trainerId: trainerId || '', b1: null, tr: null }; order.push(gk); }
     if (calId === CALENDAR_IDS.CAPACITY_B1) groups[gk].b1 = { id: id, calId: calId }; else groups[gk].tr = { id: id, calId: calId };
   }
   for (var t in cals.trainers) { var evs = cals.trainers[t]; if (!evs) continue; var tr = null;
     for (var q = 0; q < CALENDAR_IDS.TRAINERS.length; q++) if (CALENDAR_IDS.TRAINERS[q].id === t) tr = CALENDAR_IDS.TRAINERS[q];
     for (var e = 0; e < evs.length; e++) add(evs[e], tr ? tr.email : t, t); }
-  //   B1 の予定は、同じ種類・同じ時間のトレーナーの組に入れる（担当はトレーナーの予定で決まる）
+  //   B1 の予定は、同じ種類・同じ時間のトレーナーの組に入れる（担当はトレーナーの予定で決まる）。体験は券 ID の組へ（add の中）
   if (cals.b1) for (var b = 0; b < cals.b1.length; b++) {
-    var ev = cals.b1[b], k = kindOf(ev); if (!k) continue;
-    if (k === 'trial_skip') { trialSkipped++; continue; }
+    var ev = cals.b1[b], d1 = descOf(ev), k = kindOf(d1); if (!k) continue;
+    if (k === 'trial') { add(ev, CALENDAR_IDS.CAPACITY_B1, ''); continue; }
     var st = ev.getStartTime(), en = ev.getEndTime(); if (!st || !en) continue;
     var hit = null;
     for (var o = 0; o < order.length; o++) { var g = groups[order[o]]; if (g.kind === k && g.startAt === st.getTime() && g.endAt === en.getTime() && !g.b1) { hit = g; break; } }
-    var id = ''; try { id = String(ev.getId() || ''); } catch (eI) { id = ''; }
+    var id = evId(ev);
     if (hit) hit.b1 = { id: id, calId: CALENDAR_IDS.CAPACITY_B1 };
     else { var gk = k + '|' + st.getTime() + '|' + en.getTime() + '|'; groups[gk] = { kind: k, startAt: st.getTime(), endAt: en.getTime(), trainerId: '', b1: { id: id, calId: CALENDAR_IDS.CAPACITY_B1 }, tr: null }; order.push(gk); }
   }
-  var items = [];
+  var items = [], nTrial = 0;
   for (var n = 0; n < order.length; n++) {
     var x = groups[order[n]];
+    if (x.kind === 'trial') {
+      //   開始・終わりは B1（施設の埋まり）。B1 が無ければ担当の予定の時刻で送る（Worker が trial_no_b1 で書かない）
+      var sA = x.b1 ? x.startAt : x.trS, eA = x.b1 ? x.endAt : x.trE;
+      if (sA == null || sA < t0) continue;
+      var tid = (x.tr && x.b1 && !x.dup && x.trS === x.startAt && x.trE === x.endAt) ? x.trainerId : (x.b1 ? '' : x.trainerId);
+      if (x.dup) tid = '';
+      var key0 = x.b1 || x.tr;
+      items.push({ kind: 'trial', ticket: x.ticket, calendarId: key0.calId, eventUid: key0.id + '#' + sA, trainerId: tid,
+                   startAt: sA, endAt: eA, b1EventId: x.b1 ? x.b1.id : '', trainerEventId: x.tr ? x.tr.id : '' });
+      nTrial++;
+      continue;
+    }
     if ((x.b1 && liveB1[_lbResvNormEv(x.b1.id)]) || (x.trainerId && liveTr[x.trainerId + '|' + x.startAt])) continue;
     var key = x.b1 || x.tr;
     items.push({ kind: x.kind, calendarId: key.calId, eventUid: key.id + '#' + x.startAt, trainerId: x.trainerId,
                  startAt: x.startAt, endAt: x.endAt, b1EventId: x.b1 ? x.b1.id : '', trainerEventId: x.tr ? x.tr.id : '' });
   }
-  items.trialSkipped = trialSkipped;   // 設計90：除外した招待の予定の数（B1 と担当の cal の予定ごと）
+  for (var l = 0; l < lone.length; l++) {
+    var y = lone[l]; if (y.startAt < t0) continue;
+    items.push({ kind: 'trial', ticket: '', calendarId: y.calId, eventUid: y.id + '#' + y.startAt, trainerId: y.trainerId,
+                 startAt: y.startAt, endAt: y.endAt, b1EventId: y.isB1 ? y.id : '', trainerEventId: y.isB1 ? '' : y.id });
+    nTrial++;
+  }
+  items.trialCount = nTrial;   // 設計105 改訂5：送った体験の数（取り込みの counts の cal_trial・ok には関わらない）
   return items;
 }
 
@@ -7052,7 +7083,7 @@ function _lbResvExportInner(args, held) {
   var byStatus = {};
   for (i = 0; i < src.ledger.length; i++) { var sv = 'ledger_' + (_lbResvTrim(src.ledger[i][6]) || 'empty').replace(/[^a-z_]/g, '_'); byStatus[sv] = (byStatus[sv] || 0) + 1; }
   var counts = Object.assign({ ledger_rows: src.ledger.length, tc_rows: (src.tc || []).length, cn_rows: (src.cn || []).length,
-    cal_items: calItems.length, trainer_ev_matched: match.counts.tr_matched, part_rejected: rejected.length }, byStatus);
+    cal_items: calItems.length, cal_trial: calItems.trialCount || 0, trainer_ev_matched: match.counts.tr_matched, part_rejected: rejected.length }, byStatus);
   var fin = _lbResvPost('/resv/import', { runId: runId, final: true, srcFp: _lbResvSourceFp(src), ledgerRows: src.ledger.length, counts: counts });
   var finRel = '';
   if (fin.success) held.runId = null;           // final が印を放した
@@ -7108,21 +7139,34 @@ function _lbResvDiffCols(raw, d) {
   return out;
 }
 //   ★時間の予算（関門② 中）：読み取りの途中で予算を超えたら保存せずに止める（ok を残さない＝安全側・ScriptLock を長く持たない）
+//   ★設計105 改訂5 V-3：段ごとの所要（秒）を結果に出す（成功・時間切れ・例外の3つとも）。合否には使わない（時間切れは ok を残さない＝今のまま）
 function lbResvReconcile(args) {
-  try { return _lbResvReconcileInner(args, Date.now() + LB_RESV.TIME_BUDGET_MS); }
+  var tm = _lbResvTimer();
+  try { return _lbResvReconcileInner(args, Date.now() + LB_RESV.TIME_BUDGET_MS, tm); }
   catch (e) {
-    if (String(e && e.message) === 'RESV_TIME_BUDGET') return '照合: 時間切れ（保存していない・ok を残していない）。行数が増えたら分けて照らす作りに直す';
-    return '照合: 例外で止まりました（' + _lbResvErrName(e) + '・保存していない）';
+    if (String(e && e.message) === 'RESV_TIME_BUDGET') return '照合: 時間切れ（保存していない・ok を残していない）。行数が増えたら分けて照らす作りに直す\n' + tm.line('切れた段');
+    return '照合: 例外で止まりました（' + _lbResvErrName(e) + '・保存していない）\n' + tm.line('止まった段');
   }
 }
-function _lbResvReconcileInner(args, deadline) {
+//   段の時計：mark(段) で前の段を閉じて次の段を始める。line() で「所要（秒）: 段=秒 …」と、今いる段の名前
+function _lbResvTimer() {
+  var t = Date.now(), cur = '始め', at = t, out = [];
+  return {
+    mark: function (name) { var n = Date.now(); out.push(cur + '=' + ((n - at) / 1000).toFixed(1)); cur = name; at = n; },
+    line: function (label) { var n = Date.now(); return '所要（秒）: ' + out.concat([cur + '=' + ((n - at) / 1000).toFixed(1)]).join(' ') + '・計 ' + ((n - t) / 1000).toFixed(1) + (label ? '・' + label + ' ' + cur : ''); }
+  };
+}
+function _lbResvReconcileInner(args, deadline, tm) {
+  tm = tm || _lbResvTimer();
   var now = new Date(), seqS = _lbResvSeq();
   function chk() { if (Date.now() > deadline) throw new Error('RESV_TIME_BUDGET'); }
+  tm.mark('台帳');
   var src = _lbResvReadSources();
   if (!src.ledger) return '照合: 台帳が読めません';
   chk();
   var fpS = _lbResvSourceFp(src);
   chk();
+  tm.mark('D1の4表');
   var B = _lbResvFetchAll('bookings', deadline), S = _lbResvFetchAll('skips', deadline), T = _lbResvFetchAll('tcredit', deadline), C = _lbResvFetchAll('cnote', deadline);
   if (Date.now() > deadline) throw new Error('RESV_TIME_BUDGET');
   var head = B.head;
@@ -7134,8 +7178,10 @@ function _lbResvReconcileInner(args, deadline) {
   for (i = 0; i < S.rows.length; i++) if (S.rows[i].kind === 'ledger') skip[S.rows[i].rid] = S.rows[i].code;
   var seen = {}, t0 = _lbResvToday0(now).getTime();
   var b1End = {};
+  tm.mark('カレンダー');
   var cals = _lbResvReadCalendars(now);
   chk();
+  tm.mark('台帳の突き合わせ');
   if (cals.b1) for (i = 0; i < cals.b1.length; i++) { try { b1End[_lbResvNormEv(cals.b1[i].getId())] = cals.b1[i].getEndTime().getTime(); } catch (e) {} }
   for (i = 0; i < src.ledger.length; i++) {
     if (i % 200 === 0) chk();
@@ -7163,11 +7209,13 @@ function _lbResvReconcileInner(args, deadline) {
   for (var r2 in d1) if (d1[r2].origin === 'ledger' && !seen[r2]) bump('d1_only', null);
   //   カレンダーにだけある予定：件数で比べる
   chk();
+  tm.mark('カレンダーだけ');
   var calItems = _lbResvCalendarOnly(src.ledger, cals, now), d1Cal = 0;
   for (var r3 in d1) if (d1[r3].origin === 'calendar' && d1[r3].row[6] === 'confirmed' && d1[r3].row[0] >= t0) d1Cal++;
   if (calItems.length === d1Cal) counts.cal_match = d1Cal; else counts.cal_count_diff = Math.abs(calItems.length - d1Cal);
-  if (calItems.trialSkipped) counts.trial_skipped = calItems.trialSkipped;   // 設計90 §3-5：招待の予定は取り込まない（数だけ出す）
+  //   設計105 改訂5：招待の体験も calItems に入る（trial_skipped は無い・ok を妨げない鍵に足さない）
   //   振替権・キャンセルの記録
+  tm.mark('振替権と記録');
   var tc = {}; for (i = 0; i < T.rows.length; i++) tc[T.rows[i].id] = T.rows[i];
   var tcSeen = {};
   for (i = 0; i < (src.tc || []).length; i++) {
@@ -7197,16 +7245,18 @@ function _lbResvReconcileInner(args, deadline) {
   var pr = head.props || {};
   for (var pk in pr) counts[pk === 'cq_no_alloc' ? 'overage_diff' : 'prop:' + pk] = pr[pk];
   chk();
+  tm.mark('台帳の読み直し');
   var src2 = _lbResvReadSources();
   chk();
   var fpE = _lbResvSourceFp(src2), seqE = _lbResvSeq();
   chk();
   var nTotal = src.ledger.length;
+  tm.mark('保存');
   var save = _lbResvPost('/resv/check', { kind: 'reconcile', runId: head.runId, dataRev: head.dataRev, seqStart: seqS, seqEnd: seqE,
     fpStart: fpS, fpEnd: fpE, nTotal: nTotal, counts: counts });
   return ['照合 ' + LB_RESV.BUILD + '（台帳 ' + nTotal + ' 行）' + (save.success ? ' ok=' + save.ok : ' 保存できず（' + save.code + '）'),
     _lbResvFmtCounts(counts), '通し番号 ' + seqS + '→' + seqE + '・指紋 ' + (fpS === fpE ? '同じ' : '違う'),
-    '行番号（最大' + LB_RESV.ROWNO_MAX + '）: ' + JSON.stringify(rowNos)].join('\n');
+    '行番号（最大' + LB_RESV.ROWNO_MAX + '）: ' + JSON.stringify(rowNos), tm.line('')].join('\n');
 }
 
 // ---- ④ 比較・⑥ 自分の予定の数（Worker が数え、GAS が台帳の指紋と通し番号で挟んで保存する）-----------

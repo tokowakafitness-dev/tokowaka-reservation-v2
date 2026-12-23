@@ -43,6 +43,7 @@ export const TABLE = {
   _lbDeleteReservationEvents: 'H', _lbConsumeReservationEvents: 'H', _lbSdcDeleteConsumedEvent: 'H', _lbTrialDeletePair: 'H',
   //   設計105 S3 の W の部品（gas/LineBooking.js の節 ▼設計105 S3 の W。同期の経路と拾い役が同じ部品を呼ぶ）
   _lbS3EnsureEvent: 'H', _lbS3DeleteMine: 'H', _lbS3ReserveApply: 'H', _lbS3CancelEvents: 'H', _lbS3CancelLegacy: 'H', _lbS3UndoSdc: 'H', _lbS3Reassign: 'H', _lbS3Link: 'H', _lbS3MoveCredits: 'H',
+  _lbS3RetagOne: 'H',   // 設計105 改訂5 V-4 ③：閉じた仮押さえの予定の印の付け替え（_lbS3CalSessions・_lbS3Link の中）
   _lbS3ManyApply: 'H',   // 設計105 改訂3：reserve_many の当てる（_lbBatchReserve・autoBookRecurringPatterns が芯の判定の後に呼ぶ）
   //   設計105 改訂4：拾い役（_lbS3Pickup・d1 のときだけ・書き込みのロックの中）が D1 の行に外を合わせる部品
   _lbS3LedgerConverge: 'H', _lbS3CalConverge: 'H', _lbS3PickReassignB1: 'H', _lbS3PickReassignOld: 'H', _lbS3CreditConverge: 'H',
