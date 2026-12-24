@@ -115,6 +115,8 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   CR.run(PREV, B, 3, 'E1', t0, 't1', '[RESERVED]体験');     // 予約の表にもある予定＝二重に数えない
   CR.run(PREV, B, 4, 'H2', t0, '?', 'HPB体験');             // 担当が決まらない＝率に混ぜない
   CR.run(PREV, B, 5, 'N1', t0, 't1', '通常');               // 体験でない
+  d.prepare(`INSERT INTO numbers_closed_rows (month_key, batch_id, n, row_kind, key_kind, key, start_at, trainer_key, type, attendees, sale, reward) VALUES (?, ?, 6, 'd', '', '', ?, 't1', 'HPB体験', 1, 0, 0)`).run(PREV, B, t0);   // 鍵の無い明細
+  CR.run(PREV, B, 7, 'E1#999', t0, 't1', '体験');           // 予定 ID の形でない鍵（#つき）＝予約の表の E1 と結べず二重に数えるおそれ
   const r = await call('U_t1', 'n_store');
   const c = T(r, 't1').contract;
   ok('23 手入力の体験を母集団に足す（trial_log の来店・入会＝来店 4→5・入会 2→3）・予約の表にもある予定は二重に数えない', c.den === 5 && c.num === 3 && c.manual === 1, JSON.stringify(c));
@@ -122,6 +124,7 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('25 カレンダーの明細と結んだ手入力は「予約の表に無い体験（trial_log だけ）」から外れる（2→1）', c.outside === 1, String(c.outside));
   ok('26 担当が決まらない体験は率に混ぜず件数だけ（全員に）', r.rates.unassigned === 1 && !r.rates.trainers.some((x) => x.trainerId === '?') && T(r, 't2').contract.den === 10);
   ok('27 締めた月はカレンダーの明細で数え、締めていない月だけ HPB の件数（今月の 2）', T(r, 't1').hpb === 2 && r.rates.calMonths.includes(PREV) && r.rates.uncovered.includes(CUR), JSON.stringify([T(r, 't1').hpb, r.rates.calMonths, r.rates.uncovered]));
+  ok('29 結べない明細（鍵が空・予定 ID の形でない）は母集団に足さず「結べない明細」に数える（関門② 高2）', c.unlinkable === 2 && c.hpb === 1 && c.manual === 1 && c.den === 5, JSON.stringify(c));
   const m = await call('U_t1', 'n_mine');
   ok('28 n_mine も同じ数（担当で絞っても重複を除く鍵は全部の予約から）', m.rates.trainers[0].contract.den === 5 && m.rates.trainers[0].contract.hpb === 1);
 }
@@ -136,12 +139,30 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   d.prepare(`UPDATE trial_log SET attended = '', outcome = '', received_at = ? WHERE trial_id = 'E5'`).run(NOW + 6000);
   env.NUMBERS_CACHE_MS = '0';
 }
+// ================================================================ 関門② 中3：予約の表に同じ b1_event_id の行が2つ
+{
+  const ins = d.prepare(`INSERT INTO bookings (reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, end_at, kind, book_type, attendee_count, status,
+    occupies_facility, occupies_trainer, consumes_quota, payment_status, legacy_derived, channel, payment_flag, note_suffix, recorded_at_raw, b1_event_id, origin, created_at, updated_at)
+    VALUES (?, NULL, ?, NULL, 't1', ?, ?, 'trial', '体験', 1, ?, 1, 1, 0, 'unknown', 1, 'line', '', '', '', 'EDUP', 'ledger', 1, ?)`);
+  ins.run('RDUPa', 'RDUPa', t0 + 50000, t0 + 50000 + 3600000, 'booked', 10);
+  ins.run('RDUPb', 'RDUPb', t0 + 50000, t0 + 50000 + 3600000, 'booked', 20);
+  tl('EDUP', 't1', t0 + 50000, 'yes', 'joined');
+  const r = await call('U_t1', 'n_store');
+  const c = T(r, 't1').contract;
+  ok('30 同じ予定（b1_event_id）の2行は1つとして数える（来店 5→6・入会 3→4）・採らなかった行を数える', c.den === 6 && c.num === 4 && c.dupRows === 1, JSON.stringify(c));
+  d.prepare(`UPDATE bookings SET status = 'cancelled' WHERE reservation_id = 'RDUPb'`).run();
+  const c2 = T(await call('U_t1', 'n_store'), 't1').contract;
+  ok('31 採るのは updated_at の新しい行＝新しい行が取消なら数えない（古い booked の行で数えない）', c2.den === 5 && c2.dupRows === 1, JSON.stringify(c2));
+}
+
 // ================================================================ 純粋関数の境
 {
   ok('19 rateOf：分母3未満＝suppressed・10未満＝thin・10以上＝ok', rateOf(1, 2).state === 'suppressed' && rateOf(1, 3).state === 'thin' && rateOf(1, 9).state === 'thin' && rateOf(1, 10).state === 'ok');
   const by = contractCounts([{ trainer_id: 'a', start_at: 5, kind: 'trial', book_type: '体験', status: 'booked', b1_event_id: 'x' }], [{ trial_id: 'x', trainer_id: 'b', start_at: 5, attended: 'yes', outcome: 'joined' }], 0, 10);
   ok('20 担当は予約の表の担当（結果の担当が違っても予約の側に付く）', by.get('a').came === 1 && !by.has('b'));
   const cv = churnView(churnCounts([{ month: '2026-10', day: '2026-10-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '' }] }], [], '2026-12').get('a'), '2026-12');
+  const gap = churnCounts([{ month: '2026-10', day: '2026-10-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '' }] }, { month: '2026-12', day: '2026-12-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '退会' }] }], [{ customer_id: 'x', trainer_id: 'a', status: '退会' }], '2026-12').get('a');
+  ok('32 次の写しがちょうど次の月でなければその月は数えない（10月の次が12月だけ＝10月は「—」・関門② 高1）', !gap || !gap.some((m) => m.month === '2026-10'), JSON.stringify(gap));
   ok('21 次の月の写しが無い月は数えない（—）', !cv || cv.months.length === 0, JSON.stringify(cv));
 }
 console.log(`numbers-rates: ${pass} 通過 / ${fail} 失敗`);

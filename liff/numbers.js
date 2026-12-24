@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-24b';
+  var NUMBERS_BUILD = '2026-12-24c';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -622,6 +622,8 @@
       if (ct.hpb) ex.push('うち HPB の体験 ' + ct.hpb + '件');
       if (ct.manual) ex.push('うち手入力の体験 ' + ct.manual + '件');
       if (t.hpb) ex.push('締めていない月の HPB の体験 ' + t.hpb + '件（率に入れていない）');
+      if (ct.unlinkable) ex.push('結べない明細 ' + ct.unlinkable + '件（率に入れていない）');
+      if (ct.dupRows) ex.push('予約の表の重なった行 ' + ct.dupRows + '行（1つとして数えた）');
       if (ex.length) { var e = el('div', 'num-sub', ex.join(' ・ ')); e.setAttribute('data-num', 'rate-notes'); row.appendChild(e); }
       var ch = t.churn || { months: [], avg: { state: 'none' } };
       (ch.months || []).forEach(function (m) {

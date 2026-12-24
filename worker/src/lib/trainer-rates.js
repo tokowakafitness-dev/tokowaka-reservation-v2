@@ -32,12 +32,24 @@ export function rateOf(num, den, rules) {
  */
 export function contractCounts(bookings, trials, fromMs, toMs, cal) {
   const by = new Map();
-  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0, hpb: 0, manual: 0, dedup: 0 }); return by.get(k); };
+  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0, hpb: 0, manual: 0, dedup: 0, unlinkable: 0, dupRows: 0 }); return by.get(k); };
   const tl = new Map((trials || []).map((t) => [String(t.trial_id || ''), t]));
   const linked = new Set();
+  //   ★関門② 中3：同じ b1_event_id の行が予約の表に2行以上ある（migration 0041 に一意の制約が無い）とき、1つの予定として1行だけ数える。
+  //     採る行＝updated_at が最も新しい行（同じなら reservation_id の大きい方）＝その予定のいまの状態。採らなかった行は dupRows に数える
+  const pick = new Map();
+  for (const b of bookings || []) {
+    const ev = String(b.b1_event_id || '');
+    if (!ev) continue;
+    const c = pick.get(ev);
+    const newer = !c || Number(b.updated_at || 0) > Number(c.updated_at || 0) || (Number(b.updated_at || 0) === Number(c.updated_at || 0) && String(b.reservation_id || '') > String(c.reservation_id || ''));
+    if (newer) pick.set(ev, b);
+  }
   for (const b of bookings || []) {
     const at = Number(b.start_at);
     if (!(at >= fromMs && at < toMs)) continue;
+    const evp = String(b.b1_event_id || '');
+    if (evp && pick.get(evp) !== b) { get(tkey(b.trainer_id)).dupRows++; continue; }
     const v = countable(b);
     const ev0 = String(b.b1_event_id || '');
     if (ev0 && tl.has(ev0)) linked.add(ev0);   // 取消の行も鍵としては結ぶ（予約の表に在る体験）
@@ -63,11 +75,15 @@ export function contractCounts(bookings, trials, fromMs, toMs, cal) {
   const bIds = new Set(((cal && cal.bookingIds) || []).map((x) => String(x || '')).filter(Boolean));
   for (const r of (cal && cal.rows) || []) {
     const at = Number(r.start_at), key = String(r.key || '');
-    if (!(at >= fromMs && at < toMs) || !key) continue;
+    if (!(at >= fromMs && at < toMs)) continue;
     const typ = String(r.type || '');
     const isHpb = /HPB/.test(typ);
     if (!isHpb && typ.replace(/^\[RESERVED\]\s*/, '') !== '体験') continue;
     const o = get(String(r.trainer_key || '') === '?' ? '?' : tkey(r.trainer_key));
+    //   ★関門② 高2：結べない明細（鍵が予定 ID でない＝key_kind が ev でない・空・getId() の形でない）は母集団に足さず、黙って消さずに数える（unlinkable）。
+    //     形の根拠：billing の logKeys は ev.getId()、bookings.b1_event_id も getId() のまま（台帳 col12・S3 の ack）。
+    //     calendar_events の event_id のような「#開始ms」つき・空白を含む値は getId() ではない＝二重に数えるおそれがあるので足さない
+    if (!keyLooksLikeEventId(r.key_kind, key)) { o.unlinkable++; continue; }
     if (bIds.has(key)) { o.dedup++; continue; }   // 予約の表にもある＝二重に数えない
     if (isHpb) o.hpb++; else o.manual++;
     const t = tl.get(key);
@@ -87,11 +103,17 @@ export function contractCounts(bookings, trials, fromMs, toMs, cal) {
   return by;
 }
 
+/** 締めの明細の鍵が予定 ID（ev.getId()）の形か：key_kind が 'ev'・空でない・'#' と空白を含まない・1024字まで */
+export function keyLooksLikeEventId(kind, key) {
+  const k = String(key == null ? '' : key);
+  return (kind == null || kind === 'ev') && k.length > 0 && k.length <= 1024 && !/[#\s]/.test(k);
+}
+
 /** 契約率を出せる形に（分母＝来店）。分母が3未満なら件数を全部落とす */
 export function contractView(c, rules) {
   const r = rateOf(c.joined, c.came, rules);
-  const out = { ...r, unentered: c.unentered, mismatch: c.mismatch, typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0 };
-  if (r.state === 'suppressed') return { state: 'suppressed', typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
+  const out = { ...r, unentered: c.unentered, mismatch: c.mismatch, typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0 };
+  if (r.state === 'suppressed') return { state: 'suppressed', typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
   out.noshow = c.noshow;
   return out;
 }
@@ -102,13 +124,18 @@ export function contractView(c, rules) {
  *   current：今の名簿 [{ customer_id, trainer_id, status }]・curMonth：今月
  *   返り値 Map(trainerKey → [{ month, baseDay, partial, base, left, gone }])
  */
+export function nextMonthKey(mk) {
+  const [y, m] = String(mk).split('-').map(Number);
+  return m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0');
+}
 export function churnCounts(firsts, current, curMonth) {
   const by = new Map();
   const list = (firsts || []).slice().sort((a, b) => a.month.localeCompare(b.month));
   for (let i = 0; i < list.length; i++) {
     const f = list[i];
     if (f.month > curMonth) continue;
-    const next = list[i + 1] && list[i + 1].month > f.month ? list[i + 1] : null;
+    //   ★関門② 高1：次の写しはちょうど次の月のときだけ使う（12月の次が2月だけなら12月は「—」。2月の名簿で12月の退会を数えない）
+    const next = list[i + 1] && list[i + 1].month === nextMonthKey(f.month) ? list[i + 1] : null;
     const endRows = f.month === curMonth ? current : (next ? next.rows : null);
     if (!endRows) continue;   // 次の月の写しが無い（取りこぼし）＝その月は「—」
     const end = new Map(endRows.map((r) => [r.customer_id, String(r.status || '')]));

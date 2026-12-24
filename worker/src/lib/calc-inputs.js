@@ -149,7 +149,7 @@ export async function ratesInputs(env, nowMs, win, opts) {
   const W = tid != null ? ' AND trainer_id = ?' : '';
   const A = tid != null ? [tid] : [];
   try {
-    const r = await env.DB.prepare(`SELECT trainer_id, start_at, kind, book_type, status, b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ?${W}`).bind(win.from, win.to, ...A).all();
+    const r = await env.DB.prepare(`SELECT reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at FROM bookings WHERE start_at >= ? AND start_at < ?${W}`).bind(win.from, win.to, ...A).all();
     out.bookings = (r && r.results) || [];
   } catch (_) { out.bookings = null; }
   try {
@@ -181,7 +181,8 @@ export async function ratesInputs(env, nowMs, win, opts) {
       const bt = await env.DB.prepare(`SELECT batch_id FROM numbers_closed_batches WHERE month_key = ? AND source = 'close' AND complete = 1 ORDER BY batch_id DESC LIMIT 1`).bind(m).first();
       if (!bt) { out.uncovered.push(m); continue; }
       out.calMonths.push(m);
-      const r = await env.DB.prepare(`SELECT key, trainer_key, start_at, type FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? AND row_kind = 'd' AND key_kind = 'ev' AND type IN ('体験', '[RESERVED]体験', 'HPB体験')${tid != null ? ' AND trainer_key = ?' : ''}`).bind(m, bt.batch_id, ...A).all();
+      //   ★鍵の無い明細（key_kind が ev でない）も読む＝結べない明細として数える（黙って消さない・関門② 高2）
+      const r = await env.DB.prepare(`SELECT key_kind, key, trainer_key, start_at, type FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? AND row_kind = 'd' AND type IN ('体験', '[RESERVED]体験', 'HPB体験')${tid != null ? ' AND trainer_key = ?' : ''}`).bind(m, bt.batch_id, ...A).all();
       for (const x of ((r && r.results) || [])) rows.push(x);
     }
     //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）

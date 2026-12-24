@@ -1039,6 +1039,16 @@ T1・T3・T5（配色）は並行。T4 は T1〜T3 の後。
 - S3 の前の90日（台帳の取り込みの行）の体験は trial_log が12月からのため結べないものが多く、「結果の未入力」に入る
 ### 30-7. 検査：`worker/test/numbers-rates.test.js`（入口から）・`liff-numbers-target.test.js`（カード）
 
+### 30-8. 関門①②（Codex・2026-12-24）の指摘と対処
+
+| # | 指摘 | 確かめた事実 | 対処 |
+|---|---|---|---|
+| 高1 | 継続率の「次の写し」が次の月でなくても使われる（12月の次が2月だけなら、12月の判定に2月の名簿） | 当たっていた：`churnCounts` は `list[i+1].month > f.month` だけを見ていた | ちょうど次の月（`nextMonthKey`）の写しのときだけ使う。それ以外はその月を数えない（「—」）。検査 32 |
+| 高2 | 締めの明細の key が空の行が黙って消える・key の形が b1_event_id と違うと二重に数える | 当たっていた：SQL が `key_kind = 'ev'` で絞り、鍵の無い明細（billing の logKeys で kk=''・CLOSED の注入の sid）を読んでいなかった。関数も key が空なら黙って飛ばしていた。形：billing の logKeys は `ev.getId()`（claude/trainer-numbers-billing の billing.gs 627行）、bookings.b1_event_id も getId() のまま（台帳 col12・S3 の ack＝`_lbS3Commit` の b1EventId） | 鍵の無い明細も読み、予定 ID の形でない鍵（key_kind が ev でない・空・'#' や空白を含む＝calendar_events の event_id のような値）は母集団に足さず「結べない明細 N件」に数えて見せる（`keyLooksLikeEventId`）。検査 29 |
+| 中3 | 予約の表に同じ b1_event_id の行が複数あると二重に加算 | 当たっていた：migration 0041 の一意の制約は session_id・alloc_key・(source_calendar_id, external_event_id) だけで、b1_event_id には無い | 同じ b1_event_id の行は updated_at の最も新しい1行（同じなら reservation_id の大きい方）＝その予定のいまの状態だけを数え、採らなかった行は「予約の表の重なった行 N行」に数える。新しい行が取消なら数えない。検査 30・31 |
+| 却下 | numbers-rates.test.js が karte-sqlite-env.mjs を見つけられない | Codex に渡したファイルの抜けが原因（run-all では通っている・司令塔の判断） | 直さない |
+
+
 ---
 
 ## 改訂の経緯
