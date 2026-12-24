@@ -88,7 +88,7 @@
         ／顧客自身の決済／退会3年後の削除                                       ⬜
 ```
 
-## ■ 固定枠の自動予約を25日0時台に・お知らせは8時（設計117・2026-12-24 オーナー決定）
+## ■ 固定枠の自動予約を25日0時台に・お知らせは8時（設計118・2026-12-24 オーナー決定）
 - ✅ 2026-12-24 実装・検査（gas-autobook-midnight 42本・run-all 309本×2〔RUN_ALL_JOBS=4・TZ=UTC〕）・関門①②③（Codex）
 - 🔄 GAS の反映 → オーナーが GAS エディタで `setupRecurringTriggers` を1回（Logger に「✅ そろっています」）
 - ⬜ 12/25 確かめる：0時台に走った（LB_AUTOBOOK_RESULT_2027-01）・7時の日次点検に autobook_* が無い・8時台に LB_ABNQ_STAT.last.sent＝冪等の印の付いた会員の数・LB_ABNQ_ の鍵が0

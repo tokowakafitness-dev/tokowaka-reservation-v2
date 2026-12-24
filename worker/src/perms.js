@@ -37,6 +37,7 @@ const TABLE = {
   'c_trainerReservations': ['trainer'],
   'c_customerHome':        ['trainer'],
   'c_recurringList':       ['trainer'],
+  'c_visitHistory':        ['trainer'],   // 設計117：来店の履歴（オーナーは継承・会員の端末から届かない）
   // まとめ取得。中身は上の窓口と同じものを束ねるだけなので、役割も同じにそろえる。
   //   c_boot は未登録の人も通す（起動して「会員登録へ」を出すため。c_memberStatus と同じ）。
   'c_boot':                ['guest', 'customer', 'trainer', 'owner'],
