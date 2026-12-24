@@ -1214,7 +1214,7 @@ function sendReminderMails() {
 //   ⑤ 実行ログは件数だけ。毎回オーナーへ件数のメール（送った・送らない・stuck・dup・版の印）
 //   ★判定できないとき（カレンダーが読めない・ロックが取れない・remind_log の見出しが違う）は送らない側へ倒し、その数をオーナーへ出す
 //   不変条件：ops/MODEL.md I-RM1〜I-RM5
-var LB_REMIND_BUILD = '2026-12-24c 設計119 R-9 X1 関門② 2周目：ロックの中は remind_log の末尾200行を読んで鍵の最後の行を見る（行番号に頼らない＝行が消されても見落とさない）・送る直前にカレンダーが読めないは calendar_recheck_error で分けて数える・明日の境は JST を明示して作る／前版 2026-12-24b 設計119 R-9 X1 関門②：時刻は JST の分で比べる・送る直前に予定をもう一度確かめる・remind_log は回の最初に1回だけ読み範囲が足りなければ止める（log_overflow）・ロックの中は増えた行だけ・例外のログは理由の鍵だけ／前版 2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
+var LB_REMIND_BUILD = '2026-12-24d 設計119 R-9 X1 関門② 3周目：回の最初の読みの行数を覚え、ロックの中で増えた行が200（末尾の読みの幅）を超えたら送らずにその回を止める（log_overflow）／前版 2026-12-24c 設計119 R-9 X1 関門② 2周目：ロックの中は remind_log の末尾200行を読んで鍵の最後の行を見る（行番号に頼らない＝行が消されても見落とさない）・送る直前にカレンダーが読めないは calendar_recheck_error で分けて数える・明日の境は JST を明示して作る／前版 2026-12-24b 設計119 R-9 X1 関門②：時刻は JST の分で比べる・送る直前に予定をもう一度確かめる・remind_log は回の最初に1回だけ読み範囲が足りなければ止める（log_overflow）・ロックの中は増えた行だけ・例外のログは理由の鍵だけ／前版 2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
 var REMIND_FIX = { PROP: 'LB_REMIND_FIX', SHEET: 'remind_log', HEAD: ['key', 'state', 'at', 'why', 'by'], STUCK_MS: 600000, READ_DAYS: 9, READ_MAX: 3000, TAIL: 200, LOCK_MS: 10000,
   BLOCK: { sending: 1, sent: 1, stuck: 1, failed: 1, dup: 1 } };
 
@@ -1258,9 +1258,9 @@ function remindLogApply_(map, rows, nowMs) {
   return map;
 }
 /** 回の最初に1回だけ読む：末尾から READ_MAX 行。読んだ範囲のいちばん古い行が READ_DAYS 日より新しく、その前にも行がある＝範囲が足りない（overflow）
- *   返す：{ map: { 鍵: { state, at } }, overflow: true/false } */
+ *   返す：{ map: { 鍵: { state, at } }, overflow: true/false, lastAtStart: 読んだときの最後の行の番号（ロックの中の押し出しの見張りに使う） } */
 function remindLogRead_(sh, nowMs) {
-  var last = sh.getLastRow(), out = { map: {}, overflow: false };
+  var last = sh.getLastRow(), out = { map: {}, overflow: false, lastAtStart: last };
   if (last < 2) return out;
   var n = Math.min(last - 1, REMIND_FIX.READ_MAX);
   var v = sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues();
@@ -1275,6 +1275,12 @@ function remindLogTail_(sh) {
   if (last < 2) return out;
   var n = Math.min(last - 1, REMIND_FIX.TAIL);
   return remindLogApply_(out, sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues(), Date.now());
+}
+/** ロックの中の末尾の読み。回の最初の読みの後に増えた行（自分の分も含む）が TAIL を超えたら null＝末尾から押し出された記録があるかもしれない
+ *   ＝送らずにその回を止める（log_overflow）。★途中の行の削除と、200行を超える追記が同じ回に重なると差が小さく見えて気づけない（MODEL I-RM2 の限界） */
+function remindTailGuard_(sh, st0) {
+  if (sh.getLastRow() - st0.lastAtStart > REMIND_FIX.TAIL) return null;
+  return remindLogTail_(sh);
 }
 /** 鍵の今の状態：末尾の読み（tail）に在ればそれ、無ければ回の最初の読み（map） */
 function remindLogCur_(tail, st0, key) { return tail[key] || st0.map[key] || null; }
@@ -1315,7 +1321,7 @@ function remindMark_(sh, st0, key, state, why) {
 }
 
 function sendReminderMailsFixed_() {
-  var st = { cand: 0, sent: 0, noEvent: 0, goneBeforeSend: 0, calRecheckErr: 0, noPhone: 0, badKey: 0, dup: 0, already: 0, busy: 0, stuck: 0, stuckSwept: 0, failed: 0, markFail: 0, notSent: 0, error: '' };
+  var st = { cand: 0, sent: 0, noEvent: 0, goneBeforeSend: 0, calRecheckErr: 0, overflowSkip: 0, noPhone: 0, badKey: 0, dup: 0, already: 0, busy: 0, stuck: 0, stuckSwept: 0, failed: 0, markFail: 0, notSent: 0, error: '' };
   try {
     var ss = SpreadsheetApp.openById(SETTINGS.SPREADSHEET_ID);
     var sheet = ss.getSheetByName('reservations');
@@ -1330,7 +1336,9 @@ function sendReminderMailsFixed_() {
     var l0 = remindLock_();
     if (!l0) { st.error = 'lock'; return remindFixReport_(st); }
     try {
-      var tail0 = remindLogTail_(log), nowMs = Date.now(), olds = [], seen0 = {};
+      var tail0 = remindTailGuard_(log, L);
+      if (!tail0) { st.error = 'log_overflow'; return remindFixReport_(st); }
+      var nowMs = Date.now(), olds = [], seen0 = {};
       for (var k0 in L.map) seen0[k0] = 1;
       for (var k1 in tail0) seen0[k1] = 1;
       for (var k2 in seen0) { var c0 = remindLogCur_(tail0, L, k2); if (c0 && c0.state === 'sending' && nowMs - c0.at > REMIND_FIX.STUCK_MS) olds.push(k2); }
@@ -1380,10 +1388,12 @@ function sendReminderMailsFixed_() {
       if (!l2) { st.busy++; continue; }
       var claimed = false;
       try {
-        var cur = remindLogCur_(remindLogTail_(log), L, x.key);
-        if (cur && REMIND_FIX.BLOCK[cur.state]) st.already++;
+        var tl = remindTailGuard_(log, L), cur = tl ? remindLogCur_(tl, L, x.key) : null;
+        if (!tl) { st.error = 'log_overflow'; st.overflowSkip = cands.length - c; }
+        else if (cur && REMIND_FIX.BLOCK[cur.state]) st.already++;
         else { remindLogPut_(log, L, x.key, 'sending', ''); claimed = true; }
       } finally { l2.releaseLock(); }
+      if (st.overflowSkip) break;   // その1件から後は送らない（数は overflowSkip）
       if (!claimed) continue;
       var still = false, recheckErr = false;
       var m0s = Math.floor(x.d.getTime() / 60000) * 60000;   // その分の頭から1分（秒の端数に頼らない）
@@ -1403,9 +1413,9 @@ function sendReminderMailsFixed_() {
 
 /** 件数だけを実行ログとオーナーへ（氏名・メール・電話・鍵を出さない） */
 function remindFixReport_(st) {
-  st.notSent = st.notSent || (st.noEvent + st.goneBeforeSend + st.calRecheckErr + st.noPhone + st.badKey + st.dup + st.already + st.busy + st.failed);
+  st.notSent = st.notSent || (st.noEvent + st.goneBeforeSend + st.calRecheckErr + st.overflowSkip + st.noPhone + st.badKey + st.dup + st.already + st.busy + st.failed);
   var line = '前日メール（X1）：候補 ' + st.cand + '・送った（受け付け） ' + st.sent + '・送らない ' + st.notSent
-    + '（予定なし ' + st.noEvent + '・送る直前に予定なし ' + st.goneBeforeSend + '・送る直前にカレンダーが読めない（calendar_recheck_error） ' + st.calRecheckErr + '・電話なし ' + st.noPhone + '・日時が読めない ' + st.badKey + '・同じ鍵 ' + st.dup + '・送り済み ' + st.already + '・混雑 ' + st.busy + '・宛先の形 ' + st.failed + '）'
+    + '（予定なし ' + st.noEvent + '・送る直前に予定なし ' + st.goneBeforeSend + '・送る直前にカレンダーが読めない（calendar_recheck_error） ' + st.calRecheckErr + '・記録の押し出しで止めた ' + st.overflowSkip + '・電話なし ' + st.noPhone + '・日時が読めない ' + st.badKey + '・同じ鍵 ' + st.dup + '・送り済み ' + st.already + '・混雑 ' + st.busy + '・宛先の形 ' + st.failed + '）'
     + '・送ったか分からない（stuck） ' + st.stuck + '・前の回の残り（stuck） ' + st.stuckSwept + '・記録できない ' + st.markFail + (st.error ? '・止まった理由 ' + st.error : '');
   Logger.log(line + '／版 ' + LB_REMIND_BUILD.slice(0, 10));
   try {

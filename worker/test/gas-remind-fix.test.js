@@ -30,7 +30,7 @@ function pluckVar(src, name) {
 }
 const FNS = ['sendReminderMails', 'reminderMail_', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_',
   'trialShownMinutes_', 'trialMailMinutes_', 'remindFixOn_', 'remindDate_', 'remindKey_', 'remindLogSheet_', 'remindLogRead_', 'remindLogAppend_', 'remindLock_', 'remindMark_',
-  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogTail_', 'remindLogCur_', 'remindTomorrowJst_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
+  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogTail_', 'remindTailGuard_', 'remindLogCur_', 'remindTomorrowJst_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
 function build(code) {
   return FNS.map((n) => pluckFn(code, n)).join('\n') + pluckVar(code, 'LB_REMIND_BUILD') + pluckVar(code, 'REMIND_FIX')
     + pluckFn(LB, '_lbNormPhone') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);\n';
@@ -333,8 +333,29 @@ console.log('=== G6 行が消された後の追記を見落とさない ===');
   };
   const w = mk();
   ok('G6-1 途中の行が消され、その後に同じ鍵の sending が足された → 送らない（送り済み 1）', w.cust().length === 0 && /送り済み 1/.test(w.owner()[0].body), w.owner()[0] && w.owner()[0].body);
-  const bk = CODE0.replace('var cur = remindLogCur_(remindLogTail_(log), L, x.key);', 'var cur = remindLogCur_({}, L, x.key);');
+  const bk = CODE0.replace('cur = tl ? remindLogCur_(tl, L, x.key) : null;', 'cur = tl ? remindLogCur_({}, L, x.key) : null;');
   ok('G6-2 壊す：末尾の読みを外す（回の最初の読みだけ）と送ってしまう', bk !== CODE0 && mk(bk).cust().length === 1);
+}
+console.log('=== G9 ほかの実行の記録が末尾から押し出される ===');
+{
+  const key = fmtJ(T, '', 'yyyy-MM-dd HH:mm') + '|' + fmtJ(REC, '', 'yyyy-MM-dd HH:mm');
+  //   at＝何回目のロックの直前に足すか・n＝同じ鍵の sending の後に足す行の数
+  const mk = (code, at, n) => {
+    const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], log: [['key', 'state', 'at', 'why', 'by']] });
+    const realLock = w.ctx.LockService.getScriptLock;
+    let k = 0;
+    w.ctx.LockService.getScriptLock = () => { const l = realLock(); const t = l.tryLock; l.tryLock = (ms) => { k++; if (k === at) { const r = w.sheets.remind_log.rows; r.push([key, 'sent', Date.now(), '', 'auto']); for (let i = 0; i < n; i++) r.push(['z' + i, 'sent', Date.now(), '', 'auto']); } return t(ms); }; return l; };
+    w.ctx.sendReminderMails();
+    return w;
+  };
+  const w = mk(undefined, 2, 200);
+  ok('G9-1 ほかの実行が同じ鍵を sent にした後に200行（合わせて201行）→ 送らずに止まる（log_overflow）', w.cust().length === 0 && /止まった理由 log_overflow/.test(w.owner()[0].body) && /記録の押し出しで止めた 1/.test(w.owner()[0].body), w.owner()[0] && w.owner()[0].body);
+  const w2 = mk(undefined, 2, 199);
+  ok('G9-2 合わせて200行（末尾の読みに入る）→ 送り済みとして送らない・止めない', w2.cust().length === 0 && /送り済み 1/.test(w2.owner()[0].body) && !/止まった理由/.test(w2.owner()[0].body), w2.owner()[0] && w2.owner()[0].body);
+  const w3 = mk(undefined, 1, 200);
+  ok('G9-3 stuck の見回りのロックの前に201行 → その回は止まる', w3.cust().length === 0 && /止まった理由 log_overflow/.test(w3.owner()[0].body));
+  const bk = CODE0.replace('  if (sh.getLastRow() - st0.lastAtStart > REMIND_FIX.TAIL) return null;\n', '');
+  ok('G9-4 壊す：押し出しの見張りを外すと同じ方に二度送ってしまう', bk !== CODE0 && mk(bk, 2, 200).cust().length === 1);
 }
 console.log('=== G7 送る直前にカレンダーが読めない ===');
 {
