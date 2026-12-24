@@ -30,7 +30,7 @@ function pluckVar(src, name) {
 }
 const FNS = ['sendReminderMails', 'reminderMail_', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_',
   'trialShownMinutes_', 'trialMailMinutes_', 'remindFixOn_', 'remindDate_', 'remindKey_', 'remindLogSheet_', 'remindLogRead_', 'remindLogAppend_', 'remindLock_', 'remindMark_',
-  'sendReminderMailsFixed_', 'remindFixReport_'];
+  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogCatchUp_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
 function build(code) {
   return FNS.map((n) => pluckFn(code, n)).join('\n') + pluckVar(code, 'LB_REMIND_BUILD') + pluckVar(code, 'REMIND_FIX')
     + pluckFn(LB, '_lbNormPhone') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);\n';
@@ -48,7 +48,7 @@ function sheetOf(rows) {
     getDataRange: () => ({ getValues: () => sh.rows.map((r) => r.slice()) }),
     getLastRow: () => sh.rows.length,
     getRange: (r, c, nr, nc) => ({
-      getValues: () => { const o = []; for (let i = 0; i < nr; i++) { const row = sh.rows[r - 1 + i] || []; const x = []; for (let k = 0; k < nc; k++) x.push(row[c - 1 + k] === undefined ? '' : row[c - 1 + k]); o.push(x); } return o; },
+      getValues: () => { if (sh.onRead) sh.onRead(nr); const o = []; for (let i = 0; i < nr; i++) { const row = sh.rows[r - 1 + i] || []; const x = []; for (let k = 0; k < nc; k++) x.push(row[c - 1 + k] === undefined ? '' : row[c - 1 + k]); o.push(x); } return o; },
       setValues: (v) => { for (let i = 0; i < v.length; i++) { sh.rows[r - 1 + i] = sh.rows[r - 1 + i] || []; for (let k = 0; k < v[i].length; k++) sh.rows[r - 1 + i][c - 1 + k] = v[i][k]; } },
     }),
     appendRow: (a) => { if (sh.failState && a[1] === sh.failState) throw new Error('append'); sh.rows.push(a.slice()); },
@@ -64,6 +64,9 @@ function world(opt) {
   const o = Object.assign({ on: true }, opt || {});
   const mails = [], logs = [];
   const sheets = { reservations: sheetOf(o.rows), remind_log: o.log ? sheetOf(o.log) : null };
+  o.lockReadMax = 0;
+  if (sheets.remind_log) sheets.remind_log.onRead = (nr) => { if (o.held) o.lockReadMax = Math.max(o.lockReadMax, nr); };
+  if (o.dataThrow) sheets.reservations.getDataRange = () => { throw new Error(o.dataThrow); };
   if (o.failState) { const ins = (n) => { sheets[n] = sheetOf([]); sheets[n].failState = o.failState; return sheets[n]; }; o._ins = ins; }
   const ss = {
     getSheetByName: (n) => sheets[n] || null,
@@ -76,15 +79,16 @@ function world(opt) {
     Logger: { log: (s) => logs.push(String(s)) },
     Utilities: { formatDate: fmtJ },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
-    LockService: { getScriptLock: () => ({ tryLock: () => !o.noLock, releaseLock: () => {} }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => { if (o.noLock) return false; o.held = true; return true; }, releaseLock: () => { o.held = false; } }) },
     SpreadsheetApp: { openById: () => ss },
-    CalendarApp: { getCalendarById: () => { if (o.calErr) throw new Error('cal'); return { getEvents: () => (o.events || []).map((e) => ({ getDescription: () => e.desc, getStartTime: () => e.start })) }; } },
+    CalendarApp: { getCalendarById: () => { if (o.calErr) throw new Error('cal'); return { getEvents: (a, b) => { o.calls = (o.calls || 0) + 1; const list = (o.vanishAfter && o.calls > o.vanishAfter) ? [] : (o.events || []);
+      return list.filter((e) => e.start.getTime() >= a.getTime() && e.start.getTime() < b.getTime()).map((e) => ({ getDescription: () => e.desc, getStartTime: () => e.start })); } }; } },
     GmailApp: { sendEmail: (to, subj, body) => { if (o.sendThrow && to !== 'owner@example.invalid') throw new Error('gmail'); mails.push({ to, subj, body }); } },
     _lbAlertEmail: () => 'owner@example.invalid',
   };
   vm.createContext(ctx);
   vm.runInContext(build(o.code || CODE0), ctx);
-  return { ctx, mails, logs, sheets, cust: () => mails.filter((m) => m.to !== 'owner@example.invalid'), owner: () => mails.filter((m) => m.to === 'owner@example.invalid') };
+  return { o, ctx, mails, logs, sheets, cust: () => mails.filter((m) => m.to !== 'owner@example.invalid'), owner: () => mails.filter((m) => m.to === 'owner@example.invalid') };
 }
 const evAt = (d, tel) => ({ start: d, desc: '担当：担当\nTEL：' + tel + '\nEmail：x@example.invalid' });
 const PII = ['試験 太郎', '試験 花子', 'a@example.invalid', 'b@example.invalid', '09011112222', '09033334444'];
@@ -232,11 +236,11 @@ console.log('=== R7 off ===');
 console.log('=== R8 壊すと落ちる ===');
 {
   const brk = (from, to) => { if (CODE0.indexOf(from) < 0) throw new Error('壊す場所が見つからない: ' + from); return CODE0.replace(from, to); };
-  const b1 = brk("if (!ev[x.d.getTime() + '|' + ph]) {", "if (false) {");
+  const b1 = brk("if (!ev[evKey]) {", "if (false) {").replace('if (!still) {', 'if (false) {');   // 直前の確かめ（G2）も外す＝予定の確かめが全く無い形
   ok('R8-1 予定の確かめを外す → 取り消した方に送ってしまう（R1 が落ちる）', scenarioCancelled(b1).cust().length === 2);
   const b2 = brk('if (cur && REMIND_FIX.BLOCK[cur.state]) st.already++;', 'if (false) st.already++;');
   ok('R8-2 送り済みの確かめを外す → 2通になる（R2 が落ちる）', scenarioTwice(b2).cust().length === 2);
-  const b3 = brk("remindLogAppend_(log, k0, 'stuck', 'sending_timeout'); st.stuckSwept++;", 'st.stuckSwept += 0;');
+  const b3 = brk("remindLogPut_(log, L, olds[q], 'stuck', 'sending_timeout'); st.stuckSwept++;", 'st.stuckSwept += 0;');
   ok('R8-3 stuck にする行を外す → stuck が足されない（R3 が落ちる）', states(scenarioStuck(b3)).indexOf('stuck') < 0);
   const b4 = brk("      var mp = reminderMail_(row, reservedDate);\n", "      var mp = reminderMail_(row, reservedDate);\n      Logger.log('送信: ' + mp.to);\n");
   const w4 = world({ on: false, code: b4, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)] }); w4.ctx.sendReminderMails();
@@ -245,6 +249,85 @@ console.log('=== R8 壊すと落ちる ===');
   const w5 = world({ code: b5, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC), resvRow(T, '試験 花子', 'b@example.invalid', '09033334444', REC)],
     events: [evAt(T, '09011112222'), evAt(T, '09033334444')] }); w5.ctx.sendReminderMails();
   ok('R8-5 dup の確かめを外す → 同じ鍵の片方に送ってしまう（R4 が落ちる）', w5.cust().length >= 1);
+}
+
+// ================= G 関門②の指摘 =================
+console.log('=== G1 時刻は JST の分で比べる ===');
+function scenarioMinute(code, sheetWhen, evStart) {
+  const w = world({ code, rows: [['h'], resvRow(sheetWhen, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(evStart, '09011112222')] });
+  w.ctx.sendReminderMails();
+  return w;
+}
+{
+  const sec = new Date(T.getTime() + 30000);                  // 台帳が 13:00:30（秒の端数）
+  ok('G1-1 台帳の予約日時に秒の端数がある（日付型）→ 送る', scenarioMinute(undefined, sec, T).cust().length === 1);
+  const p2 = (n) => ('0' + n).slice(-2), str = T.getFullYear() + '/' + p2(T.getMonth() + 1) + '/' + p2(T.getDate()) + ' 13:00';
+  ok('G1-2 台帳の予約日時が文字列（yyyy/MM/dd HH:mm）→ 送る', scenarioMinute(undefined, str, T).cust().length === 1);
+  ok('G1-3 予定の開始に秒の端数がある → 送る', scenarioMinute(undefined, T, new Date(T.getTime() + 45000)).cust().length === 1);
+  ok('G1-4 分が違えば送らない（13:01 の予定）', scenarioMinute(undefined, T, new Date(T.getTime() + 60000)).cust().length === 0);
+  const bk = CODE0.replace("var evKey = remindMinute_(x.d) + '|' + ph;", "var evKey = x.d.getTime() + '|' + ph;").replace("if (ph0) ev[remindMinute_(evs[j].getStartTime()) + '|' + ph0] = 1;", "if (ph0) ev[evs[j].getStartTime().getTime() + '|' + ph0] = 1;");
+  ok('G1-5 壊す：ミリ秒の一致に戻すと秒の端数で送らなくなる（G1-1 が落ちる）', bk !== CODE0 && scenarioMinute(bk, sec, T).cust().length === 0);
+}
+console.log('=== G2 送る直前に予定をもう一度 ===');
+{
+  const mk = (code) => { const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], vanishAfter: 1 }); w.ctx.sendReminderMails(); return w; };
+  const w = mk();
+  ok('G2-1 最初の確かめの後に予定が消えた → 送らない・skipped(gone_before_send)', w.cust().length === 0 && w.sheets.remind_log.rows.some((r) => r[1] === 'skipped' && r[3] === 'gone_before_send'), JSON.stringify(states(w)));
+  ok('G2-2 オーナーへ「送る直前に予定なし 1」', /送る直前に予定なし 1/.test(w.owner()[0].body));
+  const bk = CODE0.replace('if (!still) {', 'if (false) {');
+  ok('G2-3 壊す：直前の確かめを外すと送ってしまう', bk !== CODE0 && mk(bk).cust().length === 1);
+}
+console.log('=== G3 remind_log の範囲が足りない ===');
+{
+  const mk = (code) => {
+    const lg = [['key', 'state', 'at', 'why', 'by']];
+    for (let i = 0; i < 3005; i++) lg.push(['k' + i, 'sent', Date.now() - 3600000, '', 'auto']);
+    const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], log: lg });
+    w.ctx.sendReminderMails(); return w;
+  };
+  const w = mk();
+  ok('G3-1 末尾3000行がみな9日以内で、その前にも行がある → 送らずに止まる（log_overflow）', w.cust().length === 0 && /止まった理由 log_overflow/.test(w.owner()[0].body) && /要確認/.test(w.owner()[0].subj));
+  const lg2 = [['key', 'state', 'at', 'why', 'by']];
+  for (let i = 0; i < 3005; i++) lg2.push(['k' + i, 'sent', Date.now() - (i < 10 ? 20 : 0) * 86400000 - 3600000, '', 'auto']);
+  const w2 = world({ rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], log: lg2 });
+  w2.ctx.sendReminderMails();
+  ok('G3-2 3000行を超えても、読んだ範囲のいちばん古い行が9日より前なら送る', w2.cust().length === 1, w2.owner()[0] && w2.owner()[0].body);
+  const bk = CODE0.replace('if (L.overflow) {', 'if (false) {');
+  ok('G3-3 壊す：範囲の確かめを外すと送ってしまう', bk !== CODE0 && mk(bk).cust().length === 1);
+}
+console.log('=== G4 ロックの中は増えた行だけ読む ===');
+{
+  const mk = (code) => {
+    const lg = [['key', 'state', 'at', 'why', 'by']];
+    for (let i = 0; i < 2000; i++) lg.push(['k' + i, 'sent', Date.now() - 3600000, '', 'auto']);
+    const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC), resvRow(T2, '試験 花子', 'b@example.invalid', '09033334444', REC2)],
+      events: [evAt(T, '09011112222'), evAt(T2, '09033334444')], log: lg });
+    w.ctx.sendReminderMails(); return w;
+  };
+  const w = mk();
+  ok('G4-1 2000行の remind_log で、ロックの中の読みは数行まで（増えた行だけ）', w.cust().length === 2 && w.o.lockReadMax <= 5, String(w.o.lockReadMax));
+  const bk = CODE0.replace('if (last > st0.last) {', 'if (last > 1) {').replace('var v = sh.getRange(st0.last + 1, 1, last - st0.last, REMIND_FIX.HEAD.length).getValues();', 'var v = sh.getRange(2, 1, last - 1, REMIND_FIX.HEAD.length).getValues();');
+  ok('G4-2 壊す：ロックの中で全部を読む形にすると落ちる', bk !== CODE0 && mk(bk).o.lockReadMax > 1000);
+  //   ほかの実行が回の途中で sending を足した鍵は、増えた行の読みで見える（二重に送らない）
+  const key = fmtJ(T, '', 'yyyy-MM-dd HH:mm') + '|' + fmtJ(REC, '', 'yyyy-MM-dd HH:mm');
+  const w3 = world({ rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], log: [['key', 'state', 'at', 'why', 'by']] });
+  const realLock = w3.ctx.LockService.getScriptLock;
+  let n = 0;
+  w3.ctx.LockService.getScriptLock = () => { const l = realLock(); const t = l.tryLock; l.tryLock = (ms) => { n++; if (n === 2) w3.sheets.remind_log.rows.push([key, 'sending', Date.now(), '', 'auto']); return t(ms); }; return l; };
+  w3.ctx.sendReminderMails();
+  ok('G4-3 回の途中でほかの実行が同じ鍵を sending にした → 送らない（送り済み 1）', w3.cust().length === 0 && /送り済み 1/.test(w3.owner()[0].body), w3.owner()[0] && w3.owner()[0].body);
+}
+console.log('=== G5 例外のログは理由の鍵だけ ===');
+{
+  const off = world({ on: false, rows: [['h']], dataThrow: '宛先 a@example.invalid が不正' });
+  off.ctx.sendReminderMails();
+  ok('G5-1 off の経路の例外：ログに例外の文（宛先）を出さない・理由の鍵は出す', off.logs.every((l) => !hasPii(l)) && off.logs.some((l) => /リマインドメールエラー（理由の鍵）: Error/.test(l)), off.logs.join(' / '));
+  const on = world({ rows: [['h']], dataThrow: '宛先 a@example.invalid が不正' });
+  on.ctx.sendReminderMails();
+  ok('G5-2 新しい経路の例外：ログとオーナーへのメールに例外の文を出さない', on.logs.every((l) => !hasPii(l)) && on.owner().every((m) => !hasPii(m.body)) && /exception:Error/.test(on.owner()[0].body));
+  const bk = CODE0.replace("Logger.log('リマインドメールエラー（理由の鍵）: ' + String((e && e.name) || 'Error'));", "Logger.log('リマインドメールエラー: ' + e.message);");
+  const off2 = world({ on: false, code: bk, rows: [['h']], dataThrow: '宛先 a@example.invalid が不正' }); off2.ctx.sendReminderMails();
+  ok('G5-3 壊す：e.message に戻すと個人情報を見つける', bk !== CODE0 && off2.logs.some((l) => hasPii(l)));
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 設計119 R-9 X1 前日メールの直し: ${pass} passed / ${fail} failed`);

@@ -1199,7 +1199,7 @@ function sendReminderMails() {
     }
     Logger.log('リマインドメール送信完了: ' + sent + '件');
   } catch(e) {
-    Logger.log('リマインドメールエラー: ' + e.message);
+    Logger.log('リマインドメールエラー（理由の鍵）: ' + String((e && e.name) || 'Error'));   // e.message は宛先などを含みうる＝出さない
   }
 }
 
@@ -1208,13 +1208,13 @@ function sendReminderMails() {
 //   ① 送る前に、同じ開始時刻で同じ電話（説明欄の TEL：）の B1 の予定があるかを見る。無ければ送らない（取り消した方に送らない）
 //   ② 送った記録はシート remind_log（Reservation シートと同じブック）に追記だけ：sending → sent／stuck／failed。dup・skipped も追記
 //      鍵＝「予約日時｜記録日時」（JST の yyyy-MM-dd HH:mm）。行番号は使わない。氏名・メール・電話は書かない
-//   ③ 送る前にロックの中で鍵の最後の行を見て、sending／sent／stuck／failed／dup が在れば送らない（二重に送らない）
+//   ③ 送る前にロックの中で鍵の最後の行を見て（remind_log は回の最初に1回だけ読み、ロックの中は増えた行だけ）、sending／sent／stuck／failed／dup が在れば送らない（二重に送らない）
 //      送る関数が例外＝stuck（送ったか分からない・送り直さない）。10分を過ぎた sending は次の回の最初に stuck（鍵ごとに1回）
 //   ④ 同じ鍵の Reservation の行が2つ以上＝dup（どちらにも送らない）
 //   ⑤ 実行ログは件数だけ。毎回オーナーへ件数のメール（送った・送らない・stuck・dup・版の印）
 //   ★判定できないとき（カレンダーが読めない・ロックが取れない・remind_log の見出しが違う）は送らない側へ倒し、その数をオーナーへ出す
 //   不変条件：ops/MODEL.md I-RM1〜I-RM5
-var LB_REMIND_BUILD = '2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
+var LB_REMIND_BUILD = '2026-12-24b 設計119 R-9 X1 関門②：時刻は JST の分で比べる・送る直前に予定をもう一度確かめる・remind_log は回の最初に1回だけ読み範囲が足りなければ止める（log_overflow）・ロックの中は増えた行だけ・例外のログは理由の鍵だけ／前版 2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
 var REMIND_FIX = { PROP: 'LB_REMIND_FIX', SHEET: 'remind_log', HEAD: ['key', 'state', 'at', 'why', 'by'], STUCK_MS: 600000, READ_DAYS: 9, READ_MAX: 3000, LOCK_MS: 10000,
   BLOCK: { sending: 1, sent: 1, stuck: 1, failed: 1, dup: 1 } };
 
@@ -1233,7 +1233,7 @@ function remindDate_(v) {
 function remindKey_(row) {
   var a = remindDate_(row[0]), b = remindDate_(row[10]);
   if (!a || !b) return null;
-  return Utilities.formatDate(a, SETTINGS.TIMEZONE, 'yyyy-MM-dd HH:mm') + '|' + Utilities.formatDate(b, SETTINGS.TIMEZONE, 'yyyy-MM-dd HH:mm');
+  return remindMinute_(a) + '|' + remindMinute_(b);
 }
 /** remind_log（無ければ見出しを書いて作る）。見出しが違えば例外＝送らない */
 function remindLogSheet_(ss) {
@@ -1247,18 +1247,53 @@ function remindLogSheet_(ss) {
   for (var i = 0; i < REMIND_FIX.HEAD.length; i++) if (String(h[i]) !== REMIND_FIX.HEAD[i]) throw new Error('REMIND_LOG_BAD_HEAD');
   return sh;
 }
-/** 鍵ごとの最後の行（直近 READ_DAYS 日・末尾から READ_MAX 行まで）。返す：{ 鍵: { state, at } } */
-function remindLogRead_(sh, nowMs) {
-  var out = {}, last = sh.getLastRow();
-  if (last < 2) return out;
-  var n = Math.min(last - 1, REMIND_FIX.READ_MAX), from = nowMs - REMIND_FIX.READ_DAYS * 86400000;
-  var v = sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues();
-  for (var i = 0; i < v.length; i++) {
-    var at = Number(v[i][2]);
+/** 鍵ごとの最後の行を map に重ねる（rows＝[key, state, at, …] の並び・古い順）。直近 READ_DAYS 日だけ */
+function remindLogApply_(map, rows, nowMs) {
+  var from = nowMs - REMIND_FIX.READ_DAYS * 86400000;
+  for (var i = 0; i < rows.length; i++) {
+    var at = Number(rows[i][2]);
     if (!(at >= from)) continue;
-    out[String(v[i][0])] = { state: String(v[i][1]), at: at };
+    map[String(rows[i][0])] = { state: String(rows[i][1]), at: at };
   }
+  return map;
+}
+/** 回の最初に1回だけ読む：末尾から READ_MAX 行。読んだ範囲のいちばん古い行が READ_DAYS 日より新しく、その前にも行がある＝範囲が足りない（overflow）
+ *   返す：{ map: { 鍵: { state, at } }, last: 読んだときの最後の行の番号, overflow: true/false } */
+function remindLogRead_(sh, nowMs) {
+  var last = sh.getLastRow(), out = { map: {}, last: last, overflow: false };
+  if (last < 2) return out;
+  var n = Math.min(last - 1, REMIND_FIX.READ_MAX);
+  var v = sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues();
+  if (last - 1 > n && Number(v[0][2]) >= nowMs - REMIND_FIX.READ_DAYS * 86400000) out.overflow = true;
+  remindLogApply_(out.map, v, nowMs);
   return out;
+}
+/** ロックの中：前に読んだ後に増えた行だけを読んで map に重ねる（ほかの実行が足した行） */
+function remindLogCatchUp_(sh, st0) {
+  var last = sh.getLastRow();
+  if (last > st0.last) {
+    var v = sh.getRange(st0.last + 1, 1, last - st0.last, REMIND_FIX.HEAD.length).getValues();
+    remindLogApply_(st0.map, v, Date.now());
+  }
+  st0.last = last;
+}
+/** 足して map にも写す（自分が足した行は読み直さない） */
+function remindLogPut_(sh, st0, key, state, why) {
+  remindLogAppend_(sh, key, state, why);
+  st0.map[String(key)] = { state: state, at: Date.now() };
+  st0.last = sh.getLastRow();
+}
+/** 開始の分（JST・シートのタイムゾーンに頼らない） */
+function remindMinute_(d) { return Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd HH:mm'); }
+/** B1 の予定の一覧から {分｜電話: 1} を作る */
+function remindEventMap_(evs) {
+  var ev = {};
+  for (var j = 0; j < evs.length; j++) {
+    var m = /TEL：([^\n]*)/.exec(String(evs[j].getDescription() || ''));
+    var ph0 = m ? _lbNormPhone(m[1]) : '';
+    if (ph0) ev[remindMinute_(evs[j].getStartTime()) + '|' + ph0] = 1;
+  }
+  return ev;
 }
 function remindLogAppend_(sh, key, state, why) { sh.appendRow([String(key), state, Date.now(), why || '', 'auto']); }
 function remindLock_() {
@@ -1267,31 +1302,35 @@ function remindLock_() {
   return null;
 }
 /** ロックの中で1行足す。足せなければ false（sending のまま残る＝次の回が stuck にする） */
-function remindMark_(sh, key, state, why) {
+function remindMark_(sh, st0, key, state, why) {
   var l = remindLock_();
   if (!l) return false;
-  try { remindLogAppend_(sh, key, state, why); return true; } catch (e) { return false; } finally { l.releaseLock(); }
+  try { remindLogPut_(sh, st0, key, state, why); return true; } catch (e) { return false; } finally { l.releaseLock(); }
 }
 
 function sendReminderMailsFixed_() {
-  var st = { cand: 0, sent: 0, noEvent: 0, noPhone: 0, badKey: 0, dup: 0, already: 0, busy: 0, stuck: 0, stuckSwept: 0, failed: 0, markFail: 0, notSent: 0, error: '' };
+  var st = { cand: 0, sent: 0, noEvent: 0, goneBeforeSend: 0, noPhone: 0, badKey: 0, dup: 0, already: 0, busy: 0, stuck: 0, stuckSwept: 0, failed: 0, markFail: 0, notSent: 0, error: '' };
   try {
     var ss = SpreadsheetApp.openById(SETTINGS.SPREADSHEET_ID);
     var sheet = ss.getSheetByName('reservations');
     if (!sheet) { st.error = 'no_sheet'; return remindFixReport_(st); }
     var log = remindLogSheet_(ss);
 
-    //   ① 10分を過ぎた sending を stuck に（鍵ごとに1回・ロックの中で読み直す）
+    //   ① remind_log は回の最初に1回だけ読む（ロックの外）。範囲が足りなければ送らずに止める
+    var L = remindLogRead_(log, Date.now());
+    if (L.overflow) { st.error = 'log_overflow'; return remindFixReport_(st); }
+
+    //   ② 10分を過ぎた sending を stuck に（ロックの中は増えた行だけを読む・鍵ごとに1回）
     var l0 = remindLock_();
     if (!l0) { st.error = 'lock'; return remindFixReport_(st); }
     try {
-      var nowMs = Date.now(), m0 = remindLogRead_(log, nowMs);
-      for (var k0 in m0) {
-        if (m0[k0].state === 'sending' && nowMs - m0[k0].at > REMIND_FIX.STUCK_MS) { remindLogAppend_(log, k0, 'stuck', 'sending_timeout'); st.stuckSwept++; }
-      }
+      remindLogCatchUp_(log, L);
+      var nowMs = Date.now(), olds = [];
+      for (var k0 in L.map) if (L.map[k0].state === 'sending' && nowMs - L.map[k0].at > REMIND_FIX.STUCK_MS) olds.push(k0);
+      for (var q = 0; q < olds.length; q++) { remindLogPut_(log, L, olds[q], 'stuck', 'sending_timeout'); st.stuckSwept++; }
     } finally { l0.releaseLock(); }
 
-    //   ② 明日の候補（今の経路と同じ選び方）
+    //   ③ 明日の候補（今の経路と同じ選び方）
     var tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     var tomorrowStart = new Date(tomorrow); tomorrowStart.setHours(0,0,0,0);
@@ -1310,47 +1349,48 @@ function sendReminderMailsFixed_() {
       cands.push({ row: row, d: d, key: key });
     }
 
-    //   ③ B1 の予定（開始の時刻｜正規化した電話）。読めなければ送らない
-    var ev = null;
+    //   ④ B1 の予定（JST の分｜正規化した電話）。読めなければ送らない
+    var cal = null, ev = null;
     try {
-      var cal = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
-      var evs = cal.getEvents(tomorrowStart, new Date(tomorrowEnd.getTime() + 1));
-      ev = {};
-      for (var j = 0; j < evs.length; j++) {
-        var m = /TEL：([^\n]*)/.exec(String(evs[j].getDescription() || ''));
-        var ph0 = m ? _lbNormPhone(m[1]) : '';
-        if (ph0) ev[evs[j].getStartTime().getTime() + '|' + ph0] = 1;
-      }
+      cal = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+      ev = remindEventMap_(cal.getEvents(tomorrowStart, new Date(tomorrowEnd.getTime() + 1)));
     } catch (eC) { ev = null; }
     if (!ev) { st.error = 'calendar'; st.notSent = cands.length; return remindFixReport_(st); }
 
-    //   ④ 1件ずつ：dup → 予定の確かめ → ロックの中で鍵を sending で取る → ロックの外で送る → sent／stuck
+    //   ⑤ 1件ずつ：dup → 予定 → ロックの中で鍵を sending で取る → 送る直前に予定をもう一度 → 送る → sent／stuck
+    //     ★B1 の予定は人がカレンダーの画面で消す（ロックの外）＝ロックを持っても防げない。送る直前に確かめ直して窓を狭める（既知の限界は MODEL I-RM1）
     var dupDone = {};
     for (var c = 0; c < cands.length; c++) {
       var x = cands[c];
       if (keyN[x.key] > 1) {
         st.dup++;
-        if (!dupDone[x.key]) { dupDone[x.key] = 1; remindMark_(log, x.key, 'dup', 'same_key'); }
+        if (!dupDone[x.key]) { dupDone[x.key] = 1; remindMark_(log, L, x.key, 'dup', 'same_key'); }
         continue;
       }
       var ph = _lbNormPhone(x.row[3]);
-      if (!ph) { st.noPhone++; remindMark_(log, x.key, 'skipped', 'no_phone'); continue; }
-      if (!ev[x.d.getTime() + '|' + ph]) { st.noEvent++; remindMark_(log, x.key, 'skipped', 'no_event'); continue; }
+      if (!ph) { st.noPhone++; remindMark_(log, L, x.key, 'skipped', 'no_phone'); continue; }
+      var evKey = remindMinute_(x.d) + '|' + ph;
+      if (!ev[evKey]) { st.noEvent++; remindMark_(log, L, x.key, 'skipped', 'no_event'); continue; }
       var l2 = remindLock_();
       if (!l2) { st.busy++; continue; }
       var claimed = false;
       try {
-        var cur = remindLogRead_(log, Date.now())[x.key];
+        remindLogCatchUp_(log, L);
+        var cur = L.map[x.key];
         if (cur && REMIND_FIX.BLOCK[cur.state]) st.already++;
-        else { remindLogAppend_(log, x.key, 'sending', ''); claimed = true; }
+        else { remindLogPut_(log, L, x.key, 'sending', ''); claimed = true; }
       } finally { l2.releaseLock(); }
       if (!claimed) continue;
+      var still = false;
+      var m0s = Math.floor(x.d.getTime() / 60000) * 60000;   // その分の頭から1分（秒の端数に頼らない）
+      try { still = !!remindEventMap_(cal.getEvents(new Date(m0s), new Date(m0s + 60000)))[evKey]; } catch (eR) { still = false; }
+      if (!still) { st.goneBeforeSend++; if (!remindMark_(log, L, x.key, 'skipped', 'gone_before_send')) st.markFail++; continue; }
       var mp = reminderMail_(x.row, x.d);
-      if (!/^[^@\s]+@[^@\s]+$/.test(String(mp.to))) { st.failed++; if (!remindMark_(log, x.key, 'failed', 'bad_email')) st.markFail++; continue; }
+      if (!/^[^@\s]+@[^@\s]+$/.test(String(mp.to))) { st.failed++; if (!remindMark_(log, L, x.key, 'failed', 'bad_email')) st.markFail++; continue; }
       var okSend = false;
       try { GmailApp.sendEmail(mp.to, mp.subject, mp.body, { name: SETTINGS.GYM_NAME }); okSend = true; } catch (eS) { okSend = false; }
       if (okSend) st.sent++; else st.stuck++;
-      if (!remindMark_(log, x.key, okSend ? 'sent' : 'stuck', okSend ? '' : 'send_error')) st.markFail++;
+      if (!remindMark_(log, L, x.key, okSend ? 'sent' : 'stuck', okSend ? '' : 'send_error')) st.markFail++;
     }
   } catch (e) { st.error = 'exception:' + String((e && e.name) || 'Error'); }
   return remindFixReport_(st);
@@ -1358,9 +1398,9 @@ function sendReminderMailsFixed_() {
 
 /** 件数だけを実行ログとオーナーへ（氏名・メール・電話・鍵を出さない） */
 function remindFixReport_(st) {
-  st.notSent = st.notSent || (st.noEvent + st.noPhone + st.badKey + st.dup + st.already + st.busy + st.failed);
+  st.notSent = st.notSent || (st.noEvent + st.goneBeforeSend + st.noPhone + st.badKey + st.dup + st.already + st.busy + st.failed);
   var line = '前日メール（X1）：候補 ' + st.cand + '・送った（受け付け） ' + st.sent + '・送らない ' + st.notSent
-    + '（予定なし ' + st.noEvent + '・電話なし ' + st.noPhone + '・日時が読めない ' + st.badKey + '・同じ鍵 ' + st.dup + '・送り済み ' + st.already + '・混雑 ' + st.busy + '・宛先の形 ' + st.failed + '）'
+    + '（予定なし ' + st.noEvent + '・送る直前に予定なし ' + st.goneBeforeSend + '・電話なし ' + st.noPhone + '・日時が読めない ' + st.badKey + '・同じ鍵 ' + st.dup + '・送り済み ' + st.already + '・混雑 ' + st.busy + '・宛先の形 ' + st.failed + '）'
     + '・送ったか分からない（stuck） ' + st.stuck + '・前の回の残り（stuck） ' + st.stuckSwept + '・記録できない ' + st.markFail + (st.error ? '・止まった理由 ' + st.error : '');
   Logger.log(line + '／版 ' + LB_REMIND_BUILD.slice(0, 10));
   try {
@@ -1368,7 +1408,7 @@ function remindFixReport_(st) {
     var warn = st.stuck || st.stuckSwept || st.dup || st.markFail || st.error;
     if (to) GmailApp.sendEmail(to, '【前日メール】送った ' + st.sent + '・送らない ' + st.notSent + (warn ? '・要確認' : ''),
       line + '\n\n送ったか分からない（stuck）は送り直していません。同じ鍵（dup）はどちらにも送っていません。\n版：' + LB_REMIND_BUILD);
-  } catch (eM) { Logger.log('前日メールの件数をオーナーへ送れませんでした'); }
+  } catch (eM) { Logger.log('前日メールの件数をオーナーへ送れませんでした（理由の鍵）: ' + String((eM && eM.name) || 'Error')); }
   return st;
 }
 
