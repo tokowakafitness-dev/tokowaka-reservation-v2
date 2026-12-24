@@ -276,5 +276,28 @@ await labelCheck('スマホ幅');
   ok('H10b 期間の切り替えは既存の 44px の k-seg', !!(await openBody()).document.querySelector('.k-bh .k-seg'));
 }
 
+// ================================================================ L 除脂肪体重（2026-12-24）：Worker の lbm だけ・値のある日が無ければ行を出さない
+{
+  const LR = ROWS.map((r) => Object.assign({}, r, { s: Object.assign({}, r.s || {}) }));
+  const withL = LR.filter((r) => r.d >= since90 && r.pbf != null).slice(-3);
+  withL.forEach((r, i) => { r.lbm = r1(50 + i * 0.4); r.s.lbm = i === 2 ? 'i' : 's'; r.lean = 99.9; });   // lean は別の値＝画面が lean を使えば落ちる
+  const last = withL[withL.length - 1];
+  const w = await openBody({ rows: LR });
+  ok('L1 ★除脂肪体重の行は体脂肪率の下・既定で開く', JSON.stringify(rowKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'lbm']) && JSON.stringify(allKeys(w)) === JSON.stringify(['w', 'smm', 'fat', 'pbf', 'lbm', 'waist']), allKeys(w));
+  ok('L2 ★点は lbm のある日だけ（画面で体重×体脂肪率を計算しない）', row(w, 'lbm').querySelectorAll('[data-src]').length === withL.length, row(w, 'lbm').querySelectorAll('[data-src]').length);
+  ok('L3 最新の値と出所（店舗＝○）・名前と「kg・計算」', hv(w, 'lbm') === '最新 ' + md(last.d) + ' ' + last.lbm.toFixed(1) + ' ○' && /除脂肪体重/.test(row(w, 'lbm').textContent) && /kg・計算/.test(row(w, 'lbm').textContent), hv(w, 'lbm'));
+  const smallCard = [...R(w).querySelectorAll('.k-grid3 .k-card')].find((c) => c.firstElementChild && c.firstElementChild.textContent === '除脂肪体重');
+  ok('L4 ★小さな欄は「除脂肪体重」で lbm の最新（lean ではない）・「除脂肪量」の欄は無い', !!smallCard && smallCard.textContent.indexOf(String(last.lbm) + 'kg') >= 0 && !/99\.9/.test(smallCard.textContent)
+     && ![...R(w).querySelectorAll('.k-grid3 .k-card')].some((c) => c.firstElementChild && c.firstElementChild.textContent === '除脂肪量'), smallCard && smallCard.textContent);
+  chip(w, 'lbm').click();
+  ok('L5 畳める（帯に最新の値）', row(w, 'lbm').classList.contains('shut') && row(w, 'lbm').querySelector('.k-bhshut').textContent === last.lbm.toFixed(1) + ' kg最新 ' + md(last.d), row(w, 'lbm').textContent);
+  const w2 = await openBody();   // 既定の ROWS（lbm が無い・w と pbf はある）
+  ok('L6 ★lbm の無い応答（古い Worker・材料の無いお客様）は行を出さない', !row(w2, 'lbm') && JSON.stringify(rowKeys(w2)) === JSON.stringify(['w', 'smm', 'fat', 'pbf']));
+  const w3 = await openBody({ rows: ROWS.map((r) => Object.assign({}, r, { s: Object.assign({}, r.s || {}) })) });
+  ['w', 'smm', 'fat'].forEach((k) => chip(w3, k).click());
+  chip(w3, 'pbf').click();
+  ok('L7 lbm の行が無いとき、見えている最後の1行は畳めない（隠れた lbm を数えない）', JSON.stringify(rowKeys(w3)) === JSON.stringify(['pbf']), rowKeys(w3));
+}
+
 console.log(fail ? `❌ liff-karte-body-history ${fail} 件失敗（${pass} 件は通過）` : `✅ liff-karte-body-history ${pass} 件すべて通った`);
 process.exit(fail ? 1 : 0);

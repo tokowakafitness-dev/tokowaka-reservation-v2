@@ -796,6 +796,32 @@ const BHbad = (scope) => [...scope.querySelectorAll('.mk-bharea svg *')].some((e
      && root.querySelectorAll('.k-mpreview .mk-legend > span').length === 2 && root.querySelector('.k-mpreview .mk-stag').textContent === 'ご自身');
 }
 
+// ================= 16L. 除脂肪体重（2026-12-24）：Worker が lbm の鍵を載せたとき（MEMBER_KARTE_LBM が on）だけ・値は Worker の lbm だけ =================
+{
+  const ymd = (k) => new Date(Date.UTC(2026, 10, 30) + k * 86400000).toISOString().slice(0, 10);
+  const P = (k, w, f, lbm, ls) => ({ date: ymd(k), weight: w, fat: f, muscle: null, weightSource: 'self', weightStore: null, weightSelf: w, lbm, lbmSource: ls });
+  const SER = [P(-30, 70, 20, 56, 'store'), P(-20, 69, 25, null, null), P(-10, 68.4, 22.5, 53, 'self'), P(-3, 68, null, null, null), P(0, 67, 22, 52.3, 'self')];
+  const strip = (r) => { const o = Object.assign({}, r); delete o.lbm; delete o.lbmSource; return o; };
+  const mk = (series) => Object.assign({}, KARTE, { training: null, body: { latest: series[series.length - 1], prev: series[series.length - 2], series, recent: [], goalLine: null }, goal: { targetWeight: null, deadline: null } });
+  const open = async (karte) => { const w = boot({ bootRes: KON, fetch: () => karte }); await settle(); tab(w, 'body').click(); await settle(); return w; };
+  let w = await open(mk(SER));
+  const B = $(w, 'mkBody');
+  ok('16L-1 ★on：推移に除脂肪体重の行（骨格筋量の下・既定で開く）', JSON.stringify(BHall(B)) === JSON.stringify(['weight', 'fat', 'muscle', 'lbm']) && BHopen(B).indexOf('lbm') >= 0, JSON.stringify(BHall(B)));
+  ok('16L-2 ★点は lbm のある日だけ（体重と体脂肪率がある -20 日にも打たない＝画面で計算しない）・最新 52.3', BHpts(B, 'lbm') === 3 && BHval(B, 'lbm') === '52.3', BHpts(B, 'lbm') + ' ' + BHval(B, 'lbm'));
+  const stats = [...B.querySelectorAll('.mk-stat')];
+  ok('16L-3 ★最新の値の欄：4つ目に除脂肪体重 52.3kg・前回（prev）に lbm が無ければ前回比を出さない（他の項目と同じ）・2列×2段', stats.length === 4 && stats[3].textContent === '除脂肪体重52.3kg' && B.querySelector('.mk-grid3.mk-g4'), stats.map((x) => x.textContent).join(' | '));
+  const kP = mk(SER); kP.body.prev = SER[2];
+  const wP = await open(kP);
+  ok('16L-3b 前回に lbm があれば前回比（53.0 → 52.3 ▼ 0.7）', /^除脂肪体重52\.3kg▼ 0\.7/.test([...$(wP, 'mkBody').querySelectorAll('.mk-stat')][3].textContent), [...$(wP, 'mkBody').querySelectorAll('.mk-stat')][3].textContent);
+  ok('16L-4 4言語の辞書に mk_lbm', Object.keys(w.__g.I18N).every((l) => typeof w.__g.I18N[l].mk_lbm === 'string' && w.__g.I18N[l].mk_lbm));
+  w = await open(mk(SER.map(strip)));
+  const B2 = $(w, 'mkBody');
+  ok('16L-5 ★off（lbm の鍵が無い応答）：行も欄も出ない・3列のまま', JSON.stringify(BHall(B2)) === JSON.stringify(['weight', 'fat', 'muscle']) && B2.querySelectorAll('.mk-stat').length === 3 && !B2.querySelector('.mk-g4') && !/除脂肪/.test(B2.textContent), JSON.stringify(BHall(B2)));
+  w = await open(mk(SER.map((r) => Object.assign({}, r, { lbm: null, lbmSource: null }))));
+  const B3 = $(w, 'mkBody');
+  ok('16L-6 on でも材料の無いお客様：欄は「未測定」・行は未測定（推測で埋めない）', [...B3.querySelectorAll('.mk-stat')][3].textContent.indexOf('未測定') >= 0 && BHpts(B3, 'lbm') === 0);
+}
+
 // ================= 16d. 推移の文字の大きさ（2026-12-02 不具合2：iPad・PC の「お客様の見え方」で大きすぎた・設計89 で描く幅を中身の幅に） =================
 //   jsdom は幅を持たない＝カード（.mk-card）の clientWidth を身代わりで与え、「画面に出る文字の px」＝font-size × 出る幅 ÷ viewBox の幅 を計算して確かめる
 //   出る幅＝カードの中身の幅（padding を引く）−左の欄 80px と max-width の小さい方（svg は width:100%）

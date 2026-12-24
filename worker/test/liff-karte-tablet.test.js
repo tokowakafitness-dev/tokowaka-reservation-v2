@@ -240,6 +240,8 @@ function dropTrend(k, html) {
   const d = new JSDOM('<div id="x"></div>').window.document;
   const x = d.getElementById('x'); x.innerHTML = html;
   x.querySelectorAll('.k-card').forEach((c) => { const h = c.firstElementChild; if (h && h.classList.contains('k-h') && h.textContent === '推移') c.remove(); });
+  //   2026-12-24（オーナー要望）：小さな欄の「除脂肪量」（lean）を「除脂肪体重」（Worker の lbm）に替えた＝その1枚だけ写しと比べない（liff-karte-body-history の L4 で見る）
+  x.querySelectorAll('.k-grid3 > .k-card').forEach((c) => { const h = c.firstElementChild; if (h && (h.textContent === '除脂肪量' || h.textContent === '除脂肪体重')) c.remove(); });
   return x.innerHTML;
 }
 async function splitCheck(tab, leftFirst, rightFirst) {

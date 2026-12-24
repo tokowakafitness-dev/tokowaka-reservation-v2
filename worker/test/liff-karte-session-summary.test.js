@@ -262,7 +262,7 @@ const adds = (sent) => sent.filter((b) => b.action === 'k_addTraining');
 // ---- SS7 ----
 {
   const v = (readFileSync(join(ROOT, 'liff/index.html'), 'utf8').match(/karte\.js\?v=([^"]+)"/) || [])[1];
-  ok('SS7-1 版の印：KARTE_BUILD 2026-12-18a（設計111 改訂4）と index.html の ?v=', /var KARTE_BUILD = '2026-12-18a [^']*設計111 改訂4/.test(SRC) && v === '2026-12-18a', v);
+  ok('SS7-1 版の印：KARTE_BUILD 2026-12-18a（設計111 改訂4）が履歴に残る・index.html の ?v= は KARTE_BUILD の先頭（2026-12-24t で除脂肪体重に進めた）', /var KARTE_BUILD = '[^']*2026-12-18a [^']*設計111 改訂4/.test(SRC) && v === (SRC.match(/var KARTE_BUILD = '([^ ]+)/) || [])[1], v);
 }
 console.log(`${fail ? '❌' : '✅'} 記録の画面の［お客様に送る］（設計111・liff） 検証: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

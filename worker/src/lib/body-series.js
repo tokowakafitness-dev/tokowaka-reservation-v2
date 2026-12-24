@@ -11,6 +11,7 @@
 //     ・除脂肪が無く体重と体脂肪率があれば計算で補う（出所は体脂肪率に合わせる）
 //     ・体脂肪量＝体重×体脂肪率（出所は体脂肪率に合わせる）
 //     ・GAS は Number(x) が真のときだけ採る＝0 は空欄扱い。同じにする
+//     ・除脂肪体重 lbm（2026-12-24 オーナー要望・GAS には無い鍵）：lbmOf を見る
 
 export const BODY_FIELDS = [
   // [D1 の列, GAS の鍵]
@@ -42,12 +43,25 @@ export function sourceTag(raw) {
 }
 
 /**
+ * 除脂肪体重（kg・小数第1位）＝体重×(1−体脂肪率/100)。★計算はここ1か所（トレーナーの k_body も会員のカルテもこれを通る）
+ *   体脂肪率は「%の数」（D1 の CHECK が 3〜60）。その範囲の外（0〜1 の割合の形を含む）・体重が無い・数でない＝null（推測で埋めない）
+ */
+export function lbmOf(w, pbf) {
+  const W = Number(w), F = Number(pbf);
+  if (!(Number.isFinite(W) && W > 0) || !(Number.isFinite(F) && F >= 3 && F <= 60)) return null;
+  return round1(W * (1 - F / 100));
+}
+
+/**
  * rows: body_measurements の行（削除済みは呼ぶ側で除く）
- * 返り値：[{ d, w, pbf, lean, tbw, vis, fat, smm, chest, arm, waist, hip, thigh, s:{鍵:'i'|'s'} }]（日付の昇順）
+ * 返り値：[{ d, w, pbf, lean, tbw, vis, fat, smm, chest, arm, waist, hip, thigh, lbm, s:{鍵:'i'|'s'} }]（日付の昇順）
+ *   lbm（除脂肪体重）：**同じ日・同じ出所**（店舗 'i'／ご自身 's'）の体重と体脂肪率が両方あるときだけ（出所ごとに同じ後勝ちで合成した値）。
+ *     両方の出所で出せる日は店舗の値（s.lbm='i'）。出所をまたいだ組み合わせ（店舗の体重×ご自身の体脂肪率）では出さない
  */
 export function synthesizeBody(rows) {
   const sorted = (rows || []).slice().sort(compareRows);
   const byDate = {};
+  const bySrc = {};   // 日 → { i:{w,pbf}, s:{w,pbf} }（出所ごとの後勝ち・lbm の材料）
   for (const r of sorted) {
     const d = String(r.measured_date || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
@@ -58,10 +72,18 @@ export function synthesizeBody(rows) {
       if (v) { rec[key] = v; rec.s[key] = tag; }
     }
     byDate[d] = rec;
+    const sd = bySrc[d] || (bySrc[d] = { i: {}, s: {} });
+    const w = Number(r.weight_kg), f = Number(r.body_fat_pct);
+    if (w) sd[tag].w = w;
+    if (f) sd[tag].pbf = f;
   }
   const out = [];
   for (const d of Object.keys(byDate)) {
     const r = byDate[d];
+    for (const tag of ['i', 's']) {
+      const v = lbmOf(bySrc[d][tag].w, bySrc[d][tag].pbf);
+      if (v != null) { r.lbm = v; r.s.lbm = tag; break; }
+    }
     if (r.w && r.pbf && !r.lean) { r.lean = round1(r.w * (1 - r.pbf / 100)); r.s.lean = r.s.pbf; }
     if (r.w && r.pbf) { r.fat = round1(r.w * (r.pbf / 100)); r.s.fat = r.s.pbf; }
     out.push(r);

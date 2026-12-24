@@ -77,7 +77,7 @@ async function readGoal(db, cid) {
 }
 
 // ---------------------------------------------------------------- 体の記録（I51）
-async function readBody(db, cid) {
+async function readBody(db, cid, lbmOn) {
   const empty = { latest: null, prev: null, series: [], recent: [], goalLine: null };
   const fz = await db.prepare(
     `SELECT freeze_id FROM body_freeze WHERE state = 'verified' ORDER BY started_at DESC LIMIT 1`
@@ -106,13 +106,15 @@ async function readBody(db, cid) {
   const all = (rows && rows.results) || [];
   const has = (p) => p.weight != null || p.fat != null || p.muscle != null;
   const point = (r) => ({ date: r.d, weight: numOrNull(r.w), fat: numOrNull(r.pbf), muscle: numOrNull(r.smm) });
+  //   除脂肪体重（MEMBER_KARTE_LBM が on のときだけ鍵を足す・off なら鍵ごと無い）。値は synthesizeBody の lbm だけ（同じ日・同じ出所・トレーナーの k_body と同じ関数）
+  const withLbm = (p, r) => { if (lbmOn) { p.lbm = numOrNull(r.lbm); p.lbmSource = p.lbm == null ? null : (r.s && r.s.lbm === 'i' ? 'store' : 'self'); } return p; };
   const bySrc = { store: synthesizeBody(all.filter((r) => sourceTag(r.source_raw) === 'i')),
                   self: synthesizeBody(all.filter((r) => sourceTag(r.source_raw) !== 'i')) };
   const wOf = {};
   for (const k of ['store', 'self']) { wOf[k] = {}; for (const r of bySrc[k]) wOf[k][r.d] = numOrNull(r.w); }
   const days = synthesizeBody(all)
     .map((r) => {
-      const p = point(r);
+      const p = withLbm(point(r), r);
       p.weightSource = p.weight == null ? null : (r.s && r.s.w === 'i' ? 'store' : 'self');
       p.weightStore = wOf.store[r.d] == null ? null : wOf.store[r.d];
       p.weightSelf = wOf.self[r.d] == null ? null : wOf.self[r.d];
@@ -123,7 +125,7 @@ async function readBody(db, cid) {
   //   最近の記録：日×出所の行（同じ日に両方あれば2行・店舗を先に）。体脂肪率・骨格筋量はその出所の行に付いた値だけ
   const recent = [];
   for (const k of ['store', 'self']) {
-    for (const r of bySrc[k]) { const p = point(r); if (has(p)) { p.source = k; recent.push(p); } }
+    for (const r of bySrc[k]) { const p = withLbm(point(r), r); if (has(p)) { p.source = k; recent.push(p); } }
   }
   recent.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.source === b.source ? 0 : (a.source === 'store' ? -1 : 1))));
   recent.length = Math.min(recent.length, MEMBER_LIMITS.RECENT);
@@ -505,6 +507,15 @@ export function memberNotesOn(env) {
 }
 
 /**
+ * 除脂肪体重を会員に見せるか（wrangler.toml の MEMBER_KARTE_LBM・2026-12-24 オーナー要望・既定は書かない＝見せない）
+ *   ★厳密に "on" のときだけ body.latest／prev／series／recent に lbm・lbmSource を載せる。それ以外は鍵ごと載せない
+ *   ★会員本人とトレーナーの「お客様の見え方」の両方がここを通る（I-M7）
+ */
+export function memberLbmOn(env) {
+  return String((env && env.MEMBER_KARTE_LBM) || '') === 'on';
+}
+
+/**
  * 会員に見せるカルテ（設計35 の応答の形）
  *   opts.includeContract  true のときだけ契約の表を問い合わせる（false なら SQL を1本も出さない・改訂2-3）
  *   opts.includeIds       k_memberPreview のときだけ true（notes に mnoteId・rev・sessionId・authorIsMe）
@@ -517,7 +528,7 @@ export async function buildMemberKarte(env, customerId, opts) {
   const now = typeof o.nowMs === 'number' ? o.nowMs : Date.now();
   const [goal, body, training, notes, contract] = await Promise.all([
     readGoal(db, cid),
-    readBody(db, cid),
+    readBody(db, cid, memberLbmOn(env)),
     memberTrainingOn(env) ? readTraining(env, db, cid) : Promise.resolve(null),
     memberNotesOn(env) ? readMemberNotes(db, cid, { includeIds: o.includeIds === true, viewerTrainerId: o.viewerTrainerId, sinceMs: memberSetNoteSince(env) }) : Promise.resolve(null),   // I-M10：SINCE 以後に書いた枚だけ（会員本人とお客様の見え方が同じ線＝I-M7）
     o.includeContract === true ? readContract(env, cid, now) : Promise.resolve(null),
