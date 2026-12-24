@@ -1023,6 +1023,73 @@ run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。壊して確かめた�
 | 2 中2 | 拾い役の commit の後・知らせの前のプロセス停止で知らせが抜ける | 直さない。通常の経路と同じ欠け方・送った印を足すと二重送信の方が重い（Codex も妥当と判定） |
 検査：gas-resv-s3-trial-move.test.js X1〜X13（23本）。壊して確かめた11か所：Worker の重なりの見張り・GAS の void（ng）・2回目の読み・拾い役の分岐・void の重なりの見張り・b1EventId の分岐・channel の絞り込み・拾い役の戻し・commit・commit が分からないときに送らない・拾い役の知らせ（ロックの外）。run-all 314 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。版の印 WORKER_BUILD／LB_TRIAL_BUILD 2026-12-24w
 
+## 改訂7（2026-12-25）切り替えのコマンド（§5-2・§5-3・§5-4 の実装の形）と訓練・本番の台本
+
+### C-1. 事実（実物で確かめた・main 57b9b5e）
+- 切り替えのコマンドは**まだ無い**。あるのは部品だけ：`lbResvJob` の export・reconcile・compare・owncopy・status と、**受付を止めずに truth を d1 にできる `truth` の case**（PushToEdge.js lbResvJob・確かめの語だけ）。Worker の `/resv/truth {to:'d1'}`（SQL_TRUTH_READY：最新の回の final から60分以内・3つの検査が ok・指紋と世代が今）と `{to:'ledger'}`（SQL_LEDGER_BACK_READY：outbox が空・確認中の op が無い・最新の照合が ok で、その時刻が予約の最後の変更と**切り替えの時刻より後**）。
+- 作業依頼は quotaBuild（書き込みの op＝ScriptLock を持って走る・edgeJobPoll）。1回の実行は GAS の6分まで。報告が10分無ければ CLAIM_TIMEOUT で閉じる。依頼1回の往復（PR→検査→マージ→登録→1分ごとの受け取り）は実測で約4〜5分＋実行の時間（12/23：照合 138秒・244秒で時間切れ・43秒（12/17）、取り込みの続き 75秒、part 0 からの取り込みは1回 CLAIM_TIMEOUT）。
+- 書き込みの ScriptLock は作業依頼の実行が持つ（`_lbTakeWriteLock` は hasLock なら取らない）。`syncExistingReservations` と `_lbDwLocked` は自分で tryLock して finally で releaseLock する＝作業依頼の中で呼ぶと、再入できたとしても作業依頼のロックを放す（§14 の未確認の1つ）。
+- カレンダー同期（lbCalSyncTick）は UserLock＝ScriptLock を持っていても止まらない（世代は進みうる）。拾い役は mode=d1 のときだけ動く（freeze では動かない）。
+- 照合（_lbResvReconcileInner）は D1 の origin=ledger の行だけを台帳と比べる。**Worker が作った行（origin=worker）があると、台帳のその行を missing_in_d1 に数える＝ok にならない＝戻し（§5-3）が通らない**（handoff の未確認「origin=worker の数え方」はここに効く）。
+
+### C-2. 手段（比べた）
+| 案 | オーナーの操作 | 止める時間 | 判定 |
+|---|---|---|---|
+| **A（採る）1つの作業依頼 `{resv:'cutover', to, drill, confirm:'cutover'}` を、結果の `next` のとおりに台本が出し直す** | 台本を1回 | 依頼4〜6回（約30〜45分） | 設計どおり（§5-2「同じ依頼をもう一度」）。Worker・作業依頼の仕組みを変えない |
+| B 作業依頼が自分で続きを積む（Worker の jobs.js に「もう一度」） | 台本を1回 | 約10〜15分 | 作業依頼の承認の形（I15）を変える＝この改訂ではしない。**提案に回す** |
+| C 段ごとに別の op | 何回も | 同じか長い | 段を飛ばす・順を間違える余地が残る |
+
+### C-3. コマンドの段（`LB_RESV_CUTOVER` に段・時刻・回の ID を残す。再実行は今の段から）
+★1回の実行では「軽い段は続けて・重い段（同期・取り込み・照合・比較・owncopy）は始めてよい経過の上限の内だけ」進む。上限を超えたら `state=continue` と `next`（同じ依頼）を返す。時間の上限：同期・取り込み・照合は開始から60秒まで・比較は180秒まで・owncopy と切り替えは240秒まで。
+**to:'d1'**
+| 段 | 中身 | 進む条件（合わなければ止める） |
+|---|---|---|
+| pre | 確かめるだけ（何も書かない）：Worker の truth＝ledger・LB_RESV_D1_READY・LB_REASSIGN_HOLD が off・今のモードが ledger（既に切り替え中なら今の段から続ける） | 全部 |
+| freeze（①②） | `LB_RESV_CUTOVER={dir:'d1', step:'sync', frozenAt, drill}` → `LB_RESV_MODE=freeze`。作業依頼が ScriptLock を持つ中で書く＝待っていた書き込みはロックの後で freeze を読んで断る（②は作業依頼のロックで満たす） | 書けた |
+| sync（③） | 実行中の印 `_LB_CUTOVER_PASS='sync'` を立て、`syncExistingReservations()` を1回（_lbResvGate は印と段が合い、Worker の truth が ledger のときだけ ledger として通す）。finally で印を消す | success:true |
+| drain（③） | `lbDualWriteDrain()` を待ち行列が空になるまで（予算90秒・残れば次の実行） | 待ちが0 |
+| export（③） | `lbResvExport`（回の ID と fromPart は記録から続ける） | final・書かなかった行0・丸ごと書かなかった part 0 |
+| reconcile（④⑤） | `lbResvReconcile` | ok=1（d1_only・missing_in_d1 も0）。時間切れは次の実行でやり直す（3回まで） |
+| compare（④） | `lbResvCompare` | ok=1（moved は次の実行でもう一度・3回まで） |
+| truth（⑥） | `LB_REASSIGN_FIX` が空 → owncopy を取り直す（ok=1・数を残す）→ `/resv/truth {to:'d1'}` | truth=d1。READY で戻り、最新の回の final から50分を超えていれば export からやり直す（新しい回・1回まで）。それ以外は owncopy から（3回まで） |
+| verify（⑦） | owncopy をもう一度取り、⑥の直前の数と同じか比べる | ok=1 で数が同じ |
+| open | 本番：`LB_RESV_CUTOVER={dir:'d1', step:'done', openedAt}` → `LB_RESV_MODE=d1` → `_lbResvMode()==='d1'` を読み直す。訓練（drill）：戻しへ（下の to:'ledger' の b_pickup から・同じ実行で続ける） | 読み直しが合う |
+**to:'ledger'（戻し・§5-3）**
+| 段 | 中身 | 進む条件 |
+|---|---|---|
+| b_start | `LB_RESV_MODE=freeze`・`LB_RESV_CUTOVER={dir:'ledger', step:'b_pickup'}`。**Worker の truth が ledger なら（⑥の前に止めた）すぐ b_done へ（取りやめ）** | 書けた |
+| b_pickup | 拾い役の本体（`_lbS3PickupRun`）を1回（freeze でも直接呼ぶ）→ `/resv/status` の outbox と確認中の op を読む | pending・running・dead・confirmed・needs_owner が全部0（dead があれば止めて数だけ出す） |
+| b_reconcile | `lbResvReconcile`（truth=d1 のまま・保存の時刻が切り替えより後になる） | ok=1 |
+| b_truth | `/resv/truth {to:'ledger'}` | truth=ledger |
+| b_done | `LB_RESV_CUTOVER={dir:'ledger', step:'done'}` → `LB_RESV_MODE=ledger` → `_lbResvMode()==='ledger'` を読み直す | 読み直しが合う |
+
+### C-4. 守ること
+- **コマンドの外から truth を d1 にしない**：`lbResvJob` の `truth` の case は断る（「cutover を使う」）。truth を d1 にするのは truth の段だけ（記録の dir=d1・段=truth・モード freeze の3つが合うとき）。
+- 結果の1行目は機械が読む形：`CUTOVER state=continue|done|stopped dir=… step=… truth=… mode=… frozen_min=… next=<依頼の args の JSON か ->`。2行目からは人が読む文（段ごとの所要・止めた理由・**止めたままにしたら何が残るか・戻し方**）。件数とコードだけ（予約ID・顧客ID・氏名を出さない）。
+- 止まったとき（stopped）は**モードを freeze のまま**にする（受付は止まったまま・何も書かない側）。戻し方は結果に必ず書く：truth=ledger なら `to:'ledger'` で取りやめ（1回の依頼）／truth=d1 なら `to:'ledger'` で戻す（照合が通れば）か、原因を直して `to:'d1'` で続ける。
+- 各段の判定は重い関数の文ではなく、関数が残す構造（`_LB_RESV_LAST`＝{kind, ok, …}・同じ実行の中だけ）で読む。
+- `syncExistingReservations` は作業依頼のロックを持ったまま呼ばれるので、**ロックを既に持っていれば取らず・放さない**形にする（hasLock・普段の呼ばれ方では今と同じ）。`_lbDwLocked` も同じ。
+
+### C-5. 訓練と本番で変えたこと（§5-2 ⑦・§5-4 から）
+- **⑦の検査会員の予約→取消は、この改訂では入れない**。本番に検査会員がいない（会員の名簿・契約・LINE が要る＝COO とオーナーの判断）。代わりに⑥の後に owncopy を取り直して⑥の直前と数で比べる。最初の Worker の確定は最初のお客様の操作になる（失敗は断る側＝NOT_READY・何も書かない）。→ 検査会員を作るかはオーナーに問う。
+- **§5-4 の2〜3（操作を1回ずつ・結果不明を作る）は訓練の台本に入れない**（検査会員と RESV_CONFIRM_DELAY_MS が無い）。訓練は §5-2 の①〜⑥と §5-3 を本番で通し、止める時間を測る。
+- 訓練の合格：止めた時間30分以内（台本が freeze から再開までを測る）・照合／比較／owncopy が ok・戻しの後に `_lbResvMode()==='ledger'` と Worker の truth=ledger。
+
+### C-6. 残る穴（この改訂では直さない・切り替えの前に決める）
+- **切り替えの後（受付を再開した後）の戻しは、照合が origin=worker の行を数えないため通らない**（C-1）。本番の切り替えの後に戻す必要が出たら、b_reconcile で止まる（freeze のまま・何も壊さない）。1/12 までに照合を直す（Worker が作った行も台帳と比べる）か、戻さない運用にするかを決める。
+- 往復の時間：訓練は依頼5〜7回（止める時間 約30〜45分）・本番は4〜5回（約25〜35分）。CI の日付の変わり目の検査（a382c42）が main に入っていなければ、0:00 前後の PR が落ちうる＝台本は 23:56〜0:26 に PR を作らず待つ（止める時間がその分のびる）。
+
+### 改訂7 の関門①（Codex・read-only・スレッド 01a2a8d4・2026-12-25）判定：高4・中3 → 高2 は実装で閉じる・高2 は既知・中3 を設計に足した
+| 指摘 | 対処 |
+|---|---|
+| 高1 `truth` の case がコマンドの外から d1 にできる | C-4 のとおり実装で断る（検査 CT-T） |
+| 高2 コマンドがまだ無い | この改訂で作る（設計の関門なので想定どおり） |
+| 高3 sync・drain が作業依頼のロックを放す | C-4 の hasLock の直しを実装（検査 CT-L） |
+| 高4 切り替えの後の戻しが origin=worker で塞がる | 既知（C-6）。オーナー・CEO の判断に上げる |
+| 中1 段の上限を足すと6分を超える | 読み違いの補い：C-3 の上限は**その実行の開始からの経過**（段ごとの持ち時間ではない）。重い段は「経過が上限より小さいときだけ始める」。照合は自分の3.5分の予算を持つので、始めてよいのは経過60秒まで＝最長でも約4.6分。比較・owncopy は予算を持たないので経過180／240秒より後には始めない |
+| 中2 CLAIM_TIMEOUT の後の出し直しで古い実行と競合 | GAS の実行は6分で必ず切られ、CLAIM_TIMEOUT は10分＝出し直しが届く時点で古い実行は終わっている（事実）。加えて、実行ごとに印（tok）を記録に書き、段を進める書き込みの前に読み直して自分の印でなければ止める |
+| 中3 2つの Script Property の書き込みが原子的でない | 書いたら必ず `_lbResvMode()` を読み直し、期待（freeze／d1／ledger）と違えば止める（stopped・モードは読めた値のまま報告）。b_start は freeze を書けて読み直せるまで先へ進まない |
+
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
 18回目の4点は成り立ち、二重予約・残数超過・予約の消失に直結する制御は広がっていないと確認された（高は18回目・19回目と続けて0）。

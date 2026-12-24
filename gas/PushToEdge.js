@@ -4771,8 +4771,10 @@ var LB_DW = {
 
 function _lbDwLocked(fn, waitMs) {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(waitMs == null ? LB_DW.LOCK_WAIT_MS : waitMs)) return null;   // 取れなかった
-  try { return fn(); } finally { try { lock.releaseLock(); } catch (e) {} }
+  //   ★設計105 改訂7：既に持っている（切り替えのコマンド＝作業依頼の中）なら取らず・放さない
+  var held = false; try { held = lock.hasLock(); } catch (eH) { held = false; }
+  if (!held && !lock.tryLock(waitMs == null ? LB_DW.LOCK_WAIT_MS : waitMs)) return null;   // 取れなかった
+  try { return fn(); } finally { if (!held) { try { lock.releaseLock(); } catch (e) {} } }
 }
 
 // ★「空」と「壊れている」を取り違えない（2026-10-08・Codex関門②）。
@@ -6711,7 +6713,7 @@ function lbPaySnapDailyCheck(nowMs, get) {
 //   ★会員の氏名（col1）・LINE ID（col3）・トレーナー名（col5）は送らない。未登録客（customer_id が空）の行の col1 だけ送る（guest_name）。
 //   ★予約の多い時間に走らせない（ScriptLock を持つ間、予約は BUSY で待つ）。夜に作業依頼で流す。
 var LB_RESV = {
-  BUILD: '2026-11-27a 設計69 S2',
+  BUILD: '2026-12-25a 設計105 改訂7 切り替えのコマンド（cutover）／前版 2026-11-27a 設計69 S2',
   PART_ROWS: 400,                 // 1回の送信の行数（Worker の上限は500）
   TIME_BUDGET_MS: 3.5 * 60000,    // 作業依頼の4分半より前に切り上げ、続きの依頼の形を返す
   PREP_BUDGET_MS: 2.5 * 60000,    // 読み取り・照らし合わせ（送る前の段）にかけてよい時間。超えたら送らずに止める（関門② 中）
@@ -7012,8 +7014,11 @@ function _lbResvFmtCounts(o) {
 //   ★例外は種類だけを返す（下位の API の例外文を作業依頼の結果に出さない）
 function _lbResvErrName(e) { var n = String((e && e.name) || ''); return /^[A-Za-z]{1,40}$/.test(n) ? n : 'Error'; }
 //   ★start が通った後は、どの止まり方でも印を放す（例外も・関門② 3回目）。final が通った後は Worker が放している
+//   設計105 改訂7：重い関数が同じ実行の中に残す結果の形（切り替えのコマンドが文でなくこれで判定する）。{kind, ok|done, …}
+var _LB_RESV_LAST = null;
 function lbResvExport(args) {
   var held = { runId: null };
+  _LB_RESV_LAST = { kind: 'export', done: false };
   try { return _lbResvExportInner(args, held); }
   catch (e) {
     var rel = '';
@@ -7044,6 +7049,7 @@ function _lbResvExportInner(args, held) {
   var cont = function (p, why) {
     try { note(p); } catch (eN) {}
     var rel = release();
+    _LB_RESV_LAST = { kind: 'export', done: false, runId: runId, fromPart: p };
     return '取り込み: 途中（' + why + '・' + rel + '）。続き：quotaBuild {"resv":"export","runId":"' + runId + '","fromPart":' + p + '}';
   };
   var src = _lbResvReadSources();
@@ -7113,6 +7119,8 @@ function _lbResvExportInner(args, held) {
   var finRel = '';
   if (fin.success) held.runId = null;           // final が印を放した
   else finRel = '・' + release();
+  var skipN = 0; for (var sk in skipped) skipN += skipped[sk];
+  _LB_RESV_LAST = { kind: 'export', done: !!fin.success, runId: runId, fromPart: fin.success ? null : parts.length, skipped: skipN, rejected: rejected.length };
   var out = ['取り込み ' + LB_RESV.BUILD + ' run=' + runId + (fin.success ? ' 完了' : ' final 失敗（' + fin.code + finRel + '）'),
     '送った: ' + _lbResvFmtCounts(counts),
     '書いた行: ' + written + '・手書きの備考（?other）: ' + noteOther + '・source の無い振替権: ' + noSource,
@@ -7167,8 +7175,10 @@ function _lbResvDiffCols(raw, d) {
 //   ★設計105 改訂5 V-3：段ごとの所要（秒）を結果に出す（成功・時間切れ・例外の3つとも）。合否には使わない（時間切れは ok を残さない＝今のまま）
 function lbResvReconcile(args) {
   var tm = _lbResvTimer();
+  _LB_RESV_LAST = { kind: 'reconcile', ok: null };
   try { return _lbResvReconcileInner(args, Date.now() + LB_RESV.TIME_BUDGET_MS, tm); }
   catch (e) {
+    if (String(e && e.message) === 'RESV_TIME_BUDGET') _LB_RESV_LAST = { kind: 'reconcile', ok: null, timeout: true };
     if (String(e && e.message) === 'RESV_TIME_BUDGET') return '照合: 時間切れ（保存していない・ok を残していない）。行数が増えたら分けて照らす作りに直す\n' + tm.line('切れた段');
     return '照合: 例外で止まりました（' + _lbResvErrName(e) + '・保存していない）\n' + tm.line('止まった段');
   }
@@ -7278,6 +7288,7 @@ function _lbResvReconcileInner(args, deadline, tm) {
   tm.mark('保存');
   var save = _lbResvPost('/resv/check', { kind: 'reconcile', runId: head.runId, dataRev: head.dataRev, seqStart: seqS, seqEnd: seqE,
     fpStart: fpS, fpEnd: fpE, nTotal: nTotal, counts: counts });
+  _LB_RESV_LAST = { kind: 'reconcile', ok: save.success ? Number(save.ok) : null, missing: counts.missing_in_d1 || 0, d1only: counts.d1_only || 0 };
   return ['照合 ' + LB_RESV.BUILD + '（台帳 ' + nTotal + ' 行）' + (save.success ? ' ok=' + save.ok : ' 保存できず（' + save.code + '）'),
     _lbResvFmtCounts(counts), '通し番号 ' + seqS + '→' + seqE + '・指紋 ' + (fpS === fpE ? '同じ' : '違う'),
     '行番号（最大' + LB_RESV.ROWNO_MAX + '）: ' + JSON.stringify(rowNos), tm.line('')].join('\n');
@@ -7285,6 +7296,7 @@ function _lbResvReconcileInner(args, deadline, tm) {
 
 // ---- ④ 比較・⑥ 自分の予定の数（Worker が数え、GAS が台帳の指紋と通し番号で挟んで保存する）-----------
 function lbResvCompare(args) {
+  _LB_RESV_LAST = { kind: 'compare', ok: null };
   var seqS = _lbResvSeq(), fpS = _lbResvSourceFp(_lbResvReadSources());
   var counts = { match: 0, not_compared: 0, diff: 0 }, mm = {}, off = 0, head = null, total = 0;
   for (var guard = 0; guard < 500 && off != null; guard++) {
@@ -7301,10 +7313,12 @@ function lbResvCompare(args) {
   var fpE = _lbResvSourceFp(_lbResvReadSources()), seqE = _lbResvSeq();
   var save = _lbResvPost('/resv/check', { kind: 'compare', runId: head.runId, dataRev: head.dataRev, seqStart: seqS, seqEnd: seqE,
     fpStart: fpS, fpEnd: fpE, nTotal: total, counts: counts, mm: mm });
+  _LB_RESV_LAST = { kind: 'compare', ok: save.success ? Number(save.ok) : null };
   return '比較 ' + LB_RESV.BUILD + '（会員 ' + total + '）' + (save.success ? ' ok=' + save.ok + ' ' + _lbResvFmtCounts(save.counts) : ' 保存できず（' + save.code + '）')
     + '\n材料が揃っていた: ' + (head.ready ? 'はい' : 'いいえ') + '・通し番号 ' + seqS + '→' + seqE + '・指紋 ' + (fpS === fpE ? '同じ' : '違う');
 }
 function lbResvOwncopy(args) {
+  _LB_RESV_LAST = { kind: 'owncopy', ok: null };
   var seqS = _lbResvSeq(), fpS = _lbResvSourceFp(_lbResvReadSources());
   var r = _lbResvPost('/resv/owncopy-status', {});
   if (!r.success) return 'owncopy: 止めました（' + r.code + '）';
@@ -7313,6 +7327,7 @@ function lbResvOwncopy(args) {
   if (r.calGen == null) return 'owncopy: カレンダーの世代が読めません（' + r.reason + '）';
   var save = _lbResvPost('/resv/check', { kind: 'owncopy', runId: r.runId, dataRev: r.dataRev, seqStart: seqS, seqEnd: seqE,
     fpStart: fpS, fpEnd: fpE, calGen: r.calGen, nTotal: r.nTotal, counts: r.counts });
+  _LB_RESV_LAST = { kind: 'owncopy', ok: save.success ? Number(save.ok) : null, counts: r.counts || {}, nTotal: r.nTotal };
   return 'owncopy ' + LB_RESV.BUILD + ' 予定 ' + r.nTotal + '・' + (r.usable ? '' : '使えない（' + r.reason + '）・') + _lbResvFmtCounts(r.counts)
     + (save.success ? ' ok=' + save.ok : ' 保存できず（' + save.code + '）');
 }
@@ -7368,7 +7383,9 @@ function lbResvJob(args) {
     //   取り込んだ行を捨てる（truth が ledger のときだけ Worker が受ける）。★確かめの語が要る
     case 'reset':     if (a.confirm !== 'reset') return 'reset: confirm:"reset" が要ります'; var rr = _lbResvPost('/resv/import', { reset: true }); return 'reset: ' + (rr.success ? '済み' : rr.code);
     //   truth を d1 に変えるのは S3 の切り替えの手順の中だけ（受付を止めている間）。★確かめの語が要る
-    case 'truth':     if (a.confirm !== 'd1') return 'truth: confirm:"d1" が要ります'; var tr = _lbResvPost('/resv/truth', { to: 'd1' }); return 'truth: ' + (tr.success ? 'd1 に変えました' : tr.code + (tr.guard ? '(' + tr.guard + ')' : ''));
+    //   ★設計105 改訂7：truth を d1 にするのは切り替えのコマンド（cutover）の truth の段だけ（受付を止めずに d1 にしない）
+    case 'truth':     return 'truth: 断りました。切り替えは quotaBuild {"resv":"cutover","to":"d1","confirm":"cutover"} で行います（設計105 改訂7）';
+    case 'cutover':   return lbResvCutover(a);
     default:          return 'resv: 知らない作業です';
   }
 }
@@ -7377,6 +7394,251 @@ function lbResvJob(args) {
 function _lbCalsyncTagOn() { return _edgeProp('LB_CALSYNC_TAG') === 'on'; }
 function lbCalsyncTagSetOn() { PropertiesService.getScriptProperties().setProperty('LB_CALSYNC_TAG', 'on'); Logger.log('LB_CALSYNC_TAG=on'); }
 function lbCalsyncTagSetOff() { PropertiesService.getScriptProperties().deleteProperty('LB_CALSYNC_TAG'); Logger.log('LB_CALSYNC_TAG=off'); }
+// ▼設計105 改訂7 切り替えのコマンド（§5-2・§5-3・§5-4）
+//   作業依頼 quotaBuild {resv:'cutover', to:'d1'|'ledger', drill:true|false, confirm:'cutover'}。作業依頼は ScriptLock を持って走る（EdgeJob.js）。
+//   段は LB_RESV_CUTOVER に残し、出し直すと今の段から続ける。1回の実行では、重い段は「実行の開始からの経過が上限より小さい」ときだけ始める。
+//   結果の1行目は機械が読む：CUTOVER state=continue|done|stopped|refused dir= step= truth= mode= frozen_min= next=<args の JSON か ->
+//   ★止まったらモードは freeze のまま（何も書かない側）。2行目から、止めたままにしたら何が残るか・戻し方を書く。件数とコードだけ
+var LB_CUT = {
+  PROP: 'LB_RESV_CUTOVER',
+  START_BELOW_MS: { sync: 60000, drain: 120000, export: 60000, reconcile: 60000, compare: 180000, truth: 240000, verify: 270000, b_pickup: 120000, b_reconcile: 60000 },
+  DRAIN_MS: 90000,
+  TRIES: 3,
+  REEXPORT_MS: 50 * 60000,   // 最新の回の final からこれを超えたら取り込みからやり直す（Worker の TRUTH_MAX_AGE_MS 60分より前に）
+  LOG_MAX: 16
+};
+function _lbCutRead() {
+  var raw = PropertiesService.getScriptProperties().getProperty(LB_CUT.PROP);
+  if (raw == null || raw === '') return null;
+  var c = JSON.parse(String(raw));   // 壊れていれば例外＝止める（外側で stopped）
+  if (!c || typeof c !== 'object' || (c.dir !== 'd1' && c.dir !== 'ledger')) throw new Error('CUTOVER_RECORD_BROKEN');
+  return c;
+}
+function _lbCutTruth() {
+  var r = _lbS3Post('/resv/status', { light: true });
+  return r && r.http === 200 && r.body && r.body.success === true && (r.body.truth === 'ledger' || r.body.truth === 'd1') ? r.body.truth : null;
+}
+function lbResvCutover(args) {
+  var a = args || {}, t0 = Date.now(), lines = [];
+  var to = String(a.to || ''), drill = a.drill === true;
+  if (a.confirm !== 'cutover') return _lbCutOut('refused', to, drill, ['confirm:"cutover" が要ります。何もしていません']);
+  if (to !== 'd1' && to !== 'ledger') return _lbCutOut('refused', to, drill, ['to は d1 か ledger です。何もしていません']);
+  var ctx = { t0: t0, tok: Utilities.getUuid().slice(0, 8), last: undefined, lines: lines, to: to, drill: drill, accept: a.accept };
+  try { return _lbCutRun(ctx); }
+  catch (e) {
+    lines.push('例外で止めました（' + (typeof _lbResvErrName === 'function' ? _lbResvErrName(e) : 'Error') + '・' + String((e && e.message) || '').replace(/[^A-Z_]/g, '').slice(0, 40) + '）');
+    return _lbCutOut('stopped', to, drill, lines);
+  } finally { _LB_CUTOVER_PASS = null; }
+}
+//   記録を書く：書く前に読み直し、前に読んだ（または自分が書いた）印と違えば止める（別の実行が進めた・関門① 中2）
+function _lbCutSave(ctx, rec) {
+  var cur = _lbCutRead();
+  var curTok = cur ? (cur.tok || null) : null;
+  if (ctx.last !== undefined && curTok !== ctx.last) throw new Error('CUT_TOKEN');
+  rec.tok = ctx.tok; rec.at = Date.now();
+  PropertiesService.getScriptProperties().setProperty(LB_CUT.PROP, JSON.stringify(rec));
+  ctx.last = ctx.tok;
+}
+function _lbCutLog(rec, step, t, r) {
+  rec.log = (rec.log || []).concat([{ s: step, sec: Math.round((Date.now() - t) / 1000), r: String(r).slice(0, 60) }]).slice(-LB_CUT.LOG_MAX);
+}
+function _lbCutMode(m) { PropertiesService.getScriptProperties().setProperty('LB_RESV_MODE', m); return _lbResvMode() === m; }
+function _lbCutRun(ctx) {
+  var L = ctx.lines, rec = _lbCutRead();
+  ctx.last = rec ? (rec.tok || null) : null;
+  var active = rec && rec.step !== 'done';
+  // ---- どこから始めるか ----
+  if (!active) {
+    if (ctx.to === 'd1') {
+      if (rec && rec.dir === 'd1') { L.push('既に切り替え済みです（D1 が正本）。何もしていません'); return _lbCutOut('done', 'd1', ctx.drill, L); }
+      var tr0 = _lbCutTruth(), why = [];
+      if (tr0 !== 'ledger') why.push('Worker の truth が ledger でない（' + tr0 + '）');
+      if (LB_RESV_D1_READY !== true) why.push('LB_RESV_D1_READY が true でない');
+      var hold = (typeof _lbReassignHoldMode === 'function') ? _lbReassignHoldMode() : 'off';
+      if (hold !== 'off') why.push('LB_REASSIGN_HOLD が off でない（' + hold + '）');
+      if (_lbResvMode() !== 'ledger') why.push('今のモードが ledger でない（' + _lbResvMode() + '）');
+      if (why.length) { L.push('始める前の確かめで止めました（何も書いていません・受付はそのまま）：' + why.join('／')); return _lbCutOut('refused', 'd1', ctx.drill, L); }
+      rec = { dir: 'd1', step: 'sync', frozenAt: Date.now(), drill: ctx.drill, tries: {}, log: [] };
+      _lbCutSave(ctx, rec);
+      if (!_lbCutMode('freeze')) { L.push('freeze を書いたが読み直しが合いません'); return _lbCutOut('stopped', 'd1', ctx.drill, L); }
+      _lbCutLog(rec, 'freeze', ctx.t0, 'ok'); _lbCutSave(ctx, rec);
+      L.push('① 受付を止めました（freeze）・② 作業依頼のロックの中で書いた');
+    } else {
+      if ((!rec || rec.dir === 'ledger') && _lbResvMode() === 'ledger') { L.push('切り替えていません（台帳が正本）。何もしていません'); return _lbCutOut('done', 'ledger', ctx.drill, L); }
+      //   d1 で受付を再開した後の戻し／記録は戻し済みなのにモードが ledger でない（再開の書き込みの失敗）→ b_start（truth が ledger ならそのまま再開）
+      rec = { dir: 'ledger', step: 'b_start', frozenAt: rec ? rec.frozenAt : null, drill: false, tries: {}, log: (rec && rec.log) || [] };
+    }
+  } else if (rec.dir === 'd1' && ctx.to === 'ledger') {
+    //   切り替えの途中で戻す（取りやめ・または truth=d1 の後の戻し）
+    rec = { dir: 'ledger', step: 'b_start', frozenAt: rec.frozenAt, drill: rec.drill, tries: {}, log: rec.log || [] };
+  } else if (rec.dir === 'ledger' && ctx.to === 'd1' && !rec.drill) {
+    L.push('戻しの途中です。to:"ledger" で続けてください（何もしていません）');
+    return _lbCutOut('stopped', 'ledger', ctx.drill, L);
+  }
+  rec.tries = rec.tries || {};
+  // ---- 段を進める ----
+  for (var guard = 0; guard < 30; guard++) {
+    var st = rec.step, t = Date.now(), el = t - ctx.t0;
+    var lim = LB_CUT.START_BELOW_MS[st];
+    if (lim != null && el > lim) { L.push('この実行はここまで（経過 ' + Math.round(el / 1000) + '秒・次は ' + st + '）'); _lbCutSave(ctx, rec); return _lbCutOut('continue', rec.dir, rec.drill, L); }
+    var stop = function (msg) { _lbCutLog(rec, st, t, 'stop'); _lbCutSave(ctx, rec); L.push('止めました（段 ' + st + '）：' + msg); return _lbCutOut('stopped', rec.dir, rec.drill, L); };
+    var retry = function (msg) {
+      rec.tries[st] = (rec.tries[st] || 0) + 1;
+      if (rec.tries[st] >= LB_CUT.TRIES) return stop(msg + '（' + LB_CUT.TRIES + '回）');
+      _lbCutLog(rec, st, t, 'retry'); _lbCutSave(ctx, rec); L.push(st + '：' + msg + '・次の実行でやり直します');
+      return _lbCutOut('continue', rec.dir, rec.drill, L);
+    };
+    var next = function (s2, note) { _lbCutLog(rec, st, t, note || 'ok'); rec.step = s2; _lbCutSave(ctx, rec); if (note) L.push(st + '：' + note); };
+    switch (st) {
+      case 'sync': {   // ③ カレンダーに直接入れた予定を台帳へ
+        var sy = null;
+        _LB_CUTOVER_PASS = 'sync';
+        try { sy = syncExistingReservations(); } finally { _LB_CUTOVER_PASS = null; }
+        if (!sy || sy.success !== true) return stop('カレンダーの取り込み（' + String((sy && (sy.code || sy.message)) || '不明').slice(0, 40) + '）');
+        next('drain', '取り込み ' + (sy.synced || 0) + '件・未紐付け ' + (sy.unlinked || 0)); break;
+      }
+      case 'drain': {   // ③ 二重書きの待ちを出し切る
+        var q = null;
+        while (Date.now() - t < LB_CUT.DRAIN_MS) {
+          q = _lbDwReadQueue();
+          if (q === null) return stop('二重書きの待ち行列が読めない');
+          if (!Object.keys(q).length) break;
+          var dr = lbDualWriteDrain();
+          if (dr && (dr.skipped || dr.allLeased)) break;
+        }
+        q = _lbDwReadQueue();
+        if (q === null) return stop('二重書きの待ち行列が読めない');
+        if (Object.keys(q).length) return retry('待ちが残る（' + Object.keys(q).length + '名）');
+        next('export', '待ち 0'); break;
+      }
+      case 'export': {   // ③ 取り込み（全履歴）
+        var ea = rec.exp && rec.exp.runId && !rec.exp.done ? { runId: rec.exp.runId, fromPart: rec.exp.fromPart || 0 } : {};
+        lbResvExport(ea);
+        var E = _LB_RESV_LAST || {};
+        if (E.done) {
+          if (E.skipped || E.rejected) return stop('取り込みで書かなかった行 ' + (E.skipped || 0) + '・丸ごと書かなかった part ' + (E.rejected || 0) + '（台帳を直してから）');
+          rec.exp = { runId: E.runId, done: true, finAt: Date.now() };
+          next('reconcile', '取り込み 完了'); break;
+        }
+        if (E.runId) {   //   途中：進んでいれば数えない（進まなければ数える）
+          if (rec.exp && rec.exp.runId === E.runId && (rec.exp.fromPart || 0) >= (E.fromPart || 0)) { rec.exp.fromPart = E.fromPart || 0; return retry('取り込み 進まない（part ' + (E.fromPart || 0) + '）'); }
+          rec.exp = { runId: E.runId, fromPart: E.fromPart || 0 }; _lbCutLog(rec, st, t, 'part' + (E.fromPart || 0)); _lbCutSave(ctx, rec);
+          L.push('取り込み 途中（次は part ' + (E.fromPart || 0) + ' から）'); return _lbCutOut('continue', rec.dir, rec.drill, L);
+        }
+        return retry('取り込みを始められない');
+      }
+      case 'reconcile': case 'b_reconcile': {   // ④⑤ 照合（双方向）
+        lbResvReconcile({});
+        var R = _LB_RESV_LAST || {};
+        if (R.ok === 1) { next(st === 'reconcile' ? 'compare' : 'b_truth', '照合 ok'); break; }
+        if (R.timeout || R.ok == null) return retry('照合 時間切れ・保存できず');
+        return stop('照合 ok=0（D1 に無い台帳の行 ' + (R.missing || 0) + '・台帳に無い D1 の行 ' + (R.d1only || 0) + '）'
+          + (st === 'b_reconcile' && R.missing ? '。★Worker が作った予約（origin=worker）は照合が数えないため、受付を再開した後の戻しはここで止まります（設計105 改訂7 C-6）' : ''));
+      }
+      case 'compare': {   // ④ 比較
+        lbResvCompare({});
+        var C = _LB_RESV_LAST || {};
+        if (C.ok === 1) { next('truth', '比較 ok'); break; }
+        return retry('比較 ok=' + C.ok);
+      }
+      case 'truth': {   // ⑥ 切り替える（直前に owncopy を取り直す）
+        var fix = (typeof _lbRaFixRead === 'function') ? _lbRaFixRead() : [];
+        if (fix === null) return stop('担当替えの直し直しの記録（LB_REASSIGN_FIX）が読めない');
+        if (fix.length) return stop('担当替えの直し直しの記録が ' + fix.length + '件残っている（日次で消えるのを待つか lbReassignFixClear）');
+        if (rec.exp && rec.exp.finAt && Date.now() - rec.exp.finAt > LB_CUT.REEXPORT_MS) {
+          if (rec.tries.reexport) return stop('取り込みから50分を超えた（2回目）');
+          rec.tries.reexport = 1; rec.exp = null; rec.tries.reconcile = 0; rec.tries.compare = 0; next('export', '取り込みから50分を超えたので取り込みからやり直します'); break;
+        }
+        lbResvOwncopy({});
+        var O = _LB_RESV_LAST || {};
+        if (O.ok !== 1) return retry('owncopy ok=' + O.ok);
+        rec.own = O.counts; _lbCutSave(ctx, rec);
+        var tr = _lbS3Post('/resv/truth', { to: 'd1' });
+        if (tr && tr.http === 200 && tr.body && tr.body.success === true) {
+          _LB_RESV_TRUTH_SEEN = null; rec.truthAt = Date.now();
+          next('verify', '⑥ truth=d1 にしました（受付は freeze のまま）'); break;
+        }
+        return retry('truth を d1 にできない（' + String((tr && tr.body && (tr.body.guard || tr.body.code)) || 'unknown').slice(0, 30) + '）');
+      }
+      case 'verify': {   // ⑦ もう一度読み、⑥の直前と数で比べる
+        lbResvOwncopy({});
+        var V = _LB_RESV_LAST || {};
+        if (V.ok !== 1) return retry('owncopy ok=' + V.ok);
+        if (JSON.stringify(V.counts || {}) !== JSON.stringify(rec.own || {}) && ctx.accept !== 'verify') {
+          return stop('⑥の直前と自分の予定の数が違う（だれかがカレンダーを変えた疑い）。確かめてから accept:"verify" を付けて to:"d1" で続けるか、to:"ledger" で戻す');
+        }
+        if (rec.drill) {   // 訓練：同じ実行で戻しへ
+          _lbCutLog(rec, st, t, 'ok');
+          rec = { dir: 'ledger', step: 'b_pickup', frozenAt: rec.frozenAt, truthAt: rec.truthAt, drill: true, tries: {}, log: rec.log };
+          _lbCutSave(ctx, rec); L.push('⑦ ok・訓練なので戻しに入ります'); break;
+        }
+        next('open', '⑦ ok'); break;
+      }
+      case 'open': {   // 受付を再開する（D1 が正本）
+        rec.step = 'done'; rec.openedAt = Date.now(); _lbCutLog(rec, st, t, 'ok'); _lbCutSave(ctx, rec);
+        if (!_lbCutMode('d1')) { rec.step = 'open'; _lbCutSave(ctx, rec); _lbCutMode('freeze'); return stop('d1 を書いたが読み直しが合わない（freeze に戻しました）'); }
+        L.push('受付を再開しました（予約の正本は D1）');
+        return _lbCutOut('done', 'd1', rec.drill, L);
+      }
+      case 'b_start': {   // 戻し①：受付を止める
+        if (!_lbCutMode('freeze')) return stop('freeze を書いたが読み直しが合わない');
+        if (!rec.frozenAt) rec.frozenAt = Date.now();
+        var trb = _lbCutTruth();
+        if (trb === 'ledger') { next('b_done', '正本は台帳のまま＝取りやめ'); break; }
+        if (trb !== 'd1') return stop('Worker の truth が読めない');
+        next('b_pickup', '受付を止めました（freeze）'); break;
+      }
+      case 'b_pickup': {   // 戻し③：outbox を出し切る
+        var rep = { commit: 0, voided: 0, applied: 0, fail: 0, maybeLost: 0, owner: [] };
+        try { if (typeof _lbS3PickupRun === 'function') _lbS3PickupRun(rep); } catch (eP) { rep.fail++; }
+        var ss = _lbResvPost('/resv/status', {});
+        if (!ss.success || !ss.s3) return retry('状態が読めない');
+        var ob = ss.s3.outbox || {}, pend = 0;
+        for (var oi = 0; oi < (ss.s3.ops || []).length; oi++) { var ph = ss.s3.ops[oi].phase; if (ph === 'confirmed' || ph === 'needs_owner') pend += Number(ss.s3.ops[oi].n) || 0; }
+        if (ob.dead) return stop('後始末が dead ' + ob.dead + '件（一覧は日次点検の要対応）');
+        if (ob.pending || ob.running || pend) return retry('後始末の残り pending ' + (ob.pending || 0) + '・running ' + (ob.running || 0) + '・確認中の op ' + pend);
+        next('b_reconcile', '後始末 0'); break;
+      }
+      case 'b_truth': {   // 戻し⑥
+        var tl = _lbS3Post('/resv/truth', { to: 'ledger' });
+        if (tl && tl.http === 200 && tl.body && tl.body.success === true) { _LB_RESV_TRUTH_SEEN = null; next('b_done', 'truth=ledger にしました'); break; }
+        rec.step = 'b_pickup';
+        return retry('truth を ledger にできない（' + String((tl && tl.body && (tl.body.guard || tl.body.code)) || 'unknown').slice(0, 30) + '）');
+      }
+      case 'b_done': {   // 戻し⑦：受付を再開する（台帳が正本）
+        rec = { dir: 'ledger', step: 'done', frozenAt: rec.frozenAt, truthAt: rec.truthAt, openedAt: Date.now(), drill: rec.drill, log: rec.log };
+        _lbCutLog(rec, 'b_done', t, 'ok'); _lbCutSave(ctx, rec);
+        if (!_lbCutMode('ledger')) { _lbCutMode('freeze'); L.push('ledger を書いたが読み直しが合わない（freeze に戻しました）'); return _lbCutOut('stopped', 'ledger', rec.drill, L); }
+        L.push('受付を再開しました（予約の正本は台帳）');
+        return _lbCutOut('done', 'ledger', rec.drill, L);
+      }
+      default: return stop('知らない段');
+    }
+  }
+  return _lbCutOut('stopped', rec.dir, rec.drill, L.concat(['段の数の上限']));
+}
+//   結果の文。1行目は機械が読む。止めたら何が残るか・戻し方を必ず書く
+function _lbCutOut(state, dir, drill, lines) {
+  var rec = null, truth = null, mode = '?';
+  try { rec = _lbCutRead(); } catch (e) { rec = null; }
+  try { truth = _lbCutTruth(); } catch (e2) { truth = null; }
+  try { mode = _lbResvMode(); } catch (e3) { mode = '?'; }
+  var step = rec ? rec.step : '-', d = rec ? rec.dir : (dir || '-');
+  var fz = rec && rec.frozenAt ? Math.round(((rec.step === 'done' && rec.openedAt ? rec.openedAt : Date.now()) - rec.frozenAt) / 60000) : 0;
+  var next = '-';
+  if (state === 'continue') next = JSON.stringify({ resv: 'cutover', to: d === 'ledger' ? 'ledger' : 'd1', drill: !!(rec && rec.drill), confirm: 'cutover' });
+  var out = ['CUTOVER state=' + state + ' dir=' + d + ' step=' + step + ' truth=' + truth + ' mode=' + mode + ' frozen_min=' + fz + ' next=' + next];
+  out = out.concat(lines || []);
+  if (rec && rec.log) out.push('段の記録: ' + rec.log.map(function (x) { return x.s + '=' + x.r + '(' + x.sec + 's)'; }).join(' '));
+  if (state === 'continue') out.push('残っているもの：受付は止まったまま（freeze）。同じ依頼（next）を出すと続きから進みます');
+  if (state === 'stopped' || state === 'continue') {
+    if (truth === 'ledger') out.push('戻し方：{"resv":"cutover","to":"ledger","confirm":"cutover"}＝取りやめ（正本は台帳のまま・何も失われない・1回で受付を再開）');
+    else if (truth === 'd1') out.push('戻し方：{"resv":"cutover","to":"ledger","confirm":"cutover"}（照合が通れば台帳に戻して再開）／続ける：原因を直して {"resv":"cutover","to":"d1","confirm":"cutover"}');
+    else out.push('Worker の truth が読めません。受付は止まったまま。CTO に連絡');
+  }
+  return out.join('\n');
+}
+// ▲設計105 改訂7 切り替えのコマンドここまで
 // ===== RESVTRUTH:END =====
 
 // ===== NUMBERSFWD:BEGIN =====
