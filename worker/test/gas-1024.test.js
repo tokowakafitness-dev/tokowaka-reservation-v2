@@ -83,7 +83,7 @@ console.log('=== ③b 自動予約の通知の見出し ===');
     _lbCustInfoById: () => ({ customerName: 'テスト', lineUserId: 'U1' }), _lbMemberLang: () => 'ja', _lbNormLang: (l) => l,
     _lbFmtResvLabel: () => '11月4日(火) 09:00', _lbPush: (to, msg, tag) => pushes.push([to, msg, tag]),
     getTrainerLineId: () => '', _lbCustTrainerId: () => '', _lbOwnerLineIds: () => [] };
-  vm.createContext(ctx); vm.runInContext((LB.match(/var _LB_AUTOBOOK_NO_REMAIN = [^\n]*/) || [''])[0] + '\n' + (LB.match(/var _LB_AUTOBOOK_NEED_REVIEW = [^\n]*/) || [''])[0] + '\n' + pluckFn(LB, '_lbNotifyAutoBook'), ctx);
+  vm.createContext(ctx); vm.runInContext((LB.match(/var _LB_AUTOBOOK_NO_REMAIN = [^\n]*/) || [''])[0] + '\n' + (LB.match(/var _LB_AUTOBOOK_NEED_REVIEW = [^\n]*/) || [''])[0] + '\n' + pluckFn(LB, '_lbNotifyAutoBook') + '\n' + pluckFn(LB, '_lbNotifyAutoBookStaff'), ctx);
   const d = { start: new Date(2026, 10, 4, 9) };
   ctx._lbNotifyAutoBook('C1', [], [d]);
   const allFail = pushes.find((p) => p[2] === 'autobook_customer')[1];

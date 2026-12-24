@@ -215,7 +215,7 @@ console.log('=== ③ 通知 ===');
     _lbCustInfoById: () => ({ customerName: 'テスト', lineUserId: 'U1' }), _lbMemberLang: () => 'ja', _lbNormLang: (l) => l,
     _lbFmtResvLabel: (iso) => new Date(iso).getDate() + '日', _lbPush: (to, msg, tag) => pushes.push([to, msg, tag]),
     getTrainerLineId: () => 'T1', _lbCustTrainerId: () => 'B', _lbOwnerLineIds: () => [] };
-  vm.createContext(ctx); vm.runInContext(noRemainSrc + '\n' + pluckFn(LB, '_lbNotifyAutoBook'), ctx);
+  vm.createContext(ctx); vm.runInContext(noRemainSrc + '\n' + pluckFn(LB, '_lbNotifyAutoBook') + '\n' + pluckFn(LB, '_lbNotifyAutoBookStaff'), ctx);
   const b = [{ start: new Date(2026, 10, 3, 9), already: true }, { start: new Date(2026, 10, 5, 9) }];
   const s = [{ start: new Date(2026, 10, 26, 9), code: 'NO_REMAINING' }, { start: new Date(2026, 10, 12, 9), code: 'SLOT_TAKEN' },
              { start: new Date(2026, 10, 19, 9), code: 'NO_CONTRACT' }];

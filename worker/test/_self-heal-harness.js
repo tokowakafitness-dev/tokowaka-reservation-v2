@@ -176,6 +176,7 @@ export function makeCtx(w) {
       getProperty: (k) => (k in w.props ? w.props[k] : null),
       setProperty: (k, v) => { if (w.hooks.setProperty) w.hooks.setProperty(k, v); w.props[k] = String(v); },
       deleteProperty: (k) => { delete w.props[k]; },
+      getKeys: () => Object.keys(w.props),
     }) },
     //   lockBusyFn(n)：n 回目の tryLock を混んでいる（予約などが持っている）ことにする
     LockService: { getScriptLock: () => ({ tryLock: () => { w.lockN = (w.lockN || 0) + 1; return !(w.lockBusy || (w.lockBusyFn && w.lockBusyFn(w.lockN))); }, releaseLock: () => {} }) },
@@ -206,7 +207,7 @@ export function makeCtx(w) {
     lbWriteCoversDailyCheck: () => [],
     lbDwDailyCheck: hook('lbDwDailyCheck', () => w.data.dw || []),
     lbCalSlotsDailyCheck: hook('lbCalSlotsDailyCheck', () => []), lbEdgeDeferDailyCheck: () => [], lbPaySnapDailyCheck: () => ({ state: 'none', n: 0, line: '' }), lbNotifyDeferDailyMaint: hook('lbNotifyDeferDailyMaint', () => {}), lbNotifyDeferDailyCheck: () => [],
-    lbAutoBookHeldDailyCheck: () => [], lbLockCountDailyCheck: () => [], lbKarteAiDailyCheck: hook('lbKarteAiDailyCheck', () => []), lbNumbersDailyCheck: hook('lbNumbersDailyCheck', () => []),
+    lbAutoBookHeldDailyCheck: () => [], lbAutoBookNoticeDailyCheck: () => [], lbLockCountDailyCheck: () => [], lbKarteAiDailyCheck: hook('lbKarteAiDailyCheck', () => []), lbNumbersDailyCheck: hook('lbNumbersDailyCheck', () => []),
     //   設計90：体験の記録の段（シートの読みと判定は gas-trial-*.test.js が守る）
     lbTrialDailyCheck: hook('lbTrialDailyCheck', () => []), _lbTrialTicketT: () => ({ rows: [] }), _lbTrialNoticeT: () => ({ rows: [] }), _lbTrialLogT: () => ({ rows: [] }),
     lbContractInputCheck: hook('lbContractInputCheck', () => []),

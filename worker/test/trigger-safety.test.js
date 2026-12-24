@@ -60,12 +60,13 @@ ok('②用途ごとの関数を名指しで案内する',
 {
   //   ★実際の定義は setupRecurringTriggers（LineBooking.js:7177）の1箇所にある
   const setup = LB.slice(LB.indexOf('function setupRecurringTriggers()'),
-                         LB.indexOf('function setupRecurringTriggers()') + 900);
+                         LB.indexOf('function setupRecurringTriggers()') + 1400);
   ok('③★シフト連絡は毎月20日10時',
      /newTrigger\('sendShiftReminders'\)\.timeBased\(\)\.onMonthDay\(20\)\.atHour\(10\)/.test(setup),
      '毎日ではない。毎日呼ぶと全トレーナーに毎日LINEが飛ぶ（送信済み判定が無い）');
-  ok('③★固定枠の自動予約は毎月25日6時',
-     /newTrigger\('autoBookRecurringPatterns'\)\.timeBased\(\)\.onMonthDay\(25\)\.atHour\(6\)/.test(setup),
+  ok('③★固定枠の自動予約は毎月25日0時台（2026-12-24 オーナー決定・6時の予備は refreshPaceBoard の回）',
+     /newTrigger\('autoBookRecurringPatterns'\)\.timeBased\(\)\.onMonthDay\(25\)\.atHour\(0\)/.test(setup)
+     && (setup.match(/newTrigger\('autoBookRecurringPatterns'\)/g) || []).length === 1,
      '毎日ではない');
   ok('③シフト連絡に送信済みの判定が無い（だから毎日呼んではいけない）',
      !/shift_sent|_lbShiftSent|sentThisMonth/.test(LB.slice(LB.indexOf('function sendShiftReminders'),
