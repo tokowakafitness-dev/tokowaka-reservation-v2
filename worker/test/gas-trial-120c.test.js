@@ -188,6 +188,20 @@ console.log('=== O オーナーが先に見る ===');
   const w2 = mk().w; w2.run(bad.match(/\nfunction _lbTrialMayResult\([^)]*\) \{[\s\S]*?\n\}/)[0]); w2.ctx.lbTrialBackfillStart(false, '2026-08'); runAll(w2);
   ok('O5 壊す：オーナーが先に見る行を外すとトレーナーに出る', bad !== LB && w2.ctx.trialResultList(TR.B).items.length > 0);
 }
+console.log('=== L 実行ログ ===');
+{
+  const mkL = (code) => {
+    const w = world({ now: NOW });
+    w.run(code || (LB.match(/\nfunction makeAdminBooking\([^)]*\) \{[\s\S]*?\n\}/) || [''])[0]);
+    w.run(`var LB_ADMIN_KINDS = { '体験':1, '通常':1, 'モニター':1, 'レンタル':1 };`);
+    const r = w.ctx.makeAdminBooking(TR.O, { trainerId: 'C', startISO: new Date(jst(2026, 12, 28, 17, 0)).toISOString(), customerName: '丙田 花子', kind: '体験' });
+    return { w, r };
+  };
+  const a = mkL();
+  ok('L1 ★枠を作るの実行ログに氏名（予定の題）を出さない', a.r.success && a.w.logs.some((l) => /makeAdminBooking：枠を作った（種別 体験）/.test(l)) && a.w.logs.every((l) => !/丙田/.test(l)), a.w.logs.join(' / '));
+  const bad = (LB.match(/\nfunction makeAdminBooking\([^)]*\) \{[\s\S]*?\n\}/) || [''])[0].replace("Logger.log('makeAdminBooking：枠を作った（種別 ' + String(kind) + '）');", "Logger.log('makeAdminBooking: ' + capTitle);");
+  ok('L2 壊す：題を出す形に戻すと氏名を見つける', mkL(bad).w.logs.some((l) => /丙田/.test(l)));
+}
 console.log('=== 配線 ===');
 {
   ok('W1 warmupCache の末尾（招待の掃除の後）で lbTrialBackfillTick を呼ぶ・例外を外へ出さない', /lbTrialSweepTick\(_wcStart\);[^\n]*\n[^\n]*\n\s*try \{ if \(typeof lbTrialBackfillTick === 'function'\) lbTrialBackfillTick\(_wcStart\); \} catch \(eBf\)/.test(CODE));
