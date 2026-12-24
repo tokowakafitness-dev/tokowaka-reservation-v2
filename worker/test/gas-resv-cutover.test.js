@@ -233,6 +233,11 @@ async function post(env, path, body, now) {
   const g = makeGas({ ledger: [], tc: [], cn: [], cals: {}, seq: 1 }, fake);
   g.ctx.lbResvCompare({});
   const chk = sent.find((x) => x.path === '/resv/check');
+  const w3 = world({ worker: { truth: 'd1' } });
+  w3.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'verify' }); w3.props.LB_RESV_MODE = 'freeze';
+  ok('CT-7-4 ★⑦の前（verify の段）に lbResvModeSet で d1 を開けない', w3.ctx.lbResvModeSet('d1').code === 'CUTOVER_RECORD' && w3.props.LB_RESV_MODE === 'freeze');
+  w3.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'done' });
+  ok('CT-7-5 終わった後なら開ける（食い違いで freeze に倒れた後の戻し）', w3.ctx.lbResvModeSet('d1').success === true);
   ok('CT-7-3 ★比較が上限（500回）で打ち切られたら ok にしない', chk && chk.b.counts.not_compared >= 1 && g.ctx._LB_RESV_LAST.ok === 0, JSON.stringify(chk && chk.b.counts));
 }
 

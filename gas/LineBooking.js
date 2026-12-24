@@ -16771,6 +16771,8 @@ function lbResvModeSet(mode) {
   var t = r && r.http === 200 && r.body && r.body.success === true ? r.body.truth : undefined;
   if (t !== m) return { success: false, code: 'TRUTH_DIFFERS', truth: t === undefined ? null : t };
   if (_lbResvModeOf(m, p.getProperty('LB_RESV_CUTOVER')) !== m) return { success: false, code: 'CUTOVER_RECORD' };
+  //   ★設計105 改訂7 関門③：手で d1 にできるのは切り替えのコマンドが終わった後（記録の段が done）だけ。途中の段（truth の後・⑦の前）から開かない
+  if (m === 'd1') { var cd = null; try { cd = JSON.parse(String(p.getProperty('LB_RESV_CUTOVER') || 'null')); } catch (eC) { cd = null; } if (!cd || cd.step !== 'done') return { success: false, code: 'CUTOVER_RECORD' }; }
   p.setProperty('LB_RESV_MODE', m);
   return { success: true, mode: m };
 }
