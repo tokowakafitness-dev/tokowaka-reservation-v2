@@ -1832,6 +1832,8 @@ function _lbAlertEmail() {
 // 日次：残量を監視し、閾値超過でメール警告（トリガーは setupLineTriggers）
 //   ★警告をLINEで送ると、上限が近い状況で通数をさらに消費する。メールなら消費ゼロで確実に届く。
 function checkLineQuota() {
+  //   2026-12-24：固定枠の自動予約のお知らせ（0時・6時の回でためた分）を8時台のこの回でまとめて送る。無ければ鍵の一覧を読むだけ
+  if (typeof lbAutoBookNoticeFlush === 'function') { try { lbAutoBookNoticeFlush(Date.now() + 240000); } catch (eNf) { Logger.log('自動予約のお知らせを送れませんでした: ' + eNf.message); } }
   var q = _lbQuotaFetch();
   var tz = SETTINGS.TIMEZONE, now = new Date();
   var month = Utilities.formatDate(now, tz, 'yyyy-MM');
@@ -2289,6 +2291,8 @@ var LB_PACE_COLS = ['更新時刻', '種別', '担当', '氏名', '契約回数'
 
 // 集計してシートへ書き出す（日次トリガー。GASエディタから手動実行も可）
 function refreshPaceBoard() {
+  //   2026-12-24：25日6時台は固定枠の自動予約の予備の回を先に走らせる（0時に取れなかった会員だけ・ほかの日と10時の自己修理では何もしない）
+  if (typeof _lbAutoBookBackupRun === 'function') { try { _lbAutoBookBackupRun(); } catch (eAb) { Logger.log('固定枠の自動予約（予備）が失敗: ' + eAb.message); } }
   var tz = SETTINGS.TIMEZONE, now = new Date();
   var r = _lbCollectPace(true);
   var th = _lbPaceThresholds();
@@ -2641,7 +2645,7 @@ function lbNextMonthOpenCheck(nowMs, hcElapsedMs, readFn) {
 //   「本当に変わらない」のかを見分けられないと切り分けられない。
 //   実際に 2026-10-08、反映が止まっているのに前日と同じ出力で気づけなかった。
 //   **直したらここを上げる。**
-var LB_HEALTH_BUILD = '2026-12-23a 設計105 改訂5 S3 切り替えの前の直し：担当替え（d1）の B1 の題を読み直し違えば戻す・cal_session と link が閉じた仮押さえの予定の印を新しい予約 ID に付け替える（job・拾い役は released の印だけ付け替え）・設計115 の d1 経路は ledger と同じ B1 の消し方（消えなければ拾い役・oca_b1_left・calLeft）／前版 2026-12-22g 設計116 _lbContractPreloadRead が見出し（headers）も返す（計算入力の段の1回読み）／前版 2026-12-22w 設計115 開始を過ぎた予約もオーナーだけが無料で取り消せる（line_ownerFreeCancelAfter・一覧 line_listOwnerCancelAfter・開始から7日以内・今月・締めていない月・confirmed だけ・B1／1F の予定を1件に決めて B1 を消して読み直してから台帳・S3 は Worker へ afterStart・既定 off＝LB_OWNER_CANCEL_AFTER・lbOwnerCancelAfterSetOn／Off）／前版 2026-12-22m 設計82 改訂3 会員登録の後に同期で取り込んだ「もとが未登録客の枠（admin_hold）」の予約も担当を替えられる（_lbReassignCore の calendar_sync のうち列13 の B1 の予定に channel：admin_hold の行が残る行だけ・予約 ID は G/W の形・スイッチは LB_REASSIGN_HOLD・HPB 由来は今まで通り断る・直し直しの h・画面の事前の確かめ line_reassignCheck・getTrainerReservations に channel）／前版 2026-12-22a 設計113 直し1 日次点検の段「タスク」に前日の skipped(scope)（範囲の外の人宛てで送らなかった LINE の数）／前版 2026-12-21r 合流（設計82 §14＋改訂2 担当替え・設計112b 空き枠の写しの見張り）：設計82 改訂2 未登録客の枠（admin_hold）の担当を替える（line_reassignTrainer の holdEventId・台帳を書かない・B1 の予定は ID のまま題の姓と説明欄・2人の担当のカレンダー・通常／モニターだけ・取り込み済みは断る）・listAdminSlots に trainerId・別のスイッチ LB_REASSIGN_HOLD（既定 off・lbReassignHoldSetOwner/On/Off）・S3 の R（正本が D1 の間は断る）・ロックの保持は op reassign で数える（設計112）・§14 の日次の直し _lbRaFixOne も R に配線・題を書いた後に失敗したら題も元へ（_lbRaRestoreTitle）＋設計82 §14 担当替えの守り（知らせは宛先ごとに送れたかを見て NOTIFY_FAIL に残す・元の担当の予定の残りと B1 の説明欄は LB_REASSIGN_FIX に積み日次点検の段「担当替え」がロックの中で照合して直す・B1 は題と説明欄を読み直して確かめる・ロックの中でも開始前を確かめる・lbReassignFixClear）＋設計112b 日次点検に slots_push_fail・slots_tick_low・slots_push_stale（空き枠の写しの結果の内訳・10分の回の数・いまの古さ）／前版 2026-12-21m 設計113 日次点検に段「タスク」（lbTaskHubDailyCheck・?taskhub=1・taskhub_warn／taskhub_check_fail）／前版 2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
+var LB_HEALTH_BUILD = '2026-12-24a 固定枠の自動予約を25日0時台に（setupRecurringTriggers で付け直す・6時台の予備は refreshPaceBoard の回が冪等の印の無い会員だけ拾う・同時に2本走らせない LB_AUTOBOOK_RUNNING）・お知らせはためて8時台の checkLineQuota の回でまとめて送る（LB_ABNQ_<yyyyMM>_<顧客ID>・氏名と LINE ID は残さない・時間切れと例外は残して翌日・日次点検 autobook_notice_stale／enqueue_fail／dropped）／前版 2026-12-23a 設計105 改訂5 S3 切り替えの前の直し：担当替え（d1）の B1 の題を読み直し違えば戻す・cal_session と link が閉じた仮押さえの予定の印を新しい予約 ID に付け替える（job・拾い役は released の印だけ付け替え）・設計115 の d1 経路は ledger と同じ B1 の消し方（消えなければ拾い役・oca_b1_left・calLeft）／前版 2026-12-22g 設計116 _lbContractPreloadRead が見出し（headers）も返す（計算入力の段の1回読み）／前版 2026-12-22w 設計115 開始を過ぎた予約もオーナーだけが無料で取り消せる（line_ownerFreeCancelAfter・一覧 line_listOwnerCancelAfter・開始から7日以内・今月・締めていない月・confirmed だけ・B1／1F の予定を1件に決めて B1 を消して読み直してから台帳・S3 は Worker へ afterStart・既定 off＝LB_OWNER_CANCEL_AFTER・lbOwnerCancelAfterSetOn／Off）／前版 2026-12-22m 設計82 改訂3 会員登録の後に同期で取り込んだ「もとが未登録客の枠（admin_hold）」の予約も担当を替えられる（_lbReassignCore の calendar_sync のうち列13 の B1 の予定に channel：admin_hold の行が残る行だけ・予約 ID は G/W の形・スイッチは LB_REASSIGN_HOLD・HPB 由来は今まで通り断る・直し直しの h・画面の事前の確かめ line_reassignCheck・getTrainerReservations に channel）／前版 2026-12-22a 設計113 直し1 日次点検の段「タスク」に前日の skipped(scope)（範囲の外の人宛てで送らなかった LINE の数）／前版 2026-12-21r 合流（設計82 §14＋改訂2 担当替え・設計112b 空き枠の写しの見張り）：設計82 改訂2 未登録客の枠（admin_hold）の担当を替える（line_reassignTrainer の holdEventId・台帳を書かない・B1 の予定は ID のまま題の姓と説明欄・2人の担当のカレンダー・通常／モニターだけ・取り込み済みは断る）・listAdminSlots に trainerId・別のスイッチ LB_REASSIGN_HOLD（既定 off・lbReassignHoldSetOwner/On/Off）・S3 の R（正本が D1 の間は断る）・ロックの保持は op reassign で数える（設計112）・§14 の日次の直し _lbRaFixOne も R に配線・題を書いた後に失敗したら題も元へ（_lbRaRestoreTitle）＋設計82 §14 担当替えの守り（知らせは宛先ごとに送れたかを見て NOTIFY_FAIL に残す・元の担当の予定の残りと B1 の説明欄は LB_REASSIGN_FIX に積み日次点検の段「担当替え」がロックの中で照合して直す・B1 は題と説明欄を読み直して確かめる・ロックの中でも開始前を確かめる・lbReassignFixClear）＋設計112b 日次点検に slots_push_fail・slots_tick_low・slots_push_stale（空き枠の写しの結果の内訳・10分の回の数・いまの古さ）／前版 2026-12-21m 設計113 日次点検に段「タスク」（lbTaskHubDailyCheck・?taskhub=1・taskhub_warn／taskhub_check_fail）／前版 2026-12-21k 設計112 写しの見送りを黙らせない：日次点検に push_lock_skip・push_roles_stale／never・light_run_long・write_lock_hold_long、書き込みの ScriptLock の保持の長さを op ごとに（_lbWlHoldWrap・S3 の _lbResvGate を含む）／前版 2026-12-18b 設計105 S3 予約の正本の切り替えの GAS 側（W の配線・reserve_many・拾い役 _lbS3Pickup・opId・LB_RESV_D1_READY=true。LB_RESV_MODE 未設定なら ledger のまま）／前版 2026-12-16a 設計90 §15 招待の確定の知らせを宛先ごとに最大1回（trial_notices の c_cust／c_staff.<id>／c_group を送る前に置く・lbTrialConfirmRetry が見回りの末尾で送り直す・日次点検 trial_confirm_stuck）／前版 2026-12-15c 設計108 友だちの関門（LineBooking.js 末尾・既定 off＝LB_FRIEND_GATE・lbFriendGateSetLog/On/Off・lbFriendGateReport）／前版 2026-12-15b 設計90 改訂8 見送りの理由を複数（decline_reason にカンマ区切り）・［その他］のときだけひとこと reason_note（シートだけ・D1 に送らない）・段3 lbTrialInviteSetOwner（list:A）／lbTrialInviteSetOwnerOki（list:A,C）／前版 2026-12-15a 設計90 段3 招待を沖さん（C）だけに開く lbTrialInviteSetOki（引数なしでエディタから押せる・中身は lbTrialInviteSetList の C）／前版 2026-12-12a 設計92 ライトコース（30分・既定オフ LB_LIGHT_COURSE・台帳16列目 session_min）／2026-12-11a 設計100 キャンセルを速くする（LB_PUSH_YIELD 押し出しが段ごとにロックを放す・残数の計算はロックの外／LB_CXL_FAST 取消の掃除は日次・openById の使い回し／LB_CXL_SLOT_DEFER その枠のトレーナー宛も後ろへ・どれも既定 off）／前版 2026-12-10a 設計82 予約の担当だけを替える（line_reassignTrainer・既定 off＝LB_REASSIGN・lbReassignSetOwner/On/Off）／前版 2026-12-08b 設計92 体験の表示は開始＋75分（LINE の確定・変更・前日・スタッフ通知・招待の知らせ・メールの所要時間・モニターは60分のまま・押さえる90分は変えない）／前版 2026-12-08a トリガーの本数の見張り trigger_near_limit は19本以上で鳴らす（普段の18本では鳴らさない・自己修理の上限18本は今のまま）（main の 2026-12-07c の上に載せ直し）／前版 2026-12-07c 日次点検に段「体験の記録」（設計90：掃除の鮮度・期限切れの残り・直し中・知らせの遅れと stuck・締めた月の来なかった体験・D1 の表の形）／前版 2026-12-07b 日次点検に段「数値」（設計84：開いた数・倒れた数・件数の鮮度・答え合わせの差・書き込みの上限・統計の失敗・中継の失敗）（main の 2026-12-07a と合流）／前版 2026-12-07a 設計88 契約の再開・新規登録を15分以内に active に（pushToEdgeLight の先頭・上げるだけ）・空き枠のお知らせの送った回をオーナーへ／前版 2026-12-06a 設計86 予約の確定・変更・前日リマインドの時間の範囲を「終了−5分」で見せる（13:00〜13:55・押さえる60分は変えない・体験の契約の会員は今のまま）／前版 2026-12-04a 日次点検に「支払いの写し」の1行（送った・印だけ・PAY off・失敗の数・PAY off でないのに0回なら warn・設計75 §16）／前版 2026-11-29a 重い2段を軽く：会員データの走査をシートの読み込み1回に（_edgeWithSheetCache＋_edgeWithResvCache）・予約データは点検で使わない②（全会員の残数）を飛ばす・カレンダーは予定の題と開始を1件1回／前版 2026-11-28a 時間の上限：開始から4分で次の段に入らず打ち切り（health_partial・記録とメールだけ・DONE と要約は書かない）・段ごとの経過を全部 LB_HEALTH_STEP に・印を取るロックが混んでいれば6回試す（借りる印は35分のまま）・Nudge の判定は同じ実行の段の記録だけ（[check_id]）／2026-11-27a 保全部隊：要約（点検と修理の完走の後）・心拍（pushToEdgeLight・1時間に1回）を Worker へ・部隊の報告を固定の文で LINE（失敗はメール）・見張り squad_quiet／squad_check_fail・lbHealStatusObject（状態の読み取りを1か所に）／2026-11-26a 設計37 改訂5：空き枠のお知らせの見張り vacancy_stale・webhook の vac= postback・_lbPushOnce に messages／2026-11-25d 設計57 関門② 再審2：数え始めるのは点検の経過3分未満だけ・かかった秒数を詳細に残す／2026-11-25c 設計57 関門② 再審：公開シートを読まず、枠の計算 buildAvailableSlots を翌月だけで呼んで数える（書き直しとの競合・正常な0枠の取り違えを無くす）／2026-11-25b 設計57 関門②：公開シートの書き直し中（meta の前後・0行）と顧客向けトレーナーのカレンダーが読めないときは unknown／2026-11-25a 設計57：25日以降に翌月の空き枠のある日を数える（next_month_slots_none／判定できなければ next_month_slots_unknown・出勤のある日数も出す）／2026-11-24c 設計54 S1a：書き込みの比較（ws_*）・booking_metrics の保護の見張りと解除（metrics_*）／2026-11-24b 自己修理 P1：保存の失敗は SaveNote の印の確認でも SKIP に数える・壊れた未来の DONE で失敗を解除しない・見張りの段の失敗を selfheal_watch_fail で出す／空の incidents タブは印を確かめて見出しを書いて使う（header_repaired）・保存できなかった理由を LB_HEALTH_SAVE_LAST に残し翌日の点検が heal_save_fail で悪化メールに載せる・作業依頼 remaining {healStatus}／自己修理 P1：副作用の直前は延長できたときだけ通す（busy は3回試す・段の進行だけ残り5分で続ける）・完走後の通知の見送りは deferred_lease で数えない／印を失ったら以降の副作用をしない（ok/busy/lost）・修理の予算（うながしの残り）・作った後の上限超え／点検と修理は同時に1本だけ（借りる印）・氏名を外した要約と案件台帳・完走の印 LB_HEALTH_DONE・lbSelfHeal（lbNudgeDaily の最後に相乗り・練習が既定・トリガーを足すだけ18本以下／cancel_notes の見出し）・宛先は owner かつ active';
 var LB_HEALTH_SHEET = 'health_status';
 var LB_HEALTH_COLS = ['点検時刻', '区分', '重大度', '件数', '内容'];
 
@@ -3443,6 +3447,9 @@ function dailyHealthCheck(dryRunArg) {
   try {
     var abk = lbAutoBookHeldDailyCheck(function (k) { return _lbProp(k); });
     for (var abi = 0; abi < abk.length; abi++) add(abk[abi].key, '固定枠の自動予約', abk[abi].severity, abk[abi].count, abk[abi].detail);
+    //   2026-12-24：ためたお知らせが8時の回で送れずに残っている・ためられなかった・送るのをやめた
+    var abn = lbAutoBookNoticeDailyCheck(function (k) { return _lbProp(k); }, PropertiesService.getScriptProperties().getKeys(), Date.now());
+    for (var abj = 0; abj < abn.length; abj++) add(abn[abj].key, '固定枠の自動予約', abn[abj].severity, abn[abj].count, abn[abj].detail);
   } catch (e) {
     add('autobook_check_fail', '固定枠の自動予約', 'warn', 1, '点検そのものが失敗しました: ' + String((e && e.name) || 'Error'));
   }
@@ -13030,7 +13037,30 @@ function _lbPickBalancedTrainer(start, assignCount, lenMin) {
   return pool[Math.floor(Math.random() * pool.length)];       // 同数はランダムで分散
 }
 
+//   走っている印（Script Property LB_AUTOBOOK_RUNNING＝始めた時刻 ms）。7分より古い印は無視（6分の上限で止められた実行の残り）
+var LB_AUTOBOOK_RUNNING_PROP = 'LB_AUTOBOOK_RUNNING';
+function _lbAbRunClaim(nowMs) {
+  var p = PropertiesService.getScriptProperties(), lock = null, got = false;
+  //   関門②：ロックが取れないまま印を読み書きすると2本が同時に印を書ける。3回（最長15秒）試して取れなければ走らない（保留の会員は日次点検の autobook_held が出す）
+  for (var _t = 0; _t < 3 && !got; _t++) { try { lock = LockService.getScriptLock(); got = lock.tryLock(5000); } catch (e) { got = false; } }
+  if (!got) {
+    Logger.log('autoBookRecurringPatterns: 走っている印のロックが取れません（今回は走りません）');
+    //   関門③：黙って見送らない。数を残し、日次点検が autobook_claim_busy で「GAS エディタで再実行」と出す
+    try { if (typeof _lbAbStatEdit === 'function') _lbAbStatEdit(function (o) { _lbAbStatBump(o, 'claim', nowMs); }); } catch (eC) {}
+    return false;
+  }
+  try {
+    var at = Number(p.getProperty(LB_AUTOBOOK_RUNNING_PROP) || 0);
+    if (at && nowMs - at < 7 * 60000) return false;
+    p.setProperty(LB_AUTOBOOK_RUNNING_PROP, String(nowMs));
+    return true;
+  } finally { if (got) lock.releaseLock(); }
+}
+function _lbAbRunRelease() { try { PropertiesService.getScriptProperties().deleteProperty(LB_AUTOBOOK_RUNNING_PROP); } catch (e) {} }
 function autoBookRecurringPatterns() {
+  //   2026-12-24：同時に2本走らせない（0時の回・6時の予備・人の再実行・付け直す前の古い6時のトリガーが重なっても）。
+  //     印は2つの return の前で外す。途中の例外で残った印は7分で無視される
+  if (typeof _lbAbRunClaim === 'function' && _lbAbRunClaim(Date.now()) === false) { Logger.log('autoBookRecurringPatterns: ほかの実行が走っているので見送ります'); return { busy: true }; }
   var now = new Date();
   var targetY = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);   // 翌月の年
   var targetM = (now.getMonth() + 1) % 12 + 1;                          // 翌月(1-indexed)
@@ -13046,7 +13076,7 @@ function autoBookRecurringPatterns() {
   if (sh.getLastRow() < 2) {
     //   設計47（関門② 第4周）：固定枠が0行でも「保留0で終わった」としてこの対象月の保留記録を消す（残すと warn が鳴り続ける）
     if (typeof _lbAutoBookHeldNote === 'function') { try { _lbAutoBookHeldNote(targetKey, 0, Date.now()); } catch (eHN0) { Logger.log('自動予約の保留を消せませんでした: ' + eHN0.message); } }
-    Logger.log('autoBookRecurring: パターンなし'); return { customers: 0 };
+    Logger.log('autoBookRecurring: パターンなし'); if (typeof _lbAbRunRelease === 'function') _lbAbRunRelease(); return { customers: 0 };
   }
   var v = sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues();
   var byCustomer = {}, order = [], assignCount = {};   // assignCount=担当なし固定枠のシフトイン均等割当カウント（当バッチ）
@@ -13263,7 +13293,10 @@ function autoBookRecurringPatterns() {
     if (agg.booked.some(function (x) { return !x.already; })) {
       try { _lbDwMarkDirty(c2, lbDwEnqueue(c2)); } catch (e) { Logger.log('[dw] 固定枠ぶんを積めませんでした: ' + (e && e.message)); }
     }
-    try { _lbNotifyAutoBook(c2, agg.booked, agg.skipped); } catch (e) { Logger.log('自動予約通知失敗(' + c2 + '): ' + e.message); }
+    //   ★2026-12-24 オーナー決定：お知らせはすぐ送らず、ためて8時にまとめて送る（0時・6時の回に会員を起こさない）
+    //     ためる関数は true（ためた）／false（ためられない＝送らずに数える）を返す。関数が無いときだけ今までどおりすぐ送る
+    var _q = (typeof _lbAbNoticeEnqueue === 'function') ? _lbAbNoticeEnqueue(c2, targetKey, agg.booked, agg.skipped, Date.now()) : undefined;
+    if (_q !== true && _q !== false) { try { _lbNotifyAutoBook(c2, agg.booked, agg.skipped); } catch (e) { Logger.log('自動予約通知失敗(' + c2 + '): ' + e.message); } }
   }
   // ★何件取れたかを残す（2026-10-24・Codex関門②）。25日10時のお知らせは、これが1件以上の会員にだけ
   //   「自動でお取りしました」と言う。残せなければお知らせは固定枠なしの文面になる（言い切らない側へ倒れる）。
@@ -13287,7 +13320,115 @@ function autoBookRecurringPatterns() {
   if (typeof _lbAutoBookHeldNote === 'function') { try { _lbAutoBookHeldNote(targetKey, _heldN, Date.now()); } catch (eHN) { Logger.log('自動予約の保留を残せませんでした: ' + eHN.message); } }
   Logger.log('autoBookRecurringPatterns 完了: ' + order.length + '顧客（保留 ' + _heldN + '）/ 対象月 ' + targetKey);
   try { if (typeof _lbLightStatFlush === 'function') _lbLightStatFlush(); } catch (eLs) {}   // 設計92：new:*・resv:recur:* を書く（ロックの外）
-  return { customers: order.length, month: targetKey, held: _heldN };
+  //   ★8時より後の実行（人が GAS エディタで取り直した等）は、ためたお知らせをこの場で送る。8時より前はためたまま（8時の checkLineQuota が送る）
+  if (typeof _lbAbRunRelease === 'function') _lbAbRunRelease();   // 予約の段はここまで（お知らせは排他の外）
+  var _nf = null;
+  if (typeof lbAutoBookNoticeFlush === 'function') { try { _nf = lbAutoBookNoticeFlush(_abT0 + LB_ABNQ.RUN_DEADLINE_MS); } catch (eNf) { Logger.log('自動予約のお知らせを送れませんでした（ためたまま・8時の回で送り直す）: ' + eNf.message); } }
+  return { customers: order.length, month: targetKey, held: _heldN, notice: _nf };
+}
+
+// ============================================================
+// 固定枠の自動予約のお知らせを、ためて朝8時にまとめて送る（2026-12-24 オーナー決定）
+//   ・予約は25日0時台（autoBookRecurringPatterns の月次トリガー）・予備は6時台（refreshPaceBoard の6時の回に相乗り）
+//   ・お知らせは8時台（checkLineQuota の8時の回に相乗り）。8時より前には送らない
+//   ・ためる場所：Script Property「LB_ABNQ_<yyyyMM>_<顧客ID>」＝ {c:顧客ID, m:対象月, b:[[開始ms, 既にあった 1/0]], s:[[開始ms, 理由の符号]], at:最初にためた時刻, t:送ろうとして例外になった回数}
+//     ★氏名・LINE の ID・文面は残さない（送る直前に _lbNotifyAutoBook が顧客IDから読む＝今と同じ）
+//   ・記録：Script Property「LB_ABNQ_STAT」＝ {last:{at,sent,left,retry,dead}, fail:{n,at}（ためられなかった）, dead:{n,at}（3回失敗・壊れていて送るのをやめた）}
+//   ・送れなかったもの：時間切れ＝ためたまま次の回（翌日8時）／例外＝回数を足してためたまま（3回で dead に数える）。
+//     LINE の送信の失敗は今どおり _lbPush が通知の再送キュー（alert）に積む。日次点検（7時）が12時間より古いもの・fail・dead を warn で出す
+// ============================================================
+var LB_ABNQ = { PREFIX: 'LB_ABNQ_', KEY_RE: /^LB_ABNQ_\d{6}_/, STAT_PROP: 'LB_ABNQ_STAT', SEND_FROM_HOUR: 8, MAX_TRIES: 3,
+  BUDGET_MS: 180000, RUN_DEADLINE_MS: 330000, STALE_MS: 12 * 3600000, WARN_DAYS_MS: 7 * 86400000 };
+function _lbAbHourNow(d) { return Number(Utilities.formatDate(d || new Date(), SETTINGS.TIMEZONE, 'H')); }
+function _lbAbStatEdit(fn) {
+  var p = PropertiesService.getScriptProperties(), o = {};
+  try { o = JSON.parse(p.getProperty(LB_ABNQ.STAT_PROP) || '{}') || {}; } catch (e) { o = {}; }
+  if (typeof o !== 'object' || Object.prototype.toString.call(o) === '[object Array]') o = {};
+  fn(o);
+  p.setProperty(LB_ABNQ.STAT_PROP, JSON.stringify(o));
+}
+function _lbAbStatBump(o, k, nowMs) { var x = (o[k] && typeof o[k] === 'object') ? o[k] : { n: 0 }; x.n = Number(x.n || 0) + 1; x.at = nowMs; o[k] = x; }
+//   ためる（autoBookRecurringPatterns から・冪等マークを付けた会員だけ）。例外は外へ出さない
+function _lbAbNoticeEnqueue(cid, targetKey, booked, skipped, nowMs) {
+  var key = LB_ABNQ.PREFIX + String(targetKey).replace('-', '') + '_' + String(cid);
+  //   関門②：送る側（取り出し＝読む→消す）と同じロックの中で読む→足す→書く（取り出しの間に足した分が消えない）。取れなければロックなしで書く（ためないよりよい）
+  var lock = null, got = false;
+  try { lock = LockService.getScriptLock(); got = lock.tryLock(5000); } catch (eL) { got = false; }
+  try {
+    var p = PropertiesService.getScriptProperties(), raw = p.getProperty(key), it = null;
+    if (raw) { try { it = JSON.parse(raw); } catch (eJ) { it = null; } }
+    if (!it || typeof it !== 'object' || !Array.isArray(it.b) || !Array.isArray(it.s)) {
+      if (raw) { try { _lbAbStatEdit(function (o) { _lbAbStatBump(o, 'dead', nowMs); }); } catch (eD) {} }   // 壊れていた分は数えてから作り直す
+      it = { c: String(cid), m: String(targetKey), b: [], s: [], at: nowMs, t: 0 };
+    }
+    for (var i = 0; i < booked.length; i++) it.b.push([booked[i].start.getTime(), booked[i].already ? 1 : 0]);
+    for (var j = 0; j < skipped.length; j++) it.s.push([skipped[j].start.getTime(), String(skipped[j].code || '')]);
+    p.setProperty(key, JSON.stringify(it));
+    return true;
+  } catch (e) {
+    Logger.log('自動予約のお知らせをためられませんでした（' + cid + '）: ' + e.message);
+    try { _lbAbStatEdit(function (o) { _lbAbStatBump(o, 'fail', nowMs); }); } catch (eF) {}
+    return false;
+  } finally { if (got) { try { lock.releaseLock(); } catch (eR) {} } }
+}
+//   送る。8時より前は何もしない。deadlineMs（数）を渡すとそれより前に止める（既定は始めてから3分）
+function lbAutoBookNoticeFlush(deadlineMs) {
+  var t0 = Date.now();
+  var dl = t0 + LB_ABNQ.BUDGET_MS;
+  if (typeof deadlineMs === 'number' && isFinite(deadlineMs) && deadlineMs < dl) dl = deadlineMs;
+  if (_lbAbHourNow(new Date()) < LB_ABNQ.SEND_FROM_HOUR) { Logger.log('自動予約のお知らせ：8時より前なので送りません（ためたまま）'); return { early: true }; }
+  var p = PropertiesService.getScriptProperties();
+  var keys = p.getKeys().filter(function (k) { return LB_ABNQ.KEY_RE.test(k); }).sort();
+  var sent = 0, left = 0, retry = 0, dead = 0;
+  for (var i = 0; i < keys.length; i++) {
+    if (Date.now() >= dl) { left++; continue; }   // 時間切れ＝ためたまま（次の回で）
+    var lock = LockService.getScriptLock(), raw = null;
+    if (!lock.tryLock(3000)) { left++; continue; }
+    try { raw = p.getProperty(keys[i]); if (raw) p.deleteProperty(keys[i]); } finally { lock.releaseLock(); }   // 取り出してから送る（2本が同時に走っても二重に送らない）
+    if (!raw) continue;
+    var it = null; try { it = JSON.parse(raw); } catch (eJ) { it = null; }
+    if (!it || typeof it !== 'object' || !Array.isArray(it.b) || !Array.isArray(it.s) || !it.c) { dead++; continue; }
+    var booked = it.b.map(function (a) { return { start: new Date(Number(a[0])), already: a[1] === 1 }; });
+    var skipped = it.s.map(function (a) { return { start: new Date(Number(a[0])), code: String(a[1] || '') }; });
+    try { _lbNotifyAutoBook(String(it.c), booked, skipped); sent++; }
+    catch (e) {
+      it.t = Number(it.t || 0) + 1;
+      Logger.log('自動予約のお知らせが送れませんでした（' + it.c + '・' + it.t + '回目）: ' + e.message);
+      if (it.t >= LB_ABNQ.MAX_TRIES) { dead++; continue; }
+      try { p.setProperty(keys[i], JSON.stringify(it)); retry++; } catch (eS) { dead++; }
+    }
+  }
+  var nowMs = Date.now();
+  try { _lbAbStatEdit(function (o) { o.last = { at: nowMs, sent: sent, left: left, retry: retry, dead: dead }; for (var d = 0; d < dead; d++) _lbAbStatBump(o, 'dead', nowMs); }); } catch (eSt) { Logger.log('自動予約のお知らせの記録を残せませんでした: ' + eSt.message); }
+  Logger.log('自動予約のお知らせ：送った ' + sent + '・時間切れで残した ' + left + '・送り直しに残した ' + retry + '・やめた ' + dead);
+  return { sent: sent, left: left, retry: retry, dead: dead };
+}
+//   予備の回：25日6時台・7時台に refreshPaceBoard（6時の毎日の回）から呼ぶ。0時に取れなかった会員（冪等マークの無い会員）だけを拾う。
+//     ★10時の自己修理が refreshPaceBoard を呼んでも走らない（時刻で見る）
+function _lbAutoBookBackupRun() {
+  var d = new Date(), day = Number(Utilities.formatDate(d, SETTINGS.TIMEZONE, 'd')), h = _lbAbHourNow(d);
+  if (day !== 25 || h < 6 || h >= LB_ABNQ.SEND_FROM_HOUR) return null;
+  Logger.log('固定枠の自動予約（予備の6時の回）を走らせます');
+  return autoBookRecurringPatterns();
+}
+//   日次点検（純粋）。getProp・keys（Script Property の鍵の一覧）・nowMs を渡す。戻り値 [{key,severity,count,detail}]
+function lbAutoBookNoticeDailyCheck(getProp, keys, nowMs) {
+  var out = [], stale = 0;
+  for (var i = 0; i < keys.length; i++) {
+    if (!LB_ABNQ.KEY_RE.test(keys[i])) continue;
+    var it = null; try { it = JSON.parse(String(getProp(keys[i]) || '')); } catch (e) { it = null; }
+    var at = it ? Number(it.at) : NaN;
+    if (!isFinite(at) || nowMs - at > LB_ABNQ.STALE_MS) stale++;
+  }
+  if (stale) out.push({ key: 'autobook_notice_stale', severity: 'warn', count: stale, detail: '固定枠の自動予約のお知らせが ' + stale + ' 件、8時の回で送れずに残っています（翌日8時に送り直します・すぐ送るなら GAS エディタで lbAutoBookNoticeFlush）' });
+  var st = null; try { st = JSON.parse(String(getProp(LB_ABNQ.STAT_PROP) || '{}')); } catch (e2) { st = null; }
+  if (!st || typeof st !== 'object') return out.concat([{ key: 'autobook_notice_stat_unreadable', severity: 'warn', count: 1, detail: '固定枠の自動予約のお知らせの記録が読めません（中身は写していません）' }]);
+  [['fail', 'autobook_notice_enqueue_fail', '固定枠の自動予約のお知らせをためられなかった（送っていません）会員が '], ['dead', 'autobook_notice_dropped', '固定枠の自動予約のお知らせを送るのをやめた（3回失敗・記録が壊れていた）会員が '],
+   ['claim', 'autobook_claim_busy', '固定枠の自動予約がロックを取れずに走らなかった回が ']].forEach(function (x) {
+    var r = st[x[0]], n = Number(r && r.n), at = Number(r && r.at);
+    if (n > 0 && isFinite(at) && nowMs - at <= LB_ABNQ.WARN_DAYS_MS) out.push({ key: x[1], severity: 'warn', count: n, detail: x[2] + n + ' 件（直近7日）' + (x[0] === 'claim' ? '・GAS エディタで autoBookRecurringPatterns を再実行（取れている会員は印で飛ばします）' : '') });
+  });
+  return out;
 }
 
 // ============================================================
@@ -13363,6 +13504,10 @@ function _lbNotifyAutoBook(customerId, booked, skipped) {
     _lbPush(lineUserId, msg, 'autobook_customer');
   }
   // 担当トレーナー＋オーナーへ集計
+  //   2026-12-24 関門②：会員へ送った後のこの段の例外を外へ出さない（外へ出すと、ためたお知らせが送り直されて会員に2通届く）
+  try { _lbNotifyAutoBookStaff(customerId, name, booked, skipped); } catch (eSt) { Logger.log('自動予約の集計を送れませんでした（' + customerId + '）: ' + eSt.message); }
+}
+function _lbNotifyAutoBookStaff(customerId, name, booked, skipped) {
   var _already = booked.filter(function (x) { return x.already; }).length;
   var summary = '【自動予約】' + name + '様\n予約' + booked.length + '件' + (_already ? '（うち既に予約済み' + _already + '件）' : '') + ' / 取れず' + skipped.length + '件';
   if (skipped.length) summary += '\n未予約：\n' + skipped.map(function (x) { return '・' + _lbFmtResvLabel(x.start.toISOString(), 'ja') + '（' + (x.code || '') + '）'; }).join('\n');
@@ -13412,8 +13557,17 @@ function setupRecurringTriggers() {
     if (h === 'sendShiftReminders' || h === 'autoBookRecurringPatterns') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('sendShiftReminders').timeBased().onMonthDay(20).atHour(10).inTimezone(SETTINGS.TIMEZONE).create();
-  ScriptApp.newTrigger('autoBookRecurringPatterns').timeBased().onMonthDay(25).atHour(6).inTimezone(SETTINGS.TIMEZONE).create();
-  Logger.log('✅ 月次トリガー設定：20日10時=シフトリマインド / 25日6時=固定枠の翌月自動予約');
+  //   ★2026-12-24 オーナー決定：25日0時台に取る（他の会員より先に）。6時台の予備は refreshPaceBoard の毎日の回が拾い、
+  //     お知らせは8時台の checkLineQuota の回がまとめて送る＝トリガーの本数は今のまま（上限20本・普段18本）
+  ScriptApp.newTrigger('autoBookRecurringPatterns').timeBased().onMonthDay(25).atHour(0).inTimezone(SETTINGS.TIMEZONE).create();
+  var _n = {};
+  ScriptApp.getProjectTriggers().forEach(function (t) { var h = t.getHandlerFunction(); _n[h] = (_n[h] || 0) + 1; });
+  var _all = ScriptApp.getProjectTriggers().length;
+  Logger.log('✅ 月次トリガー設定：20日10時=シフトリマインド / 25日0時台=固定枠の翌月自動予約（予備は6時台・お知らせは8時台）');
+  Logger.log('   autoBookRecurringPatterns ' + (_n.autoBookRecurringPatterns || 0) + '本 / sendShiftReminders ' + (_n.sendShiftReminders || 0) + '本 / refreshPaceBoard ' + (_n.refreshPaceBoard || 0) + '本 / checkLineQuota ' + (_n.checkLineQuota || 0) + '本 / 全部 ' + _all + '本'
+    + ((_n.autoBookRecurringPatterns === 1 && _n.sendShiftReminders === 1 && _n.refreshPaceBoard === 1 && _n.checkLineQuota === 1) ? '　✅ そろっています'
+       : '　🚨 1本ずつになっていません（refreshPaceBoard＝6時の予備・checkLineQuota＝8時のお知らせの相乗り先。この2つは setupLineTriggers が作る）'));
+  return { autoBook: _n.autoBookRecurringPatterns || 0, shift: _n.sendShiftReminders || 0, pace: _n.refreshPaceBoard || 0, quota: _n.checkLineQuota || 0, all: _all };
 }
 
 // ============================================================

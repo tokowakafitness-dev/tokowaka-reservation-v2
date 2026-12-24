@@ -2629,7 +2629,7 @@ function triggerListText() {
     ['syncContractStatus', '3時・退会と失効の反映'],
     ['pushToEdgeFullSync', '4時・完全同期'],
     ['refreshPaceBoard', '6時・ペース表'],
-    ['autoBookRecurringPatterns', '★毎月25日6時・固定枠の翌月自動予約'],
+    ['autoBookRecurringPatterns', '★毎月25日0時台・固定枠の翌月自動予約（6時台の予備は refreshPaceBoard・お知らせは8時台の checkLineQuota）'],
     ['dailyHealthCheck', '7時・この点検そのもの'],
     ['checkLineQuota', '8時・LINEの残量'],
     ['sendReminderMails', '9時・メールのリマインド'],

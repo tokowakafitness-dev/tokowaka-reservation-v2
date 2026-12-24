@@ -1085,7 +1085,7 @@ function lbNudgePlanAll(nowMs, range) {
           else {
             // ★「自動でお取りしました」は、6時の自動予約で**全部**取れた会員にだけ言う（2026-10-24・Codex関門②）。
             //   1件でも取れなかった・動かなかった・記録が読めない会員は、固定枠なしの文面（何回分お押さえください）になる。
-            //   取れなかった日は6時の通知（_lbNotifyAutoBook）で個別にお伝えしている。
+            //   取れなかった日は8時の通知（_lbNotifyAutoBook・0時／6時の回でためて8時台に送る）で個別にお伝えしている。
             //   ラベルは6時に実際に処理した固定枠（ab.p）から作る＝その後に足された固定枠を含めない。
             var ab = autoBooked[m.customerId];
             var pats = (ab && typeof ab === 'object' && Number(ab.b || 0) > 0 && Number(ab.s || 0) === 0 && Array.isArray(ab.p)) ? ab.p : [];
