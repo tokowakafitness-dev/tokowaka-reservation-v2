@@ -30,7 +30,7 @@ function pluckVar(src, name) {
 }
 const FNS = ['sendReminderMails', 'reminderMail_', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_',
   'trialShownMinutes_', 'trialMailMinutes_', 'remindFixOn_', 'remindDate_', 'remindKey_', 'remindLogSheet_', 'remindLogRead_', 'remindLogAppend_', 'remindLock_', 'remindMark_',
-  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogTail_', 'remindTailGuard_', 'remindLogCur_', 'remindTomorrowJst_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
+  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogTail_', 'remindTailGuard_', 'remindLogCur_', 'remindOverflowDays_', 'remindTomorrowJst_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
 function build(code) {
   return FNS.map((n) => pluckFn(code, n)).join('\n') + pluckVar(code, 'LB_REMIND_BUILD') + pluckVar(code, 'REMIND_FIX')
     + pluckFn(LB, '_lbNormPhone') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);\n';
@@ -72,7 +72,7 @@ function world(opt) {
     getSheetByName: (n) => sheets[n] || null,
     insertSheet: (n) => (o._ins ? o._ins(n) : (sheets[n] = sheetOf([]))),
   };
-  const props = { LB_REMIND_FIX: o.on ? 'on' : null };
+  const props = Object.assign({ LB_REMIND_FIX: o.on ? 'on' : null }, o.props || {});
   const ctx = {
     Date: o.DateCls || Date, String, Number, Math, isFinite, isNaN, JSON, Object, RegExp, Error, Array,
     SETTINGS: SET, CALENDAR_IDS: { CAPACITY_B1: 'B1' },
@@ -88,7 +88,7 @@ function world(opt) {
   };
   vm.createContext(ctx);
   vm.runInContext(build(o.code || CODE0), ctx);
-  return { o, ctx, mails, logs, sheets, cust: () => mails.filter((m) => m.to !== 'owner@example.invalid'), owner: () => mails.filter((m) => m.to === 'owner@example.invalid') };
+  return { o, props, ctx, mails, logs, sheets, cust: () => mails.filter((m) => m.to !== 'owner@example.invalid'), owner: () => mails.filter((m) => m.to === 'owner@example.invalid') };
 }
 const evAt = (d, tel) => ({ start: d, desc: '担当：担当\nTEL：' + tel + '\nEmail：x@example.invalid' });
 const PII = ['試験 太郎', '試験 花子', 'a@example.invalid', 'b@example.invalid', '09011112222', '09033334444'];
@@ -306,7 +306,7 @@ console.log('=== G4 ロックの中は増えた行だけ読む ===');
   };
   const w = mk();
   ok('G4-1 2000行の remind_log で、ロックの中の読みは末尾200行まで', w.cust().length === 2 && w.o.lockReadMax <= 200, String(w.o.lockReadMax));
-  const bk = CODE0.replace('var n = Math.min(last - 1, REMIND_FIX.TAIL);', 'var n = last - 1;');
+  const bk = CODE0.replace('var n = Math.min(last - 1, size || REMIND_FIX.TAIL);', 'var n = last - 1;');
   ok('G4-2 壊す：ロックの中で全部を読む形にすると落ちる', bk !== CODE0 && mk(bk).o.lockReadMax > 1000);
   //   ほかの実行が回の途中で sending を足した鍵は、増えた行の読みで見える（二重に送らない）
   const key = fmtJ(T, '', 'yyyy-MM-dd HH:mm') + '|' + fmtJ(REC, '', 'yyyy-MM-dd HH:mm');
@@ -354,8 +354,58 @@ console.log('=== G9 ほかの実行の記録が末尾から押し出される ==
   ok('G9-2 合わせて200行（末尾の読みに入る）→ 送り済みとして送らない・止めない', w2.cust().length === 0 && /送り済み 1/.test(w2.owner()[0].body) && !/止まった理由/.test(w2.owner()[0].body), w2.owner()[0] && w2.owner()[0].body);
   const w3 = mk(undefined, 1, 200);
   ok('G9-3 stuck の見回りのロックの前に201行 → その回は止まる', w3.cust().length === 0 && /止まった理由 log_overflow/.test(w3.owner()[0].body));
-  const bk = CODE0.replace('  if (sh.getLastRow() - st0.lastAtStart > REMIND_FIX.TAIL) return null;\n', '');
-  ok('G9-4 壊す：押し出しの見張りを外すと同じ方に二度送ってしまう', bk !== CODE0 && mk(bk, 2, 200).cust().length === 1);
+  const bk = CODE0.replace('  if (added - (st0.own || 0) > REMIND_FIX.TAIL) return null;', '');
+  const w4 = bk !== CODE0 ? mk(bk, 2, 200) : null;
+  //   改訂（4周目）：ロックの中は増えた行を全部読むので、見張りを外しても二度は送らない。見張りの役目は「ロックの中で読む行を 200＋自分の分 に抑え、超えたら止めて知らせる」こと
+  ok('G9-4 壊す：見張りを外すと止まらない（log_overflow が出ない）＝G9-1 が落ちる', !!w4 && !/止まった理由 log_overflow/.test(w4.owner()[0].body) && w4.o.lockReadMax > 200, w4 && String(w4.o.lockReadMax));
+}
+console.log('=== G10 自分の追記では止まらない ===');
+{
+  const N = 110;   // 1件で sending と sent の2行＝自分の追記は約220行
+  const mk = (code, otherAt) => {
+    const rows = [['h']], events = [];
+    for (let i = 0; i < N; i++) {
+      const st = new Date(T.getTime() - 12 * 3600000 + i * 60000), tel = '090' + String(10000000 + i);
+      rows.push(resvRow(st, '試験 ' + i, 'u' + i + '@example.invalid', tel, new Date(REC.getTime() + i * 60000)));
+      events.push(evAt(st, tel));
+    }
+    const w = world({ code, rows, events, log: [['key', 'state', 'at', 'why', 'by']] });
+    if (otherAt) {
+      const lastKey = fmtJ(rows[N][0], '', 'yyyy-MM-dd HH:mm') + '|' + fmtJ(rows[N][10], '', 'yyyy-MM-dd HH:mm');
+      const realLock = w.ctx.LockService.getScriptLock;
+      let k = 0;
+      w.ctx.LockService.getScriptLock = () => { const l = realLock(); const t = l.tryLock; l.tryLock = (ms) => { k++; if (k === otherAt) w.sheets.remind_log.rows.push([lastKey, 'sending', Date.now(), '', 'auto']); return t(ms); }; return l; };
+    }
+    w.ctx.sendReminderMails();
+    return w;
+  };
+  const w = mk();
+  ok('G10-1 候補 110 件（自分の追記が200行を超える）→ 全員に送る・止まらない', w.cust().length === N && !/止まった理由/.test(w.owner()[0].body), w.owner()[0] && w.owner()[0].body.slice(0, 200));
+  const bk = CODE0.replace('  if (added - (st0.own || 0) > REMIND_FIX.TAIL) return null;', '  if (added > REMIND_FIX.TAIL) return null;');
+  ok('G10-2 壊す：自分の追記を引かない形に戻すと後半に届かない', bk !== CODE0 && mk(bk).cust().length < N);
+  const w3 = mk(undefined, 2);
+  ok('G10-3 ほかの実行が最後の方の鍵を sending にし、その後に自分が200行超を足した → 最後の方には送らない（送り済み 1）', w3.cust().length === N - 1 && /送り済み 1/.test(w3.owner()[0].body), w3.cust().length + ' ' + (w3.owner()[0] && w3.owner()[0].body.slice(0, 160)));
+  const bk2 = CODE0.replace('  return remindLogTail_(sh, Math.max(REMIND_FIX.TAIL, added));', '  return remindLogTail_(sh, REMIND_FIX.TAIL);');
+  ok('G10-4 壊す：末尾の読みを200行に固定すると、自分の追記に押し出されて二度送ってしまう', bk2 !== CODE0 && mk(bk2, 2).cust().length === N);
+}
+console.log('=== G11 止まり続けている日数 ===');
+{
+  const J0 = fmtJ(new Date(), '', 'yyyy-MM-dd'), t = J0.split('-');
+  const yd = new Date(Date.UTC(+t[0], +t[1] - 1, +t[2] - 1)), Y = yd.getUTCFullYear() + '-' + ('0' + (yd.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + yd.getUTCDate()).slice(-2);
+  const fullLog = () => { const lg = [['key', 'state', 'at', 'why', 'by']]; for (let i = 0; i < 3005; i++) lg.push(['k' + i, 'sent', Date.now() - 3600000, '', 'auto']); return lg; };
+  const mk = (code, props, log) => { const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], log: log || fullLog(), props }); w.ctx.sendReminderMails(); return w; };
+  const w = mk(undefined, { LB_REMIND_OVERFLOW: JSON.stringify({ last: Y, n: 2 }) });
+  ok('G11-1 昨日まで2日続けて止まっていた → 今日は「3 日連続」・件名にも出る', /止まり続けている（3 日連続）/.test(w.owner()[0].body) && /3日連続で止まっています/.test(w.owner()[0].subj), w.owner()[0] && w.owner()[0].subj);
+  const w1 = mk(undefined, {});
+  ok('G11-2 初めて止まった日は「1 日連続」', /止まり続けている（1 日連続）/.test(w1.owner()[0].body));
+  const w2 = mk(undefined, { LB_REMIND_OVERFLOW: JSON.stringify({ last: J0, n: 3 }) });
+  ok('G11-3 同じ日にもう一度止まっても日数は増えない（3）', /止まり続けている（3 日連続）/.test(w2.owner()[0].body));
+  const w4 = mk(undefined, { LB_REMIND_OVERFLOW: JSON.stringify({ last: '2000-01-01', n: 9 }) });
+  ok('G11-4 前に止まった日が昨日でない → 1 から数え直す', /止まり続けている（1 日連続）/.test(w4.owner()[0].body));
+  const w5 = mk(undefined, { LB_REMIND_OVERFLOW: JSON.stringify({ last: Y, n: 2 }) }, [['key', 'state', 'at', 'why', 'by']]);
+  ok('G11-5 止まらずに終えた日は数えを消す・メールに出さない', w5.cust().length === 1 && !w5.props.LB_REMIND_OVERFLOW && !/止まり続けている/.test(w5.owner()[0].body));
+  const bk = CODE0.replace("    var n = (o && o.last === today) ? Number(o.n) || 1 : (o && o.last === yest) ? (Number(o.n) || 0) + 1 : 1;", '    var n = 1;');
+  ok('G11-6 壊す：日数を数えない形にすると G11-1 が落ちる', bk !== CODE0 && !/3 日連続/.test(mk(bk, { LB_REMIND_OVERFLOW: JSON.stringify({ last: Y, n: 2 }) }).owner()[0].body));
 }
 console.log('=== G7 送る直前にカレンダーが読めない ===');
 {

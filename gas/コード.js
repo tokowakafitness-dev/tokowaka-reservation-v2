@@ -1214,7 +1214,7 @@ function sendReminderMails() {
 //   ⑤ 実行ログは件数だけ。毎回オーナーへ件数のメール（送った・送らない・stuck・dup・版の印）
 //   ★判定できないとき（カレンダーが読めない・ロックが取れない・remind_log の見出しが違う）は送らない側へ倒し、その数をオーナーへ出す
 //   不変条件：ops/MODEL.md I-RM1〜I-RM5
-var LB_REMIND_BUILD = '2026-12-24d 設計119 R-9 X1 関門② 3周目：回の最初の読みの行数を覚え、ロックの中で増えた行が200（末尾の読みの幅）を超えたら送らずにその回を止める（log_overflow）／前版 2026-12-24c 設計119 R-9 X1 関門② 2周目：ロックの中は remind_log の末尾200行を読んで鍵の最後の行を見る（行番号に頼らない＝行が消されても見落とさない）・送る直前にカレンダーが読めないは calendar_recheck_error で分けて数える・明日の境は JST を明示して作る／前版 2026-12-24b 設計119 R-9 X1 関門②：時刻は JST の分で比べる・送る直前に予定をもう一度確かめる・remind_log は回の最初に1回だけ読み範囲が足りなければ止める（log_overflow）・ロックの中は増えた行だけ・例外のログは理由の鍵だけ／前版 2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
+var LB_REMIND_BUILD = '2026-12-24e 設計119 R-9 X1 関門② 4周目：押し出しの見張りは自分の追記の数を引く（候補が多くても自分の分で止まらない）・ロックの中はこの回に増えた行を全部読む（200行＋自分の分まで）・log_overflow が何日続いているかを数えてオーナーへ（LB_REMIND_OVERFLOW）／前版 2026-12-24d 設計119 R-9 X1 関門② 3周目：回の最初の読みの行数を覚え、ロックの中で増えた行が200（末尾の読みの幅）を超えたら送らずにその回を止める（log_overflow）／前版 2026-12-24c 設計119 R-9 X1 関門② 2周目：ロックの中は remind_log の末尾200行を読んで鍵の最後の行を見る（行番号に頼らない＝行が消されても見落とさない）・送る直前にカレンダーが読めないは calendar_recheck_error で分けて数える・明日の境は JST を明示して作る／前版 2026-12-24b 設計119 R-9 X1 関門②：時刻は JST の分で比べる・送る直前に予定をもう一度確かめる・remind_log は回の最初に1回だけ読み範囲が足りなければ止める（log_overflow）・ロックの中は増えた行だけ・例外のログは理由の鍵だけ／前版 2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
 var REMIND_FIX = { PROP: 'LB_REMIND_FIX', SHEET: 'remind_log', HEAD: ['key', 'state', 'at', 'why', 'by'], STUCK_MS: 600000, READ_DAYS: 9, READ_MAX: 3000, TAIL: 200, LOCK_MS: 10000,
   BLOCK: { sending: 1, sent: 1, stuck: 1, failed: 1, dup: 1 } };
 
@@ -1260,7 +1260,7 @@ function remindLogApply_(map, rows, nowMs) {
 /** 回の最初に1回だけ読む：末尾から READ_MAX 行。読んだ範囲のいちばん古い行が READ_DAYS 日より新しく、その前にも行がある＝範囲が足りない（overflow）
  *   返す：{ map: { 鍵: { state, at } }, overflow: true/false, lastAtStart: 読んだときの最後の行の番号（ロックの中の押し出しの見張りに使う） } */
 function remindLogRead_(sh, nowMs) {
-  var last = sh.getLastRow(), out = { map: {}, overflow: false, lastAtStart: last };
+  var last = sh.getLastRow(), out = { map: {}, overflow: false, lastAtStart: last, own: 0 };
   if (last < 2) return out;
   var n = Math.min(last - 1, REMIND_FIX.READ_MAX);
   var v = sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues();
@@ -1270,23 +1270,25 @@ function remindLogRead_(sh, nowMs) {
 }
 /** ロックの中：末尾から TAIL 行だけ読み、鍵ごとの最後の行を返す（行番号に頼らない＝途中の行が消されて詰まっても、
  *   ほかの実行がその後に足した行を見落とさない）。回の最初の読み（map）に無い鍵・古い状態はこちらを優先する */
-function remindLogTail_(sh) {
+function remindLogTail_(sh, size) {
   var last = sh.getLastRow(), out = {};
   if (last < 2) return out;
-  var n = Math.min(last - 1, REMIND_FIX.TAIL);
+  var n = Math.min(last - 1, size || REMIND_FIX.TAIL);
   return remindLogApply_(out, sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues(), Date.now());
 }
 /** ロックの中の末尾の読み。回の最初の読みの後に増えた行（自分の分も含む）が TAIL を超えたら null＝末尾から押し出された記録があるかもしれない
  *   ＝送らずにその回を止める（log_overflow）。★途中の行の削除と、200行を超える追記が同じ回に重なると差が小さく見えて気づけない（MODEL I-RM2 の限界） */
 function remindTailGuard_(sh, st0) {
-  if (sh.getLastRow() - st0.lastAtStart > REMIND_FIX.TAIL) return null;
-  return remindLogTail_(sh);
+  var added = sh.getLastRow() - st0.lastAtStart;                 // この回の最初の読みの後に増えた行（自分の分も含む）
+  if (added - (st0.own || 0) > REMIND_FIX.TAIL) return null;       // ほかの実行の追記が TAIL を超えた＝押し出しの恐れ
+  return remindLogTail_(sh, Math.max(REMIND_FIX.TAIL, added));     // 増えた行は全部読む（多くても TAIL＋自分の分）
 }
 /** 鍵の今の状態：末尾の読み（tail）に在ればそれ、無ければ回の最初の読み（map） */
 function remindLogCur_(tail, st0, key) { return tail[key] || st0.map[key] || null; }
 /** 足して map にも写す（自分が足した行は読み直さない） */
 function remindLogPut_(sh, st0, key, state, why) {
   remindLogAppend_(sh, key, state, why);
+  st0.own = (st0.own || 0) + 1;   // この回で自分が足した行の数（押し出しの見張りで引く）
   st0.map[String(key)] = { state: state, at: Date.now() };
 }
 /** JST の明日の 00:00:00.000〜23:59:59.999（スクリプトのタイムゾーンに頼らない） */
@@ -1411,17 +1413,34 @@ function sendReminderMailsFixed_() {
   return remindFixReport_(st);
 }
 
+/** log_overflow が何日続いているか（JST の日付・Script Property LB_REMIND_OVERFLOW＝{ last, n }）。止まった日は数え、止まらずに終えた日は消す。
+ *   返す：続いている日数（止まっていなければ 0）。読めない・書けないときは 0 にしない（-1＝分からない） */
+function remindOverflowDays_(overflow) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    if (!overflow) { p.deleteProperty('LB_REMIND_OVERFLOW'); return 0; }
+    var t = today.split('-'), y = new Date(Date.UTC(Number(t[0]), Number(t[1]) - 1, Number(t[2]) - 1));
+    var yest = y.getUTCFullYear() + '-' + ('0' + (y.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + y.getUTCDate()).slice(-2);
+    var o = null; try { o = JSON.parse(p.getProperty('LB_REMIND_OVERFLOW') || 'null'); } catch (e0) { o = null; }
+    var n = (o && o.last === today) ? Number(o.n) || 1 : (o && o.last === yest) ? (Number(o.n) || 0) + 1 : 1;
+    p.setProperty('LB_REMIND_OVERFLOW', JSON.stringify({ last: today, n: n }));
+    return n;
+  } catch (e) { return -1; }
+}
 /** 件数だけを実行ログとオーナーへ（氏名・メール・電話・鍵を出さない） */
 function remindFixReport_(st) {
+  var ovDays = remindOverflowDays_(st.error === 'log_overflow');
   st.notSent = st.notSent || (st.noEvent + st.goneBeforeSend + st.calRecheckErr + st.overflowSkip + st.noPhone + st.badKey + st.dup + st.already + st.busy + st.failed);
   var line = '前日メール（X1）：候補 ' + st.cand + '・送った（受け付け） ' + st.sent + '・送らない ' + st.notSent
     + '（予定なし ' + st.noEvent + '・送る直前に予定なし ' + st.goneBeforeSend + '・送る直前にカレンダーが読めない（calendar_recheck_error） ' + st.calRecheckErr + '・記録の押し出しで止めた ' + st.overflowSkip + '・電話なし ' + st.noPhone + '・日時が読めない ' + st.badKey + '・同じ鍵 ' + st.dup + '・送り済み ' + st.already + '・混雑 ' + st.busy + '・宛先の形 ' + st.failed + '）'
-    + '・送ったか分からない（stuck） ' + st.stuck + '・前の回の残り（stuck） ' + st.stuckSwept + '・記録できない ' + st.markFail + (st.error ? '・止まった理由 ' + st.error : '');
+    + '・送ったか分からない（stuck） ' + st.stuck + '・前の回の残り（stuck） ' + st.stuckSwept + '・記録できない ' + st.markFail + (st.error ? '・止まった理由 ' + st.error : '')
+    + (ovDays > 0 ? '・止まり続けている（' + ovDays + ' 日連続）' : ovDays < 0 ? '・止まり続けている日数は分からない' : '');
   Logger.log(line + '／版 ' + LB_REMIND_BUILD.slice(0, 10));
   try {
     var to = typeof _lbAlertEmail === 'function' ? _lbAlertEmail() : '';
     var warn = st.stuck || st.stuckSwept || st.dup || st.markFail || st.calRecheckErr || st.error;
-    if (to) GmailApp.sendEmail(to, '【前日メール】送った ' + st.sent + '・送らない ' + st.notSent + (warn ? '・要確認' : ''),
+    if (to) GmailApp.sendEmail(to, '【前日メール】送った ' + st.sent + '・送らない ' + st.notSent + (warn ? '・要確認' : '') + (ovDays > 1 ? '・' + ovDays + '日連続で止まっています' : ''),
       line + '\n\n送ったか分からない（stuck）は送り直していません。同じ鍵（dup）はどちらにも送っていません。\n版：' + LB_REMIND_BUILD);
   } catch (eM) { Logger.log('前日メールの件数をオーナーへ送れませんでした（理由の鍵）: ' + String((eM && eM.name) || 'Error')); }
   return st;
