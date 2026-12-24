@@ -133,7 +133,7 @@
 | _lbTrialRepairOne（13572） | W（確定の前の後始末＝消す 13580）／—（確定の後の作り直し 13593〜13598） | trial_release／— | 作り直す予定に lbResId を付ける（D1 の行は在る） |
 | trialResultSave（13849） | W | trial_noshow（過去の行を cancelled） | B1 を消す前（13879） |
 | trialResultUndo（13893） | — | — | 予定を戻さない（記録の列だけ）＝枠を変えない |
-| trialInviteMove（設計119・2026-12-24） | R | — | 2つの予定を setTime でその場で動かす。customer NULL の trial を動かす op が Worker に無い＝D1 の間は頭で断る。d1 に変える前に op（trial_move）を足すか LB_TRIAL_MOVE を off に |
+| trialInviteMove（設計119・2026-12-24） | W | trial_move（改訂6） | 2つの予定を setTime でその場で動かす。d1 は Worker の trial_move（開始・終了・同じ担当と B1 の重なりの見張り・void で元へ）を先に通す（改訂6 X-4） |
 | makeReservation（コード.js:658） | W | trial（LP の体験予約・customer NULL） | 公開の窓口。Worker が `SLOT_TAKEN` なら今の「この時間帯はすでに予約が入りました」と同じ文で返す。1F への書き込み（754）は今どおり（1F は判定に使わない・計画書 Q5） |
 
 ★今ある未来の体験の予定（S2 の取り込みが `trial_skipped` で外したもの）は、**切り替えの取り込みで kind=trial・origin=calendar として入れる**（§5 手順③）。入れないと S4 で D1 が知らない埋まりになる。
@@ -916,6 +916,112 @@ run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。壊して確かめた�
 | 中1 | 照合の calItems は Worker が書かない招待の予定（trial_no_ticket・trial_no_b1・no_trainer_future）も数える＝cal_count_diff が立ち、何が原因か分からないまま ok=0 | 直した。GAS に Worker と同じ条件の1か所の判定 `_lbResvCalSkipCode` を置き、照合は書く予定を**予約 ID（Worker の migrationId と同じ 'C'+指紋）で D1 の行と1件ずつ**突き合わせる（`_lbResvCalCompare`：cal_match／cal_missing／cal_d1_only・件数だけの比べは同じ数の欠けと余計を見落とす＝関門② 01a2a357 重）。書かない予定は `cal_skip:<理由>`（cal_bad を含む・NEUTRAL に足さない＝直すまで ok=0・§5-2 ③ の skipped と同じ向き）。Worker との一致は同じ item を両方に通す検査（I7-1・25通り：trim・正の整数の時刻・cal_bad を含む）・突き合わせは I7-3a〜d |
 | 中2 | GAS が先・Worker が古いと trial の part が cal_bad で止まる | 直さない（運用）。**改訂5 は Worker を先に出し、Worker の反映の成功（WORKER_BUILD 2026-12-23a 以降）を確かめてから GAS を出すことが必須**。逆の順番では取り込みが cal_bad で止まる（書かない＝害は無いが進まない） |
 関門③ 中1 の直しの関門②：01a2a357（重1 件数だけの比べ・中2 cal_bad／trim・時刻 → 直した）→ 01a2a35f 指摘無し。run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC）。LB_EDGE_BUILD 2026-12-23b
+
+## 改訂6（2026-12-24）体験の日時を動かす op（trial_move）・trialInviteMove の d1 の経路
+> 基準：main 75c276a ＋ 設計119（2334ec1・trialInviteMove・LB_TRIAL_MOVE 既定 off）。目的：1/12 の切り替えの後も、オーナーが招待の体験の日時を変えられる（今は d1 の間 R で断る＝§3-3）。
+
+### X-1. 事実（実物で確かめた）
+| # | 事実 | 根拠 |
+|---|---|---|
+| XF1 | trialInviteMove はロックの直後に `_lbResvRefuseUnlessLedger`＝d1・freeze の間は断る（R） | LineBooking.js trialInviteMove |
+| XF2 | 動かし方は2つの予定（券の hold_b1_id・hold_tr_id）を setTime でその場で動かすだけ。予定 ID・trial_id・担当は変えない。担当を替える経路は設計119 に無い | 同・設計119 I-TRI25 |
+| XF3 | D1 の招待の行は2通り：S3 の trial_hold（reservation_id 'W…'・券に resv_id・予定に印 lbResId と lbrid）／切り替えの取り込み（'C'+指紋・券に resv_id なし・予定に印なし・b1_event_id＝取り込んだ時の B1 の予定 ID）。どちらも kind=trial・customer NULL・channel trial_hold | resv-ops.js holdRow・booking-import.js calendarToBooking |
+| XF4 | ack の events は op が書いた行（write_token=op）の b1_event_id・trainer_event_id を書く | resv-confirm.js ackRoute |
+| XF5 | 控えの名前 `prev.moved` は move_customer が使っている（op-detail が `prev.moved.rids` を読む） | resv-outbox.js opDetailRoute |
+| XF6 | `_lbS3OthersOverlap` は自分の予定を印（tag・lbrid）だけで外す＝印の無い取り込んだ招待の予定は自分を重なりと数える | LineBooking.js `_lbS3OthersOverlap` |
+| XF7 | 拾い役の confirmed の判定は「自分の予定（印）が期待の時刻にそろう→commit／無い→void」。体験（trial・trial_hold）は commit しない（NO_COMMIT） | `_lbS3PickDecide` |
+
+### X-2. 手段（比べた）
+| 案 | オーナー操作 | 戻せるか | 面積 | 採否 |
+|---|---|---|---|---|
+| A. LB_TRIAL_MOVE を切り替えの前に off（今のまま R） | スイッチ1回 | ○ | 0 | ✗ オーナーが今使いたい機能が 1/12 から使えない |
+| B. d1 の間は台帳の経路のまま動かし、照合で D1 を後から合わせる | 0 | △ | 小 | ✗ D1 が知らないまま枠が動く＝S3 の契約（W は確定が先）を破る・二重予約の窓 |
+| **C. Worker に trial_move を足し、GAS は §4-1 の並び** | 0（GAS・Worker の反映に相乗り） | ○（void） | 中 | **採る** |
+
+### X-3. Worker の op `trial_move`（resv-ops.js）
+- 入力：`{op:'trial_move', opId, actor:'trainer'|'owner', reservationId か b1EventId のどちらか1つ, ticketId（T\d{14}[0-9a-f]{6}）, expectStart, expectEnd, expectTrainerId, startAt, endAt, rulesVer}`。
+- 行を指す：reservationId、無ければ b1EventId で `kind='trial' AND status='booked' AND customer_id IS NULL` の行（ちょうど1つ・2つ以上は STATE_CONFLICT・release と同じ）。
+- 断る（何も書かない）：行が無い・booked でない・customer がある・kind≠trial・channel≠trial_hold（LP の体験は対象外）・開始／終了／担当が期待と違う → STATE_CONFLICT。開始を過ぎた行 → STATE_CONFLICT（why past）。新しい開始が過去・400日より先・終了≦開始・12時間超 → BAD_START／BAD_END。新旧が同じ → BAD_START。
+- batch：truth の見張り → `UPDATE bookings SET start_at, end_at, session_min（30/60/90 か NULL・holdRow と同じ）, updated_at, write_token=op WHERE 期待の値のまま` → 見張り STATE（新しい時刻・write_token=op・booked）→ **重なりの見張り FACILITY・TRAINER（confirmOverlapGuards＝同じ担当・B1 の重なり → SLOT_TAKEN）** → outbox（cal_b1・cal_trainer）→ booking_ops（控え `prev.trialMoved = {rid, ticket, start_at, end_at, session_min}`＝元の値。名前は XF5 で `moved` を避けた）。
+- **担当は動かさない**（XF2：GAS に担当を替える経路が無い。足すなら reassign と同じく元の担当の予定の消し方が要る＝そのとき op を足す）。予定 ID は op の入力に入れない：commit の ack の events で今の hold_b1_id・hold_tr_id を書く（XF4。setTime なので普通は同じ値＝変わらない）。
+- void：VOIDABLE に足す。`voidPlanOf` は控え trialMoved から戻す値を作る（無ければ INTERNAL_MISMATCH）。void の batch：見張り STATE（行が write_token=op・booked）→ start_at・end_at・session_min を元へ → **重なりの見張り FACILITY・TRAINER**（元の時刻が他の行で埋まっていれば SLOT_TAKEN で戻す＝op は confirmed のまま＝拾い役が決めきれず needs_owner）→ outbox を voided。
+- `/resv/outbox` の ops と `/resv/op-detail` の op に `trialMoved: prev.trialMoved || null` を添え、op-detail の rows に trialMoved.rid を足す。
+
+### X-4. GAS の d1 の経路（trialInviteMove・§4-1 の並び）
+```
+ロック（_lbTrialWithLock・今のまま）
+ → モード（_lbResvGate）：freeze → RESV_FROZEN／ledger → 今の設計119 の経路（変えない）／d1 → 下
+ → カレンダーを読まない判定（今のまま：券・権限・open/used・PAST・EXPIRED・日時の規則・SAME・TOO_LATE・NO_RECORD）
+ → 券に保存した ID の2つが券の写しと合うか（_lbTrialPairAt・ID で読む＝埋まりの判定ではない。合わなければ CAL_MISMATCH・Worker は呼ばない）
+ → Worker trial_move（opId＝'G'+UUID・呼ぶたびに新しい。券に resv_id があれば reservationId、無ければ b1EventId＝hold_b1_id）
+     NG → _lbS3Ng（SLOT_TAKEN は今の LB_ADMIN_TAKEN の文）／分からない → OUTCOME_PENDING（何も動かしていない）
+ → B1 の重なり（_lbTrialMoveB1Busy・自分の B1 を ID で除く）：読めない → void → BUSY／埋まり → void → SLOT_TAKEN
+ → 2つを setTime → 読み直し（新しい時刻の券の写し）。外れ → 元の時刻へ戻せた → void → BUSY／戻せない → 直し中（下）
+ → 2回目の読み（同じ _lbTrialMoveB1Busy・自分の B1 を ID で除く＝XF6 の印に頼らない）：埋まり・読めない → 元へ戻せた → void → SLOT_TAKEN／BUSY・戻せない → 直し中
+ → 券と記録の時刻を書く（今のまま）。書けない → 予定と券を元へ → 戻せた → void → BUSY／戻せない → 直し中
+ → /resv/ack {commit:true, done:[cal_b1, cal_trainer], events:[{reservationId, b1EventId:hold_b1_id, trainerEventId:hold_tr_id}]}
+ → ロックを放す → 知らせ（今のまま）
+```
+- **直し中（giveUp）**：今のまま券を repair_required・記録 repair=cal_pair・オーナーと担当へ。d1 では op は confirmed のまま、job を release（拾い役へすぐ）。void しない（予定がどちらの時刻にあるか分からない）。
+- **commit の ack が分からないとき**：予定・券・D1 は新しい時刻にそろっている（段だけ confirmed）。画面には成功を返し、知らせも送る（お客様に日時の変更を届けない方が害が大きい）。ack_fail を数える。拾い役が下の規則で commit する。
+- ledger の経路は設計119 のまま（2回目の読みも足さない＝関門①②を通った形を変えない）。
+
+### X-5. 拾い役（confirmed の trial_move を決める・_lbS3PickTrialMove）
+**券で決める**（券を書くのは予定の読み直しと2回目の読みを通った後＝券が新しい時刻なら GAS は判定を通した）。op-detail の trialMoved（元の時刻・券 ID）と D1 の行（新しい時刻）を読み、券を券 ID で読む：
+| 券の開始 | 予定（券の hold_b1_id・hold_tr_id） | 決め方 |
+|---|---|---|
+| 新しい時刻 | 2つとも新しい時刻で券と合う | commit（events に予定 ID）→ 残りの job を当てる。知らせは送られていない恐れ＝notify_maybe_lost |
+| 元の時刻 | 2つとも元の時刻で券と合う | void |
+| 元の時刻 | どちらかが新しい時刻 | 新しい時刻の方を元の時刻へ setTime → 読み直して2つとも元で合えば void・合わなければ決めない |
+| それ以外（券が無い・どちらでもない時刻・予定が読めない・券が直し中で予定が割れて戻せない） | | 決めない（リースで次の回・6回で needs_owner＝オーナーへ） |
+- committed の後の job（cal_b1・cal_trainer）は今の `_lbS3CalConverge` の booked のまま（印で探し、無ければ D1 の予定 ID の予定が同じ開始なら lbrid と印を足す）。
+
+### X-6. 棚卸し・MODEL
+- gas-resv-inventory：trialInviteMove を **R → W**（W 16・R 15）。新しい部品 `_lbS3PickTrialMove`（予定を setTime）は H。§3-3 の表の trialInviteMove の行を W・trial_move に改める。
+- MODEL：I-BK29（新）＝ trial_move の契約（担当は変えない・同じ担当と B1 の重なりの見張り・void は元の時刻へ戻し重なりも見る・拾い役は券で決める）。I-TRI26 の「D1 の間は断る」を「D1 の間は Worker の trial_move を先に通す」に改める。
+
+### X-7. 検査（入口から・本物の GAS のソースと本物の SQLite の Worker・壊して落ちることを確かめる）
+| # | 中身 | 壊し方 |
+|---|---|---|
+| X7-1 | d1 の S3 の招待（resv_id あり）を動かす：D1 の行が新しい時刻・committed・予定は同じ ID で新しい時刻・券と記録が新しい時刻 | GAS の確定を外す（D1 が古いまま） |
+| X7-2 | 取り込んだ招待（resv_id なし・b1EventId で指す）を動かす | b1EventId の分岐を外す |
+| X7-3 | 新しい時刻に D1 だけにある別の行（施設）→ Worker が SLOT_TAKEN・何も動かない | confirmOverlapGuards を外す |
+| X7-4 | 同じ担当の別の行が新しい時刻 → SLOT_TAKEN | 同上 |
+| X7-5 | B1 に D1 の知らない埋まり → void・SLOT_TAKEN・D1 は元の時刻 | void を外す |
+| X7-6 | 2回目の読みで埋まりが見える → 予定を元へ・void | 2回目の読みを外す |
+| X7-7 | setTime が黙って動かない → 元へ・void・BUSY | |
+| X7-8 | Worker に届かない → OUTCOME_PENDING・予定も券も動かない | |
+| X7-9 | commit の ack が届かない → 成功を返す・op は confirmed・拾い役が commit | 拾い役の券で決める分岐を外す |
+| X7-10 | 拾い役：券が元の時刻・予定が新しい時刻（GAS が途中で止まった）→ 予定を元へ → void | 戻しを外す |
+| X7-11 | void：元の時刻が D1 で埋まっていたら SLOT_TAKEN・行は新しい時刻のまま | void の重なりの見張りを外す |
+| X7-12 | 担当が期待と違う・開始を過ぎた・LP の体験（channel trial）→ STATE_CONFLICT | |
+| X7-13 | ledger：Worker を呼ばずに今どおり | |
+| X7-14 | 棚卸し T1-4（W 16・R 15）・T1-5 | trialInviteMove を R に戻す |
+
+### X-8. 個人情報
+- Worker へ送るのは ID・時刻・担当 ID・券 ID だけ（氏名・電話・LINE ID を送らない）。拾い役の知らせは op ID・予約日時・担当だけ（今のまま）。
+
+### X-9. _lbTrialRepairOne の穴（担当が決まるまで直さない・d1 の経路で何が起きるかだけ）
+- 確定済みの券で「2つとも消えた」を作り直すと、新しい予定 ID が券の hold_b1_id・hold_tr_id に入り、trial_id（記録の鍵）と D1 の行の b1_event_id は古いまま。d1 の経路の Worker は呼ばない（D1 は時刻が同じなので占有は正しい）。
+- その後：①結果の「来なかった」（trialResultSave）は b1EventId=trial_id（古い）で D1 を cancelled にできるが、B1 の予定を trial_id（古い・消えた）で探す＝見つからない → cal_b1 を done で ack（`!_hadEv`）＝作り直した B1 の予定（[RESERVED] 体験_…）がカレンダーに残り、noshow_kept も残らない（黙る・請求が B1 の題を読む）。②取り込んだ券（resv_id なし）の trial_move は b1EventId=hold_b1_id（新しい）で行が見つからず STATE_CONFLICT（断る側）。③S3 の券（resv_id あり）は印で当たるので動かせ、commit の ack の events で D1 の予定 ID が新しい値に直る。
+
+### 改訂6 の関門①（Codex・read-only・スレッド 01a2a81d・2026-12-24）判定：高1・中1 → 高1 は却下・中1 は X-9（担当が決まるまで直さない）
+| 指摘 | 対処 |
+|---|---|
+| 高1 取り込んだ招待は印が無いので `_lbTrialPairAt` で CAL_MISMATCH になり動かせない | **却下**。`_lbTrialEvMatches` の mark は説明欄の文字列 `channel：invite_hold`／`channel：trial_invite`（LB_TRIAL.MARK_*）で、S3 の印（tag lbResId）ではない。取り込んだ招待の予定にも説明欄の印がある（VF3）。検査 X2 で取り込んだ招待を動かせることを確かめた（関門② で Codex も再確認） |
+| 中1 _lbTrialRepairOne が作り直した予定を trialResultSave が消せない | X-9 のとおり既知・この改訂では直さない（担当が決まってから） |
+
+### 改訂6 の実装で設計から変えたこと
+- **commit が分からないときは、その場でお客様・担当へ知らせを送らない**（関門② 中1）。画面の notice は used なら `unknown`（「お客様に届いたか分かりません」）・招待中は ''。拾い役が券で commit した後に1回だけ送る（`rep.trialNotify` に積み、ロックを放した後に `_lbTrialMoveNotify`＝送る直前に券を読み直す・関門② 再 中1）。届かなければ notify_maybe_lost。
+- 残す欠け方：commit の ack が全部の送り直しで届かなかったが実は committed だった場合、拾い役は confirmed として扱わない＝知らせは送られない（画面は unknown を出す＝担当が気づける）。commit の後・知らせの前にプロセスが止まる窓は、設計119 の通常の経路と同じ（送った印は足さない＝二重送信を避ける）。
+
+### 改訂6 の関門②（Codex・read-only・スレッド 01a2a82a→01a2a82d→01a2a82e・2026-12-24）判定：中1 → 中2（1つは直さない）→ 指摘無し
+| 回 | 指摘 | 対処 |
+|---|---|---|
+| 1 中1 | 拾い役の commit の後、お客様へ新しい日時の LINE が送られない | 直した（上の「変えたこと」・検査 X9b-1・X9b-2） |
+| 2 中1 | 拾い役がロックの中で LINE を送る（429 で最大約10秒ロックを持つ） | 直した。ロックの外へ（検査 X9b-3） |
+| 2 中2 | 拾い役の commit の後・知らせの前のプロセス停止で知らせが抜ける | 直さない。通常の経路と同じ欠け方・送った印を足すと二重送信の方が重い（Codex も妥当と判定） |
+検査：gas-resv-s3-trial-move.test.js X1〜X13（23本）。壊して確かめた11か所：Worker の重なりの見張り・GAS の void（ng）・2回目の読み・拾い役の分岐・void の重なりの見張り・b1EventId の分岐・channel の絞り込み・拾い役の戻し・commit・commit が分からないときに送らない・拾い役の知らせ（ロックの外）。run-all 314 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。版の印 WORKER_BUILD／LB_TRIAL_BUILD 2026-12-24w
 
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
