@@ -7,6 +7,7 @@ import { monthStartMs, addMonths } from './pay-due.js';
 import { FRESH_SQL } from './fresh.js';
 import { masterCols, masterByCustomer, findHeader, cellNum, cellDate } from './contract-pick.js';
 import { TARGET_RULES, memberTarget, unitRewardOf } from './target.js';
+import { trialSchemaOk } from './trial-schema.js';
 
 const BOOKING_COLS = 'reservation_id, session_id, customer_id, trainer_id, start_at, kind, book_type, attendee_count, status, b1_event_id, external_event_id, origin';
 
@@ -138,3 +139,43 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
   return { state: 'ok', monthKey, rows };
 }
 function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+
+// ================================================================ 設計84 §30：トレーナーごとの契約率・継続率の入力（読むだけ）
+//   ★bookings（体験の分母）・trial_log（結果）・numbers_member_snap（各月の最初の写し）・customers（今の名簿）・numbers_counts（HPB の件数）
+//   ★opts.trainerId を渡すと、どの表も SQL で担当に絞る。氏名は読まない
+export async function ratesInputs(env, nowMs, win, opts) {
+  const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
+  const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null };
+  const W = tid != null ? ' AND trainer_id = ?' : '';
+  const A = tid != null ? [tid] : [];
+  try {
+    const r = await env.DB.prepare(`SELECT trainer_id, start_at, kind, book_type, status, b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ?${W}`).bind(win.from, win.to, ...A).all();
+    out.bookings = (r && r.results) || [];
+  } catch (_) { out.bookings = null; }
+  try {
+    const sc = await trialSchemaOk(env);
+    if (!sc.ok) out.trialState = 'checking';
+    else {
+      //   ★担当で絞るときも、予約の表の体験と結ぶ行は担当が違っても要る（体験の担当が予約と結果で違うことがある）＝期間の行を全部読み、担当の分は関数の中で分ける。返すのは数だけ
+      const r = await env.DB.prepare('SELECT trial_id, trainer_id, start_at, attended, outcome, route FROM trial_log WHERE start_at >= ? AND start_at < ?').bind(win.from - 7 * 86400000, win.to + 86400000).all();
+      out.trials = (r && r.results) || [];
+    }
+  } catch (_) { out.trialState = 'none'; }
+  try {
+    const days = (((await env.DB.prepare(`SELECT MIN(day) AS d FROM numbers_member_snap GROUP BY substr(day, 1, 7) ORDER BY d DESC LIMIT 5`).all()) || {}).results || []).map((x) => String(x.d));
+    for (const d of days) {
+      const r = await env.DB.prepare(`SELECT customer_id, trainer_id, status FROM numbers_member_snap WHERE day = ?${W}`).bind(d, ...A).all();
+      out.firsts.push({ month: d.slice(0, 7), day: d, rows: (r && r.results) || [] });
+    }
+    const cr = await env.DB.prepare(`SELECT customer_id, COALESCE(default_trainer_id, '') AS trainer_id, COALESCE(contract_status, '') AS status FROM customers`).all();
+    out.current = (cr && cr.results) || [];
+  } catch (_) { out.firsts = []; out.current = []; }
+  try {
+    const meta = await env.DB.prepare('SELECT batch_id, computed_at FROM numbers_counts_meta WHERE id = 1').first();
+    if (meta && nowMs - Number(meta.computed_at) <= 3 * 3600000) {
+      const r = await env.DB.prepare(`SELECT trainer_key, SUM(done + upcoming) AS n FROM numbers_counts WHERE batch_id = ? AND type = 'HPB体験'${tid != null ? ' AND trainer_key = ?' : ''} GROUP BY trainer_key`).bind(meta.batch_id, ...A).all();
+      out.hpb = Object.fromEntries((((r && r.results) || [])).map((x) => [String(x.trainer_key), Number(x.n)]));
+    }
+  } catch (_) { out.hpb = null; }
+  return out;
+}

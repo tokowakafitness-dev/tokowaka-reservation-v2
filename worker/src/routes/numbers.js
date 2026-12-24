@@ -14,7 +14,8 @@
 //   ★I-NUM12 取り込めない予定・計上対象の食い違い・鍵の無い行が1件でもある月は、Worker の金額を確定に使わず、トレーナーに見込みの金額を出さない
 //   ★I-NUM14 numbers_* の書き込みは1日 10,000 行まで。超えたら書かずに日次点検で知らせる
 import { safeEqual } from '../lib/safe-equal.js';
-import { calcInputs, targetInputs } from '../lib/calc-inputs.js';
+import { calcInputs, targetInputs, ratesInputs } from '../lib/calc-inputs.js';
+import { contractCounts, contractView, churnCounts, churnView, rateWindow } from '../lib/trainer-rates.js';
 import { sumTargets } from '../lib/target.js';
 import { rewardForMonth } from '../lib/reward.js';
 import { salesForMonth } from '../lib/sales.js';
@@ -285,6 +286,7 @@ export async function numbersGen(env) {
       (SELECT MAX(rowid) FROM booking_ops) AS o,
       (SELECT MAX(batch_id) FROM numbers_closed_batches) AS b,
       (SELECT MAX(day) FROM numbers_member_snap) AS m,
+      (SELECT MAX(received_at) FROM trial_log) AS tl,
       -- ★関門②（2026-12-22）：既存の行の書き換え（予約の取消・void・担当の付け替え・枠と引当・会員の作り直し）でも世代が変わるように
       (SELECT MAX(updated_at) FROM bookings) AS bu,
       (SELECT COUNT(*) || ':' || IFNULL(MAX(decided_at), 0) FROM reservation_allocations) AS ra,
@@ -307,6 +309,28 @@ async function cached(env, key, nowMs, build) {
   return { val, at: nowMs, hit: false };
 }
 
+// ================================================================ トレーナーごとの契約率・継続率（設計84 §30・決定0313・スイッチ NUMBERS_RATES 既定オフ）
+//   ★数だけ（分子・分母・期間・未入力・食い違い・判定できない・予約の表に無い・HPB）。会員の名前・個別の行は返さない。分母が3未満は件数も返さない（suppressed）
+function ratesOn(env) { return String((env && env.NUMBERS_RATES) || '') === 'on'; }
+async function ratesCore(env, nowMs, opts) {
+  const win = rateWindow(nowMs);
+  const I = await ratesInputs(env, nowMs, win, opts);
+  const contract = I.bookings && I.trials ? Object.fromEntries(contractCounts(I.bookings, I.trials, win.from, win.to)) : null;
+  const churn = Object.fromEntries(churnCounts(I.firsts, I.current, monthKeyJst(nowMs)));
+  return { win, contract, contractState: !I.bookings ? 'none' : (I.trialState !== 'ok' ? I.trialState : 'ok'), churn, hpb: I.hpb };
+}
+function publicRates(core, mk, keys, names) {
+  if (!core) return { state: 'none' };
+  const trainers = keys.map((k) => {
+    const c = core.contract ? core.contract[k] : null;
+    return { trainerId: k, name: k === '?' ? '?' : String(names[k] || ''),
+      contract: core.contractState !== 'ok' ? { state: core.contractState } : contractView(c || { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0 }),
+      churn: churnView(core.churn[k] || [], mk),
+      hpb: core.hpb ? (core.hpb[k] || 0) : null };
+  });
+  return { state: 'ok', window: { from: core.win.from, to: core.win.to, days: core.win.days }, hpbKnown: !!core.hpb, trainers };
+}
+
 async function nMine({ env, ctx, who }) {
   const nowMs = Date.now(), mk = monthKeyJst(nowMs);
   const tid = String(who.trainerId || '');
@@ -314,7 +338,7 @@ async function nMine({ env, ctx, who }) {
   const isOwner = who.role === 'owner';
   const tOn = targetOn(env);
   //   ★作り置きの鍵は担当ごと（I-NUM1）。中身は隠す前の材料
-  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-'), nowMs, async () => {
+  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-') + (ratesOn(env) ? 'r' : '-'), nowMs, async () => {
     const [sessions, I, closed, members] = await Promise.all([
       sessionCounts(env, mk, nowMs, tid),
       calcInputs(env, mk, nowMs, { trainerId: tid }),
@@ -323,7 +347,8 @@ async function nMine({ env, ctx, who }) {
     ]);
     const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
     const T = tOn ? await targetInputs(env, mk, nowMs, { trainerId: tid }, I.contracts) : null;
-    return { sessions, closed, members, truth: I.truth, typeUnknown: Number(R.store.unresolved.type_unknown || 0), estimate: estimateOf(R, I), T };
+    const rates = ratesOn(env) ? await ratesCore(env, nowMs, { trainerId: tid }) : null;
+    return { rates, sessions, closed, members, truth: I.truth, typeUnknown: Number(R.store.unresolved.type_unknown || 0), estimate: estimateOf(R, I), T };
   });
   const V = C.val;
   let estimate = V.estimate.state === 'ok' ? { ...V.estimate, updatedAt: C.at } : V.estimate;
@@ -338,6 +363,7 @@ async function nMine({ env, ctx, who }) {
     const T = V.T;
     res.target = T && T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), withYen), rows: memberRows(T, withYen) } : { state: 'none', month: mk };
   }
+  if (ratesOn(env)) res.rates = publicRates(V.rates, mk, [tid], { [tid]: who.name || '' });
   deferStat(ctx, env, 'n_mine:' + V.sessions.state + (V.sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
   deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
   return res;
@@ -348,15 +374,18 @@ async function nStore({ env, ctx, who }) {
   const isOwner = who.role === 'owner';
   const tOn = targetOn(env);
   //   ★店舗の材料は役割に関係なく同じ（店舗の合計・担当ごとの回数）。役割での絞り（'?'・unknown・売上の門）は返す直前
-  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-'), nowMs, async () => {
+  const rOn = ratesOn(env);
+  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-') + (rOn ? 'r' : '-'), nowMs, async () => {
     const [sessions, members] = await Promise.all([sessionCounts(env, mk, nowMs, null), membersFor(env, mk, null)]);
-    if (!tOn) return { sessions, members };
+    const rates = rOn ? await ratesCore(env, nowMs, {}) : null;
+    const trs0 = rOn ? (((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || []) : null;
+    if (!tOn) return { sessions, members, rates, trs: trs0 };
     const I = await calcInputs(env, mk, nowMs, {});
     const sales = salesCore(mk, I);
     //   ★回数だけ（契約の写しを渡さない＝単価を計算しない・I-NUM19）
     const T = await targetInputs(env, mk, nowMs, {}, null);
     const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
-    return { sessions, members, sales, T, trs };
+    return { sessions, members, sales, T, trs, rates };
   });
   const V = C.val;
   //   ★店舗は件数だけ（金額の欄は無い）。担当の当たらない行も合計に入る（I-NUM4）
@@ -374,6 +403,12 @@ async function nStore({ env, ctx, who }) {
       const rows = keys.filter((k) => by.has(k)).map((k) => ({ trainerId: k, name: k === '?' ? '?' : String((V.trs.find((t) => t.trainer_id === k) || {}).name || ''), ...publicTarget(mk, sumTargets(by.get(k)), false) }));
       res.target = { ...publicTarget(mk, sumTargets(T.rows), false), trainers: rows };
     }
+  }
+  if (rOn) {
+    //   ★担当ごとの率の材料（数だけ）。担当なし（'?'）はオーナーにだけ（I-NUM4）
+    const trs = V.trs || [];
+    const names = Object.fromEntries(trs.map((t) => [t.trainer_id, t.name]));
+    res.rates = publicRates(V.rates, mk, [...trs.map((t) => t.trainer_id), ...(isOwner ? ['?'] : [])], names);
   }
   deferStat(ctx, env, 'n_store:' + V.sessions.state + (V.sessions.fellBack ? '+fb' : ''), nowMs);
   deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
