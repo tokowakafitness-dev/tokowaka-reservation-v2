@@ -30,7 +30,7 @@ function pluckVar(src, name) {
 }
 const FNS = ['sendReminderMails', 'reminderMail_', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_',
   'trialShownMinutes_', 'trialMailMinutes_', 'remindFixOn_', 'remindDate_', 'remindKey_', 'remindLogSheet_', 'remindLogRead_', 'remindLogAppend_', 'remindLock_', 'remindMark_',
-  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogCatchUp_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
+  'sendReminderMailsFixed_', 'remindFixReport_', 'remindLogApply_', 'remindLogTail_', 'remindLogCur_', 'remindTomorrowJst_', 'remindLogPut_', 'remindMinute_', 'remindEventMap_'];
 function build(code) {
   return FNS.map((n) => pluckFn(code, n)).join('\n') + pluckVar(code, 'LB_REMIND_BUILD') + pluckVar(code, 'REMIND_FIX')
     + pluckFn(LB, '_lbNormPhone') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);\n';
@@ -74,14 +74,14 @@ function world(opt) {
   };
   const props = { LB_REMIND_FIX: o.on ? 'on' : null };
   const ctx = {
-    Date, String, Number, Math, isFinite, isNaN, JSON, Object, RegExp, Error, Array,
+    Date: o.DateCls || Date, String, Number, Math, isFinite, isNaN, JSON, Object, RegExp, Error, Array,
     SETTINGS: SET, CALENDAR_IDS: { CAPACITY_B1: 'B1' },
     Logger: { log: (s) => logs.push(String(s)) },
     Utilities: { formatDate: fmtJ },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => { if (o.noLock) return false; o.held = true; return true; }, releaseLock: () => { o.held = false; } }) },
     SpreadsheetApp: { openById: () => ss },
-    CalendarApp: { getCalendarById: () => { if (o.calErr) throw new Error('cal'); return { getEvents: (a, b) => { o.calls = (o.calls || 0) + 1; const list = (o.vanishAfter && o.calls > o.vanishAfter) ? [] : (o.events || []);
+    CalendarApp: { getCalendarById: () => { if (o.calErr) throw new Error('cal'); return { getEvents: (a, b) => { o.calls = (o.calls || 0) + 1; if (o.throwAfter && o.calls > o.throwAfter) throw new Error('cal2'); const list = (o.vanishAfter && o.calls > o.vanishAfter) ? [] : (o.events || []);
       return list.filter((e) => e.start.getTime() >= a.getTime() && e.start.getTime() < b.getTime()).map((e) => ({ getDescription: () => e.desc, getStartTime: () => e.start })); } }; } },
     GmailApp: { sendEmail: (to, subj, body) => { if (o.sendThrow && to !== 'owner@example.invalid') throw new Error('gmail'); mails.push({ to, subj, body }); } },
     _lbAlertEmail: () => 'owner@example.invalid',
@@ -305,8 +305,8 @@ console.log('=== G4 ロックの中は増えた行だけ読む ===');
     w.ctx.sendReminderMails(); return w;
   };
   const w = mk();
-  ok('G4-1 2000行の remind_log で、ロックの中の読みは数行まで（増えた行だけ）', w.cust().length === 2 && w.o.lockReadMax <= 5, String(w.o.lockReadMax));
-  const bk = CODE0.replace('if (last > st0.last) {', 'if (last > 1) {').replace('var v = sh.getRange(st0.last + 1, 1, last - st0.last, REMIND_FIX.HEAD.length).getValues();', 'var v = sh.getRange(2, 1, last - 1, REMIND_FIX.HEAD.length).getValues();');
+  ok('G4-1 2000行の remind_log で、ロックの中の読みは末尾200行まで', w.cust().length === 2 && w.o.lockReadMax <= 200, String(w.o.lockReadMax));
+  const bk = CODE0.replace('var n = Math.min(last - 1, REMIND_FIX.TAIL);', 'var n = last - 1;');
   ok('G4-2 壊す：ロックの中で全部を読む形にすると落ちる', bk !== CODE0 && mk(bk).o.lockReadMax > 1000);
   //   ほかの実行が回の途中で sending を足した鍵は、増えた行の読みで見える（二重に送らない）
   const key = fmtJ(T, '', 'yyyy-MM-dd HH:mm') + '|' + fmtJ(REC, '', 'yyyy-MM-dd HH:mm');
@@ -316,6 +316,66 @@ console.log('=== G4 ロックの中は増えた行だけ読む ===');
   w3.ctx.LockService.getScriptLock = () => { const l = realLock(); const t = l.tryLock; l.tryLock = (ms) => { n++; if (n === 2) w3.sheets.remind_log.rows.push([key, 'sending', Date.now(), '', 'auto']); return t(ms); }; return l; };
   w3.ctx.sendReminderMails();
   ok('G4-3 回の途中でほかの実行が同じ鍵を sending にした → 送らない（送り済み 1）', w3.cust().length === 0 && /送り済み 1/.test(w3.owner()[0].body), w3.owner()[0] && w3.owner()[0].body);
+}
+console.log('=== G6 行が消された後の追記を見落とさない ===');
+{
+  const key = fmtJ(T, '', 'yyyy-MM-dd HH:mm') + '|' + fmtJ(REC, '', 'yyyy-MM-dd HH:mm');
+  const mk = (code) => {
+    const lg = [['key', 'state', 'at', 'why', 'by']];
+    for (let i = 0; i < 5; i++) lg.push(['k' + i, 'sent', Date.now() - 3600000, '', 'auto']);
+    const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], log: lg });
+    const realLock = w.ctx.LockService.getScriptLock;
+    let n = 0;
+    //   2回目のロックの直前に：人が途中の行を1つ消し（行番号が詰まる）、ほかの実行が同じ鍵を sending にした（行数は前と同じ）
+    w.ctx.LockService.getScriptLock = () => { const l = realLock(); const t = l.tryLock; l.tryLock = (ms) => { n++; if (n === 2) { w.sheets.remind_log.rows.splice(2, 1); w.sheets.remind_log.rows.push([key, 'sending', Date.now(), '', 'auto']); } return t(ms); }; return l; };
+    w.ctx.sendReminderMails();
+    return w;
+  };
+  const w = mk();
+  ok('G6-1 途中の行が消され、その後に同じ鍵の sending が足された → 送らない（送り済み 1）', w.cust().length === 0 && /送り済み 1/.test(w.owner()[0].body), w.owner()[0] && w.owner()[0].body);
+  const bk = CODE0.replace('var cur = remindLogCur_(remindLogTail_(log), L, x.key);', 'var cur = remindLogCur_({}, L, x.key);');
+  ok('G6-2 壊す：末尾の読みを外す（回の最初の読みだけ）と送ってしまう', bk !== CODE0 && mk(bk).cust().length === 1);
+}
+console.log('=== G7 送る直前にカレンダーが読めない ===');
+{
+  const mk = (code) => { const w = world({ code, rows: [['h'], resvRow(T, '試験 太郎', 'a@example.invalid', '09011112222', REC)], events: [evAt(T, '09011112222')], throwAfter: 1 }); w.ctx.sendReminderMails(); return w; };
+  const w = mk();
+  const b = w.owner()[0] ? w.owner()[0].body : '';
+  ok('G7-1 送らない・skipped(calendar_recheck_error)', w.cust().length === 0 && w.sheets.remind_log.rows.some((r) => r[1] === 'skipped' && r[3] === 'calendar_recheck_error'));
+  ok('G7-2 オーナーへ分けて出す（読めない 1・予定なし 0・要確認）', /送る直前にカレンダーが読めない（calendar_recheck_error） 1/.test(b) && /送る直前に予定なし 0/.test(b) && /要確認/.test(w.owner()[0].subj), b);
+  const bk = CODE0.replace('if (recheckErr) {', 'if (false) {');
+  const b2 = bk !== CODE0 ? (mk(bk).owner()[0] || {}).body || '' : '';
+  ok('G7-3 壊す：分ける行を外すと「予定なし」に混ざる', /送る直前に予定なし 1/.test(b2), b2);
+}
+console.log('=== G8 明日の境は JST を明示 ===');
+{
+  //   スクリプトのタイムゾーンが UTC の場合を作る（Date の「その土地の時刻」の関数を UTC で答える）
+  const mkDate = (nowMs) => {
+    class UD extends Date {
+      constructor(...a) { if (a.length) super(...a); else super(nowMs); }
+      static now() { return nowMs; }
+      setHours(h, m, s2, ms) { return this.setUTCHours(h, m, s2, ms); }
+      getHours() { return this.getUTCHours(); }
+      setDate(d) { return this.setUTCDate(d); }
+      getDate() { return this.getUTCDate(); }
+      getMonth() { return this.getUTCMonth(); }
+      getFullYear() { return this.getUTCFullYear(); }
+      getDay() { return this.getUTCDay(); }
+    }
+    return UD;
+  };
+  const J = (y, mo, d, h, mi, s2) => new Date(Date.UTC(y, mo - 1, d, h - 9, mi, s2 || 0));   // JST の時刻
+  const A = J(2027, 1, 11, 0, 0), Bx = J(2027, 1, 10, 23, 59), C = J(2027, 1, 12, 0, 0), Dd = J(2027, 1, 11, 23, 59);
+  const rows = [['h'], resvRow(A, '試験 太郎', 'a@example.invalid', '09011112222', REC), resvRow(Bx, '試験 花子', 'b@example.invalid', '09033334444', REC),
+    resvRow(C, '試験 次郎', 'c@example.invalid', '09055556666', REC), resvRow(Dd, '試験 三郎', 'd@example.invalid', '09077778888', REC)];
+  const events = [evAt(A, '09011112222'), evAt(Bx, '09033334444'), evAt(C, '09055556666'), evAt(Dd, '09077778888')];
+  const run = (code, nowMs) => { const w = world({ code, rows: rows.map((r) => r.slice()), events, DateCls: mkDate(nowMs) }); w.ctx.sendReminderMails(); return w.cust().map((m) => m.to).sort().join(','); };
+  const n1 = J(2027, 1, 10, 23, 59, 59).getTime(), n2 = J(2027, 1, 11, 0, 0, 0).getTime();
+  ok('G8-1 今が JST 1/10 23:59:59 → 明日＝1/11 の 00:00 と 23:59 だけ（1/10 23:59・1/12 00:00 は送らない）', run(undefined, n1) === 'a@example.invalid,d@example.invalid', run(undefined, n1));
+  ok('G8-2 今が JST 1/11 00:00:00 → 明日＝1/12 の 00:00 だけ', run(undefined, n2) === 'c@example.invalid', run(undefined, n2));
+  const bk = CODE0.replace("    var tb = remindTomorrowJst_(Date.now());\n    var tomorrowStart = tb.start, tomorrowEnd = tb.end;",
+    "    var tomorrow = new Date();\n    tomorrow.setDate(tomorrow.getDate() + 1);\n    var tomorrowStart = new Date(tomorrow); tomorrowStart.setHours(0,0,0,0);\n    var tomorrowEnd   = new Date(tomorrow); tomorrowEnd.setHours(23,59,59,999);");
+  ok('G8-3 壊す：setHours（スクリプトのタイムゾーン）に戻すと境がずれて落ちる', bk !== CODE0 && run(bk, n1) !== 'a@example.invalid,d@example.invalid', run(bk, n1));
 }
 console.log('=== G5 例外のログは理由の鍵だけ ===');
 {
