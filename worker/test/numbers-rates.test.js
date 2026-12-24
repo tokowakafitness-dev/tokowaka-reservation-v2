@@ -87,6 +87,7 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('7 分母10以上で率（担当2：入会3／来店10）・担当ごとに混ざらない', c2.state === 'ok' && c2.num === 3 && c2.den === 10 && Math.abs(c2.rate - 0.3) < 1e-9 && c2.unentered === 0 && c2.typeUnknown === 0, JSON.stringify(c2));
   const c3 = T(st, 'OWN').contract;
   ok('8 分母が3未満は件数も出さない（来店2）', c3.state === 'suppressed' && !('num' in c3) && !('den' in c3) && !('rate' in c3), JSON.stringify(c3));
+  ok('41 締めた月がまだ無い：closedState none（読めなかった error と分ける・関門③ 条件2）', st.rates.closedState === 'none' && st.rates.calMonths.length === 0, JSON.stringify([st.rates.closedState, st.rates.calMonths]));
   ok('9 期間（直近90日）を返す', st.rates.window.days === 90 && st.rates.window.to - st.rates.window.from === 90 * DAY);
 }
 {
@@ -128,6 +129,17 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('29 結べない明細（鍵が空・予定 ID の形でない）は母集団に足さず「結べない明細」に数える（関門② 高2）', c.unlinkable === 2 && c.hpb === 1 && c.manual === 1 && c.den === 5, JSON.stringify(c));
   const m = await call('U_t1', 'n_mine');
   ok('28 n_mine も同じ数（担当で絞っても重複を除く鍵は全部の予約から）', m.rates.trainers[0].contract.den === 5 && m.rates.trainers[0].contract.hpb === 1);
+  ok('42 締めた月がある：closedState ok', r.rates.closedState === 'ok' && m.rates.closedState === 'ok', JSON.stringify([r.rates.closedState, m.rates.closedState]));
+  // ---- 関門③ 条件2：締めの明細を読めなかった（表が読めない）＝closedState error。「まだ締めた月が無い」と同じにしない
+  d.exec('ALTER TABLE numbers_closed_rows RENAME TO numbers_closed_rows_x');
+  //   （n_mine は報酬の確定の読みも同じ表を使う＝表ごと消すと別の理由で 500。率の読みは n_store と同じ ratesInputs）
+  let e1;
+  try { e1 = await call('U_t1', 'n_store'); } finally { d.exec('ALTER TABLE numbers_closed_rows_x RENAME TO numbers_closed_rows'); }
+  const ce = T(e1, 't1');
+  ok('43 明細を読めない：closedState error・締めた月を言わない', e1.status === 200 && e1.rates.closedState === 'error' && e1.rates.calMonths.length === 0, JSON.stringify([e1.status, e1.rates && e1.rates.closedState, e1.rates && e1.rates.calMonths]));
+  ok('44 明細を読めない：明細を率に足さない（来店 5→4）・窓の月を全部締めていない月として HPB を件数で（前月3＋今月2）', ce.contract.den === 4 && !ce.contract.hpb && !ce.contract.manual && ce.hpb === 5 && e1.rates.uncovered.includes(PREV) && e1.rates.uncovered.includes(CUR), JSON.stringify([ce.contract, ce.hpb, e1.rates.uncovered]));
+  const back = await call('U_t1', 'n_store');
+  ok('45 表が戻れば ok に戻る', back.rates.closedState === 'ok' && T(back, 't1').contract.den === 5);
 }
 
 // ================================================================ 作り置き（I-NUM23）の世代に trial_log

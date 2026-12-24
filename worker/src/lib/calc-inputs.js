@@ -145,7 +145,7 @@ function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFull
 //   ★opts.trainerId を渡すと、予約の表以外は SQL で担当に絞る（予約の表は重複を除くために全担当分を読み、数えた後で本人の分だけを返す）。氏名は読まない
 export async function ratesInputs(env, nowMs, win, opts) {
   const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
-  const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null, cal: null, calMonths: [], uncovered: [] };
+  const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null, cal: null, calError: false, calMonths: [], uncovered: [] };
   const W = tid != null ? ' AND trainer_id = ?' : '';
   const A = tid != null ? [tid] : [];
   try {
@@ -179,9 +179,9 @@ export async function ratesInputs(env, nowMs, win, opts) {
   //   ★カレンダーの体験（HPB・手入力・LP＝予約の表に入らない入口・設計84 §30-1b）：billing の締めの明細（numbers_closed_rows・source=close の最新の回）。
   //     billing が題名「種別_担当_顧客」（_parseEventTitle）で種別を決め、予約 GAS が担当名を trainer_id に完全一致で置き換えた行（当たらなければ '?'）。
   //     calendar_events は使えない：題名・種別の列が無い（schema.sql calendar_events）・B1 の行に担当が無い・今日より前の予定を持たない（PushToEdge.js horizonStart＝今日）
+  const months = [];
+  for (let m = monthKeyOfMs(win.from); m <= monthKeyOfMs(win.to - 1); m = addMonths(m, 1)) months.push(m);
   try {
-    const months = [];
-    for (let m = monthKeyOfMs(win.from); m <= monthKeyOfMs(win.to - 1); m = addMonths(m, 1)) months.push(m);
     const rows = [];
     for (const m of months) {
       const bt = await env.DB.prepare(`SELECT batch_id FROM numbers_closed_batches WHERE month_key = ? AND source = 'close' AND complete = 1 ORDER BY batch_id DESC LIMIT 1`).bind(m).first();
@@ -194,7 +194,11 @@ export async function ratesInputs(env, nowMs, win, opts) {
     //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）
     const bi = await env.DB.prepare(`SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> ''`).bind(win.from - 7 * 86400000, win.to + 86400000).all();
     out.cal = { rows, bookingIds: (((bi && bi.results) || [])).map((x) => String(x.b1_event_id)) };
-  } catch (_) { out.cal = null; }
+  } catch (_) {
+    //   ★読めなかった（関門③ 条件2・2026-12-24）：「まだ締めた月が無い」と同じにしない＝calError で分ける（画面は「確認中」）。
+    //     明細を1件も率に足していないので、窓の月は全部「締めていない月」として HPB を件数で別に出す（途中まで読んだ月を締めた月に数えない）
+    out.cal = null; out.calError = true; out.calMonths = []; out.uncovered = months.slice();
+  }
   try {
     const meta = await env.DB.prepare('SELECT batch_id, computed_at FROM numbers_counts_meta WHERE id = 1').first();
     if (meta && nowMs - Number(meta.computed_at) <= 3 * 3600000) {
