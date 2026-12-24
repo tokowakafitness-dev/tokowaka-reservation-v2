@@ -1,0 +1,30 @@
+// billing（会社 repo 30_projects/personal-training/gas-deploy/billing/billing.gs）の _parseEventTitle と印の写し（2026-12-24 に写した）。
+//   設計120 段A-1 の _lbTrialParseTitleWide が同じ読みかを gas-trial-120a.test.js が比べる。billing を変えたらここも写し直す（会社 repo がある手元では検査が実物と比べる）
+var CONSUMED_MARK_RE = /^[\[［【]\s*消化\s*[\]］】]\s*/;
+var TRANSFER_MARK_RE = /^[\[［【]\s*振替\s*[\]］】]\s*/;
+function _parseEventTitle(title) {
+  var t = String(title == null ? '' : title).trim();
+  var consumed = CONSUMED_MARK_RE.test(t);
+  var body     = consumed ? t.replace(CONSUMED_MARK_RE, '').trim() : t;
+  var transfer = TRANSFER_MARK_RE.test(body);
+  if (transfer) body = body.replace(TRANSFER_MARK_RE, '').trim();
+  if (!consumed && CONSUMED_MARK_RE.test(body)) {   // 「【振替】【消化】…」の順で書かれた場合も拾う
+    consumed = true; body = body.replace(CONSUMED_MARK_RE, '').trim();
+  }
+
+  var reserved = false;
+  if (body.indexOf('[RESERVED]') === 0) { reserved = true; body = body.replace('[RESERVED]', '').trim(); }
+  else if (!consumed) { body = body.replace(/^\[MIGRATED\]\s*/, ''); }
+
+  var parts = body.split('_');
+  if (parts.length < 3) {
+    return { ok: false, consumed: consumed,
+             reason: '「_」区切りが' + parts.length + '個＝3未満（「種別_担当名_顧客名」の形式が必要）' };
+  }
+  // 種別を囲む括弧を除去（【振替】→振替・［通常］→通常）。CONTENT_TYPES に括弧付きは存在しないため安全。
+  var ct = parts[0].trim().replace(/^[\[［【]\s*/, '').replace(/\s*[\]］】]$/, '');
+  if (ct === '体験' && (consumed || reserved)) ct = '[RESERVED]体験';   // 予約サイト経由/消化の体験は統合種別で扱う
+  if (transfer) ct = '振替';   // 振替マーカーは種別より優先（【振替】通常_… は振替として計上）
+  return { ok: true, consumed: consumed, transfer: transfer, contentType: ct,
+           trainerName: parts[1].trim(), clientName: parts[2].trim() };
+}

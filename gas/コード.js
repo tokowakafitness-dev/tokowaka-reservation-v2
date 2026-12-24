@@ -279,6 +279,8 @@ function warmupCache() {
     try { _lbNumbersForward_(_wcStart); } catch (eNum) { Logger.log('数値の送信で例外: ' + String((eNum && eNum.name) || 'Error')); }
     //   ★設計90：招待の仮押さえの期限切れの掃除・直し中の直し。スイッチが off でも動く（I-TRI4）。開始から3分を過ぎたら見送る。例外を外へ出さない
     try { lbTrialSweepTick(_wcStart); } catch (eTrial) { Logger.log('招待の掃除で例外: ' + String((eTrial && eTrial.name) || 'Error')); }
+    //   ★設計120 段C：遡り（LB_TRIAL_BACKFILL_ON が on で、始めた回があり、予約の正本が ledger のときだけ・45秒）。例外を外へ出さない
+    try { if (typeof lbTrialBackfillTick === 'function') lbTrialBackfillTick(_wcStart); } catch (eBf) { Logger.log('遡りで例外: ' + String((eBf && eBf.name) || 'Error')); }
   }
 }
 
@@ -782,7 +784,7 @@ function makeReservation(params) {
     recordReservation(params, assigned, start, endShown);   // 台帳は表示と同じ60分（実際の確保90分はカレンダー側が持つ）
 
     // ⑤-2 体験の記録（設計90・LB_TRIAL_LOG が on のときだけ・同じロックの中）。失敗しても予約の結果は変えない
-    try { if (typeof _lbTrialOnWeb === 'function') _lbTrialOnWeb(params, assigned, start, end, _b1Ev); } catch (eTrial) {}
+    try { if (typeof _lbTrialOnWeb === 'function') _lbTrialOnWeb(params, assigned, start, end, _b1Ev); } catch (eTrial) { try { _lbTrialRouteCount('web', 'outer'); } catch (eTrial2) {} }   // 設計120 I-TRU43：握りつぶさず数える
 
     // ⑥ キャッシュ更新
     invalidateCache();
