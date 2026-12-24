@@ -1065,7 +1065,115 @@ NUMBERS_RATES を on にする前の関門③で、2つの条件が付いた。�
 
 ---
 
+## 31. 翌月のあるべきセッション（2026-12-24・オーナー「翌月の分も・退会・休会でどこまで減るか・予約は入ってから」）
+
+> 依頼：CEO 玄。オーナー（12/24・要旨）「数字の画面に毎月の来店・予定の数が出ているが、翌月の分も出せるように。翌月に退会・休会する顧客がいる場合、あるべきセッション数がどこまで減るか、まずその数字が出ればよい。予約は入ってから反映すればよい」。
+> CEO の裁定（12/24）：案2（今月のカードに「翌月の見込み」を1行）・**金額は出さない（回数だけ）**・**繰越の見込みは入れない（翌月の付与＝頻度だけ）**・店舗タブの担当ごとの行にも翌月の回数・スイッチ `NUMBERS_NEXT`（既定 off）。
+> **設計だけ。関門① 1周目・2周目は不通過→改訂3（内訳は契約の写しから・母集団は customers・月初は会員ごとの確認中）で3周目の前（§31-8）。**
+
+### 31-1. 実物で確かめたこと（該当行）
+| 事実 | 根拠 |
+|---|---|
+| 今のあるべきは `memberTarget`（lib/target.js）。月額＝その月の `monthly_quota` の `quota − lent`。`quota` は頻度＋前の月からの繰越（未来の月にも繰越の見込みが入る） | target.js 41〜45行・allocate.js 343〜354行（`quota = base + carryIn`・`isFuture` でも前月の carryOut） |
+| 翌月の `monthly_quota` の行は既にある。作る範囲は `/quota/build` の既定で今月〜翌月、会員ごとの作り直しは今月＋2まで。行の `as_of_month` は作った時点の今の月 | routes/quota.js 67〜68行・resv-confirm.js 61行・quota-build.js（asOfMonth: nowKey） |
+| その月の付与（頻度）は `monthly_quota.base_freq`（NULL＝作り直していない）。契約が月を覆わなければ行は `coverage='uncovered'` で作られる（月額の契約がそもそも無い会員は行が無い）。計算が要確認なら行を作らない | migration 0013・quota-build.js（`if (!res.hasMonthly) continue`・REMAINING_NOT_OK で continue）・allocate.js 656〜661行 |
+| 翌月の予約は `reservation_allocations`（月額 `month_key`・回数券 `resv_month`）に入っている。`targetInputs(env, monthKey, …)` は月を引数に取る | calc-inputs.js 65〜82行 |
+| 退会の日付つきの記録は契約の写しの「契約終了日」だけ（D1 `calc_contract_rows`）。休会は設計75 R6・決定0224 Q4 で「頻度0（3,300円）の契約の行」＝その月の行は `limited` かつ `base_freq=0` | contract-pick.js `masterCols`・設計75 §R6 |
+| 名簿の `contract_status`（休会・退会）は今の状態だけで日付が無い（スタッフが手で入れる） | PushToEdge.js 295行・LineBooking.js 1391行 |
+| 月の切り替え（決定0256・§23-4）は未実装（n_* は今月固定・`month` を受けるのは n_recon だけ） | routes/numbers.js 338・376・422行 |
+| **未確認**：本番で退会を「契約終了日」・休会を「頻度0の行」で書いているか（オーナーに確認中）。違っても下の決まりでは「減らさない」側に倒れるだけ | OPS-RULES 未決14 |
+
+### 31-2. 何を出すか（回数だけ・金額は作らない・改訂3＝関門① 2周目の後に状態の置き場所を寄せた）
+**決め方を2つに分ける**：①翌月のあるべきの合計＝翌月の `monthly_quota.base_freq`（枠の計算が作った行）／②退会・休会で減る内訳＝契約の写し（`calc_contract_rows`）から会員ごとに直接。内訳は `monthly_quota` の `coverage` を見ない（更新の前・次の契約の前・写しの欠けでも uncovered になり、退会と区別できない・2周目の穴）。**繰越は入れない**。
+
+**(a) 母集団**：`customers` の在籍の会員（今の名簿で退会・統合済みを除く＝今の `targetInputs` の範囲と同じ）。`monthly_quota` の行の有無から始めない（行が無い会員を数え落とさない）。
+
+**(b) 契約の写しの読み方（会員ごと）**：その会員の写しの行を、割当器と同じ部品 `_lbRowsToEntitlements`（allocate.js 472行〜）に通し、月額の行（`monthlyRows`：frequency・serviceFrom・serviceTo）と、その月を覆う月額の頻度 `_lbMonthlyCoverage(rows, 月)`（593〜605行・開始がいちばん新しい行）で読む。来店の履歴の分母（`lib/visit-history.js` の `vhMonthlyOf`・設計117 改訂1）と同じ読み方・同じ「答えない」条件。
+- その会員の行が写しに **1行も無い** → 確認中（写し全体の状態 C.state が ok でも同じ＝会員ごとの欠けを拾う）
+- 写し全体が古い（C.state が ok でない）・`_lbRowsToEntitlements` が issue を返す・割当器が断る行の形（`vhMonthlyOf` と同じ確かめ）・同じ開始の月で頻度か繰越の上限が割れている → 確認中
+- 日付は写しの start_ms・end_ms（割当器が使うのと同じ値）。月だけの終了日を末日として読むこと（`cellDate(v, true)` と同じ）は実装の段の検査で固定する（★未確認：GAS が end_ms を作るときの月だけの日の扱い）
+
+**(c) 会員ごとの翌月の値と内訳**（今月の状態は今どおり `memberTarget(今月)`。減る数の元から除く順は checking → paused → none → excluded の固定・残った ok だけを元にする）
+
+| 契約の写しで | 翌月のあるべき（合計に入れる値） | 内訳 |
+|---|---|---|
+| 翌月を覆う月額の頻度 f ≥ 1 | 翌月の `monthly_quota` の行が「使える」（下の(d)）とき `base_freq`。使えなければ確認中 | `base_freq` と f が違えば確認中（枠の行が写しに追いついていない）。今月の頻度と違えば差を「その他の増減」 |
+| 翌月を覆う月額の頻度 f = 0 | 0 | **休会で減る**：今月の頻度（今月が ok のときだけ） |
+| 翌月を覆う月額の行が無く、今月を覆う月額の行の終了日が今月末以前で、翌月より後に始まる月額の行も無い | 0 | **退会で減る**：今月の頻度（同上） |
+| 翌月を覆う月額の行が無く、翌月より後に始まる月額の行がある（契約の空白） | 数えない | 確認中（減らさない・退会と言わない） |
+| 今月も翌月も月額の行が無い | 回数券の道へ（下）・回数券も無ければ契約なし（今と同じ none） | — |
+
+- 回数券：今と同じ（翌月に有効なパックがあれば理想の来店頻度・無記入は「頻度の未記入」）。**今月はあるが翌月に有効なパックが無い会員は、今月の理想の来店頻度のまま（減らさない）**、「回数券が今月で切れる N人」
+- 予約済み（翌月）＝翌月の引当の数を翌月のあるべきで頭打ち（Q12）。実施は数えない。未予約＝あるべき − 予約済み
+- 確認中の会員は合計・予約済み・減る数のどれにも入れない（0 にもしない）。「予定の記録なし N人」は出さない（記録の無い人は続ける人と区別できない）
+
+**(d) 翌月の `monthly_quota` の行が「使える」**：行がある・`as_of_month`＝今の月・行の `built_version` が会員の `customer_sync_version.built_version` と同じ（非 NULL）・会員の写しが FRESH_SQL を満たす（今月のあるべきと同じ門）。当たらなければ確認中。
+- ★限界（今月のあるべきと同じ）：作り直しが issue で止まった会員は、前の世代の行と built_version がそのまま残る（routes/quota.js 185〜188行で書かずに飛ばす＝`clearGenerationStatements` も走らない）。このとき source_version が進んでいれば FRESH_SQL で確認中になるが、入力が変わらずに止まり続けた場合は前の行が使われる。今月のあるべき（本番で動いている）と同じ限界として MODEL.md に書き、翌月だけを厳しくしない
+
+**(e) 月の初め**：作り直しが済むまで今月・翌月の行は `as_of_month` が前の月＝会員ごとに確認中として件数で出す（I-NUM18 と同じ型）。担当ごと隠す pending は作らない。日次点検の「pending のまま」も作らない（確認中の件数が画面に出る）
+- 前の月に出していた翌月の値との比べ方：月末の最後の作り置き（`n_store` の `next`）と、翌月の初めに確認中が減った後の今月の行の `base_freq` の合計（同じ決まり）を比べる。差は新しい会員・担当の付け替え・後から記録された退会・休会・プラン変更・確認中の出入りで説明できるはず。1回目（12月→1月）は CEO が 12/31 の値を控えて 1/1〜1/3 に突き合わせる（ceo-backlog「確かめる」）。新しい表は作らない
+
+### 31-3. 窓口（NUMBERS_NEXT が on かつ NUMBERS_TARGET が on のときだけ）
+- **専用の形（関門① 条件5）**：既存の `target`（rows・customerId・name・yen・unit・yenExcluded を持つ）を流用しない。`next = { state: 'ok'|'none', month, target, booked, unbooked, members, checking, freqMissing, ticketEnding, down: { withdraw, pause, other } }`。回数と人数だけ（pending は作らない）
+- `n_mine`：`next`（本人の担当）。`n_store`：`next`（店舗の合計）と担当ごとの `{ trainerId, name, next }`（担当なし '?' はオーナーにだけ）。`n_all` には足さない
+- 金額の鍵は作らない（オーナーにも）。I-NUM12 の門は今月の値のまま変えない
+- 計算：`targetInputs` を翌月でもう1回呼び（作り置きの同じ build の中）、会員ごとに今月の結果・翌月の行・契約の写しを合わせる純粋関数 `nextTarget(cur, nxt, contractRowsByCustomer, nowKey)` を lib/target.js に足す。契約の写しの読み方は `vhMonthlyOf` と同じ部品（`_lbRowsToEntitlements`・`_lbMonthlyCoverage`）を共通にして使う（写しを2通りに読まない）。`memberTarget`・`TARGET_RULES` は変えない
+- `targetInputs` の読みに足す列：`monthly_quota` の `base_freq`・`built_version`、`customer_sync_version` の `built_version`（今は FRESH の真偽だけ）。今月の値は今どおり `quota − lent`
+- **作り置きの世代（関門① 条件4）**：numbersGen に足す（列は migration 0009・0012・0013・0016・0023 で実在を確かめた）
+  - `monthly_quota`：`TOTAL(base_freq)`・`SUM(base_freq IS NULL)`・`coverage` の状態ごとの件数（limited／uncovered／unlimited／NULL）・`TOTAL(lent)`・`SUM(lent IS NULL)`・`MIN(as_of_month)`・`MAX(as_of_month)`・`SUM(as_of_month IS NULL)`・`MAX(updated_at)`・`SUM(built_version IS NULL)`
+  - `ticket_packs`：`TOTAL(valid_from)`・`TOTAL(valid_to)`・`TOTAL(total)`・`MAX(updated_at)`（今は COUNT と TOTAL(used) だけ）
+  - 契約の写し：今は `sync_state` の calcContracts の synced_at だけ（numbersGen 282行）。会員ごとの差分の送りでも変わるよう `calc_contract_rows` の `COUNT(*)`・`MAX(synced_at)`・`TOTAL(end_ms)`・`TOTAL(start_ms)` を足す（列は migration 0006 に実在）
+- 増える読み：`targetInputs` の5本×1（作り置きの中なので5分に1回まで）
+
+### 31-4. 画面（今月のカードに1行・説明文は「?」に畳む）
+- 自分タブ「担当会員の契約の枠」のカードのいちばん下に `num-kv`：「翌月（1月）のあるべき … 16回」と題の隣の「?」。その下に補足（12px）1行：「予約済み 3 ・ 退会で −4 ・ 休会で −2」（0 の項目は出さない・その他の増減と確認中・頻度の未記入・回数券が切れる人数も 0 でなければ同じ行に件数で）
+- 「?」で開く（押すともう一度で畳む・§30-9 と同じ部品）：「翌月の付与だけ（繰越は含みません）」「予約は入ってから数えます」「退会は契約終了日、休会は頻度0の契約から数えます。記録の無い方・確かめられない方は減らしません」
+- 店舗タブ：「店舗の契約の枠」のカードに同じ1行と補足。担当ごとの行（num-trow の meta）に「翌月 16回」と、減る数があれば「退会 −4」「休会 −2」
+- 色は中立（減る数に注意の色を使わない＝注意の色は未予約と種別の分からない予定だけ）。字は 12/14/16・確定の配色だけ
+- none・`next` が無い・NUMBERS_NEXT が off のときは1行ごと出さない（off なら今と1文字も違わない）。確認中は補足の行に「確認中 N人」（月の初めもこれ）
+
+### 31-5. 不変条件（MODEL.md に足す）：I-NUM27
+- 翌月のあるべきの合計は、翌月の `monthly_quota` の行が使える（行がある・as_of_month が今の月・built_version が会員と同じ・写しが新しい）会員の `base_freq`（と写しの翌月の頻度が一致するときだけ）と、回数券の理想の来店頻度だけ。繰越を入れない。金額を作らない。母集団は customers の在籍の会員で、当たらない会員（行が無い会員を含む）は確認中に数える
+- 退会・休会で減る内訳は契約の写しから会員ごとに決める（monthly_quota の coverage を見ない）。写しにその会員の行が無い・読み方が要確認・契約の空白は確認中。減る数の元は今月の状態を checking → paused → none → excluded の順に除いた残りだけ。回数券のパックが切れても減らさない
+- 月の初めも会員ごとの確認中（担当ごと隠さない）
+- 限界（今月のあるべきと同じ）：作り直しが入力の変わらないまま issue で止まり続けた会員は前の世代の行が使われる（routes/quota.js 185〜188）
+- `next` は専用の形で、rows・customerId・name・yen・unit・yenExcluded の鍵を持たない。担当なしの行はオーナーにだけ
+
+### 31-6. 検査（入口から・壊して確かめる）
+- `worker/test/numbers-next.test.js`（新）：本物の SQLite に customers・customer_sync_version・calc_contract_rows（と calc_meta の見出し）・今月と翌月の monthly_quota・引当・回数券を入れて n_mine／n_store を呼ぶ
+  - 合計：付与だけ（繰越を入れない）・予約済みの頭打ち・行が無い会員／as_of_month が前の月／built_version が違う／写しが古い／base_freq と写しの頻度が違う → 確認中で合計に入らない（月の初めの形もここ）
+  - 退会：今月を覆う行の終了日が今月末・後の行が無い → 減る／翌月を覆う行がある（更新済み）→ 減らない／翌月より後に始まる行がある（空白）→ 確認中／その会員の写しの行が無い（C.state は ok）→ 確認中
+  - 休会：翌月を覆う行の頻度0 → 減る
+  - 今月の状態の順：checking・paused・none・excluded がそれぞれ減る数に入らない（4通り）
+  - 回数券が切れても減らさない・「回数券が今月で切れる」の件数
+  - 世代：base_freq だけ・coverage だけ・lent の NULL だけ・as_of_month だけ・回数券の valid_to だけ・契約の写しの1会員の end_ms だけを変える → 作り置き（NUMBERS_CACHE_MS を長く）でも値が変わる
+  - 形：`next` と担当ごとの `next` に rows・customerId・name・yen・unit・yenExcluded の鍵が無い（再帰で走査）・NUMBERS_NEXT off で鍵が無い・担当なしはオーナーだけ
+- `nextTarget` の純粋関数の境（target.test.js）・写しの読み方が `vhMonthlyOf` と同じ答えになること（同じ入力で比べる）
+- `liff-numbers-target.test.js`：1行と補足・0 の項目を出さない・確認中の件数・「?」の開閉・店舗の担当ごとの行・off なら今と1文字も違わない
+- 壊して確かめる：繰越を入れる／coverage で退会を決める／会員ごとの写しの欠けを ok にする／空白を退会にする／確認中を合計に入れる／状態の順を入れ替える／世代から各項目を外す／金額の鍵を足す → それぞれ落ちる
+
+### 31-7. 段階と公開
+1. 実装（NUMBERS_NEXT 既定 off）→ 関門② → 反映（Worker・LIFF の版の印）
+2. オーナーの画面で on（トレーナーにも見えるのは店舗・自分タブ＝ on にする前に関門③）
+3. 確かめる：on の後の最初の月替わり（1/1）に、31-2(c) の比べ方で 12/31 の「翌月」と 1月の付与の合計を突き合わせる
+
+### 31-8. 関門①（Codex・2026-12-24）の指摘と対処　**→ 1周目・2周目は不通過・改訂3で3周目へ**
+| # | 指摘 | 確かめた事実 | 対処 |
+|---|---|---|---|
+| 1 重大 | uncovered だけでは退会と決められない | 当たっていた：`_lbMonthlyCoverage`（allocate.js 593〜605）はその月を覆う月額の行が無ければ null、`_lbComputeRemaining`（639〜643・656〜670）は null を `uncovered` にする。契約の更新の前・次の契約の始まる前・写しの欠けでも同じ値になる。quota-build.js 105〜129 は uncovered でも行を作る | 退会は4条件（31-2(b)）が全部そろうときだけ。休会も両方の写しが新しいときだけ。それ以外は確認中 |
+| 2 高 | 月替わりの直後は今月も翌月も確認中になる | 当たっていた：`rowAsOfOk`（remain-from-d1.js 62〜65）は `as_of_month` が今の月のときだけ通す。行の `as_of_month` は作った時点の月 | 作り直しが全員済むまで `next` は pending（31-2(c)）。前の月の値との比べ方を書いた（→改訂3で会員ごとの確認中に変えた・31-2(e)） |
+| 3 中 | 今月の状態で減る数から除く順が決まっていない | 当たっていた（1周目の表は「今月が月額・ok」とだけ書いていた） | checking → paused → none → excluded の順に固定（31-2(a)）・それぞれに検査 |
+| 4 高 | 作り置きの世代が足りない | 当たっていた：numbersGen の mq は `COUNT・TOTAL(used)・TOTAL(quota)`、tp は `COUNT・TOTAL(used)` だけ | 31-3 の項目を足す（列は全部実在。updated_at は monthly_quota・ticket_packs とも 0009 にある） |
+| 5 低 | next が既存の target の形を流用すると金額・会員の鍵が混ざりうる | 設計上の穴として受けた | 専用の形（31-3）・鍵が無いことを検査で固定 |
+| 2周目 重大 | 「issue が無い」を「写しが新しい＋行がいまの世代」で担保できない（作り直しが止まると前の世代の行と built_version が残る） | 当たっていた：routes/quota.js 185〜188 は issue があると枠も引当も印の外し（`clearGenerationStatements`）も書かずに飛ばす | 内訳を `monthly_quota` から外し、契約の写しから会員ごとに決める（31-2(b)(c)）＝issue の担保が要らなくなる。合計の側の同じ限界は今月のあるべきと同じとして MODEL.md に書く（31-2(d)） |
+| 2周目 高 | 契約の写しが全体で ok でも、その会員の行が欠けていると「翌月を覆う行が無い＝退会」と読む | 当たっていた：C.state は写し全体の鮮度（sync_state）で会員ごとの欠けを見ない | その会員の行が1行も無ければ確認中（31-2(b)）。翌月より後に始まる行がある空白も確認中（31-2(c)） |
+| 2周目 高 | 月初に行が欠ける・担当ごと pending だと1人で全体が隠れる | 当たっていた（1人が止まると担当全体が出ない） | pending をやめ、会員ごとに確認中を件数で出す（I-NUM18 と同じ型・31-2(e)）。日次点検の「pending のまま」もやめた。母集団を customers から取り、行が無い会員も確認中に数える（31-2(a)(d)） |
+| 2周目 中 | 作り置きの世代に契約の写しの会員ごとの変化が入らない | 当たっていた：numbersGen は sync_state の calcContracts の synced_at だけ | calc_contract_rows の COUNT・MAX(synced_at)・TOTAL(end_ms)・TOTAL(start_ms) を足す（31-3） |
+
+---
+
 ## 改訂の経緯
+- 改訂16（2026-12-24）：翌月のあるべきセッション（§31・設計だけ）。関門① 1周目の条件5つで改め、2周目の後に改訂3（退会・休会の内訳は契約の写しから会員ごとに・合計は使える枠の行の base_freq・母集団は customers・月初の pending をやめた・写しの世代）（§31-8）
 - 改訂15（2026-12-24）：契約率・継続率の関門③の条件2つ（先頭の注記と「?」・締めの明細を読めなかったときの closedState error・§30-9）
 - 改訂14（2026-12-24）：トレーナーごとの契約率・継続率（§30・決定0313）
 - 改訂13（2026-12-22）：札を押すと会員の一覧（§29）・S3 の main（f71e412）に載せ直し
