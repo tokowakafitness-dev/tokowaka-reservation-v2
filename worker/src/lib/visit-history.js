@@ -115,28 +115,52 @@ function vhKeyOrd(k) { const [y, m] = String(k).split('-').map(Number); return y
  * rows：assembleCalcInput の rows（その会員の契約の写しの行）。months：['YYYY-MM']
  * 返り値 { 'YYYY-MM': 回数（1以上の整数）| null }
  */
-export function vhMonthlyOf(rows, months) {
-  const out = {};
-  for (const k of months) out[k] = null;
+/**
+ * 契約の写しの行 → 割当器が受ける月額の行（monthlyRows）。割当器が要確認にする形が1つでもあれば null（設計117 改訂1・設計84 §31 で共通にした）
+ *   nowKey＝今の月（同じ開始の月で頻度・繰越の上限が割れている行の組を今の月まで見る）
+ */
+export function vhMonthlyRows(rows, nowKey) {
   let ent;
-  try { ent = _lbRowsToEntitlements(rows || [], VH_CARRY_RATE); } catch (_) { return out; }
-  if (!ent || (ent.issues && ent.issues.length)) return out;
+  try { ent = _lbRowsToEntitlements(rows || [], VH_CARRY_RATE); } catch (_) { return null; }
+  if (!ent || (ent.issues && ent.issues.length)) return null;
   const mrs = (ent.entitlements && ent.entitlements.monthlyRows) || [];
   for (const r of mrs) {   // 割当器（_lbAllocateSessions）が断る行が1つでもあれば残数も要確認＝分母も出さない
     const rate = r.carryRate == null ? VH_CARRY_RATE : r.carryRate;
-    if (!isNonNegInt(r.frequency) || !(isNum(rate) && rate >= 0 && rate <= 1)) return out;
-    if ((r.serviceFrom != null && !isNum(r.serviceFrom)) || (r.serviceTo != null && !isNum(r.serviceTo))) return out;
-    if (isNum(r.serviceFrom) && isNum(r.serviceTo) && r.serviceFrom > r.serviceTo) return out;
-    if (r.carryCap != null && !isNonNegInt(r.carryCap)) return out;
+    if (!isNonNegInt(r.frequency) || !(isNum(rate) && rate >= 0 && rate <= 1)) return null;
+    if ((r.serviceFrom != null && !isNum(r.serviceFrom)) || (r.serviceTo != null && !isNum(r.serviceTo))) return null;
+    if (isNum(r.serviceFrom) && isNum(r.serviceTo) && r.serviceFrom > r.serviceTo) return null;
+    if (r.carryCap != null && !isNonNegInt(r.carryCap)) return null;
   }
   //   同じ開始の月で回数か繰越の上限が割れている行の組が今の月までにあれば、割当器はその会員の計算全体を要確認にする＝全部の月で出さない
-  const nowOrd = vhKeyOrd(months[0]);
-  const fromOf = (r) => (r.serviceFrom != null ? vhOrd(r.serviceFrom) : -1e9);
+  const nowOrd = vhKeyOrd(nowKey);
   const cap = (r) => _lbResolveCarryCap(r.frequency, r.carryCap, r.carryRate == null ? VH_CARRY_RATE : r.carryRate);
   for (const a of mrs) {
-    if (fromOf(a) > nowOrd) continue;
-    if (mrs.some((b) => fromOf(b) === fromOf(a) && (b.frequency !== a.frequency || cap(b) !== cap(a)))) return out;
+    if (vhFromOrd(a) > nowOrd) continue;
+    if (mrs.some((b) => vhFromOrd(b) === vhFromOrd(a) && (b.frequency !== a.frequency || cap(b) !== cap(a)))) return null;
   }
+  return mrs;
+}
+function vhFromOrd(r) { return r.serviceFrom != null ? vhOrd(r.serviceFrom) : -1e9; }
+
+/**
+ * 設計84 §31（翌月のあるべき）：その会員の契約の写しの、今月と翌月の月額の頻度。
+ *   返り値 { state: 'missing' }（写しに行が1行も無い）｜{ state: 'bad' }（割当器が要確認にする形）｜
+ *          { state: 'ok', cur: 頻度|null, next: 頻度|null, later: 翌月より後に始まる月額の行があるか }
+ *   ★月の境は割当器と同じ（serviceFrom／serviceTo の日本時間の月）。月だけの終了日は GAS の _lbParseResvDate が「その月の1日」の Date にする＝月で見るのでその月の末まで覆う
+ */
+export function vhNextOf(rows, curKey, nextKey) {
+  if (!rows || !rows.length) return { state: 'missing' };
+  const mrs = vhMonthlyRows(rows, curKey);
+  if (!mrs) return { state: 'bad' };
+  const nOrd = vhKeyOrd(nextKey);
+  return { state: 'ok', cur: _lbMonthlyCoverage(mrs, curKey), next: _lbMonthlyCoverage(mrs, nextKey), later: mrs.some((r) => vhFromOrd(r) > nOrd) };
+}
+
+export function vhMonthlyOf(rows, months) {
+  const out = {};
+  for (const k of months) out[k] = null;
+  const mrs = vhMonthlyRows(rows, months[0]);
+  if (!mrs) return out;
   for (const k of months) {
     const f = _lbMonthlyCoverage(mrs, k);
     if (Number.isInteger(f) && f >= 1) out[k] = f;

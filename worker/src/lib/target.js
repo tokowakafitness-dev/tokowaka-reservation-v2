@@ -102,3 +102,98 @@ export function unitRewardOf(masterRows, kind, dates) {
   if (spec.kind === 'rate' && !(u.price > 0)) return { unit: null, reason: 'no_price' };
   return { unit: rewardAmount(spec, u.price, 1), reason: '' };
 }
+
+// ================================================================ 設計84 §31：翌月のあるべき（I-NUM27・関門① 3周目で通過した改訂3）
+//   ★純粋関数。入力は今月と翌月の targetInputs の rows（memberTarget の結果）と nextInputs の材料だけ
+//   ★合計＝翌月の枠の行が使える（行がある・as_of_month が今の月・世代が会員と同じ・写しが新しい・覆い方が limited・付与が写しの翌月の頻度と同じ）会員の付与（base_freq）。繰越を入れない
+//   ★退会・休会の内訳は契約の写し（vhNextOf）から。monthly_quota の coverage では決めない。写しに行が無い・読み方が要確認・契約の空白は確認中
+//   ★減る数の元は今月の状態を checking → paused → none → excluded の順に除いた残り（ok）だけ
+//   ★回数券のパックが切れても減らさない（今月の理想の来店頻度のまま・ticketEnding に数える）
+//   ★返すのは担当ごとの数と人数だけ（会員の ID・名前・金額の鍵を作らない）
+export const NEXT_KEYS = Object.freeze(['target', 'booked', 'unbooked', 'members', 'checking', 'freqMissing', 'ticketEnding', 'paused', 'noContract']);
+function nextZero() { const o = {}; for (const k of NEXT_KEYS) o[k] = 0; o.down = { withdraw: 0, pause: 0, other: 0 }; return o; }
+
+/** 会員1人の翌月。返り値 { state: 'ok'|'checking'|'freq_missing'|'paused'|'none'|'excluded', target, booked, withdraw, pause, other, ticketEnding } */
+export function memberNext(c1, c2, q, sv, ct, contractsOk, nowKey) {
+  const o = { state: 'none', target: 0, booked: 0, withdraw: 0, pause: 0, other: 0, ticketEnding: false };
+  const s1 = c1 ? c1.state : 'none';
+  //   今月の状態の順（固定）：checking → paused → none → excluded → それ以外
+  if (s1 === 'excluded') { o.state = 'excluded'; return o; }
+  if (s1 === 'checking') { o.state = 'checking'; return o; }
+  if (s1 === 'paused') { o.state = 'paused'; return o; }
+  const curOk = s1 === 'ok';
+  const C = contractsOk ? (ct || { state: 'missing' }) : { state: 'bad' };
+  const hasMonthlySign = (c1 && c1.kind === 'monthly') || (c2 && c2.kind === 'monthly') || !!q;
+  if (C.state !== 'ok') {
+    //   写しにその会員の行が無い・要確認：月額の手がかりがあれば確認中（減らさない）。手がかりが無ければ回数券の道へ
+    if (hasMonthlySign) { o.state = 'checking'; return o; }
+  }
+  //   今月の枠は月額で ok なのに写しは今月を覆わない＝写しと枠が食い違う＝確認中
+  if (curOk && c1.kind === 'monthly' && C.state === 'ok' && !Number.isInteger(C.cur)) { o.state = 'checking'; return o; }
+  const curBase = curOk ? (c1.kind === 'monthly' ? (C.state === 'ok' && Number.isInteger(C.cur) ? C.cur : null) : c1.target) : null;
+  if (C.state === 'ok' && C.next != null) {
+    //   翌月を覆う月額の行がある
+    if (C.next === 0) {   // 休会（頻度0の行）
+      o.state = 'ok'; o.target = 0;
+      if (curOk && c1.kind === 'monthly' && curBase > 0) o.pause = curBase;
+      return o;
+    }
+    const usable = q && sv && sv.fresh && q.coverage === 'limited' && q.asOf === String(nowKey) && q.bv != null && sv.bv != null && q.bv === sv.bv
+      && Number.isInteger(q.baseFreq) && q.baseFreq === C.next;
+    if (!usable) { o.state = 'checking'; return o; }
+    o.state = 'ok'; o.target = q.baseFreq; o.booked = Math.min(Math.max(0, q.used), q.baseFreq);
+    if (curOk && curBase != null) o.other = o.target - curBase;
+    else if (s1 === 'none') o.other = o.target;   // 翌月から月額が始まる
+    return o;
+  }
+  if (C.state === 'ok' && C.cur != null) {
+    //   今月は月額・翌月を覆う月額の行が無い
+    if (C.later) { o.state = 'checking'; return o; }   // 契約の空白（翌月より後に始まる行がある）＝退会と言わない
+    if (curOk && c1.kind === 'monthly' && curBase > 0) o.withdraw = curBase;
+    o.state = 'ok'; o.target = 0;
+    //   翌月に回数券があればその分を足す（月額は終わる）
+    if (c2 && c2.kind === 'ticket') {
+      if (c2.state === 'ok') { o.target = c2.target; o.booked = c2.booked; }
+      else if (c2.state === 'freq_missing') o.state = 'freq_missing';
+      else if (c2.state === 'checking') o.state = 'checking';
+    }
+    return o;
+  }
+  //   今月も翌月も月額の行が無い：回数券の道
+  if (c2 && c2.kind === 'ticket') {
+    if (c2.state === 'checking') { o.state = 'checking'; return o; }
+    if (c2.state === 'freq_missing') { o.state = 'freq_missing'; return o; }
+    if (c2.state === 'ok') { o.state = 'ok'; o.target = c2.target; o.booked = c2.booked; if (curOk && curBase != null) o.other = o.target - curBase; else if (s1 === 'none') o.other = o.target; return o; }
+  }
+  if (c1 && c1.kind === 'ticket') {
+    //   今月は回数券・翌月に有効なパックが無い＝減らさない（今月の理想の来店頻度のまま）
+    if (s1 === 'freq_missing') { o.state = 'freq_missing'; return o; }
+    if (curOk) { o.state = 'ok'; o.target = c1.target; o.booked = c2 ? Number(c2.booked || 0) : 0; o.ticketEnding = true; return o; }
+  }
+  return o;   // 契約なし
+}
+
+/** 担当ごとに足す。curRows／nextRows＝targetInputs の rows（会員ごと）・NI＝nextInputs。返り値 Map(trainerKey → 数) と店舗の合計 */
+export function nextTarget(curRows, nextRows, NI, nowKey) {
+  const cur = new Map((curRows || []).map((r) => [r.customerId, r]));
+  const by = new Map(), total = nextZero();
+  const add = (s, r) => {
+    if (r.state === 'excluded') return;
+    s.members++;
+    if (r.state === 'paused') { s.paused++; return; }
+    if (r.state === 'checking') { s.checking++; return; }
+    if (r.state === 'freq_missing') { s.freqMissing++; return; }
+    if (r.state === 'none') { s.noContract++; return; }
+    s.target += r.target; s.booked += Math.min(r.booked, r.target); s.unbooked += Math.max(0, r.target - r.booked);
+    if (r.ticketEnding) s.ticketEnding++;
+    s.down.withdraw += r.withdraw; s.down.pause += r.pause; s.down.other += r.other;
+  };
+  for (const c2 of (nextRows || [])) {
+    const cid = c2.customerId;
+    const r = memberNext(cur.get(cid) || null, c2, NI.quota.get(cid) || null, NI.sv.get(cid) || null, NI.contract.get(cid) || null, NI.contractsOk, nowKey);
+    const k = c2.trainerKey || '?';
+    if (!by.has(k)) by.set(k, nextZero());
+    add(by.get(k), r); add(total, r);
+  }
+  return { by, total };
+}
