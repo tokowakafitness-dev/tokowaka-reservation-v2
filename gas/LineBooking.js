@@ -14349,7 +14349,7 @@ function debugCarryRangeImpact() {
 //   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI24
 // ============================================================
 
-var LB_TRIAL_BUILD = '2026-12-24z 設計105 改訂6 trialInviteMove の d1 の経路（Worker の trial_move を先に・2回目の読み・拾い役は券で決める）／前版 2026-12-24x 設計120 段C 切り替えの前の遡り（B1 の予定だけ・ledger のときだけ・上限 LB_TRIAL_BF_UNTIL・書くのは trial_log だけ・数えるだけの回）・守り①知らせ②来なかった③30日・遡った行はオーナーが先に見る・列 channel／backfill_run／bf_state／前版 2026-12-24w 設計120 段A-1 土台（広い題の読み・経路の規則・秘密の鍵と HMAC・遡りの上限の検め＝どこからも呼ばない）・作る処理の失敗を経路と理由の鍵で数える（I-TRU43）／前版 2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
+var LB_TRIAL_BUILD = '2026-12-25a 設計121 見回りが B1 の予定を作り直したら体験の記録の鍵（trial_id）を新しい B1 の予定 ID にそろえる（_lbTrialRekey・古い行は attended=cancelled・repair=rekeyed で1行残す・開始前・ledger のときだけ・見回りは券の印のある予定に行を足さない・来なかったで作り直した予定が残れば B1_LEFT・D1 は古い鍵か予約 ID）／前版 2026-12-24z 設計105 改訂6 trialInviteMove の d1 の経路（Worker の trial_move を先に・2回目の読み・拾い役は券で決める）／前版 2026-12-24x 設計120 段C 切り替えの前の遡り（B1 の予定だけ・ledger のときだけ・上限 LB_TRIAL_BF_UNTIL・書くのは trial_log だけ・数えるだけの回）・守り①知らせ②来なかった③30日・遡った行はオーナーが先に見る・列 channel／backfill_run／bf_state／前版 2026-12-24w 設計120 段A-1 土台（広い題の読み・経路の規則・秘密の鍵と HMAC・遡りの上限の検め＝どこからも呼ばない）・作る処理の失敗を経路と理由の鍵で数える（I-TRU43）／前版 2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
 
 var LB_TRIAL = {
   LOG_SHEET: 'trial_log', TICKET_SHEET: 'entry_tickets', NOTICE_SHEET: 'trial_notices',
@@ -14534,6 +14534,7 @@ function _lbTrialTable(name, head, late) {
   return { sh: sh, name: name, head: head, rows: rows, headShort: short };
 }
 function _lbTrialSave(t, o) {
+  if (t.name === LB_TRIAL.TICKET_SHEET) _LB_TRIAL_HOLDS = null;   // 設計121：券を書いたら作り直した予定の一覧を読み直す
   if (!t.sh) {
     var ss = _lbSs();
     t.sh = ss.getSheetByName(t.name) || ss.insertSheet(t.name);
@@ -14600,6 +14601,8 @@ function _lbTrialRowPut(t, fields) {
   var row = _lbTrialFind(t, 'trial_id', fields.trial_id);
   var basis = row ? String(row.basis || '') : 'none';
   if (!LB_TRIAL.BASIS[basis]) { _lbTrialStatAdd('guard', 'badBasis'); return null; }
+  //   ★設計121：予定から拾う行（route=sweep・見回りと遡り）は、作り直した招待の予定（券の hold_b1_id で、券の trial_id が別）には作らない＝同じ体験の2行目を作らない
+  if (!row && String(fields.route) === 'sweep' && _lbTrialHeldByInvite(String(fields.trial_id))) { _lbTrialStatAdd('guard', 'inviteOwned'); return null; }
   if (!row) {
     row = { trial_id: String(fields.trial_id), basis: 'none', rev: 0, sent_rev: 0, created_at: _lbTrialNow() };
     for (var k in fields) if (fields.hasOwnProperty(k)) row[k] = fields[k];
@@ -14609,6 +14612,20 @@ function _lbTrialRowPut(t, fields) {
   }
   row.rev = Number(row.rev || 0) + 1;
   return _lbTrialSave(t, row);
+}
+//   設計121：券の hold_b1_id → 券の trial_id（hold と trial_id が違う＝作り直して鍵をそろえていない券だけ）。1回の実行の中だけ覚え、券を書いたら捨てる
+var _LB_TRIAL_HOLDS = null;
+function _lbTrialHeldByInvite(evId) {
+  if (!evId) return false;
+  if (!_LB_TRIAL_HOLDS) {
+    var m = {};
+    try {
+      var tt = _lbTrialTicketT();
+      for (var i = 0; i < tt.rows.length; i++) { var x = tt.rows[i]; if (x.hold_b1_id && x.trial_id && String(x.hold_b1_id) !== String(x.trial_id)) m[String(x.hold_b1_id)] = String(x.trial_id); }
+    } catch (e) { return true; }   // 券が読めない＝作らない側（次の回にもう一度）
+    _LB_TRIAL_HOLDS = m;
+  }
+  return _LB_TRIAL_HOLDS.hasOwnProperty(String(evId));
 }
 /** 同じ人の行に同じ乱数（電話・そのハッシュからは作らない＝I-TRI10） */
 function _lbTrialPersonKey(t, phone, lineId) {
@@ -14893,6 +14910,8 @@ function _lbTrialConfirmReserve(nt, tk, now, status) {
   for (var j = 0; j < tg.length; j++) {
     var key = tid + '|' + tg[j].kind + (tg[j].rid ? '.' + tg[j].rid : '') + '|' + day;
     if (_lbTrialFind(nt, 'notice_key', key)) continue;
+    //   設計121：鍵をそろえた後は、古い鍵の文字列の行が新しい trial_id を持つ＝同じ体験・同じ種類・同じ宛先の行が在れば置かない
+    if (nt.rows.some(function (x) { return String(x.trial_id) === tid && String(x.kind) === tg[j].kind && String(x.trainer_id || '') === String(tg[j].rid || ''); })) continue;
     _lbTrialSave(nt, { notice_key: key, trial_id: tid, kind: tg[j].kind, target_day: day, trainer_id: tg[j].rid, status: status, attempts: 0, created_at: now, sending_at: status === 'sending' ? now : '' });
     out.push({ key: key, kind: tg[j].kind, rid: tg[j].rid, trial_id: tid });
   }
@@ -15370,7 +15389,10 @@ function _lbTrialRepairOne(tt, tk, now, alerts) {
       //   置き直したら読み直す（在る・時刻・印）
       var b1r = _lbTrialEv(calB1, tk.hold_b1_id), trr = _lbTrialEv(tcal, tk.hold_tr_id);
       ok = _lbTrialEvMatches(b1r, tk, LB_TRIAL.MARK_DONE) && _lbTrialEvMatches(trr, tk, LB_TRIAL.MARK_DONE);
+      //   ★設計121：B1 の予定を作り直した（hold_b1_id ≠ trial_id）なら、記録の鍵を新しい予定 ID にそろえる。そろえきれなければ直し中のまま（次の回にやり直す・冪等）
+      if (ok && _lbTrialRekey(tk, now, _rg.mode, lt) === 'fail') ok = false;
       if (ok) {
+        row = _lbTrialFind(lt, 'trial_id', tk.trial_id) || row;
         tk.status = 'used';
         if (row) _lbTrialRowPut(lt, { trial_id: row.trial_id, repair: '' });
         if (!tk.notified_at && row && row.line_user_id) { var cp = { tk: tk, name: name, line: String(row.line_user_id) }; alerts.push(function () { _lbTrialSendConfirm(cp.tk, cp.name, cp.line); }); }
@@ -15388,6 +15410,75 @@ function _lbTrialRepairOne(tt, tk, now, alerts) {
   }
   _lbTrialSave(tt, tk);
   return ok;
+}
+/**
+ * 設計121：確定済みの券の B1 の予定を作り直したとき、体験の記録の鍵（trial_id）を新しい B1 の予定 ID（hold_b1_id）にそろえる
+ *   ★trial_id＝B1 の予定 ID は billing の明細の key・bookings.b1_event_id・数値の契約率（trainer-rates.js）・来なかったの削除（getEventById）・見回りの鍵（MODEL §4）
+ *   並び（全部 呼び手のロックの中・冪等＝途中で落ちても次の回に同じところへ収まる）：
+ *     ① 古い行は消さずに attended=cancelled・repair=rekeyed で残す（D1 の写しも同じ鍵で上書きされ、数える側は rekeyed を数えない）。先に書く＝途中で落ちても二重に数えない
+ *     ② 新しい ID の行が無ければ、古い行の中身（お客様・紹介者・person_key・作った時刻）を写して作る（attended・repair は空）
+ *     ③ 確定の知らせの作業（c_*・送った分も）の列 trial_id を新しい ID へ向ける（鍵の文字列は変えない・置き直しで同じ宛先の2通目を作らない） ④ 券の trial_id を新しい ID に（保存は呼び手）
+ *   lt＝呼び手が読んだ trial_log の表（同じ写しで書く）
+ *   返す 'same'（そろっている）／'done'／'skip'（開始を過ぎた・ledger でない＝今のまま・数える）／'fail'（書けなかった）
+ */
+function _lbTrialRekey(tk, now, mode, lt) {
+  var newId = String(tk.hold_b1_id || ''), oldId = String(tk.trial_id || '');
+  if (!newId || !oldId || newId === oldId) return 'same';
+  //   開始を過ぎた体験は結果と結果の知らせ（鍵に trial_id）が付く＝動かさない。D1 が正本の間は bookings の b1_event_id を直す手段が無い＝動かさない
+  if (Number(tk.start_at) <= now) { _lbTrialStatAdd('rekey', 'skipPast'); return 'skip'; }
+  if (mode !== 'ledger') { _lbTrialStatAdd('rekey', 'skipD1'); return 'skip'; }
+  try {
+    lt = lt || _lbTrialLogT();   // 呼び手と同じ表の写しを使う（別に読むと呼び手の古い写しが上書きする）
+    var old = _lbTrialFind(lt, 'trial_id', oldId), neu = _lbTrialFind(lt, 'trial_id', newId);
+    if (!neu && !old) { _lbTrialStatAdd('rekey', 'noRow'); return 'fail'; }
+    //   ★古い行の印を先に（途中で落ちても「数えない」側＝新しい行と古い行の両方が数えられる時を作らない。写しの押し出しはロックの外で読む）
+    if (old && String(old.repair) !== 'rekeyed' && !_lbTrialRowPut(lt, { trial_id: oldId, attended: 'cancelled', repair: 'rekeyed' })) { _lbTrialStatAdd('rekey', 'putFail'); return 'fail'; }
+    if (!neu) {
+      var f = {};
+      for (var i = 0; i < LB_TRIAL.LOG_HEAD.length; i++) {
+        var k = LB_TRIAL.LOG_HEAD[i];
+        if (k === 'trial_id' || k === 'basis' || k === 'rev' || k === 'sent_rev') continue;
+        f[k] = old[k] == null ? '' : old[k];
+      }
+      //   開始の前の確定済み＝来店の結果はまだ無い（attended は空）。古い行の印（cancelled・rekeyed）は写さない
+      f.trial_id = newId; f.attended = ''; f.repair = '';
+      if (!_lbTrialRowPut(lt, f)) { _lbTrialStatAdd('rekey', 'putFail'); return 'fail'; }
+    }
+    var nt = _lbTrialNoticeT();
+    for (var j = 0; j < nt.rows.length; j++) {
+      var n = nt.rows[j];
+      if (String(n.trial_id) === oldId && /^c_/.test(String(n.kind))) { n.trial_id = newId; _lbTrialSave(nt, n); }   // 送った分も向ける＝置き直しで同じ宛先に2通目を作らない
+    }
+    tk.trial_id = newId;
+    _lbTrialStatAdd('rekey', 'done');
+    Logger.log('_lbTrialRekey: 券 …' + _lbTrialTail(tk.ticket_id));
+    return 'done';
+  } catch (e) { _lbTrialStatAdd('rekey', 'fail'); return 'fail'; }
+}
+/** 設計121：招待の行の今の B1 の予定（券の hold_b1_id）。印（確定済み）・券・担当・時刻が券と合うときだけ { ev, tk }。無ければ null
+ *   ★D1 の間の trial_noshow は券に D1 の予約 ID があればそれ・無ければ古い鍵（D1 の b1_event_id は作り直しで変わらない） */
+function _lbTrialInviteB1Of(row) {
+  try {
+    var tt = _lbTrialTicketT(), tk = null;
+    for (var i = 0; i < tt.rows.length; i++) if (String(tt.rows[i].trial_id) === String(row.trial_id) && String(tt.rows[i].kind) === 'trial_invite') { tk = tt.rows[i]; break; }
+    if (!tk || !tk.hold_b1_id || String(tk.hold_b1_id) === String(row.trial_id)) return null;
+    var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tk.hold_b1_id);
+    return _lbTrialEvMatches(ev, tk, LB_TRIAL.MARK_DONE) ? { ev: ev, tk: tk } : null;
+  } catch (e) { return null; }
+}
+/** 設計121：招待の行の券（trial_id が同じ）。無ければ null */
+function _lbTrialInviteTicketOf(row) {
+  try { var tt = _lbTrialTicketT(); for (var i = 0; i < tt.rows.length; i++) if (String(tt.rows[i].trial_id) === String(row.trial_id) && String(tt.rows[i].kind) === 'trial_invite') return tt.rows[i]; } catch (e) {}
+  return null;
+}
+/** 設計121：招待の行の券の今の B1 の予定（hold_b1_id）が残っているか（消した予定 doneId は除く）。読めなければ false（今の扱い） */
+function _lbTrialInviteB1Left(row, doneId) {
+  try {
+    var tt = _lbTrialTicketT(), tk = null;
+    for (var i = 0; i < tt.rows.length; i++) if (String(tt.rows[i].trial_id) === String(row.trial_id) && String(tt.rows[i].kind) === 'trial_invite') { tk = tt.rows[i]; break; }
+    if (!tk || !tk.hold_b1_id || String(tk.hold_b1_id) === String(doneId || '')) return false;
+    return !!_lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tk.hold_b1_id);
+  } catch (e) { return false; }
 }
 function _lbTrialRepairAlert(tk, what) {
   _lbTrialOwnerPush(_lbTrialFill(LB_TRIAL_TEXT.repairAlert, { tail: _lbTrialTail(tk.ticket_id), what: what }));
@@ -15721,8 +15812,9 @@ function _lbTrialReconcile(tickStartMs) {
       if (!row) {
         if (st < since) continue;   // 記録を始める前に始まる予定は作らない
         if (s.added >= LB_TRIAL.RECON_MAX) { s.more++; continue; }
-        _lbTrialRowPut(t, { trial_id: id, route: 'sweep', kind: p.kind, start_at: st, end_at: en, trainer_id: p.trainerId, referrer_id: '', source: 'unknown', medium: '', campaign: '', name: sanitizeCell(p.name) });
-        s.added++; continue;
+        //   ★設計121：作り直した招待の予定（券の hold_b1_id）には _lbTrialRowPut が作らない（null）＝足した数に入れない
+        if (_lbTrialRowPut(t, { trial_id: id, route: 'sweep', kind: p.kind, start_at: st, end_at: en, trainer_id: p.trainerId, referrer_id: '', source: 'unknown', medium: '', campaign: '', name: sanitizeCell(p.name) })) s.added++; else s.inviteSkipped = (s.inviteSkipped || 0) + 1;
+        continue;
       }
       if (Number(row.start_at) !== st || Number(row.end_at) !== en || (p.trainerId && String(row.trainer_id) !== p.trainerId)) {
         _lbTrialRowPut(t, { trial_id: id, start_at: st, end_at: en, trainer_id: p.trainerId || String(row.trainer_id) }); s.fixed++;
@@ -15971,17 +16063,30 @@ function trialResultSave(trainer, body) {
       monthState = _lbTrialMonthState(_lbTrialYm(Number(row.start_at)), now);
       if (monthState.state === 'OPEN') {
         var ev = _lbTrialEv(CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), row.trial_id), _nf = 'DELETE_FAILED';
+        //   ★設計121：招待の行で鍵の予定が無い（作り直したが鍵をそろえなかった＝開始の後・D1 の間）ときは、券に保存した B1 の予定を印・券・担当・時刻で確かめて使う
+        var _inv = (!ev && String(row.route) === 'invite') ? _lbTrialInviteB1Of(row) : null;
+        if (_inv) ev = _inv.ev;
         //   ★設計105 §4-1：d1 は消す前に Worker で取り消す（仮押さえの枠＝release・Web と招待＝trial_noshow・体験の行ごとに1つの op）。断られたら消さずに残す（理由を残す）
         var _ns = null;
         if (_rg.mode === 'd1') {   // ★予定が外から消えていても D1 は取り消す（関門② 重1）
           _ns = _lbS3ReleaseConfirm(String(row.route) === 'admin' ? 'release' : 'trial_noshow', 'TN' + _lbTrialSha(String(row.trial_id)).slice(0, 40),
-            _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', { b1EventId: String(row.trial_id) }, Number(row.start_at), true);
+            _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', (_inv && _inv.tk.resv_id) ? { reservationId: String(_inv.tk.resv_id) } : { b1EventId: String(row.trial_id) }, Number(row.start_at), true);   // ★D1 の b1_event_id は作り直しで変わらない（古い鍵のまま・設計105 改訂6 X-9）
+          //   ★設計121：予約 ID の無い招待の券で、作り直した予定の ID（hold_b1_id）が鍵と違うとき、古い鍵で D1 に行が無ければ（日時の変更の commit で D1 の b1_event_id が新しい ID になった後）、hold_b1_id でもう一度（別の op）
+          var _itk = (String(row.route) === 'invite' && !(_inv && _inv.tk.resv_id)) ? (_inv ? _inv.tk : _lbTrialInviteTicketOf(row)) : null;
+          if (!_ns.ok && String(_ns.res.code) === 'STATE_CONFLICT' && _itk && !_itk.resv_id && _itk.hold_b1_id && String(_itk.hold_b1_id) !== String(row.trial_id)) {
+            _ns = _lbS3ReleaseConfirm('trial_noshow', 'TN' + _lbTrialSha('h:' + String(_itk.hold_b1_id)).slice(0, 40), _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', { b1EventId: String(_itk.hold_b1_id) }, Number(row.start_at), true);
+          }
           if (!_ns.ok) { _nf = 'D1_' + String(_ns.res.code || 'BUSY'); ev = null; _ns = null; }
         }
         var _hadEv = !!ev, _d1Done = !!_ns;   // D1 で取り消した＝予定が残っても拾い役が消す・元に戻せない（関門② 再レビュー 中）
+        var _evId = ''; try { _evId = ev ? String(ev.getId()) : ''; } catch (eI) { _evId = ''; }
         if (ev) { try { ev.deleteEvent(); deleted = true; } catch (eD) { deleted = false; } }
-        if (_ns && !_lbS3ReleaseApply(_ns, { cal_b1: deleted || !_hadEv, cal_trainer: true })) _nf = 'D1_OUTCOME_PENDING';   // 担当の予定は今も消さない（今のまま）
+        //   ★設計121：招待の行で、券の今の B1 の予定（作り直した予定）が消せずに残っていれば、D1 を取り消せても「済み」にせず理由を残す（請求は B1 の題を読む）
+        var _left = String(row.route) === 'invite' && _lbTrialInviteB1Left(row, deleted ? _evId : '');
+        if (_ns && !_lbS3ReleaseApply(_ns, { cal_b1: deleted || (!_hadEv && !_left), cal_trainer: true })) _nf = 'D1_OUTCOME_PENDING';   // 担当の予定は今も消さない（今のまま）
         if (!deleted && !_d1Done) f.noshow_kept = _nf + '|' + _lbTrialYm(Number(row.start_at));
+        else if (!deleted && _nf === 'D1_OUTCOME_PENDING') { f.noshow_kept = _nf + '|' + _lbTrialYm(Number(row.start_at)); _lbTrialStatAdd('result', 'd1AckPending'); }   // 設計121：D1 は取り消したが予定は消しておらず、拾い役への ack も分からない＝黙って済みにしない
+        else if (_left) { f.noshow_kept = 'B1_LEFT|' + _lbTrialYm(Number(row.start_at)); _lbTrialStatAdd('result', 'b1Left'); }
         if (_d1Done) deleted = true;
       } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
     }

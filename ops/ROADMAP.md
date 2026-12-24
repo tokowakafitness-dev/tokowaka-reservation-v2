@@ -88,6 +88,10 @@
         ／顧客自身の決済／退会3年後の削除                                       ⬜
 ```
 
+## ■ 作り直した招待の予定に記録の鍵をそろえる（設計121・2026-12-24）
+- ✅ 2026-12-24 実装・検査（gas-trial-repair-id）・枝 claude/trial-repair-id（設計119 の claude/trial-reschedule2 の上・未 push・GAS／Worker 2026-12-24w）
+- 🔄 関門② → main へ（Worker が出る）・GAS の反映（設計119 とまとめて1回）→ 本番で既にずれた行があるかを読むだけの作業依頼で数える（設計121 §5）
+
 ## ■ 招待の体験の日時を変える（設計119・2026-12-24 オーナー決定）
 - ✅ 2026-12-24 設計・関門①（2周）・実装・検査（gas-trial-move・liff-trial MV）・枝 claude/trial-reschedule（未 push・GAS／LIFF 2026-12-24v）
 - 🔄 関門② → GAS の反映（off のまま）・LIFF のマージ → オーナーが文面（ops/design/90-trial-messages.md の「日時の変更」）を確かめて `lbTrialMoveSetOwner` → 自分の招待で open と used を1回ずつ → 関門③ → `lbTrialMoveSetOn`

@@ -82,7 +82,7 @@ async function nTrial({ env, who }) {
   const from = Date.parse(prev + '-01T00:00:00+09:00');
   const isOwner = who.role === 'owner', tid = String(who.trainerId || '');
   if (!isOwner && !tid) return { _error: 'NO_TRAINER', _status: 403 };
-  const sel = 'SELECT trial_id, route, basis, start_at, trainer_id, referrer_id, source, attended, outcome, decline_reason, link_state, person_key FROM trial_log WHERE start_at >= ?';
+  const sel = 'SELECT trial_id, route, basis, start_at, trainer_id, referrer_id, source, attended, outcome, decline_reason, link_state, person_key FROM trial_log WHERE start_at >= ? AND repair <> \'rekeyed\'';   // 設計121：鍵をそろえた古い行は数えない
   const res = isOwner ? await env.DB.prepare(sel).bind(from).all() : await env.DB.prepare(sel + ' AND (trainer_id = ? OR referrer_id = ?)').bind(from, tid, tid).all();
   const rows = (res && res.results) || [];
   return { state: 'ok', sentAt: hb, now: nowMs, scope: isOwner ? 'all' : 'mine', months: [trialNumbers(rows, cur, nowMs), trialNumbers(rows, prev, nowMs)] };
