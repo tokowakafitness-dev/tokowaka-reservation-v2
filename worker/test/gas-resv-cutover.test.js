@@ -16,6 +16,7 @@ import vm from 'node:vm';
 import { pluckFnFrom } from './_gas-lock-src.js';
 import { makeEnv } from './karte-sqlite-env.mjs';
 import worker from '../src/index.js';
+import { makeGas } from './_resv-gas.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LB = readFileSync(join(ROOT, 'gas/LineBooking.js'), 'utf8');
@@ -212,6 +213,27 @@ async function post(env, path, body, now) {
   ok('CT-W-3 ★truth=d1 の間も照合を保存できる（SQL_CHECK_READY は truth を見ない）', c2.success && c2.ok === 1, JSON.stringify(c2));
   ok('CT-W-4 ★取り直した後は戻せる', (await post(env, '/resv/truth', { to: 'ledger' }, now + 6)).success);
   ok('CT-W-5 戻した後は取り込みを受ける（次の切り替えの取り込み）', (await post(env, '/resv/import', { runId: 'RUNEEEEE', start: true }, now + 7)).success);
+}
+
+// CT-7 関門② の直し
+{
+  const w = world();
+  w.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'ledger', step: 'b_reconcile', drill: true, tok: null }); w.props.LB_RESV_MODE = 'freeze';
+  const h = w.head(w.job({ to: 'd1', drill: true }));
+  ok('CT-7-1 ★訓練の戻しの途中に to:d1 が来ても進めない（ledger で再開しない）', h.state === 'stopped' && w.props.LB_RESV_MODE === 'freeze' && !w.calls.some((c) => c.startsWith('/resv/truth')), JSON.stringify(h));
+  const w2 = world();
+  w2.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'sync', tok: null }); w2.props.LB_RESV_MODE = 'ledger';
+  w2.runAll({ to: 'd1' });
+  ok('CT-7-2 続きの実行は段を進める前にモードの値を freeze に書き直す', w2.ctx.seen[0] === 'sync:ledger' && w2.props.LB_RESV_MODE === 'd1');
+  const sent = [];
+  const fake = { urlFetchApp: () => ({ fetch: (url, opt) => { const path = url.replace(/^https?:\/\/[^/]+/, ''), b = JSON.parse(opt.payload); sent.push({ path, b });
+    const r = path === '/resv/compare-calc' ? { success: true, runId: 'RUNX', dataRev: 1, nTotal: 99999, counts: { match: 20 }, next: b.offset + 20 }
+      : path === '/resv/check' ? { success: true, ok: b.counts.not_compared ? 0 : 1, counts: b.counts } : { success: false, code: 'X' };
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify(r) }; } }) };
+  const g = makeGas({ ledger: [], tc: [], cn: [], cals: {}, seq: 1 }, fake);
+  g.ctx.lbResvCompare({});
+  const chk = sent.find((x) => x.path === '/resv/check');
+  ok('CT-7-3 ★比較が上限（500回）で打ち切られたら ok にしない', chk && chk.b.counts.not_compared >= 1 && g.ctx._LB_RESV_LAST.ok === 0, JSON.stringify(chk && chk.b.counts));
 }
 
 console.log(`${fail ? '❌' : '✅'} gas-resv-cutover: ${pass} 合格 / ${fail} 不合格`);

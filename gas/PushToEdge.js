@@ -7309,6 +7309,8 @@ function lbResvCompare(args) {
     for (var h in (r.mm || {})) mm[h] = r.mm[h];
     off = r.next;
   }
+  //   ★設計105 改訂7 関門②：上限（500回×20人）で打ち切ったら、残りを比べていない＝ok にしない（not_compared は ok を妨げる鍵）
+  if (off != null) counts.not_compared += 1;
   if (!head || !head.runId) return '比較: 取り込みの回がありません';
   var fpE = _lbResvSourceFp(_lbResvReadSources()), seqE = _lbResvSeq();
   var save = _lbResvPost('/resv/check', { kind: 'compare', runId: head.runId, dataRev: head.dataRev, seqStart: seqS, seqEnd: seqE,
@@ -7471,10 +7473,12 @@ function _lbCutRun(ctx) {
   } else if (rec.dir === 'd1' && ctx.to === 'ledger') {
     //   切り替えの途中で戻す（取りやめ・または truth=d1 の後の戻し）
     rec = { dir: 'ledger', step: 'b_start', frozenAt: rec.frozenAt, drill: rec.drill, tries: {}, log: rec.log || [] };
-  } else if (rec.dir === 'ledger' && ctx.to === 'd1' && !rec.drill) {
+  } else if (rec.dir === 'ledger' && ctx.to === 'd1') {   //   戻しの途中（訓練の戻しも）に d1 へは進めない（関門② 中）
     L.push('戻しの途中です。to:"ledger" で続けてください（何もしていません）');
     return _lbCutOut('stopped', 'ledger', ctx.drill, L);
   }
+  //   ★続きの実行も、段を進める前に freeze を書いて読み直す（初回の freeze の書き込みが失敗していても ledger のまま進まない・関門② 重）
+  if (active && !_lbCutMode('freeze')) { L.push('freeze を書いたが読み直しが合いません（段 ' + rec.step + '・何も進めていません）'); return _lbCutOut('stopped', rec.dir, rec.drill, L); }
   rec.tries = rec.tries || {};
   // ---- 段を進める ----
   for (var guard = 0; guard < 30; guard++) {
