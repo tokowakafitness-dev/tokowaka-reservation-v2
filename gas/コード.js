@@ -1095,14 +1095,79 @@ function sendCustomerMail(params, trainer, start, end) {
   );
 }
 
+// 前日メールの宛先・件名・本文（設計119 R-9：今の文面を1文字も変えずに関数へ移した。今の経路と X1 の経路の両方が使う）
+//   row＝reservations の1行・reservedDate＝その行の予約日時（Date）
+function reminderMail_(row, reservedDate) {
+  var tz            = SETTINGS.TIMEZONE;
+  var customerName  = row[1] || '';
+  var customerEmail = row[2] || '';
+  var trainerName   = row[4] || '';
+  var utmMedium     = row[8] || '';   // 9列目＝utm_medium。モニター判別はこれだけ
+  var dow = ['日','月','火','水','木','金','土'][reservedDate.getDay()];
+  var dateLabel = (reservedDate.getMonth()+1) + '月' + reservedDate.getDate() + '日（' + dow + '）' +
+                  Utilities.formatDate(reservedDate, tz, 'HH:mm');
+  var mapUrl = 'https://share.google/WT75kEhN0OnW3SFd9';
+
+  var body =
+    customerName + ' 様\n\n' +
+    'お世話になります。\n' +
+    SETTINGS.GYM_NAME + 'の中野と申します。\n\n' +
+    '明日のご予約についてご確認のご連絡です。\n\n' +
+    '◼️ 日時\n' +
+    dateLabel + '〜 所要時間：' + trialMailMinutes_() + '分\n' +   // 設計92
+    'お時間ちょうど〜5分前頃にお越しください。\n\n' +
+    '◼️ 担当トレーナー\n' +
+    trainerName + '\n\n' +
+    '◼️ 場所\n' +
+    SETTINGS.GYM_ADDRESS + '\n' +
+    mapUrl + '\n\n' +
+    '吉祥寺駅からサンロード商店街を通り抜け、住宅街をまっすぐお進みください。' +
+    '後藤歯科医院の左横道に入り、右手に出てくる白いガラス張りの建物の奥にございます。' +
+    '（吉祥寺駅より徒歩約10分）\n\n' +
+    '◼️ 持ち物\n' +
+    '手ぶらでOKです。\n' +
+    'ウォーターサーバー・上下ウェア・シューズの貸し出しをご用意しておりますので、' +
+    'お気軽にご利用ください。ご自身のものをお持ちいただいても構いません。\n\n' +
+    '◼️ 体験料金\n' +
+    '無料\n' +
+    '※ 時期のキャンペーンにより条件が異なります。\n\n' +
+    '◼️ 事前カウンセリングフォームについて\n' +
+    'まだご回答いただいていない方は、カウンセリング時までにご回答いただけますと幸いです。\n' +
+    'お客様のお身体の状態やご要望をあらかじめ把握することで、\n' +
+    '当日のセッションをよりお客様に合った内容でご提供できます。\n\n' +
+    '▼ カウンセリングフォーム（所要3〜5分）\n' +
+    'https://forms.gle/2FgagsPeXwwyVZf49\n\n' +
+    'キャンセルやお時間の変更等がございましたら、\n' +
+    '必ず事前にご連絡ください。\n\n' +
+    '明日お会いできることを楽しみにしております。\n' +
+    'どうぞよろしくお願いいたします。\n\n' +
+    '━━━━━━━━━━━━━━━\n' +
+    SETTINGS.GYM_NAME + '\n' +
+    'Tel : ' + SETTINGS.GYM_PHONE + '\n' +
+    SETTINGS.GYM_ADDRESS + '\n' +
+    '━━━━━━━━━━━━━━━';
+
+  /* モニター経由だけ差し替える。印が無ければ通常の文面のまま */
+  var isM = isMonitor_(utmMedium);
+  return {
+    to: customerEmail,
+    subject: isM ? ('【明日】バルクアッププログラム モニター 体験予約')
+                 : ('【明日のご予約確認】体験トレーニングのご予約について | ' + SETTINGS.GYM_NAME),
+    body: isM ? monitorReminderBody_(customerName, dateLabel, trainerName,
+                                     (row[10] instanceof Date ? row[10] : null)) : body
+  };
+}
+
 // ── 前日リマインドメール送信 ──
+//   ★設計119 R-9（X1）：スイッチ LB_REMIND_FIX が 'on' のときだけ新しい経路（sendReminderMailsFixed_）。既定（off）は今の経路のまま
+//     今の経路も、実行ログに氏名・メールアドレスを出さない（件数だけ）
 function sendReminderMails() {
+  if (typeof remindFixOn_ === 'function' && remindFixOn_()) return sendReminderMailsFixed_();
   try {
     var ss    = SpreadsheetApp.openById(SETTINGS.SPREADSHEET_ID);
     var sheet = ss.getSheetByName('reservations');
     if (!sheet) { Logger.log('reservationsシートが存在しません'); return; }
 
-    var tz       = SETTINGS.TIMEZONE;
     var tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
 
@@ -1115,10 +1180,7 @@ function sendReminderMails() {
     for (var i = 1; i < data.length; i++) {
       var row           = data[i];
       var reservedAt    = row[0];
-      var customerName  = row[1] || '';
       var customerEmail = row[2] || '';
-      var trainerName   = row[4] || '';
-      var utmMedium     = row[8] || '';   // 9列目＝utm_medium。モニター判別はこれだけ
 
       if (!customerEmail) continue;
 
@@ -1131,67 +1193,257 @@ function sendReminderMails() {
       if (isNaN(reservedDate.getTime())) continue;
       if (reservedDate < tomorrowStart || reservedDate > tomorrowEnd) continue;
 
-      var dow = ['日','月','火','水','木','金','土'][reservedDate.getDay()];
-      var dateLabel = (reservedDate.getMonth()+1) + '月' + reservedDate.getDate() + '日（' + dow + '）' +
-                      Utilities.formatDate(reservedDate, tz, 'HH:mm');
-      var mapUrl = 'https://share.google/WT75kEhN0OnW3SFd9';
-
-      var body =
-        customerName + ' 様\n\n' +
-        'お世話になります。\n' +
-        SETTINGS.GYM_NAME + 'の中野と申します。\n\n' +
-        '明日のご予約についてご確認のご連絡です。\n\n' +
-        '◼️ 日時\n' +
-        dateLabel + '〜 所要時間：' + trialMailMinutes_() + '分\n' +   // 設計92
-        'お時間ちょうど〜5分前頃にお越しください。\n\n' +
-        '◼️ 担当トレーナー\n' +
-        trainerName + '\n\n' +
-        '◼️ 場所\n' +
-        SETTINGS.GYM_ADDRESS + '\n' +
-        mapUrl + '\n\n' +
-        '吉祥寺駅からサンロード商店街を通り抜け、住宅街をまっすぐお進みください。' +
-        '後藤歯科医院の左横道に入り、右手に出てくる白いガラス張りの建物の奥にございます。' +
-        '（吉祥寺駅より徒歩約10分）\n\n' +
-        '◼️ 持ち物\n' +
-        '手ぶらでOKです。\n' +
-        'ウォーターサーバー・上下ウェア・シューズの貸し出しをご用意しておりますので、' +
-        'お気軽にご利用ください。ご自身のものをお持ちいただいても構いません。\n\n' +
-        '◼️ 体験料金\n' +
-        '無料\n' +
-        '※ 時期のキャンペーンにより条件が異なります。\n\n' +
-        '◼️ 事前カウンセリングフォームについて\n' +
-        'まだご回答いただいていない方は、カウンセリング時までにご回答いただけますと幸いです。\n' +
-        'お客様のお身体の状態やご要望をあらかじめ把握することで、\n' +
-        '当日のセッションをよりお客様に合った内容でご提供できます。\n\n' +
-        '▼ カウンセリングフォーム（所要3〜5分）\n' +
-        'https://forms.gle/2FgagsPeXwwyVZf49\n\n' +
-        'キャンセルやお時間の変更等がございましたら、\n' +
-        '必ず事前にご連絡ください。\n\n' +
-        '明日お会いできることを楽しみにしております。\n' +
-        'どうぞよろしくお願いいたします。\n\n' +
-        '━━━━━━━━━━━━━━━\n' +
-        SETTINGS.GYM_NAME + '\n' +
-        'Tel : ' + SETTINGS.GYM_PHONE + '\n' +
-        SETTINGS.GYM_ADDRESS + '\n' +
-        '━━━━━━━━━━━━━━━';
-
-      /* モニター経由だけ差し替える。印が無ければ通常の文面のまま */
-      var isM = isMonitor_(utmMedium);
-      GmailApp.sendEmail(
-        customerEmail,
-        isM ? ('【明日】バルクアッププログラム モニター 体験予約')
-            : ('【明日のご予約確認】体験トレーニングのご予約について | ' + SETTINGS.GYM_NAME),
-        isM ? monitorReminderBody_(customerName, dateLabel, trainerName,
-                                   (row[10] instanceof Date ? row[10] : null)) : body,
-        { name: SETTINGS.GYM_NAME }
-      );
+      var mp = reminderMail_(row, reservedDate);
+      GmailApp.sendEmail(mp.to, mp.subject, mp.body, { name: SETTINGS.GYM_NAME });
       sent++;
-      Logger.log('リマインド送信: ' + customerName + ' / ' + customerEmail);
     }
     Logger.log('リマインドメール送信完了: ' + sent + '件');
   } catch(e) {
-    Logger.log('リマインドメールエラー: ' + e.message);
+    Logger.log('リマインドメールエラー（理由の鍵）: ' + String((e && e.name) || 'Error'));   // e.message は宛先などを含みうる＝出さない
   }
+}
+
+// ============================================================ 設計119 R-9（X1）前日メールの直し（2026-12-24・既定 off）
+//   スイッチ：Script Property LB_REMIND_FIX＝'on' のときだけ（remindFixSetOn／remindFixSetOff）。読めなければ off（今の経路）
+//   ① 送る前に、同じ開始時刻で同じ電話（説明欄の TEL：）の B1 の予定があるかを見る。無ければ送らない（取り消した方に送らない）
+//   ② 送った記録はシート remind_log（Reservation シートと同じブック）に追記だけ：sending → sent／stuck／failed。dup・skipped も追記
+//      鍵＝「予約日時｜記録日時」（JST の yyyy-MM-dd HH:mm）。行番号は使わない。氏名・メール・電話は書かない
+//   ③ 送る前にロックの中で鍵の最後の行を見て（remind_log は回の最初に1回だけ読み、ロックの中は末尾200行だけ）、sending／sent／stuck／failed／dup が在れば送らない（二重に送らない）
+//      送る関数が例外＝stuck（送ったか分からない・送り直さない）。10分を過ぎた sending は次の回の最初に stuck（鍵ごとに1回）
+//   ④ 同じ鍵の Reservation の行が2つ以上＝dup（どちらにも送らない）
+//   ⑤ 実行ログは件数だけ。毎回オーナーへ件数のメール（送った・送らない・stuck・dup・版の印）
+//   ★判定できないとき（カレンダーが読めない・ロックが取れない・remind_log の見出しが違う）は送らない側へ倒し、その数をオーナーへ出す
+//   不変条件：ops/MODEL.md I-RM1〜I-RM5
+var LB_REMIND_BUILD = '2026-12-24e 設計119 R-9 X1 関門② 4周目：押し出しの見張りは自分の追記の数を引く（候補が多くても自分の分で止まらない）・ロックの中はこの回に増えた行を全部読む（200行＋自分の分まで）・log_overflow が何日続いているかを数えてオーナーへ（LB_REMIND_OVERFLOW）／前版 2026-12-24d 設計119 R-9 X1 関門② 3周目：回の最初の読みの行数を覚え、ロックの中で増えた行が200（末尾の読みの幅）を超えたら送らずにその回を止める（log_overflow）／前版 2026-12-24c 設計119 R-9 X1 関門② 2周目：ロックの中は remind_log の末尾200行を読んで鍵の最後の行を見る（行番号に頼らない＝行が消されても見落とさない）・送る直前にカレンダーが読めないは calendar_recheck_error で分けて数える・明日の境は JST を明示して作る／前版 2026-12-24b 設計119 R-9 X1 関門②：時刻は JST の分で比べる・送る直前に予定をもう一度確かめる・remind_log は回の最初に1回だけ読み範囲が足りなければ止める（log_overflow）・ロックの中は増えた行だけ・例外のログは理由の鍵だけ／前版 2026-12-24a 設計119 R-9 X1 前日メール：B1 の予定（時刻と電話）が無ければ送らない・remind_log に追記（鍵＝予約日時｜記録日時）・二重に送らない・10分の sending は stuck・dup は送らない・ログは件数だけ・毎回オーナーへ件数（既定 off＝LB_REMIND_FIX）';
+var REMIND_FIX = { PROP: 'LB_REMIND_FIX', SHEET: 'remind_log', HEAD: ['key', 'state', 'at', 'why', 'by'], STUCK_MS: 600000, READ_DAYS: 9, READ_MAX: 3000, TAIL: 200, LOCK_MS: 10000,
+  BLOCK: { sending: 1, sent: 1, stuck: 1, failed: 1, dup: 1 } };
+
+function remindFixOn_() {
+  try { return String(PropertiesService.getScriptProperties().getProperty(REMIND_FIX.PROP) || '') === 'on'; } catch (e) { return false; }
+}
+function remindFixSetOn() { PropertiesService.getScriptProperties().setProperty(REMIND_FIX.PROP, 'on'); Logger.log('LB_REMIND_FIX=on'); }
+function remindFixSetOff() { PropertiesService.getScriptProperties().deleteProperty(REMIND_FIX.PROP); Logger.log('LB_REMIND_FIX=off'); }
+
+function remindDate_(v) {
+  if (v === '' || v == null) return null;
+  var d = v instanceof Date ? v : new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+}
+/** 鍵＝予約日時｜記録日時（JST）。どちらかが読めなければ null */
+function remindKey_(row) {
+  var a = remindDate_(row[0]), b = remindDate_(row[10]);
+  if (!a || !b) return null;
+  return remindMinute_(a) + '|' + remindMinute_(b);
+}
+/** remind_log（無ければ見出しを書いて作る）。見出しが違えば例外＝送らない */
+function remindLogSheet_(ss) {
+  var sh = ss.getSheetByName(REMIND_FIX.SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(REMIND_FIX.SHEET);
+    sh.getRange(1, 1, 1, REMIND_FIX.HEAD.length).setValues([REMIND_FIX.HEAD]);
+    return sh;
+  }
+  var h = sh.getRange(1, 1, 1, REMIND_FIX.HEAD.length).getValues()[0];
+  for (var i = 0; i < REMIND_FIX.HEAD.length; i++) if (String(h[i]) !== REMIND_FIX.HEAD[i]) throw new Error('REMIND_LOG_BAD_HEAD');
+  return sh;
+}
+/** 鍵ごとの最後の行を map に重ねる（rows＝[key, state, at, …] の並び・古い順）。直近 READ_DAYS 日だけ */
+function remindLogApply_(map, rows, nowMs) {
+  var from = nowMs - REMIND_FIX.READ_DAYS * 86400000;
+  for (var i = 0; i < rows.length; i++) {
+    var at = Number(rows[i][2]);
+    if (!(at >= from)) continue;
+    map[String(rows[i][0])] = { state: String(rows[i][1]), at: at };
+  }
+  return map;
+}
+/** 回の最初に1回だけ読む：末尾から READ_MAX 行。読んだ範囲のいちばん古い行が READ_DAYS 日より新しく、その前にも行がある＝範囲が足りない（overflow）
+ *   返す：{ map: { 鍵: { state, at } }, overflow: true/false, lastAtStart: 読んだときの最後の行の番号（ロックの中の押し出しの見張りに使う） } */
+function remindLogRead_(sh, nowMs) {
+  var last = sh.getLastRow(), out = { map: {}, overflow: false, lastAtStart: last, own: 0 };
+  if (last < 2) return out;
+  var n = Math.min(last - 1, REMIND_FIX.READ_MAX);
+  var v = sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues();
+  if (last - 1 > n && Number(v[0][2]) >= nowMs - REMIND_FIX.READ_DAYS * 86400000) out.overflow = true;
+  remindLogApply_(out.map, v, nowMs);
+  return out;
+}
+/** ロックの中：末尾から TAIL 行だけ読み、鍵ごとの最後の行を返す（行番号に頼らない＝途中の行が消されて詰まっても、
+ *   ほかの実行がその後に足した行を見落とさない）。回の最初の読み（map）に無い鍵・古い状態はこちらを優先する */
+function remindLogTail_(sh, size) {
+  var last = sh.getLastRow(), out = {};
+  if (last < 2) return out;
+  var n = Math.min(last - 1, size || REMIND_FIX.TAIL);
+  return remindLogApply_(out, sh.getRange(last - n + 1, 1, n, REMIND_FIX.HEAD.length).getValues(), Date.now());
+}
+/** ロックの中の末尾の読み。回の最初の読みの後に増えた行（自分の分も含む）が TAIL を超えたら null＝末尾から押し出された記録があるかもしれない
+ *   ＝送らずにその回を止める（log_overflow）。★途中の行の削除と、200行を超える追記が同じ回に重なると差が小さく見えて気づけない（MODEL I-RM2 の限界） */
+function remindTailGuard_(sh, st0) {
+  var added = sh.getLastRow() - st0.lastAtStart;                 // この回の最初の読みの後に増えた行（自分の分も含む）
+  if (added - (st0.own || 0) > REMIND_FIX.TAIL) return null;       // ほかの実行の追記が TAIL を超えた＝押し出しの恐れ
+  return remindLogTail_(sh, Math.max(REMIND_FIX.TAIL, added));     // 増えた行は全部読む（多くても TAIL＋自分の分）
+}
+/** 鍵の今の状態：末尾の読み（tail）に在ればそれ、無ければ回の最初の読み（map） */
+function remindLogCur_(tail, st0, key) { return tail[key] || st0.map[key] || null; }
+/** 足して map にも写す（自分が足した行は読み直さない） */
+function remindLogPut_(sh, st0, key, state, why) {
+  remindLogAppend_(sh, key, state, why);
+  st0.own = (st0.own || 0) + 1;   // この回で自分が足した行の数（押し出しの見張りで引く）
+  st0.map[String(key)] = { state: state, at: Date.now() };
+}
+/** JST の明日の 00:00:00.000〜23:59:59.999（スクリプトのタイムゾーンに頼らない） */
+function remindTomorrowJst_(nowMs) {
+  var t = Utilities.formatDate(new Date(nowMs), 'Asia/Tokyo', 'yyyy-MM-dd').split('-');
+  var startMs = Date.UTC(Number(t[0]), Number(t[1]) - 1, Number(t[2]) + 1) - 9 * 3600000;
+  return { start: new Date(startMs), end: new Date(startMs + 86400000 - 1) };
+}
+/** 開始の分（JST・シートのタイムゾーンに頼らない） */
+function remindMinute_(d) { return Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd HH:mm'); }
+/** B1 の予定の一覧から {分｜電話: 1} を作る */
+function remindEventMap_(evs) {
+  var ev = {};
+  for (var j = 0; j < evs.length; j++) {
+    var m = /TEL：([^\n]*)/.exec(String(evs[j].getDescription() || ''));
+    var ph0 = m ? _lbNormPhone(m[1]) : '';
+    if (ph0) ev[remindMinute_(evs[j].getStartTime()) + '|' + ph0] = 1;
+  }
+  return ev;
+}
+function remindLogAppend_(sh, key, state, why) { sh.appendRow([String(key), state, Date.now(), why || '', 'auto']); }
+function remindLock_() {
+  var l = LockService.getScriptLock();
+  try { if (l.tryLock(REMIND_FIX.LOCK_MS)) return l; } catch (e) {}
+  return null;
+}
+/** ロックの中で1行足す。足せなければ false（sending のまま残る＝次の回が stuck にする） */
+function remindMark_(sh, st0, key, state, why) {
+  var l = remindLock_();
+  if (!l) return false;
+  try { remindLogPut_(sh, st0, key, state, why); return true; } catch (e) { return false; } finally { l.releaseLock(); }
+}
+
+function sendReminderMailsFixed_() {
+  var st = { cand: 0, sent: 0, noEvent: 0, goneBeforeSend: 0, calRecheckErr: 0, overflowSkip: 0, noPhone: 0, badKey: 0, dup: 0, already: 0, busy: 0, stuck: 0, stuckSwept: 0, failed: 0, markFail: 0, notSent: 0, error: '' };
+  try {
+    var ss = SpreadsheetApp.openById(SETTINGS.SPREADSHEET_ID);
+    var sheet = ss.getSheetByName('reservations');
+    if (!sheet) { st.error = 'no_sheet'; return remindFixReport_(st); }
+    var log = remindLogSheet_(ss);
+
+    //   ① remind_log は回の最初に1回だけ読む（ロックの外）。範囲が足りなければ送らずに止める
+    var L = remindLogRead_(log, Date.now());
+    if (L.overflow) { st.error = 'log_overflow'; return remindFixReport_(st); }
+
+    //   ② 10分を過ぎた sending を stuck に（ロックの中は末尾200行だけを読む・鍵ごとに1回）
+    var l0 = remindLock_();
+    if (!l0) { st.error = 'lock'; return remindFixReport_(st); }
+    try {
+      var tail0 = remindTailGuard_(log, L);
+      if (!tail0) { st.error = 'log_overflow'; return remindFixReport_(st); }
+      var nowMs = Date.now(), olds = [], seen0 = {};
+      for (var k0 in L.map) seen0[k0] = 1;
+      for (var k1 in tail0) seen0[k1] = 1;
+      for (var k2 in seen0) { var c0 = remindLogCur_(tail0, L, k2); if (c0 && c0.state === 'sending' && nowMs - c0.at > REMIND_FIX.STUCK_MS) olds.push(k2); }
+      for (var q = 0; q < olds.length; q++) { remindLogPut_(log, L, olds[q], 'stuck', 'sending_timeout'); st.stuckSwept++; }
+    } finally { l0.releaseLock(); }
+
+    //   ③ 明日の候補（今の経路と同じ選び方）
+    var tb = remindTomorrowJst_(Date.now());
+    var tomorrowStart = tb.start, tomorrowEnd = tb.end;
+    var data = sheet.getDataRange().getValues();
+    var cands = [], keyN = {};
+    for (var i = 1; i < data.length; i++) {
+      var row = data[i];
+      if (!(row[2] || '')) continue;
+      var d = remindDate_(row[0]);
+      if (!d || d < tomorrowStart || d > tomorrowEnd) continue;
+      st.cand++;
+      var key = remindKey_(row);
+      if (!key) { st.badKey++; continue; }
+      keyN[key] = (keyN[key] || 0) + 1;
+      cands.push({ row: row, d: d, key: key });
+    }
+
+    //   ④ B1 の予定（JST の分｜正規化した電話）。読めなければ送らない
+    var cal = null, ev = null;
+    try {
+      cal = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1);
+      ev = remindEventMap_(cal.getEvents(tomorrowStart, new Date(tomorrowEnd.getTime() + 1)));
+    } catch (eC) { ev = null; }
+    if (!ev) { st.error = 'calendar'; st.notSent = cands.length; return remindFixReport_(st); }
+
+    //   ⑤ 1件ずつ：dup → 予定 → ロックの中で鍵を sending で取る → 送る直前に予定をもう一度 → 送る → sent／stuck
+    //     ★B1 の予定は人がカレンダーの画面で消す（ロックの外）＝ロックを持っても防げない。送る直前に確かめ直して窓を狭める（既知の限界は MODEL I-RM1）
+    var dupDone = {};
+    for (var c = 0; c < cands.length; c++) {
+      var x = cands[c];
+      if (keyN[x.key] > 1) {
+        st.dup++;
+        if (!dupDone[x.key]) { dupDone[x.key] = 1; remindMark_(log, L, x.key, 'dup', 'same_key'); }
+        continue;
+      }
+      var ph = _lbNormPhone(x.row[3]);
+      if (!ph) { st.noPhone++; remindMark_(log, L, x.key, 'skipped', 'no_phone'); continue; }
+      var evKey = remindMinute_(x.d) + '|' + ph;
+      if (!ev[evKey]) { st.noEvent++; remindMark_(log, L, x.key, 'skipped', 'no_event'); continue; }
+      var l2 = remindLock_();
+      if (!l2) { st.busy++; continue; }
+      var claimed = false;
+      try {
+        var tl = remindTailGuard_(log, L), cur = tl ? remindLogCur_(tl, L, x.key) : null;
+        if (!tl) { st.error = 'log_overflow'; st.overflowSkip = cands.length - c; }
+        else if (cur && REMIND_FIX.BLOCK[cur.state]) st.already++;
+        else { remindLogPut_(log, L, x.key, 'sending', ''); claimed = true; }
+      } finally { l2.releaseLock(); }
+      if (st.overflowSkip) break;   // その1件から後は送らない（数は overflowSkip）
+      if (!claimed) continue;
+      var still = false, recheckErr = false;
+      var m0s = Math.floor(x.d.getTime() / 60000) * 60000;   // その分の頭から1分（秒の端数に頼らない）
+      try { still = !!remindEventMap_(cal.getEvents(new Date(m0s), new Date(m0s + 60000)))[evKey]; } catch (eR) { still = false; recheckErr = true; }
+      if (recheckErr) { st.calRecheckErr++; if (!remindMark_(log, L, x.key, 'skipped', 'calendar_recheck_error')) st.markFail++; continue; }
+      if (!still) { st.goneBeforeSend++; if (!remindMark_(log, L, x.key, 'skipped', 'gone_before_send')) st.markFail++; continue; }
+      var mp = reminderMail_(x.row, x.d);
+      if (!/^[^@\s]+@[^@\s]+$/.test(String(mp.to))) { st.failed++; if (!remindMark_(log, L, x.key, 'failed', 'bad_email')) st.markFail++; continue; }
+      var okSend = false;
+      try { GmailApp.sendEmail(mp.to, mp.subject, mp.body, { name: SETTINGS.GYM_NAME }); okSend = true; } catch (eS) { okSend = false; }
+      if (okSend) st.sent++; else st.stuck++;
+      if (!remindMark_(log, L, x.key, okSend ? 'sent' : 'stuck', okSend ? '' : 'send_error')) st.markFail++;
+    }
+  } catch (e) { st.error = 'exception:' + String((e && e.name) || 'Error'); }
+  return remindFixReport_(st);
+}
+
+/** log_overflow が何日続いているか（JST の日付・Script Property LB_REMIND_OVERFLOW＝{ last, n }）。止まった日は数え、止まらずに終えた日は消す。
+ *   返す：続いている日数（止まっていなければ 0）。読めない・書けないときは 0 にしない（-1＝分からない） */
+function remindOverflowDays_(overflow) {
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var today = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+    if (!overflow) { p.deleteProperty('LB_REMIND_OVERFLOW'); return 0; }
+    var t = today.split('-'), y = new Date(Date.UTC(Number(t[0]), Number(t[1]) - 1, Number(t[2]) - 1));
+    var yest = y.getUTCFullYear() + '-' + ('0' + (y.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + y.getUTCDate()).slice(-2);
+    var o = null; try { o = JSON.parse(p.getProperty('LB_REMIND_OVERFLOW') || 'null'); } catch (e0) { o = null; }
+    var n = (o && o.last === today) ? Number(o.n) || 1 : (o && o.last === yest) ? (Number(o.n) || 0) + 1 : 1;
+    p.setProperty('LB_REMIND_OVERFLOW', JSON.stringify({ last: today, n: n }));
+    return n;
+  } catch (e) { return -1; }
+}
+/** 件数だけを実行ログとオーナーへ（氏名・メール・電話・鍵を出さない） */
+function remindFixReport_(st) {
+  var ovDays = remindOverflowDays_(st.error === 'log_overflow');
+  st.notSent = st.notSent || (st.noEvent + st.goneBeforeSend + st.calRecheckErr + st.overflowSkip + st.noPhone + st.badKey + st.dup + st.already + st.busy + st.failed);
+  var line = '前日メール（X1）：候補 ' + st.cand + '・送った（受け付け） ' + st.sent + '・送らない ' + st.notSent
+    + '（予定なし ' + st.noEvent + '・送る直前に予定なし ' + st.goneBeforeSend + '・送る直前にカレンダーが読めない（calendar_recheck_error） ' + st.calRecheckErr + '・記録の押し出しで止めた ' + st.overflowSkip + '・電話なし ' + st.noPhone + '・日時が読めない ' + st.badKey + '・同じ鍵 ' + st.dup + '・送り済み ' + st.already + '・混雑 ' + st.busy + '・宛先の形 ' + st.failed + '）'
+    + '・送ったか分からない（stuck） ' + st.stuck + '・前の回の残り（stuck） ' + st.stuckSwept + '・記録できない ' + st.markFail + (st.error ? '・止まった理由 ' + st.error : '')
+    + (ovDays > 0 ? '・止まり続けている（' + ovDays + ' 日連続）' : ovDays < 0 ? '・止まり続けている日数は分からない' : '');
+  Logger.log(line + '／版 ' + LB_REMIND_BUILD.slice(0, 10));
+  try {
+    var to = typeof _lbAlertEmail === 'function' ? _lbAlertEmail() : '';
+    var warn = st.stuck || st.stuckSwept || st.dup || st.markFail || st.calRecheckErr || st.error;
+    if (to) GmailApp.sendEmail(to, '【前日メール】送った ' + st.sent + '・送らない ' + st.notSent + (warn ? '・要確認' : '') + (ovDays > 1 ? '・' + ovDays + '日連続で止まっています' : ''),
+      line + '\n\n送ったか分からない（stuck）は送り直していません。同じ鍵（dup）はどちらにも送っていません。\n版：' + LB_REMIND_BUILD);
+  } catch (eM) { Logger.log('前日メールの件数をオーナーへ送れませんでした（理由の鍵）: ' + String((eM && eM.name) || 'Error')); }
+  return st;
 }
 
 // ── parkfit予約一括移行（手動実行・1回のみ）──

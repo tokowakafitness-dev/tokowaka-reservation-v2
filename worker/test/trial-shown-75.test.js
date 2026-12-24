@@ -96,7 +96,7 @@ function mailWorld(extra) {
   const ctx = Object.assign({ Date, String, Number, isFinite, isNaN, Logger: { log() {} }, SETTINGS: SETM,
     Utilities: { formatDate: fmtJ }, GmailApp: { sendEmail: (to, subj, body) => mails.push({ to, subj, body }) } }, extra || {});
   vm.createContext(ctx);
-  vm.runInContext(['sendCustomerMail', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_', 'sendReminderMails', 'trialShownMinutes_', 'trialMailMinutes_'].map((n) => pluckFn(CODE, n)).join('\n') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);', ctx);
+  vm.runInContext(['sendCustomerMail', 'isMonitor_', 'monitorCustomerBody_', 'monitorDayFlowText_', 'monitorBringText_', 'placeText_', 'monitorReminderBody_', 'sendReminderMails', 'reminderMail_', 'trialShownMinutes_', 'trialMailMinutes_'].map((n) => pluckFn(CODE, n)).join('\n') + '\nvar MONITOR_HOMEWORK_FROM = new Date(2026, 9, 16);', ctx);
   return { ctx, mails };
 }
 {

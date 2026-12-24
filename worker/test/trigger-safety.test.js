@@ -168,6 +168,7 @@ ok('②用途ごとの関数を名指しで案内する',
     LB_HEALTH_BUILD: 'gas/LineBooking.js',
     LB_NUDGE_BUILD: 'gas/Nudge.js',
     LB_JOB_BUILD: 'gas/EdgeJob.js',
+    LB_REMIND_BUILD: 'gas/コード.js',
   };
   for (const [name, file] of Object.entries(where)) {
     const want = expected[name];
