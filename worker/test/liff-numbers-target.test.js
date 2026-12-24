@@ -338,6 +338,36 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   on.doc.querySelector('#numTabs [data-num-tab="mine"]').click(); await settle();
   const mc = on.doc.querySelector('[data-num="rates-mine"]');
   ok('自分タブに自分の分だけ', mc && mc.querySelectorAll('[data-rate-tid]').length === 1 && !!mc.querySelector('[data-rate-tid="t1"]') && !mc.querySelector('.nm'));
+  // ---- 関門③ 条件1：カードの先頭に「暫定の集計」を常に・集計の決まりは「?」に畳む（店舗・自分の両方）
+  for (const [nm, cd] of [['店舗', card], ['自分', mc]]) {
+    const cv = cd.querySelector('[data-num="rate-caveat"]');
+    ok('条件1 ' + nm + '：題のすぐ下に「暫定の集計です（評価の確定値ではありません）」', cv && cv.textContent === '暫定の集計です（評価の確定値ではありません）' && cv.previousElementSibling && cv.previousElementSibling.classList.contains('num-h') && cv.previousElementSibling === cd.firstElementChild);
+    const q = cd.querySelector('.num-h [data-num="rate-rules-q"]'), box = cd.querySelector('[data-num="rate-rules"]');
+    ok('条件1 ' + nm + '：決まりは既定で畳む・「?」は題の隣（44px の部品）', q && q.tagName === 'BUTTON' && q.textContent === '?' && q.classList.contains('num-q') && box && box.hidden === true && q.getAttribute('aria-expanded') === 'false');
+    q.click();
+    const lines = [...box.querySelectorAll('.num-sub')].map((e) => e.textContent);
+    ok('条件1 ' + nm + '：「?」を押すと決まりの5行（90日・12/8から・締めた月だけ・10件と3件・月初の写しと今月は途中）', box.hidden === false && q.getAttribute('aria-expanded') === 'true' && lines.length === 5
+      && lines[0] === '契約率は直近90日・来店した体験が分母' && /12\/8から/.test(lines[1]) && /結果の未入力/.test(lines[1]) && /締めた月の分だけ/.test(lines[2]) && /10件未満はデータ不足/.test(lines[3]) && /3件未満は件数も出しません/.test(lines[3]) && /月初の名簿の写し/.test(lines[4]) && /今月は途中/.test(lines[4]), JSON.stringify(lines));
+    q.click();
+    ok('条件1 ' + nm + '：もう一度押すと畳む', box.hidden === true && q.getAttribute('aria-expanded') === 'false');
+  }
+}
+// ---- 関門③ 条件2：締めの明細を読めなかった（closedState error）と、締めた月がまだ無い（none）を分ける・率が出ないときも注記は出す
+{
+  const W = { from: Date.UTC(2026, 8, 15, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), days: 90 };
+  const tr = [{ trainerId: 't2', name: '乙', hpb: 0, contract: { state: 'ok', num: 3, den: 10, rate: 0.3 }, churn: { months: [], avg: { state: 'none' } } }];
+  const view = async (rates) => {
+    const b = boot({ reply: (x) => (x.action === 'n_store' ? { success: true, month: '2026-12', now: NOW, sessions: { state: 'ok', done: 1, upcoming: 0, byType: {} }, members: { state: 'ok', count: 2 }, rates, target: { ...TG, rows: undefined, yen: undefined, trainers: [] } } : { ...BASE, target: TG }) });
+    b.w.__t.renderCustomerList(); await settle();
+    b.doc.querySelector('#numTabs [data-num-tab="store"]').click(); await settle();
+    return b.doc.querySelector('[data-num="rates-store"]');
+  };
+  const er = await view({ state: 'ok', window: W, closedState: 'error', calMonths: [], uncovered: ['2026-09', '2026-10', '2026-11', '2026-12'], unassigned: 0, trainers: tr });
+  ok('条件2 読めなかった：「確認中（明細を読めませんでした）」・「まだ締めた月が無い」と言わない', er.querySelector('[data-num="rate-cal"]').textContent === 'HPB・手入力の体験：確認中（明細を読めませんでした）', er.querySelector('[data-num="rate-cal"]').textContent);
+  const nn = await view({ state: 'ok', window: W, closedState: 'none', calMonths: [], uncovered: ['2026-12'], unassigned: 0, trainers: tr });
+  ok('条件2 締めた月が無い：今のまま「まだ締めた月が無い」', nn.querySelector('[data-num="rate-cal"]').textContent === 'HPB・手入力の体験：まだ締めた月が無い', nn.querySelector('[data-num="rate-cal"]').textContent);
+  const bad = await view({ state: 'none' });
+  ok('率が出ないとき（state none）も先頭の注記と「?」は出す', bad && bad.querySelector('[data-num="rate-caveat"]') && bad.querySelector('[data-num="rate-rules-q"]') && /—/.test(bad.textContent));
 }
 
 // ================================================================ PT の確定配色と大きさ・改行
@@ -359,6 +389,6 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   ok('下のタブの切り替えに pushState を使わない', !/\.pushState\(|history\.(push|replace|back|go)/.test(SRC));
 }
 ok('大きい数字は 18px を超えない（主の数字 5か所とも 18px・2026-12-18 オーナー）', !/font-size:(19|[2-9][0-9])px/.test(SRC) && (SRC.match(/font-size:18px;font-weight:700/g) || []).length === 5);
-ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（設計113 で 2026-12-21a・LIFF_BUILD は main の 2026-12-18e が履歴に残る・設計105 S3 の合流で 18g に進めた・main の 18f も履歴に残る）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-24c/.test(HTML) && /NUMBERS_BUILD = '2026-12-24c'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[e-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18e 戻る/.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18f 記録の画面の保存の前に/.test(HTML));
+ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（設計113 で 2026-12-21a・LIFF_BUILD は main の 2026-12-18e が履歴に残る・設計105 S3 の合流で 18g に進めた・main の 18f も履歴に残る）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-24u/.test(HTML) && /NUMBERS_BUILD = '2026-12-24u'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[e-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18e 戻る/.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18f 記録の画面の保存の前に/.test(HTML));
 console.log(`liff-numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-24c';
+  var NUMBERS_BUILD = '2026-12-24u';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -104,6 +104,8 @@
     '.num-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#edf2fb;color:#243b66;margin:6px 6px 0 0;white-space:nowrap}',
     '.num-amt{font-size:18px;font-weight:700;color:#1c2321}',
     '.num-q{min-height:44px;min-width:44px;border:0;background:transparent;color:#243b66;font-size:14px}',
+    '.num-qh{margin:-12px 0;padding:0;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-weight:400}',
+    '.num-note{margin-top:0}.num-rules{margin-bottom:4px}',
     '.num-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:8px 0;border-top:1px solid #e7ebf0;font-size:14px}',
     '.num-row:first-of-type{border-top:0}.num-row .nm{font-weight:700;font-size:17px;min-width:72px}',
     '.num-row > span{white-space:nowrap}',
@@ -596,16 +598,36 @@
   //   ★色は中立（注意の色を使わない）。会員の名前・個別の行は出さない
   function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
   function rateVal(v, dash) { return !v ? '—' : v.state === 'ok' ? pct(v.rate) : v.state === 'thin' ? 'データ不足' : v.state === 'suppressed' ? '件数が少ない' : (dash || '—'); }
+  //   ★関門③ 条件1（2026-12-24）：カードの先頭に「暫定の集計」を常に1行。集計の決まりは題の隣の「?」に畳む（説明文を常に並べない・app-ui E1）
+  //     体験の結果の記録（trial_log）は 12/8 から＝それより前の体験は結果の未入力に数わる
+  var RATE_RULES = function (days) { return [
+    '契約率は直近' + (days || 90) + '日・来店した体験が分母',
+    '体験の結果の記録は12/8から。それより前の体験は結果の未入力として率に入れていません',
+    'HPB・手入力の体験は締めた月の分だけ。締める前の件数は率に入れていません',
+    '来店10件未満はデータ不足、3件未満は件数も出しません',
+    '継続率は月初の名簿の写しがある月だけ・今月は途中'
+  ]; };
+  function ratesHead(c, R, title) {
+    var h = el('div', 'num-h'); h.appendChild(el('span', '', title));
+    var q = el('button', 'num-q num-qh', '?'); q.type = 'button'; q.setAttribute('aria-label', '集計の決まり'); q.setAttribute('aria-expanded', 'false'); q.setAttribute('data-num', 'rate-rules-q');
+    h.appendChild(q); c.appendChild(h);
+    var n = el('div', 'num-sub num-note', '暫定の集計です（評価の確定値ではありません）'); n.setAttribute('data-num', 'rate-caveat'); c.appendChild(n);
+    var box = el('div', 'num-rules'); box.setAttribute('data-num', 'rate-rules'); box.hidden = true;
+    RATE_RULES(R && R.window && R.window.days).forEach(function (t) { box.appendChild(el('div', 'num-sub', t)); });
+    c.appendChild(box);
+    q.onclick = function () { box.hidden = !box.hidden; q.setAttribute('aria-expanded', box.hidden ? 'false' : 'true'); };
+  }
   function ratesCard(w, R, title, key) {
     if (!R) return;
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'rates-' + key);
-    c.appendChild(el('div', 'num-h', title));
+    ratesHead(c, R, title);
     if (R.state !== 'ok') { c.appendChild(el('div', 'num-sub', '—')); w.appendChild(c); return; }
     var per = md(R.window.from) + '〜' + md(R.window.to);
     var curMk = new Date(Number(R.window.to) + 9 * 3600000).toISOString().slice(0, 7);
     //   カレンダーの体験（HPB・手入力）を数えた月と、担当が決まらない体験の件数（率に入れていない）
     var cm = (R.calMonths || []).map(monthLabel).join('・');
-    var head = el('div', 'num-sub', 'HPB・手入力の体験：' + (cm ? cm + 'の締めの明細から' : 'まだ締めた月が無い') + (R.unassigned ? ' ・ 担当不明の体験 ' + R.unassigned + '件（率に入れていない）' : ''));
+    //   ★関門③ 条件2：明細を読めなかった（closedState 'error'）は「まだ締めた月が無い」と分ける
+    var head = el('div', 'num-sub', 'HPB・手入力の体験：' + (R.closedState === 'error' ? '確認中（明細を読めませんでした）' : cm ? cm + 'の締めの明細から' : 'まだ締めた月が無い') + (R.unassigned ? ' ・ 担当不明の体験 ' + R.unassigned + '件（率に入れていない）' : ''));
     head.setAttribute('data-num', 'rate-cal'); c.appendChild(head);
     (R.trainers || []).forEach(function (t) {
       var row = el('div', 'num-mrow'); row.setAttribute('data-rate-tid', t.trainerId);

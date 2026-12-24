@@ -317,7 +317,9 @@ async function ratesCore(env, nowMs, opts) {
   const I = await ratesInputs(env, nowMs, win, opts);
   const contract = I.bookings && I.trials ? Object.fromEntries(contractCounts(I.bookings, I.trials, win.from, win.to, I.cal)) : null;
   const churn = Object.fromEntries(churnCounts(I.firsts, I.current, monthKeyJst(nowMs)));
-  return { win, contract, contractState: !I.bookings ? 'none' : (I.trialState !== 'ok' ? I.trialState : 'ok'), churn, hpb: I.hpb, calMonths: I.cal ? I.calMonths : [], uncovered: I.uncovered };
+  return { win, contract, contractState: !I.bookings ? 'none' : (I.trialState !== 'ok' ? I.trialState : 'ok'), churn, hpb: I.hpb, calMonths: I.cal ? I.calMonths : [], uncovered: I.uncovered,
+    //   締めの明細：ok＝締めた月がある／none＝締めた月がまだ無い／error＝明細を読めなかった（関門③ 条件2・画面は「確認中」）
+    closedState: I.calError || !I.cal ? 'error' : (I.calMonths.length ? 'ok' : 'none') };
 }
 function publicRates(core, mk, keys, names) {
   if (!core) return { state: 'none' };
@@ -331,7 +333,7 @@ function publicRates(core, mk, keys, names) {
   //   担当不明（'?'）のカレンダーの体験は率に混ぜず、件数だけを全員に（会員・予定は出さない）
   const q = core.contract && core.contract['?'];
   const unassigned = q ? (q.hpb || 0) + (q.manual || 0) : 0;
-  return { state: 'ok', window: { from: core.win.from, to: core.win.to, days: core.win.days }, hpbKnown: !!core.hpb, calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
+  return { state: 'ok', window: { from: core.win.from, to: core.win.to, days: core.win.days }, hpbKnown: !!core.hpb, closedState: core.closedState || 'error', calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
 }
 
 async function nMine({ env, ctx, who }) {
