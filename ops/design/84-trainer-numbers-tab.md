@@ -969,12 +969,30 @@ T1・T3・T5（配色）は並行。T4 は T1〜T3 の後。
 | Web の体験（makeReservation／recordReservation） | ○ | 台帳の行（origin=ledger）→ S3 の後は worker |
 | 招待（券つきの体験の押さえ・設計90） | ○ | origin=calendar（kind=trial・channel=trial_hold）／S3 の後は worker の trial_hold |
 | 枠を作る（未登録客の体験の押さえ・makeAdminBooking） | △ | S3 の後は worker の行（book_type＝体験）。**S3 の前の取り込み（origin=calendar・admin_hold）は種別が空**＝「判定できない予定」に数える（体験かもしれない） |
-| **人がカレンダーに直接入れた体験** | **×（未統合）** | 設計105 §5 の「人のカレンダーの直接の変更は止められない」。trial_log には見回り（route=sweep）で1行入る |
-| **HPB の体験（[HPB予約]）** | **×（未統合）** | 設計69 §10-11・設計105：HPB は calendar_events の埋まりのまま。trial_log にも段4 まで入らない |
+| **人がカレンダーに直接入れた体験** | **×（未統合）** | 設計105 §5 の「人のカレンダーの直接の変更は止められない」。会員の手入力のセッションは cal_session として入るが会員でない人の体験は入らない。締めた月は §30-1b の明細で母集団に足す |
+| **HPB の体験（[HPB予約]）** | **×（未統合）** | 設計69 §10-11・設計105：HPB は calendar_events の埋まりのまま。trial_log にも段4 まで入らない。締めた月は §30-1b の明細で母集団に足す |
 
 **未統合の入口の出し方**：
 - カレンダーだけの体験＝trial_log の行（取り消しでない・期間の中・過去）で、bookings の `b1_event_id` と結べないもの → 担当ごとに「予約の表に無い体験 N件」（分母に入れない）
 - HPB＝billing の件数（`numbers_counts` の type=HPB体験・今月と前月だけ・3時間以内の回）→ 担当ごとに「HPB の体験 N件（今月・前月）」（分母に入れない）。件数が古い・無いときは出さない
+
+### 30-1b. HPB の体験・手入力の体験を分母の母集団に足す（2026-12-24 改訂・予約DBの移行の担当の返事：bookings に入れるのは早くても2月より後）
+
+**calendar_events からは数えられない**（実物の列とコードで確かめた）：
+1. 題名も種別も持たない：`worker/schema.sql` の `calendar_events`（generation・calendar_id・event_id・role・trainer_id・effect・reason・start_at・end_at・all_day・src_rid だけ）。`worker/src/routes/calsync.js` 冒頭「★タイトル・氏名は保存しない（§4）。GASも送ってこない」。送る側の `gas/PushToEdge.js` `_calsyncClassify` は B1 の予定を `[消化]` か否かだけで `room_busy`／`ignore`（reason は `room`／`consumed`）にし、HPB か体験かを持たない
+2. B1 の行に担当が無い：schema.sql「trainer_id … role=trainer のときだけ入る」・`calclass.js` `trainerVariesPerEvent`（capacity_b1 は担当という概念がない）
+3. 過去の予定を持たない：`gas/PushToEdge.js` の calsync は `horizonStart = 今日の0時` から読み、`calsync.js` は公開中＋2世代だけ残す（KEEP_READY=3）＝直近90日の体験（今より前）が入っていない
+4. 鍵の形が違う：calendar_events.event_id は `getId() + '#' + 開始ms`（繰り返しの回ごとに一意にした値・PushToEdge.js の uid）。bookings.b1_event_id は getId() のまま
+
+**使う出どころ＝billing の締めの明細**（`numbers_closed_rows`・source=close の最新の回・設計85）：
+- 種別の規則は billing そのもの（`billing.gs` `_parseEventTitle`：題名「種別_担当名_顧客名」の先頭。`体験` は `[RESERVED]`／消化つきなら `[RESERVED]体験`。`importCalendarLog` は B1 と 1F（1F の体験は B1 と二重なので除外）・`✅`・`[TEST]`・LINE の消化の CLOSED 済みの予定を除く）。明細の `type` に入る＝**billing の HPB 体験の判定と同じ規則**
+- 鍵＝`key`（key_kind='ev'）＝`ev.getId()`（billing.gs の logKeys）。bookings.b1_event_id と同じ形＝`reconcileCountable` が既に結んでいる鍵（I-NUM13）
+- 担当＝題名の担当名を予約 GAS が trainer_id に**完全一致**で置き換えた `trainer_key`（同じ名前が2人・当たらない＝'?'・I-NUM4）。カレンダーの色は使わない（色を読む実装が無く、規則が書けない）
+- 担当が決まらない（'?'）体験は「担当不明の体験 N件（率に入れていない）」と全員に件数だけ。トレーナーの率に混ぜない
+- 重複：予約の表にも同じ鍵の行がある予定は数えない（bookings の b1_event_id を担当で絞らずに読む）
+- 結果は trial_log（鍵＝B1 の予定 ID）。結べない（HPB は trial_log に入らない）＝「結果の未入力」に入り、分母から黙って落ちない（件数で見える）。内訳として「うち HPB の体験 N件」「うち手入力の体験 N件」
+- 締めていない月（今月・前月の締めの前）は明細が無い＝数えられない。HPB だけは billing の件数（numbers_counts）で「締めていない月の HPB の体験 N件（率に入れていない）」と出す。手入力は trial_log にだけある行を「予約の表に無い体験」として出す（今までどおり）
+- LP の体験：予約の表には入らないが、カレンダーの題名が「体験_担当_…」の形なら締めの明細に入る＝ここで数わる（題名の形でない予定は billing も計上しない＝数えない）
 
 **結果（来店・入会・見送り）の正本＝trial_log**（トレーナーが入れる結果）。鍵＝`bookings.b1_event_id` ＝ `trial_log.trial_id`（B1 の予定 ID・I-TRI1）。S3 の後の worker の行も ack で b1_event_id が入る（resv-confirm.js）。
 - 来店＝trial_log の attended='yes'（**bookings の状態は来店を知らない**＝booked は「予約どおり」、consumed は当日キャンセルの消化。来店の正本は trial_log）

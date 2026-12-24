@@ -105,13 +105,34 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   const m = await call('U_t1', 'n_mine');
   ok('18 n_mine は自分の分だけ（同じ数）', m.rates.trainers.length === 1 && m.rates.trainers[0].trainerId === 't1' && m.rates.trainers[0].contract.den === 4 && m.rates.trainers[0].contract.outside === 2, JSON.stringify(m.rates));
 }
+// ================================================================ カレンダーの体験（HPB・手入力）を分母の母集団に足す（設計84 §30-1b・billing の締めの明細）
+{
+  const B = NOW - 3000;
+  d.prepare(`INSERT INTO numbers_closed_batches (month_key, batch_id, source, billing_version, cutover, switch_apply, close_id, expect_rows, complete, received_at) VALUES (?, ?, 'close', 'v', '', 0, '', 5, 1, ?)`).run(PREV, B, NOW);
+  const CR = d.prepare(`INSERT INTO numbers_closed_rows (month_key, batch_id, n, row_kind, key_kind, key, start_at, trainer_key, type, attendees, sale, reward) VALUES (?, ?, ?, 'd', 'ev', ?, ?, ?, ?, 1, 0, 0)`);
+  CR.run(PREV, B, 1, 'H1', t0, 't1', 'HPB体験');            // HPB の体験（予約の表にも trial_log にも無い）
+  CR.run(PREV, B, 2, 'EMANUAL', t0 + 9000, 't1', '体験');   // 人がカレンダーに入れた体験（trial_log は来店・入会）
+  CR.run(PREV, B, 3, 'E1', t0, 't1', '[RESERVED]体験');     // 予約の表にもある予定＝二重に数えない
+  CR.run(PREV, B, 4, 'H2', t0, '?', 'HPB体験');             // 担当が決まらない＝率に混ぜない
+  CR.run(PREV, B, 5, 'N1', t0, 't1', '通常');               // 体験でない
+  const r = await call('U_t1', 'n_store');
+  const c = T(r, 't1').contract;
+  ok('23 手入力の体験を母集団に足す（trial_log の来店・入会＝来店 4→5・入会 2→3）・予約の表にもある予定は二重に数えない', c.den === 5 && c.num === 3 && c.manual === 1, JSON.stringify(c));
+  ok('24 HPB の体験を母集団に足す（結果が無い＝結果の未入力 2→3・分母から黙って落とさない）', c.hpb === 1 && c.unentered === 3, JSON.stringify(c));
+  ok('25 カレンダーの明細と結んだ手入力は「予約の表に無い体験（trial_log だけ）」から外れる（2→1）', c.outside === 1, String(c.outside));
+  ok('26 担当が決まらない体験は率に混ぜず件数だけ（全員に）', r.rates.unassigned === 1 && !r.rates.trainers.some((x) => x.trainerId === '?') && T(r, 't2').contract.den === 10);
+  ok('27 締めた月はカレンダーの明細で数え、締めていない月だけ HPB の件数（今月の 2）', T(r, 't1').hpb === 2 && r.rates.calMonths.includes(PREV) && r.rates.uncovered.includes(CUR), JSON.stringify([T(r, 't1').hpb, r.rates.calMonths, r.rates.uncovered]));
+  const m = await call('U_t1', 'n_mine');
+  ok('28 n_mine も同じ数（担当で絞っても重複を除く鍵は全部の予約から）', m.rates.trainers[0].contract.den === 5 && m.rates.trainers[0].contract.hpb === 1);
+}
+
 // ================================================================ 作り置き（I-NUM23）の世代に trial_log
 {
   env.NUMBERS_CACHE_MS = '300000';
   const a = await call('U_t1', 'n_store');
   d.prepare(`UPDATE trial_log SET attended = 'yes', outcome = 'joined', received_at = ? WHERE trial_id = 'E5'`).run(NOW + 5000);
   const b = await call('U_t1', 'n_store');
-  ok('22 体験の結果（trial_log）が届いたら作り置きを作り直す（来店 4→5）', T(a, 't1').contract.den === 4 && T(b, 't1').contract.den === 5 && b.builtAt > a.builtAt - 1, `${T(a, 't1').contract.den}→${T(b, 't1').contract.den}`);
+  ok('22 体験の結果（trial_log）が届いたら作り置きを作り直す（来店 5→6）', T(a, 't1').contract.den === 5 && T(b, 't1').contract.den === 6 && b.builtAt > a.builtAt - 1, `${T(a, 't1').contract.den}→${T(b, 't1').contract.den}`);
   d.prepare(`UPDATE trial_log SET attended = '', outcome = '', received_at = ? WHERE trial_id = 'E5'`).run(NOW + 6000);
   env.NUMBERS_CACHE_MS = '0';
 }

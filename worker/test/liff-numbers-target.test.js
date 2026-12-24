@@ -314,8 +314,8 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
 // ================================================================ トレーナーごとの契約率・継続率（設計84 §30）
 {
   const W = { from: Date.UTC(2026, 8, 15, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), days: 90 };
-  const RATES = { state: 'ok', window: W, hpbKnown: true, trainers: [
-    { trainerId: 't1', name: '甲', hpb: 5, contract: { state: 'thin', num: 2, den: 4, noshow: 1, unentered: 2, mismatch: 1, typeUnknown: 1, outside: 2 },
+  const RATES = { state: 'ok', window: W, hpbKnown: true, calMonths: ['2026-11'], uncovered: ['2026-12'], unassigned: 1, trainers: [
+    { trainerId: 't1', name: '甲', hpb: 5, contract: { state: 'thin', num: 2, den: 4, noshow: 1, unentered: 2, mismatch: 1, typeUnknown: 1, outside: 2, hpb: 1, manual: 1 },
       churn: { months: [{ month: '2026-12', baseDay: '2026-12-05', partial: true, state: 'thin', num: 1, den: 9 }, { month: '2026-11', baseDay: '2026-11-01', partial: false, state: 'ok', num: 2, den: 11, rate: 2 / 11 }], avg: { state: 'ok', rate: 2 / 11, months: 1 } } },
     { trainerId: 't2', name: '乙', hpb: 0, contract: { state: 'ok', num: 3, den: 10, rate: 0.3, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0 }, churn: { months: [], avg: { state: 'none' } } },
     { trainerId: 't3', name: '丙', hpb: 0, contract: { state: 'suppressed', typeUnknown: 0, outside: 0, unentered: null }, churn: { months: [{ month: '2026-11', baseDay: '2026-11-01', partial: false, state: 'suppressed' }], avg: { state: 'none' } } }] };
@@ -328,7 +328,8 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   const txt = (e) => e.textContent.replace(/\s+/g, '');
   ok('店舗タブに「トレーナーごとの契約率・継続率」（名前つき）', card && /トレーナーごとの契約率・継続率/.test(card.textContent) && /甲/.test(row('t1').textContent));
   ok('データ不足：率は出さず「入会 2／来店 4・期間」と件数', /契約率（直近90日）データ不足/.test(txt(row('t1'))) && /入会2／来店4・9\/15〜12\/14/.test(txt(row('t1'))), txt(row('t1')));
-  ok('未入力・来なかった・食い違い・判定できない予定・予約の表に無い・HPB を件数で', row('t1').querySelector('[data-num="rate-notes"]').textContent === '結果の未入力 2件 ・ 来なかった 1件 ・ 予約と結果の食い違い 1件 ・ 判定できない予定 1件あり ・ 予約の表に無い体験 2件 ・ HPB の体験 5件（今月・前月・率に入れていない）');
+  ok('未入力・来なかった・食い違い・判定できない予定・予約の表に無い・HPB を件数で', row('t1').querySelector('[data-num="rate-notes"]').textContent === '結果の未入力 2件 ・ 来なかった 1件 ・ 予約と結果の食い違い 1件 ・ 判定できない予定 1件あり ・ 予約の表に無い体験 2件 ・ うち HPB の体験 1件 ・ うち手入力の体験 1件 ・ 締めていない月の HPB の体験 5件（率に入れていない）');
+  ok('カレンダーの体験を数えた月と担当不明の体験（率に入れていない）', card.querySelector('[data-num="rate-cal"]').textContent === 'HPB・手入力の体験：11月の締めの明細から ・ 担当不明の体験 1件（率に入れていない）');
   ok('分母10以上：率と件数（30%・入会 3／来店 10）', /契約率（直近90日）30%/.test(txt(row('t2'))) && /入会3／来店10/.test(txt(row('t2'))));
   ok('分母3未満：件数を出さず「件数が少ない」', /契約率（直近90日）件数が少ない/.test(txt(row('t3'))) && !/来店/.test(row('t3').textContent) && /退会率11月件数が少ない/.test(txt(row('t3'))) && !/在籍/.test(row('t3').textContent));
   ok('退会率は月ごと（12月は5日から・途中）・分子／分母・3か月の平均', /退会率12月（5日から・途中）データ不足/.test(txt(row('t1'))) && /退会1／在籍9・12月/.test(txt(row('t1'))) && /退会率11月18.2%/.test(txt(row('t1'))) && /退会2／在籍11・11月/.test(txt(row('t1'))) && /退会率（3か月の平均）18.2%（1か月）/.test(txt(row('t1'))), txt(row('t1')));
@@ -358,6 +359,6 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   ok('下のタブの切り替えに pushState を使わない', !/\.pushState\(|history\.(push|replace|back|go)/.test(SRC));
 }
 ok('大きい数字は 18px を超えない（主の数字 5か所とも 18px・2026-12-18 オーナー）', !/font-size:(19|[2-9][0-9])px/.test(SRC) && (SRC.match(/font-size:18px;font-weight:700/g) || []).length === 5);
-ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（設計113 で 2026-12-21a・LIFF_BUILD は main の 2026-12-18e が履歴に残る・設計105 S3 の合流で 18g に進めた・main の 18f も履歴に残る）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-24a/.test(HTML) && /NUMBERS_BUILD = '2026-12-24a'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[e-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18e 戻る/.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18f 記録の画面の保存の前に/.test(HTML));
+ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（設計113 で 2026-12-21a・LIFF_BUILD は main の 2026-12-18e が履歴に残る・設計105 S3 の合流で 18g に進めた・main の 18f も履歴に残る）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-24b/.test(HTML) && /NUMBERS_BUILD = '2026-12-24b'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[e-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18e 戻る/.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18f 記録の画面の保存の前に/.test(HTML));
 console.log(`liff-numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

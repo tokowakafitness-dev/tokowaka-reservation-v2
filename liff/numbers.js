@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-24a';
+  var NUMBERS_BUILD = '2026-12-24b';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -603,6 +603,10 @@
     if (R.state !== 'ok') { c.appendChild(el('div', 'num-sub', '—')); w.appendChild(c); return; }
     var per = md(R.window.from) + '〜' + md(R.window.to);
     var curMk = new Date(Number(R.window.to) + 9 * 3600000).toISOString().slice(0, 7);
+    //   カレンダーの体験（HPB・手入力）を数えた月と、担当が決まらない体験の件数（率に入れていない）
+    var cm = (R.calMonths || []).map(monthLabel).join('・');
+    var head = el('div', 'num-sub', 'HPB・手入力の体験：' + (cm ? cm + 'の締めの明細から' : 'まだ締めた月が無い') + (R.unassigned ? ' ・ 担当不明の体験 ' + R.unassigned + '件（率に入れていない）' : ''));
+    head.setAttribute('data-num', 'rate-cal'); c.appendChild(head);
     (R.trainers || []).forEach(function (t) {
       var row = el('div', 'num-mrow'); row.setAttribute('data-rate-tid', t.trainerId);
       if (key === 'store') row.appendChild(el('div', 'nm', t.trainerId === '?' ? '担当なし' : t.name));
@@ -615,7 +619,9 @@
       if (ct.mismatch) ex.push('予約と結果の食い違い ' + ct.mismatch + '件');
       if (ct.typeUnknown) ex.push('判定できない予定 ' + ct.typeUnknown + '件あり');
       if (ct.outside) ex.push('予約の表に無い体験 ' + ct.outside + '件');
-      if (t.hpb) ex.push('HPB の体験 ' + t.hpb + '件（今月・前月・率に入れていない）');
+      if (ct.hpb) ex.push('うち HPB の体験 ' + ct.hpb + '件');
+      if (ct.manual) ex.push('うち手入力の体験 ' + ct.manual + '件');
+      if (t.hpb) ex.push('締めていない月の HPB の体験 ' + t.hpb + '件（率に入れていない）');
       if (ex.length) { var e = el('div', 'num-sub', ex.join(' ・ ')); e.setAttribute('data-num', 'rate-notes'); row.appendChild(e); }
       var ch = t.churn || { months: [], avg: { state: 'none' } };
       (ch.months || []).forEach(function (m) {

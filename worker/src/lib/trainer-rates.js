@@ -24,9 +24,15 @@ export function rateOf(num, den, rules) {
  *   trials：trial_log の行 { trial_id, trainer_id, start_at, attended, outcome, route }
  *   返り値 Map(trainerKey → { came, joined, noshow, unentered, mismatch, typeUnknown, outside })
  */
-export function contractCounts(bookings, trials, fromMs, toMs) {
+/**
+ *   cal（任意）：カレンダーの体験（billing の締めの明細＝題名の規則で種別と担当を決めた行・設計84 §30-1b）
+ *     { rows: [{ key: B1 の予定 ID, trainer_key: trainer_id か '?', start_at, type: '体験'｜'[RESERVED]体験'｜'HPB体験' }], bookingIds: [予約の表の b1_event_id …] }
+ *     ★予約の表にもある予定（b1_event_id が同じ）は数えない（二重に数えない・dedup に数える）。残りを分母の母集団に足す（HPB＝hpb・手入力＝manual に内訳）
+ *     ★担当が決まらない（'?'）行は '?' に付ける＝トレーナーの率に混ぜない
+ */
+export function contractCounts(bookings, trials, fromMs, toMs, cal) {
   const by = new Map();
-  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0 }); return by.get(k); };
+  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0, hpb: 0, manual: 0, dedup: 0 }); return by.get(k); };
   const tl = new Map((trials || []).map((t) => [String(t.trial_id || ''), t]));
   const linked = new Set();
   for (const b of bookings || []) {
@@ -53,7 +59,26 @@ export function contractCounts(bookings, trials, fromMs, toMs) {
     if (t.attended === 'yes') { o.came++; if (t.outcome === 'joined') o.joined++; continue; }
     o.unentered++;
   }
-  //   予約の表に無い体験（人がカレンダーに直接入れた等＝未統合）：期間の中・過去・取り消しでない trial_log の行で、bookings と結べないもの。HPB は trial_log に入らない（別に数える）
+  //   カレンダーの体験（予約の表に無いもの＝HPB・手入力・LP）を母集団に足す。結果は trial_log（鍵＝B1 の予定 ID）
+  const bIds = new Set(((cal && cal.bookingIds) || []).map((x) => String(x || '')).filter(Boolean));
+  for (const r of (cal && cal.rows) || []) {
+    const at = Number(r.start_at), key = String(r.key || '');
+    if (!(at >= fromMs && at < toMs) || !key) continue;
+    const typ = String(r.type || '');
+    const isHpb = /HPB/.test(typ);
+    if (!isHpb && typ.replace(/^\[RESERVED\]\s*/, '') !== '体験') continue;
+    const o = get(String(r.trainer_key || '') === '?' ? '?' : tkey(r.trainer_key));
+    if (bIds.has(key)) { o.dedup++; continue; }   // 予約の表にもある＝二重に数えない
+    if (isHpb) o.hpb++; else o.manual++;
+    const t = tl.get(key);
+    if (t) linked.add(key);
+    if (!t || !t.attended) { o.unentered++; continue; }
+    if (t.attended === 'cancelled') { o.mismatch++; continue; }
+    if (t.attended === 'no') { o.noshow++; continue; }
+    if (t.attended === 'yes') { o.came++; if (t.outcome === 'joined') o.joined++; continue; }
+    o.unentered++;
+  }
+  //   予約の表にもカレンダーの明細にも無い体験：期間の中・過去・取り消しでない trial_log の行で、どちらとも結べないもの（締めていない月の手入力など）。HPB は trial_log に入らない
   for (const t of trials || []) {
     const at = Number(t.start_at);
     if (!(at >= fromMs && at < toMs) || t.attended === 'cancelled' || t.route === 'hpb') continue;
@@ -65,8 +90,8 @@ export function contractCounts(bookings, trials, fromMs, toMs) {
 /** 契約率を出せる形に（分母＝来店）。分母が3未満なら件数を全部落とす */
 export function contractView(c, rules) {
   const r = rateOf(c.joined, c.came, rules);
-  const out = { ...r, unentered: c.unentered, mismatch: c.mismatch, typeUnknown: c.typeUnknown, outside: c.outside };
-  if (r.state === 'suppressed') return { state: 'suppressed', typeUnknown: c.typeUnknown, outside: c.outside, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
+  const out = { ...r, unentered: c.unentered, mismatch: c.mismatch, typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0 };
+  if (r.state === 'suppressed') return { state: 'suppressed', typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
   out.noshow = c.noshow;
   return out;
 }

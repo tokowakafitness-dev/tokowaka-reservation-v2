@@ -145,7 +145,7 @@ function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFull
 //   ★opts.trainerId を渡すと、どの表も SQL で担当に絞る。氏名は読まない
 export async function ratesInputs(env, nowMs, win, opts) {
   const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
-  const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null };
+  const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null, cal: null, calMonths: [], uncovered: [] };
   const W = tid != null ? ' AND trainer_id = ?' : '';
   const A = tid != null ? [tid] : [];
   try {
@@ -170,10 +170,30 @@ export async function ratesInputs(env, nowMs, win, opts) {
     const cr = await env.DB.prepare(`SELECT customer_id, COALESCE(default_trainer_id, '') AS trainer_id, COALESCE(contract_status, '') AS status FROM customers`).all();
     out.current = (cr && cr.results) || [];
   } catch (_) { out.firsts = []; out.current = []; }
+  //   ★カレンダーの体験（HPB・手入力・LP＝予約の表に入らない入口・設計84 §30-1b）：billing の締めの明細（numbers_closed_rows・source=close の最新の回）。
+  //     billing が題名「種別_担当_顧客」（_parseEventTitle）で種別を決め、予約 GAS が担当名を trainer_id に完全一致で置き換えた行（当たらなければ '?'）。
+  //     calendar_events は使えない：題名・種別の列が無い（schema.sql calendar_events）・B1 の行に担当が無い・今日より前の予定を持たない（PushToEdge.js horizonStart＝今日）
+  try {
+    const months = [];
+    for (let m = monthKeyOfMs(win.from); m <= monthKeyOfMs(win.to - 1); m = addMonths(m, 1)) months.push(m);
+    const rows = [];
+    for (const m of months) {
+      const bt = await env.DB.prepare(`SELECT batch_id FROM numbers_closed_batches WHERE month_key = ? AND source = 'close' AND complete = 1 ORDER BY batch_id DESC LIMIT 1`).bind(m).first();
+      if (!bt) { out.uncovered.push(m); continue; }
+      out.calMonths.push(m);
+      const r = await env.DB.prepare(`SELECT key, trainer_key, start_at, type FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? AND row_kind = 'd' AND key_kind = 'ev' AND type IN ('体験', '[RESERVED]体験', 'HPB体験')${tid != null ? ' AND trainer_key = ?' : ''}`).bind(m, bt.batch_id, ...A).all();
+      for (const x of ((r && r.results) || [])) rows.push(x);
+    }
+    //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）
+    const bi = await env.DB.prepare(`SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> ''`).bind(win.from - 7 * 86400000, win.to + 86400000).all();
+    out.cal = { rows, bookingIds: (((bi && bi.results) || [])).map((x) => String(x.b1_event_id)) };
+  } catch (_) { out.cal = null; }
   try {
     const meta = await env.DB.prepare('SELECT batch_id, computed_at FROM numbers_counts_meta WHERE id = 1').first();
     if (meta && nowMs - Number(meta.computed_at) <= 3 * 3600000) {
-      const r = await env.DB.prepare(`SELECT trainer_key, SUM(done + upcoming) AS n FROM numbers_counts WHERE batch_id = ? AND type = 'HPB体験'${tid != null ? ' AND trainer_key = ?' : ''} GROUP BY trainer_key`).bind(meta.batch_id, ...A).all();
+      //   締めていない月（明細の無い月）の HPB の体験だけを件数で（分母に入れない・締めた月は上の明細で数える）
+      const um = out.uncovered.length ? out.uncovered : ['-'];
+      const r = await env.DB.prepare(`SELECT trainer_key, SUM(done + upcoming) AS n FROM numbers_counts WHERE batch_id = ? AND type = 'HPB体験' AND month_key IN (${um.map(() => '?').join(', ')})${tid != null ? ' AND trainer_key = ?' : ''} GROUP BY trainer_key`).bind(meta.batch_id, ...um, ...A).all();
       out.hpb = Object.fromEntries((((r && r.results) || [])).map((x) => [String(x.trainer_key), Number(x.n)]));
     }
   } catch (_) { out.hpb = null; }
