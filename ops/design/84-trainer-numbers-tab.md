@@ -1046,6 +1046,7 @@ T1・T3・T5（配色）は並行。T4 は T1〜T3 の後。
 | 高1 | 継続率の「次の写し」が次の月でなくても使われる（12月の次が2月だけなら、12月の判定に2月の名簿） | 当たっていた：`churnCounts` は `list[i+1].month > f.month` だけを見ていた | ちょうど次の月（`nextMonthKey`）の写しのときだけ使う。それ以外はその月を数えない（「—」）。検査 32 |
 | 高2 | 締めの明細の key が空の行が黙って消える・key の形が b1_event_id と違うと二重に数える | 当たっていた：SQL が `key_kind = 'ev'` で絞り、鍵の無い明細（billing の logKeys で kk=''・CLOSED の注入の sid）を読んでいなかった。関数も key が空なら黙って飛ばしていた。形：billing の logKeys は `ev.getId()`（claude/trainer-numbers-billing の billing.gs 627行）、bookings.b1_event_id も getId() のまま（台帳 col12・S3 の ack＝`_lbS3Commit` の b1EventId） | 鍵の無い明細も読み、予定 ID の形でない鍵（key_kind が ev でない・空・'#' や空白を含む＝calendar_events の event_id のような値）は母集団に足さず「結べない明細 N件」に数えて見せる（`keyLooksLikeEventId`）。検査 29 |
 | 中3 | 予約の表に同じ b1_event_id の行が複数あると二重に加算 | 当たっていた：migration 0041 の一意の制約は session_id・alloc_key・(source_calendar_id, external_event_id) だけで、b1_event_id には無い | 同じ b1_event_id の行は updated_at の最も新しい1行（同じなら reservation_id の大きい方）＝その予定のいまの状態だけを数え、採らなかった行は「予約の表の重なった行 N行」に数える。新しい行が取消なら数えない。検査 30・31 |
+| 再確認 中〜高 | ratesInputs が trainerId のとき予約を担当で先に絞る＝n_mine では同じ b1_event_id の別担当の新しい行が読めない（古い行 t1・booked／新しい行 t2・取消で、t1 の n_mine だけが来店・入会に数える） | 当たっていた：calc-inputs.js の予約の SQL に `AND trainer_id = ?`。あわせて、時刻を期間の外へ動かした新しい行も期間で絞って読めていなかった（同じ形の誤り） | 予約は担当で絞らず、期間の中の行と「期間の中の行と同じ b1_event_id を持つ行（期間の外も）」を読み、最新の1行を選んでから担当ごとに数える。返すのは本人の分だけ（他の担当の数は返さない）。検査 33〜36（n_mine と n_store を入口から比べる） |
 | 却下 | numbers-rates.test.js が karte-sqlite-env.mjs を見つけられない | Codex に渡したファイルの抜けが原因（run-all では通っている・司令塔の判断） | 直さない |
 
 

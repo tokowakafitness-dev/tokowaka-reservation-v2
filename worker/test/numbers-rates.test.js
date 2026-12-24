@@ -155,6 +155,27 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('31 採るのは updated_at の新しい行＝新しい行が取消なら数えない（古い booked の行で数えない）', c2.den === 5 && c2.dupRows === 1, JSON.stringify(c2));
 }
 
+// ================================================================ 関門② 再確認：同じ予定の行が別の担当にあっても n_mine と n_store が同じ結論
+{
+  const ins = d.prepare(`INSERT INTO bookings (reservation_id, session_id, alloc_key, customer_id, trainer_id, start_at, end_at, kind, book_type, attendee_count, status,
+    occupies_facility, occupies_trainer, consumes_quota, payment_status, legacy_derived, channel, payment_flag, note_suffix, recorded_at_raw, b1_event_id, origin, created_at, updated_at)
+    VALUES (?, NULL, ?, NULL, ?, ?, ?, 'trial', '体験', 1, ?, 1, 1, 0, 'unknown', 1, 'line', '', '', '', ?, 'ledger', 1, ?)`);
+  ins.run('RX1', 'RX1', 't1', t0 + 70000, t0 + 70000 + 3600000, 'booked', 'EX', 10);       // 古い行：担当1・booked
+  ins.run('RX2', 'RX2', 't2', t0 + 70000, t0 + 70000 + 3600000, 'cancelled', 'EX', 20);    // 新しい行：担当2・取消
+  tl('EX', 't1', t0 + 70000, 'yes', 'joined');
+  ins.run('RY1', 'RY1', 't1', t0 + 80000, t0 + 80000 + 3600000, 'booked', 'EY', 10);       // 古い行：期間の中
+  ins.run('RY2', 'RY2', 't1', NOW + 5 * DAY, NOW + 5 * DAY + 3600000, 'booked', 'EY', 20); // 新しい行：時刻を期間の外（先）へ動かした
+  tl('EY', 't1', t0 + 80000, 'yes', 'joined');
+  const st2 = await call('U_t1', 'n_store');
+  const mine1 = (await call('U_t1', 'n_mine')).rates.trainers[0].contract;
+  const mine2 = (await call('U_t2', 'n_mine')).rates.trainers[0].contract;
+  const s1 = T(st2, 't1').contract, s2 = T(st2, 't2').contract;
+  ok('33 別の担当の新しい行が取消なら、担当1 の古い booked の行を来店・入会に数えない（n_store）', s1.den === 5 && s1.num === 3, JSON.stringify(s1));
+  ok('34 n_mine（担当1）も n_store と同じ結論（来店・入会・重なった行）', mine1.den === s1.den && mine1.num === s1.num && mine1.dupRows === s1.dupRows && mine1.unentered === s1.unentered, JSON.stringify([mine1, s1]));
+  ok('35 n_mine（担当2）も n_store と同じ結論（取消なのに来店＝食い違い）', mine2.mismatch === s2.mismatch && mine2.den === s2.den, JSON.stringify([mine2, s2]));
+  ok('36 新しい行が期間の外へ動いた予定は、期間の中の古い行で数えない', s1.dupRows >= 2, String(s1.dupRows));
+}
+
 // ================================================================ 純粋関数の境
 {
   ok('19 rateOf：分母3未満＝suppressed・10未満＝thin・10以上＝ok', rateOf(1, 2).state === 'suppressed' && rateOf(1, 3).state === 'thin' && rateOf(1, 9).state === 'thin' && rateOf(1, 10).state === 'ok');

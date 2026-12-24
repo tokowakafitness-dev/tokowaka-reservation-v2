@@ -142,14 +142,18 @@ function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFull
 
 // ================================================================ 設計84 §30：トレーナーごとの契約率・継続率の入力（読むだけ）
 //   ★bookings（体験の分母）・trial_log（結果）・numbers_member_snap（各月の最初の写し）・customers（今の名簿）・numbers_counts（HPB の件数）
-//   ★opts.trainerId を渡すと、どの表も SQL で担当に絞る。氏名は読まない
+//   ★opts.trainerId を渡すと、予約の表以外は SQL で担当に絞る（予約の表は重複を除くために全担当分を読み、数えた後で本人の分だけを返す）。氏名は読まない
 export async function ratesInputs(env, nowMs, win, opts) {
   const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
   const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null, cal: null, calMonths: [], uncovered: [] };
   const W = tid != null ? ' AND trainer_id = ?' : '';
   const A = tid != null ? [tid] : [];
   try {
-    const r = await env.DB.prepare(`SELECT reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at FROM bookings WHERE start_at >= ? AND start_at < ?${W}`).bind(win.from, win.to, ...A).all();
+    //   ★関門② 再確認（2026-12-24）：予約は担当で絞らずに読む。同じ b1_event_id の行が別の担当・期間の外（時刻を動かした新しい行）にあっても、
+    //     最新の1行を選んでから担当ごとに数える（n_mine と n_store が同じ予定について同じ結論になる）。返すのは本人の担当の数だけ（publicRates）
+    const r = await env.DB.prepare(`SELECT reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at FROM bookings
+       WHERE (start_at >= ? AND start_at < ?)
+          OR b1_event_id IN (SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> '')`).bind(win.from, win.to, win.from, win.to).all();
     out.bookings = (r && r.results) || [];
   } catch (_) { out.bookings = null; }
   try {
