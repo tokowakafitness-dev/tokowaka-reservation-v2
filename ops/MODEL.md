@@ -152,6 +152,8 @@ D1                      その写し ＋ D1で作った枠・引当
 | Script Property `LB_TRIAL_LOG`／`LB_TRIAL_RESULT`／`LB_TRIAL_INVITE`（設計90・既定オフ） | — | 人（`lbTrialLogSetOn/Off`・`lbTrialResultSetOn/Off`・`lbTrialInviteSetList('C')`／`SetOn`／`SetOff`） | 各段 | — |
 | Script Property `LB_TRIAL_SWEEP`（設計90・数と時刻だけ） | 節（sweep・recon・notice・push・since・route・guard ほか） | `_lbTrialStat`／`_lbTrialStatAdd` | 日次点検の段「体験の記録」（`lbTrialDailyCheck`） | — |
 | KV `trial:hb`（設計90） | — | `/trial/rows`（0行の心拍も・LB_TRIAL_LOG が off でも15分ごとに心拍＝`gas-trial-sweep.test.js` M1） | `n_trial`（45分より古ければ stale） | 7日で消える |
+| シート `remind_log`（設計119 R-9 X1・前日メールの送った記録・Reservation シートと同じブック） | key＝`予約日時｜記録日時`（JST の yyyy-MM-dd HH:mm・行番号は使わない）。今の状態＝同じ key の最後の行 | `sendReminderMailsFixed_` だけ（追記だけ・sending→sent／stuck／failed・dup・skipped。ロックの中） | 同じ処理（直近9日・末尾から3000行） | 消さない。氏名・メール・電話を持たない |
+| Script Property `LB_REMIND_FIX`（設計119 R-9 X1・既定オフ） | — | 人（`remindFixSetOn`／`remindFixSetOff`） | `sendReminderMails` の入口（読めなければ off＝今の経路） | — |
 
 - ★`cancel_notes.note_purged_at` は「ひとことが残っていない」印を兼ねる（ひとことが無い行は書いた時点で `-`）。だから点検と作業依頼は **note 列を一度も読まずに**「残っている行」を数えられる（I-C6）。
 - ★**キャンセルした時刻は cancel_notes の `cancelled_at` にしか無い**（台帳にキャンセルの時刻の列は無い。当日消化のときだけ transfer_credits の付与時刻が実質の時刻）。設計37 の計測の土台。
@@ -516,6 +518,11 @@ trg_alloc_return_pack       同
 | I-TRI24 | **お客様の招待の画面は［この日時で予約する］の近く（プライバシーの1行の直前）に「体験の料金は、担当トレーナーにご確認ください。」の1行だけを出し、金額は書かない（確定の LINE には足さない）。トレーナーの招待の一覧の［取り消す］は、確定済み（status=used）のときだけ押す前に「〇〇様 日時 の体験を取り消します。お客様に取り消しの LINE が届きます。」を確かめ、やめたら何も送らない。確定前の招待は確かめない。名前を出すのはトレーナーの画面だけ（2026-12-16 オーナー決定）** | `liff-trial.test.js`（F3・FE1〜FE2・RV1〜RV4） |
 | I-TRI21 | **D1 の trial_log の形は trialSchemaOk（列の名前・型・NOT NULL・既定値・主キー・CHECK）で、受け口・数値タブ・日次点検の3か所が同じように確かめる。合わなければ受け口 503（何も書かない）・数値タブ checking・日次点検 warn。basis は NOT NULL・3つの CHECK・受け口も3つ以外の行を書かずに数える。GAS の _lbTrialRowPut は段1〜3 で basis を引数に取らず常に none** | `trial-rows.test.js`（T3〜T6・U10・G1〜G5）・`gas-trial-log.test.js`（Q1〜Q3） |
 | I-TRI22 | **見送りの理由は複数で、`decline_reason` に許す鍵（LB_TRIAL.REASONS）だけを REASONS の順のカンマ区切りで持つ（1つの古い行もそのまま読める）。許さない鍵が1つでも混じる・見送りで0個は保存しない。［その他］のときだけのひとこと `reason_note`（100字まで・空白だけは空・式にしない）はシートの trial_log だけに置き、D1・Logger・応答・一覧に出さない。数値は1件が2つ選べば各理由に1ずつ（母数＝見送りの件数を並べる）** | `gas-trial-result.test.js`（MR1〜MR18・H0〜H5）・`liff-trial.test.js`（RM1〜RM7・R2・P0・N2）・`trial-numbers.test.js`（N4b） |
+| I-RM1 | **前日メール（LB_REMIND_FIX が on）は、同じ開始時刻で同じ電話（説明欄の `TEL：` と台帳の電話を `_lbNormPhone` で比べる）の B1 の予定があるときだけ送る。無い・電話が無い・カレンダーが読めないときは送らずに数える（取り消した方に送らない）** | `gas-remind-fix.test.js`（R1-1〜R1-6・R6-1・R8-1） |
+| I-RM2 | **送る前にロックの中で remind_log の同じ鍵（予約日時｜記録日時）の最後の行を見て、sending・sent・stuck・failed・dup が在れば送らない。無ければ sending を追記してから送る（二重に送らない）。skipped は止めない** | `gas-remind-fix.test.js`（R2-1〜R2-4・R8-2） |
+| I-RM3 | **sent＝Gmail が受け付けた。送る関数の例外は stuck（送り直さない）。sent／stuck を記録できなければ sending のまま。10分を過ぎて後続の無い sending は、次の回の最初にロックの中で鍵ごとに1回だけ stuck を追記する** | `gas-remind-fix.test.js`（R3-1〜R3-7・R8-3） |
+| I-RM4 | **同じ鍵の Reservation の行が2つ以上なら、どちらにも送らず dup を1行追記してオーナーへ** | `gas-remind-fix.test.js`（R4-1・R4-2・R8-5） |
+| I-RM5 | **前日メールの実行ログ・remind_log・オーナーへのメールに氏名・メールアドレス・電話を出さない（off の今の経路の実行ログも件数だけ）。毎回オーナーへ件数（送った・送らない〔理由別〕・stuck・dup・止まった理由・版の印 LB_REMIND_BUILD）を今のメールで出す。スイッチが読めなければ off（今の経路）** | `gas-remind-fix.test.js`（R5-1〜R5-3・R6-5・R7-1〜R7-4・R8-4）・`trigger-safety.test.js`（⑤ 版の印） |
 | I-RA1 | **担当の付け替え（設計82・line_reassignTrainer）は台帳の E・F列、2人の担当のカレンダー、B1 の題の担当の姓と説明欄だけを変える。日時・status・予約ID・session_id・種別・来店人数・残数・名簿の契約上の担当は変えない** | `gas-reassign.test.js` 1-1・1-2・1-4 |
 | I-RA2 | **新しい担当の空き（シフト内かつ埋まりなし・1F が on なら 1F も・時間は元の予定の開始〜終了＝体験は90分）は書き込みのロック（reassign）の中で確かめ、同じロックの中で作る。ロックが取れなければ BUSY・読めなければ SLOT_CHECK_UNAVAILABLE で何も書かない** | `gas-reassign.test.js` 2-1〜2-6・7-14 |
 | I-RA3 | **書く順番は 新しい担当に作る → 台帳 → B1 の題 → 元の担当から消す。B1 を書けなければ台帳を戻し、戻せたときだけ新しい予定を消す＝「台帳は新しい担当・新しい担当のカレンダーに予定なし」をどの途中でも作らない** | `gas-reassign.test.js` 3-1〜3-7 |
