@@ -1039,7 +1039,7 @@ T1・T3・T5（配色）は並行。T4 は T1〜T3 の後。
 - S3 の前の90日（台帳の取り込みの行）の体験は trial_log が12月からのため結べないものが多く、「結果の未入力」に入る
 ### 30-7. 検査：`worker/test/numbers-rates.test.js`（入口から）・`liff-numbers-target.test.js`（カード）
 
-### 30-8. 関門①②（Codex・2026-12-24）の指摘と対処
+### 30-8. 関門①②（Codex・2026-12-24）の指摘と対処　**→ 関門②通過（2026-12-24・再々確認の後）**
 
 | # | 指摘 | 確かめた事実 | 対処 |
 |---|---|---|---|
@@ -1047,6 +1047,7 @@ T1・T3・T5（配色）は並行。T4 は T1〜T3 の後。
 | 高2 | 締めの明細の key が空の行が黙って消える・key の形が b1_event_id と違うと二重に数える | 当たっていた：SQL が `key_kind = 'ev'` で絞り、鍵の無い明細（billing の logKeys で kk=''・CLOSED の注入の sid）を読んでいなかった。関数も key が空なら黙って飛ばしていた。形：billing の logKeys は `ev.getId()`（claude/trainer-numbers-billing の billing.gs 627行）、bookings.b1_event_id も getId() のまま（台帳 col12・S3 の ack＝`_lbS3Commit` の b1EventId） | 鍵の無い明細も読み、予定 ID の形でない鍵（key_kind が ev でない・空・'#' や空白を含む＝calendar_events の event_id のような値）は母集団に足さず「結べない明細 N件」に数えて見せる（`keyLooksLikeEventId`）。検査 29 |
 | 中3 | 予約の表に同じ b1_event_id の行が複数あると二重に加算 | 当たっていた：migration 0041 の一意の制約は session_id・alloc_key・(source_calendar_id, external_event_id) だけで、b1_event_id には無い | 同じ b1_event_id の行は updated_at の最も新しい1行（同じなら reservation_id の大きい方）＝その予定のいまの状態だけを数え、採らなかった行は「予約の表の重なった行 N行」に数える。新しい行が取消なら数えない。検査 30・31 |
 | 再確認 中〜高 | ratesInputs が trainerId のとき予約を担当で先に絞る＝n_mine では同じ b1_event_id の別担当の新しい行が読めない（古い行 t1・booked／新しい行 t2・取消で、t1 の n_mine だけが来店・入会に数える） | 当たっていた：calc-inputs.js の予約の SQL に `AND trainer_id = ?`。あわせて、時刻を期間の外へ動かした新しい行も期間で絞って読めていなかった（同じ形の誤り） | 予約は担当で絞らず、期間の中の行と「期間の中の行と同じ b1_event_id を持つ行（期間の外も）」を読み、最新の1行を選んでから担当ごとに数える。返すのは本人の分だけ（他の担当の数は返さない）。検査 33〜36（n_mine と n_store を入口から比べる） |
+| 再々確認 低〜中（性能） | bookings に b1_event_id だけの索引が無く、同じ予定の行の読みとサブクエリが全表を読む | 当たっていた：0041 の索引（58〜63行）は session_id・alloc_key・(source_calendar_id, external_event_id)・(customer_id, start_at)・部分索引2つだけ。さらに OR の形だと索引を足しても外側が全表を読む（EXPLAIN QUERY PLAN で確かめた） | migration `0059_bookings_b1_event_idx.sql` で `idx_bk_b1_event ON bookings(b1_event_id)`（一意ではない）。番号は origin/main（0056 まで）と共有 repo の全ブランチ（claude/task-hub-defs が 0057・0058）を見て 0059。bookings は schema.sql に無い表なので索引は migration だけ。読みを「期間の中の行 UNION その b1_event_id の行」に分けた。検査 37〜40（本物の SQLite に全 migration を流して索引がある・本物のソースの SQL の読みの計画が索引を使う・二度流しても通る） |
 | 却下 | numbers-rates.test.js が karte-sqlite-env.mjs を見つけられない | Codex に渡したファイルの抜けが原因（run-all では通っている・司令塔の判断） | 直さない |
 
 

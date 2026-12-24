@@ -8,6 +8,7 @@
 //   6. 見せる範囲：担当なし（?）はオーナーにだけ・n_mine は自分だけ・会員の名前を返さない・スイッチ off なら鍵が無い
 //   ★会員・トレーナーの名前・ID は架空（会員A/B）
 import { setup } from './karte-sqlite-env.mjs';
+import { readFileSync } from 'node:fs';
 import { monthKeyJst, addMonths } from '../src/lib/pay-due.js';
 import { contractCounts, rateOf, churnCounts, churnView } from '../src/lib/trainer-rates.js';
 
@@ -174,6 +175,22 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('34 n_mine（担当1）も n_store と同じ結論（来店・入会・重なった行）', mine1.den === s1.den && mine1.num === s1.num && mine1.dupRows === s1.dupRows && mine1.unentered === s1.unentered, JSON.stringify([mine1, s1]));
   ok('35 n_mine（担当2）も n_store と同じ結論（取消なのに来店＝食い違い）', mine2.mismatch === s2.mismatch && mine2.den === s2.den, JSON.stringify([mine2, s2]));
   ok('36 新しい行が期間の外へ動いた予定は、期間の中の古い行で数えない', s1.dupRows >= 2, String(s1.dupRows));
+}
+
+// ================================================================ 索引（migration 0059）：b1_event_id で引く読みが全表を読まない
+{
+  const idx = d.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_bk_b1_event'`).get();
+  ok('37 本物の SQLite に全 migration を流すと bookings(b1_event_id) の索引がある', idx && /ON bookings\s*\(\s*b1_event_id\s*\)/.test(idx.sql), JSON.stringify(idx));
+  const src = readFileSync(new URL('../src/lib/calc-inputs.js', import.meta.url), 'utf8');
+  const q = (src.match(/const BC = '([^']+)';\s*const r = await env\.DB\.prepare\(`([\s\S]*?)`\)\.bind\(win\.from, win\.to, win\.from, win\.to\)/) || []);
+  ok('38-0 契約率の読みの SQL を本物のソースから取り出せる', q.length === 3, String(q.length));
+  const realSql = q.length === 3 ? q[2].replace(/\$\{BC\}/g, q[1]) : 'SELECT 1';
+  const plan = d.prepare('EXPLAIN QUERY PLAN ' + realSql).all(1, 2, 1, 2).map((r) => r.detail).join(' / ');
+  ok('38 契約率の読み（同じ b1_event_id の行）が索引を使う', /idx_bk_b1_event/.test(plan), plan);
+  const plan2 = d.prepare(`EXPLAIN QUERY PLAN SELECT reservation_id FROM bookings WHERE b1_event_id = ?`).all('x').map((r) => r.detail).join(' / ');
+  ok('39 b1_event_id の1件引きが索引を使う（全表を読まない）', /idx_bk_b1_event/.test(plan2) && !/SCAN bookings$/.test(plan2), plan2);
+  let again = true; try { d.exec(readFileSync(new URL('../migrations/0059_bookings_b1_event_idx.sql', import.meta.url), 'utf8')); } catch (e) { again = false; }
+  ok('40 migration 0059 は二度流しても通る（IF NOT EXISTS）', again);
 }
 
 // ================================================================ 純粋関数の境

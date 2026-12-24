@@ -151,9 +151,11 @@ export async function ratesInputs(env, nowMs, win, opts) {
   try {
     //   ★関門② 再確認（2026-12-24）：予約は担当で絞らずに読む。同じ b1_event_id の行が別の担当・期間の外（時刻を動かした新しい行）にあっても、
     //     最新の1行を選んでから担当ごとに数える（n_mine と n_store が同じ予定について同じ結論になる）。返すのは本人の担当の数だけ（publicRates）
-    const r = await env.DB.prepare(`SELECT reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at FROM bookings
-       WHERE (start_at >= ? AND start_at < ?)
-          OR b1_event_id IN (SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> '')`).bind(win.from, win.to, win.from, win.to).all();
+    //   ★2つに分けて UNION（OR だと外側が全表を読む）：期間の中の行 ＋ その b1_event_id を持つ行（索引 idx_bk_b1_event・migration 0059）
+    const BC = 'reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at';
+    const r = await env.DB.prepare(`SELECT ${BC} FROM bookings WHERE start_at >= ? AND start_at < ?
+       UNION
+       SELECT ${BC} FROM bookings WHERE b1_event_id IN (SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> '')`).bind(win.from, win.to, win.from, win.to).all();
     out.bookings = (r && r.results) || [];
   } catch (_) { out.bookings = null; }
   try {
