@@ -540,6 +540,9 @@ trg_alloc_return_pack       同
 | I-OCA1 | **開始後の無料取消（設計115）はオーナーだけ・スイッチ `LB_OWNER_CANCEL_AFTER='1'` のときだけ・開始から7日以内（ちょうど7日は通す）・開始の月が今月（JST）・締めていない月・`confirmed` の行だけ。判定の順は NOT_STARTED→TOO_OLD→PAST_MONTH→CLOSED_MONTH（Worker も同じ順・締めは GAS）。どれかが崩れたら何も書かない。入口は line_ownerFreeCancelAfter だけ（今の取消・オーナーの無料取消は開始後は今どおり PAST）** | `owner-cancel-after.test.js` ①・②・⑤・⑦-1〜3、`resv-cancel.test.js` A-1〜A-3・A-8 |
 | I-OCA2 | **書く前に請求が読む予定（B1・1F）を、開始の一致と題の顧客名の完全一致で1件以下に決める（部分一致・[消化]・2件以上・13列目の ID と違う＝CAL_UNCLEAR・1F に請求が読む形の予定＝CAL_1F・何も書かない・D1 のときも Worker の前に）。台帳が正本のときは B1 の1件を消して読み直し、残れば（読めなければ）CAL_FAILED で台帳を書かない** | `owner-cancel-after.test.js` ③・④-3 |
 | I-OCA3 | **Worker の cancel は `afterStart:true` のときだけ開始後を受け、actor owner・outcome owner_free・7日・同じ月を確かめる。`afterStart` は真のときだけ指紋に入る（今の取消の指紋は1文字も変えない）** | `resv-cancel.test.js` A-1〜A-8、`owner-cancel-after.test.js` ④-1・④-4 |
+| I-VH1 | **来店の履歴（設計117）は読むだけ。来店＝台帳 `confirmed`（D1 `booked`）で開始が今より前、当日取消＝`consumed`（回数に入れず一覧に「当日取消」）、`cancelled`・`changed` は出さない（会員の「これまでの記録」と同じ分け方）。回数は今月・先月・先々月（JST の月）、一覧は3か月前の同じ日の0時（JST・無ければ月末）から。GAS（`getVisitHistoryForTrainer`）と Worker（`lib/visit-history.js`）は同じ台帳から同じ答え。当日取消を数えるかは `VH_COUNT_SAMEDAY`／`LB_VH_COUNT_SAMEDAY` の1か所（既定 false）** | `visit-history.test.js` B・G1・W1（W1-4 が GAS と Worker の突き合わせ） |
+| I-VH2 | **見られる範囲は残数と同じ（Worker `canSeeCustomer`・GAS `_lbTrainerMaySeeCustomer`：トレーナーは担当と担当なし・オーナーは全員・名簿に無い会員は誰にも出さない）。会員の端末からは届かない（許可表 trainer だけ）。返すのは日時の文字・担当の姓・札だけ（顧客の氏名・予約 ID・会員 ID を返さない）** | `visit-history.test.js` G2・W2・W1-5・P1、`entry-perms.test.js`（visitHistory） |
+| I-VH3 | **写しが古い（予約 20分）・その会員の書き込みを写しが含まない（I79）ときは Worker は答えず GAS へ。台帳が読めないときは 0回と言わない（NO_SHEET）。画面は読めない・形が違う・古い GAS（UNKNOWN_ACTION）のとき欄を出さない。書き込みの直後は端末が GAS に聞く（EDGE_HOME_ACTIONS）** | `visit-history.test.js` W3・G2-6・S3・P3 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
@@ -560,6 +563,7 @@ trg_alloc_return_pack       同
 | （設計92）ライトのコース | 契約表の既存の「コース」列に「ライト」 | 写し `calc_contract_rows.row_json` のコース列（`calc_meta.contract_cols.course`） | 答えの表 `_lbLightLenDecide`（gas/BookingRules.js の区切りと worker/src/light-len.js は1文字も違わない＝`light-len-drift.test.js`） |
 | （設計92）月3の繰越の上限＝1（`LB_CARRY_CAP_TABLE` の `3: 1`） | ★ライトのスイッチと独立（off の60分の月3の会員にも反映した時点で効く・会社の決定0289） | 同じ表（gas/Allocate.js・worker/src/allocate.js・billing の写し） | `carry-cap-3.test.js`・`allocate-drift.test.js` |
 | （設計92）30分の枠の組 | `buildAvailableSlots` の返り値の別の項目 `slots30`（JSON にすると落ちる） | `slots_cache.payload.slots30`（大きすぎれば落として `slots30Omitted`） | 送る `_edgeSlotRows`／読む `slots.js readCache`（内部の呼び手 compat にだけ渡す） |
+| （設計117）来店の履歴の札 | 来店＝`confirmed` かつ開始が過去／当日取消＝`consumed` | 来店＝`booked` かつ `start_at` が過去／当日取消＝`consumed` | GAS `_lbVhKind`（gas/LineBooking.js）／Worker `vhKind`（worker/src/lib/visit-history.js）。写しの変換は上の `_edgeReservations` |
 ★2026-10-09、台帳の語彙で数えたため**通常の予約を1件も数えていなかった**。
 
 ### カルテの種目の部位・重量（★2026-11-06）
@@ -786,6 +790,7 @@ transferCredits   振替権（ホームの「振替 N回」＋予約画面の①
 | `k_training`／`k_trainingAll`（トレーナーの記録・設計62 段1） | トレーニングのタブで一覧を描くたび各1回（直す画面の復元から入ったときは k_training だけ。k_training＝直近3か月の読み＋older の1つ／k_trainingAll＝全期間の集計の読み3つ〔自己ベスト・推移・日付〕・会員1人の全セットを読む＝開店からの期間では数千行の見込み・本番は未計測）。［編集］を押すたびに `sessionId` の1回（集計なし）。過去の日付の記録の画面で `before` の1回（集計なし）。「3か月より前」「続き」は押したときだけ | ❌ |
 | `mgmtExport`（経営ダッシュボードの集計の口・RPC MgmtExport.exportCounts／GET /mgmt/export・2026-12-11） | **予定：mgmt Worker の週1の定時処理から1回（失敗したら同じ週に最大3回）・過去分の取り込みは3か月ずつ4回**。MGMT_EXPORT が "on" でない間は0回（既定オフ）。1回で D1 の文11本（集計7・表の形2・記録2〔書く・180日より古い行を消す〕）。本番の D1 での所要時間は未測（ローカルの SQLite では 2,000行で応答 約155KB） | — |
 | `t_home`／`t_flags`（タスク連携・設計113） | トレーナーの一覧（ホーム）を描くたびに各1回（t_flags は t_home が通ったときだけ）。t_home は閉じていない回のうち自分の担当・依頼・全員宛てを最大300行＋回ごとに束ねた数の再帰の1文。t_flags は会員に紐づく閉じていない回を全部読む（本番の行数は未計測・段1 で見る）。`t_member` はお客様の詳細を開くたび1回。TASK_HUB が閉じている間は入口で 503（D1 は印の1文だけ） | — |
+| `c_visitHistory`／`line_getVisitHistory`（来店の履歴・設計117） | お客様の詳細を開くたび1回（トレーナー・オーナー）。D1 は会員の3か月の予約（索引 idx_resv_cust）と trainers 全件の2文＋門（鮮度1・I79 の前後2）。GAS へ落ちたときは台帳を7列×全行1回 | — |
 | `runTaskHubCron`（設計113・scheduled の5分ごと） | 毎回：印の読み1・hub_stat の cron 1行。closed は1日1回の照会（在籍のトレーナー数ぶん LINE の profile）だけ。開いていれば回の作成（1回500行まで・1日 TASK_HUB_GEN_PER_DAY まで）・後回しの戻し（200まで）・束ね・期日の判定（50まで・readCalendar 最大3回／回）・朝のまとめ（1日1回）・送信（30通・20秒まで） | — |
 
 ★`ctx`（`waitUntil`）は**すべての handler に一律で渡る**。

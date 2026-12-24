@@ -36,6 +36,7 @@ function makeEnv() {
               return (id in OWNER_OF) ? { default_trainer_id: OWNER_OF[id] } : null;
             }
             if (/SELECT name FROM customers/.test(q)) return { name: 'テスト' };
+            if (/SELECT 1 AS x FROM customers/.test(q)) return (this._args[0] in OWNER_OF) ? { x: 1 } : null;   // 名簿にあるか（設計117）
             if (/member_home/.test(q)) return { payload: HOME, computed_at: now - 60000 };
             if (/slots_cache/.test(q)) return { payload: '{"slots":[]}', computed_at: now - 60000 };
             if (/sync_state/.test(q)) return { synced_at: now };
@@ -61,6 +62,8 @@ const ENTRIES = [
   { name: 'listRecurring',     fn: 'compatRecurringList',  body: (cid) => ({ customerId: cid }) },
   // まとめ取得（2026-10-03）。中の2つも各自で確かめるが、束ねた側でも確かめる。
   { name: 'customerCard',      fn: 'compatCustomerCard',   body: (cid) => ({ customerId: cid }) },
+  // 来店の履歴（設計117・2026-12-22）
+  { name: 'visitHistory',      fn: 'compatVisitHistory',   body: (cid) => ({ customerId: cid }) },
 ];
 
 // ---------- 1. ★担当外の顧客は、どの入口からも取れない ----------
