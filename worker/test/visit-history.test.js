@@ -5,6 +5,7 @@
 //   G GAS：getVisitHistoryForTrainer を本物のまま（台帳を身代わり）。来店だけ数える・当日取消は一覧だけ・無料取消と変更前は出さない・担当外は FORBIDDEN
 //   W Worker：台帳の行を本物の押し出し（_edgeReservations）で D1 の語彙に変え、本物の SQLite（全 migration）に入れて c_visitHistory を呼ぶ
 //     ★GAS と Worker が同じ台帳から同じ答えを返す（数え方の写しの食い違いを捕まえる）
+//   C 分母（設計117 改訂1）：その月の月額の契約の回数を契約の写し（calc_contract_rows）から。本物の SQLite に入れて c_visitHistory を入口から
 //   P 入口の許可表：会員の端末から届かない
 //   S 画面：本番の liff/index.html を jsdom で起動 → 顧客一覧 → お客様の詳細を開く（入口から）。いちばん下・回数・札・5件→［もっと見る］
 //   ★名前は架空（甲野・乙川・丙田）。実在の会員・トレーナーを書かない
@@ -18,7 +19,9 @@ import { DatabaseSync } from 'node:sqlite';
 import vm from 'node:vm';
 import * as compat from '../src/routes/compat.js';
 import { resvLabel } from '../src/routes/compat.js';
-import { vhBounds, buildVisitHistory, VH_COUNT_SAMEDAY } from '../src/lib/visit-history.js';
+import { vhBounds, buildVisitHistory, VH_COUNT_SAMEDAY, vhMonthlyOf } from '../src/lib/visit-history.js';
+import { assembleCalcInput } from '../src/calc.js';
+import { _lbComputeRemaining } from '../src/allocate.js';
 import { isAllowed } from '../src/perms.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -207,6 +210,77 @@ try {
   const many = []; for (let i = 0; i < 205; i++) many.push({ start_at: jst(2026, 12, 21, 10) - i * 600000, status: 'booked', trainer_id: 'T1' });
   const big = buildVisitHistory(many, TRN, NOW, (ms) => resvLabel(ms, 'ja'));
   ok('W4 一覧は200件で切り、more で知らせる', big.items.length === 200 && big.more === true && big.counts[0].n === 205);
+
+  // ================= C 分母（設計117 改訂1・2026-12-24 オーナー要望「何回中何回」）=================
+  //   契約の写しの列（GAS の contract_cols と同じ形）。行は [_, 氏名, 種別, 担当, _, コース, 回数券の枚数, _, 月の回数, _, 開始, 終了, …, 支払い方法(16)]
+  const COLS = { name: 1, type: 2, course: 5, ticket: 6, freq: 8, start: 10, end: 11, method: 16 };
+  const crow = (type, method, freq, ticket) => { const r = new Array(17).fill(''); r[1] = '架空 会員'; r[2] = type; r[16] = method; r[8] = freq; r[6] = ticket; return r; };
+  let cseq = 0;
+  const putC = (cid, row, startMs, endMs) => { cseq++; db.prepare('INSERT INTO calc_contract_rows (row_key, customer_id, idx, row_json, start_ms, end_ms) VALUES (?, ?, ?, ?, ?, ?)').run(cid + '#' + cseq, cid, cseq, JSON.stringify(row), startMs, endMs); };
+  const calcFresh = (at) => db.exec(`INSERT OR REPLACE INTO sync_state (key, synced_at, rows, ok) VALUES ('calcContracts', ${at}, 1, 1), ('calcMeta', ${at}, 1, 1), ('calcReservations', ${at}, 1, 1), ('opening', ${at}, 1, 1)`);
+  db.prepare(`INSERT OR REPLACE INTO calc_meta (key, payload) VALUES ('contract_cols', ?)`).run(JSON.stringify({ cols: COLS }));
+  calcFresh(NOW - 60000);
+  //   C1：初月だけ別の行（10/15〜10/31 は月2回）・11/1 から月4回（終わりなし）
+  putC('C1', crow('通常', '月額', 2, ''), jst(2026, 10, 15), jst(2026, 10, 31));
+  putC('C1', crow('通常', '月額', 4, ''), jst(2026, 11, 1), null);
+  //   C2：★日本時間の12月1日0時（UTC は11月30日）に始まる月4回＋回数券（月額の月は月額の回数だけ）
+  putC('C2', crow('通常', '月額', 4, ''), jst(2026, 12, 1, 0, 0), null);
+  putC('C2', crow('チケット', 'チケット', '', 10), jst(2026, 10, 1), jst(2027, 3, 31));
+  //   C3：回数券だけ
+  putC('C3', crow('チケット', 'チケット', '', 8), jst(2026, 9, 1), jst(2027, 2, 28));
+  //   C4：契約の行が無い（名簿にはいる）
+  db.prepare('INSERT INTO customers (customer_id, name, default_trainer_id, created_at, updated_at) VALUES (?, ?, ?, 1, 1)').run('C4', '架空 会員', 'T1');
+  const ofs = (r) => r.counts.map((c) => (c.of === undefined ? '-' : c.of)).join(',');
+  const c1 = await call(T1, 'C1');
+  ok('C1-1 ★月額4回の月は分母4・初月の別の行の月はその行（10月は2）', ofs(c1) === '4,4,2', ofs(c1));
+  ok('C1-2 回数（分子）は今のまま・鍵は month／n／of だけ', JSON.stringify(c1.counts.map((c) => c.n)) === JSON.stringify(WANT.counts.map((c) => c.n)) && c1.counts.every((c) => Object.keys(c).sort().join(',') === 'month,n,of'));
+  ok('C1-3 ★返す値は今と同じ（氏名・ID を返さない）', Object.keys(c1).sort().join(',') === 'counts,items,more' && !JSON.stringify(c1).includes('架空') && !/C1|月額|通常/.test(JSON.stringify(c1)));
+  const c2 = await call(OWN, 'C2');
+  ok('C2-1 ★月の境目は日本時間（12月1日0時に始まる契約は12月だけ・11月と10月は回数券だけ＝分母なし）', ofs(c2) === '4,-,-', ofs(c2));
+  ok('C2-2 ★分母が無い月は of の鍵を作らない（0 と言わない）', !('of' in c2.counts[1]) && !('of' in c2.counts[2]));
+  const c3 = await call(T1, 'C3');
+  ok('C3-1 ★回数券だけの会員は分母なし', ofs(c3) === '-,-,-' && Array.isArray(c3.items), ofs(c3));
+  const c4 = await call(T1, 'C4');
+  ok('C3-2 ★契約の行が無い会員は分母なし（回数は返す）', ofs(c4) === '-,-,-' && c4.counts.every((c) => c.n === 0), ofs(c4));
+  ok('C3-3 担当外の会員は今どおり出さない（分母の有無に関わらず）', (await call(T1, 'C2'))._forbidden === true);
+  //   判定できない＝分母を出さない（回数は今どおり返す）
+  calcFresh(NOW - 46 * 60000);
+  const st = await call(T1, 'C1');
+  ok('C4-1 ★契約の写しが45分以上古い（I53）＝分母なし・回数は返す', ofs(st) === '-,-,-' && st.counts[0].n === 5, ofs(st));
+  db.exec(`UPDATE sync_state SET synced_at = ${NOW - 60000} WHERE key IN ('calcContracts', 'calcMeta', 'calcReservations')`);
+  ok('C4-2 ★材料の回がそろっていない（opening だけ古い回）＝分母なし', ofs(await call(T1, 'C1')) === '-,-,-');
+  calcFresh(NOW - 60000);
+  db.prepare(`UPDATE calc_meta SET payload = ? WHERE key = 'contract_cols'`).run('{"x":1}');
+  ok('C4-3 ★列の地図が壊れている＝分母なし', ofs(await call(T1, 'C1')) === '-,-,-');
+  db.prepare(`UPDATE calc_meta SET payload = ? WHERE key = 'contract_cols'`).run(JSON.stringify({ cols: COLS }));
+  ok('C4-4 戻すと分母が出る', ofs(await call(T1, 'C1')) === '4,4,2');
+  //   純粋関数：割当器と同じ選び方・要確認の形
+  const mk = (list) => assembleCalcInput('X', COLS, list.map(([row, s, e], i) => ({ idx: i + 1, row_json: JSON.stringify(row), start_ms: s, end_ms: e })), [], null).rows;
+  const M3 = ['2026-12', '2026-11', '2026-10'];
+  const CONFIGS = [];
+  const P = (list) => { CONFIGS.push(list); const o = vhMonthlyOf(mk(list), M3); return M3.map((k) => (o[k] == null ? '-' : o[k])).join(','); };
+  ok('C5-1 開始の月がいちばん新しい行（12月だけ月6回の行）', P([[crow('通常', '月額', 4, ''), jst(2026, 10, 1), null], [crow('通常', '月額', 6, ''), jst(2026, 12, 1), jst(2026, 12, 31)]]) === '6,4,4');
+  ok('C5-2 ★同じ開始の月で回数が割れている（割当器はその会員の残数を全部要確認）＝全部の月で分母なし', P([[crow('通常', '月額', 4, ''), jst(2026, 10, 1), null], [crow('通常', '月額', 6, ''), jst(2026, 12, 1), null], [crow('通常', '月額', 8, ''), jst(2026, 12, 10), null]]) === '-,-,-');
+  ok('C5-2b 割れている組が来月から（今の月より後）なら今の月までは出す', P([[crow('通常', '月額', 4, ''), jst(2026, 10, 1), null], [crow('通常', '月額', 6, ''), jst(2027, 1, 1), null], [crow('通常', '月額', 8, ''), jst(2027, 1, 10), null]]) === '4,4,4');
+  ok('C5-3 ★月0回の月は分母なし（0 と言わない）', P([[crow('通常', '月額', 4, ''), jst(2026, 10, 1), jst(2026, 11, 30)], [crow('通常', '月額', 0, ''), jst(2026, 12, 1), null]]) === '-,4,4');
+  ok('C5-4 ★月の回数が数でない行がある＝全部の月で分母なし', P([[crow('通常', '月額', 4, ''), jst(2026, 10, 1), null], [crow('通常', '月額', '週1', ''), jst(2026, 12, 1), null]]) === '-,-,-');
+  ok('C5-5 ★期限の無い回数券（残数が要確認）＝分母なし', P([[crow('通常', '月額', 4, ''), jst(2026, 10, 1), null], [crow('チケット', 'チケット', '', 4), jst(2026, 10, 1), null]]) === '-,-,-');
+  ok('C5-6 ペアの契約も支払いが月額なら月額の回数', P([[crow('ペア', '月額', 4, ''), jst(2026, 10, 1), null]]) === '4,4,4');
+  ok('C5-7 ペアの回数券だけ＝分母なし', P([[crow('ペア', 'チケット', '', 8), jst(2026, 10, 1), jst(2027, 3, 31)]]) === '-,-,-');
+  ok('C5-8 契約が切れた月は分母なし（10月で終わり）', P([[crow('通常', '月額', 4, ''), jst(2026, 9, 1), jst(2026, 10, 31)]]) === '-,-,4');
+  //   ★残数の計算そのもの（_lbComputeRemaining・その月の15日を対象に）と突き合わせる：答えられる（ok）なら頻度（月{q}回）、要確認・0回・月額の行なしは分母なし
+  P([[crow('通常', '月額', 4, ''), jst(2026, 10, 15), jst(2026, 10, 31)], [crow('通常', '月額', 2, ''), jst(2026, 11, 1), null], [crow('チケット', 'チケット', '', 4), jst(2026, 10, 1), jst(2027, 1, 31)]]);
+  let agree = 0, total = 0; const diff = [];
+  for (const list of CONFIGS) {
+    const rows = mk(list), o = vhMonthlyOf(rows, M3);
+    for (const k of M3) {
+      const [y, m] = k.split('-').map(Number);
+      const a = _lbComputeRemaining('X', rows, [], '2026-12', jst(y, m, 15, 12), 1 / 3, null);
+      const want = a.ok && a.hasMonthly && Number.isInteger(a.freq) && a.freq >= 1 ? a.freq : null;
+      total++; if ((o[k] == null ? null : o[k]) === want) agree++; else diff.push(k + ':' + o[k] + '≠' + want);
+    }
+  }
+  ok('C6 ★分母は残数の計算の「月{q}回」と全部の組で一致（' + total + '組）', agree === total && total >= 30, diff.join(' '));
 } finally { Date.now = realNow; }
 
 // ================= P 入口の許可表 =================
@@ -282,6 +356,16 @@ const heads = (w) => [...w.document.querySelectorAll('#tadminList .sect-h')].map
   for (const [nm, res] of [['古い GAS（知らない操作）', { success: false, code: 'UNKNOWN_ACTION' }], ['担当外', { success: false, code: 'FORBIDDEN' }], ['形が違う', { success: true, counts: [], items: [] }], ['回数の中身が無い', { success: true, counts: [{}, {}, {}], items: [] }], ['回数が文字', { success: true, counts: [{ month: '2026-12', n: '3' }, { month: '2026-11', n: 0 }, { month: '2026-10', n: 0 }], items: [] }], ['札が知らない語', { success: true, counts: [{ month: '2026-12', n: 1 }, { month: '2026-11', n: 0 }, { month: '2026-10', n: 0 }], items: [{ dateLabel: 'x', trainerName: '', kind: 'cancel' }] }]]) {
     const x = await openDetail(res);
     ok('S3 ★' + nm + '＝何も出さない（0回と見せない）', !heads(x.w).includes('来店の履歴') && !x.w.document.querySelector('#tadminList .svisit3'));
+  }
+  const withOf = { success: true, counts: [{ month: '2026-12', n: 2, of: 4 }, { month: '2026-11', n: 3 }, { month: '2026-10', n: 0, of: 2 }], items: [], more: false };
+  const o = await openDetail(withOf);
+  const ocols = [...o.w.document.querySelectorAll('#tadminList .svisit3 > div')].map((c) => c.textContent).join('|');
+  ok('S5-1 ★分母がある月は「2／4回」・無い月は今の「3回」', ocols === '今月（12月）2／4回|先月（11月）3回|先々月（10月）0／2回', ocols);
+  ok('S5-2 数字（分子）は太字・「／4回」は小さい字', o.w.document.querySelector('#tadminList .svisit3 > div b').textContent === '2' && o.w.document.querySelector('#tadminList .svisit3 > div span').textContent === '／4回');
+  ok('S5-3 GAS の答え（of なし）は今の「n回」のまま', (await openDetail(gasC1)).w.document.querySelector('#tadminList .svisit3 > div').textContent === '今月（12月）5回');
+  for (const [nm, bad] of [['分母が0', 0], ['分母が文字', '4'], ['分母が null', null], ['分母が小数', 2.5]]) {
+    const x = await openDetail({ success: true, counts: [{ month: '2026-12', n: 2, of: bad }, { month: '2026-11', n: 0 }, { month: '2026-10', n: 0 }], items: [], more: false });
+    ok('S6 ★' + nm + '＝何も出さない', !heads(x.w).includes('来店の履歴'));
   }
   const evil = await openDetail({ success: true, counts: few.counts, items: [{ dateLabel: '<img src=x onerror=alert(1)>', trainerName: '<b>x</b>', kind: 'visit' }] });
   ok('S4 ★文字は HTML にしない', !evil.w.document.querySelector('#tadminList .svisit-row img') && evil.w.document.querySelector('#tadminList .svisit-row').textContent.includes('<img'));

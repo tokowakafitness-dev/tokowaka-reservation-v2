@@ -9,6 +9,8 @@
 //   月は日本時間。回数は今月・先月・先々月の3つ。一覧は「3か月前の同じ日（その月に無ければ月末）の0時」から。
 //   当日取消を数えるかの既定（数えない）は VH_COUNT_SAMEDAY の1か所で変える。
 
+import { _lbRowsToEntitlements, _lbMonthlyCoverage, _lbResolveCarryCap } from '../allocate.js';
+
 export const VH_COUNT_SAMEDAY = false;   // オーナー未回答の既定（CEO の勧め）：当日取消は回数に入れない
 export const VH_MAX_ITEMS = 200;          // 3か月で週3回でも約40件。壊れた写しで応答が膨らまない上限
 const JST = 9 * 3600 * 1000;
@@ -78,4 +80,59 @@ export function buildVisitHistory(rows, nameOf, nowMs, label) {
     kind: x.kind,
   }));
   return { counts: months.map((k) => ({ month: k, n: n[k] })), items, more: all.length > VH_MAX_ITEMS };
+}
+
+// ---------------------------------------------------------------- 分母（2026-12-24 オーナー要望「何回中何回」・設計117 改訂1）
+//   ★分母＝その月の月額の契約の回数。残数の画面の「月{q}回」と同じ数（GAS _lbBuildHome の quota＝sp.freq＝_lbMonthlyCoverage）。
+//     繰越・回数券は入れない。分子（来店の回数）は今のまま（回数券・振替で来ても1回）。
+//   ★選び方は割当器と同じ：その月を覆う月額の行のうち開始の月がいちばん新しい行（初月だけ別の行がある月はその行）。
+//     ペアの契約も支払いが月額なら月額の行（割当器と同じ）。
+//   ★判定できないときは分母を出さない（その月は「n回」のまま・0 と言わない）：
+//     契約の行に計算が要確認を返す理由がある（_lbRowsToEntitlements の issues・割当器が断る月額の行の形）／
+//     同じ開始の月で回数か繰越の上限が割れている行が今の月までにある（割当器の REVIEW_REQUIRED＝その会員の残数が全部要確認）／回数が1以上の整数でない（0回の月も出さない）／
+//     その月を覆う月額の行が無い（回数券だけ・契約の無い月）
+const VH_CARRY_RATE = 1 / 3;   // splitRemaining の既定と同じ（割当器の検査と同じ形で行を確かめるためだけに使う）
+const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+const isNonNegInt = (x) => isNum(x) && x >= 0 && Math.floor(x) === x;
+function vhOrd(ms) { const d = new Date(ms + JST); return d.getUTCFullYear() * 12 + d.getUTCMonth(); }
+function vhKeyOrd(k) { const [y, m] = String(k).split('-').map(Number); return y * 12 + (m - 1); }
+
+/**
+ * rows：assembleCalcInput の rows（その会員の契約の写しの行）。months：['YYYY-MM']
+ * 返り値 { 'YYYY-MM': 回数（1以上の整数）| null }
+ */
+export function vhMonthlyOf(rows, months) {
+  const out = {};
+  for (const k of months) out[k] = null;
+  let ent;
+  try { ent = _lbRowsToEntitlements(rows || [], VH_CARRY_RATE); } catch (_) { return out; }
+  if (!ent || (ent.issues && ent.issues.length)) return out;
+  const mrs = (ent.entitlements && ent.entitlements.monthlyRows) || [];
+  for (const r of mrs) {   // 割当器（_lbAllocateSessions）が断る行が1つでもあれば残数も要確認＝分母も出さない
+    const rate = r.carryRate == null ? VH_CARRY_RATE : r.carryRate;
+    if (!isNonNegInt(r.frequency) || !(isNum(rate) && rate >= 0 && rate <= 1)) return out;
+    if ((r.serviceFrom != null && !isNum(r.serviceFrom)) || (r.serviceTo != null && !isNum(r.serviceTo))) return out;
+    if (isNum(r.serviceFrom) && isNum(r.serviceTo) && r.serviceFrom > r.serviceTo) return out;
+    if (r.carryCap != null && !isNonNegInt(r.carryCap)) return out;
+  }
+  //   同じ開始の月で回数か繰越の上限が割れている行の組が今の月までにあれば、割当器はその会員の計算全体を要確認にする＝全部の月で出さない
+  const nowOrd = vhKeyOrd(months[0]);
+  const fromOf = (r) => (r.serviceFrom != null ? vhOrd(r.serviceFrom) : -1e9);
+  const cap = (r) => _lbResolveCarryCap(r.frequency, r.carryCap, r.carryRate == null ? VH_CARRY_RATE : r.carryRate);
+  for (const a of mrs) {
+    if (fromOf(a) > nowOrd) continue;
+    if (mrs.some((b) => fromOf(b) === fromOf(a) && (b.frequency !== a.frequency || cap(b) !== cap(a)))) return out;
+  }
+  for (const k of months) {
+    const f = _lbMonthlyCoverage(mrs, k);
+    if (Number.isInteger(f) && f >= 1) out[k] = f;
+  }
+  return out;
+}
+
+/** 回数の各月に分母（of）を足す。分からない月は鍵を作らない */
+export function vhWithOf(result, ofMap) {
+  if (!result || !Array.isArray(result.counts) || !ofMap) return result;
+  result.counts = result.counts.map((c) => (Number.isInteger(ofMap[c.month]) && ofMap[c.month] >= 1 ? { month: c.month, n: c.n, of: ofMap[c.month] } : c));
+  return result;
 }
