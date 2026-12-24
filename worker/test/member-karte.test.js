@@ -16,6 +16,7 @@ import { buildMemberKarte } from '../src/lib/member-karte.js';
 import { compatMyKarte } from '../src/routes/member-karte.js';
 import { normalizeMember } from '../src/routes/karte.js';
 import { isAllowed } from '../src/perms.js';
+import { lbmOf, synthesizeBody } from '../src/lib/body-series.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const W = join(HERE, '..');
@@ -577,9 +578,10 @@ let dayNote, addNote;
   ok('13-1b ★MEMBER_KARTE_TRAINING は [vars] に "on" で明示（2026-12-12 オーナー決定：12/13 にお客様へ公開）・セットのメモは 2026-12-13 0時（日本時間）から',
      /^MEMBER_KARTE_TRAINING = "on"$/m.test(vars) && /^MEMBER_SET_NOTE_SINCE = "2026-12-17T00:00\+09:00"$/m.test(vars));
   ok('13-1c ★MEMBER_KARTE_NOTES は [vars] に "on" で明示（2026-12-17 オーナー決定：指導の履歴をカルテにも）', /^MEMBER_KARTE_NOTES = "on"$/m.test(vars));
+  ok('13-1d ★MEMBER_KARTE_LBM は [vars] に書かない（既定 off・出すのはオーナー承認と関門③の後・単独の PR）', !/^MEMBER_KARTE_LBM\s*=/m.test(vars));
   const DOC = readFileSync(join(ROOT, 'ops/MODEL.md'), 'utf8');
   const rows = DOC.split('\n').filter((l) => /^\| I-M\d+ \|/.test(l));
-  ok('13-2 地図の §3 に I-M1〜I-M14', rows.length === 14 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
+  ok('13-2 地図の §3 に I-M1〜I-M15', rows.length === 15 && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].every((i) => rows.some((l) => l.startsWith(`| I-M${i} |`))), rows.length + '件');
   const have = new Set(readdirSync(HERE));
   const bad = rows.filter((l) => {
     const files = (l.match(/`([a-z0-9-]+\.test\.js)`/g) || []).map((x) => x.replace(/`/g, ''));
@@ -793,6 +795,60 @@ function same38(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   ok('19-5 他の会員の回の担当は混ざらない', !JSON.stringify(me).includes('二郎'));
   const p1 = await call('U_T2', 'k_memberPreview', { customerId: 'C1' });
   ok('19-6 ★お客様の見え方も同じ trainerName（同じ組み立て関数）', JSON.stringify(p1.training.sessions.map((x) => x.trainerName)) === JSON.stringify(me.training.sessions.map((x) => x.trainerName)));
+}
+
+// ================= 20. 除脂肪体重（2026-12-24 オーナー要望）：同じ日・同じ出所の体重と体脂肪率が両方あるときだけ・計算は lbmOf の1か所 =================
+//   トレーナーの k_body（rows の lbm）と会員の c_myKarte／k_memberPreview（MEMBER_KARTE_LBM が on のときだけ）が同じ synthesizeBody を通る
+{
+  ok('20-1 ★lbmOf：体脂肪率は % の数（70kg・20% → 56.0）・小数第1位（68.4kg・22.5% → 53.0）', lbmOf(70, 20) === 56 && lbmOf(68.4, 22.5) === 53 && lbmOf(67.5, 21) === 53.3, [lbmOf(70, 20), lbmOf(68.4, 22.5), lbmOf(67.5, 21)].join(','));
+  ok('20-2 ★lbmOf：0〜1 の割合の形（0.2）・範囲の外（2・61）・片方が無い・数でない＝null（推測で埋めない）',
+     [lbmOf(70, 0.2), lbmOf(70, 2), lbmOf(70, 61), lbmOf(null, 20), lbmOf(70, null), lbmOf(0, 20), lbmOf('x', 20), lbmOf(70, NaN)].every((v) => v === null));
+  env.MEMBER_KARTE = 'on';
+  d.exec(`INSERT INTO customers (customer_id, name, line_user_id, default_trainer_id, created_at, updated_at) VALUES ('C5', '見本五', 'U_C5', 'T1', 1, 1)`);
+  fresh();
+  const ins = d.prepare(`INSERT INTO body_measurements (customer_id, measured_date, source_raw, origin, origin_key, sheet_order, weight_kg, body_fat_pct, created_at, updated_at)
+    VALUES ('C5', ?, ?, ?, ?, ?, ?, ?, 1, 1)`);
+  const D = { a: dayOffset(-30), b: dayOffset(-25), c: dayOffset(-20), e: dayOffset(-15), f: dayOffset(-10), g: dayOffset(-5) };
+  ins.run(D.a, 'inbody570', 'sheet', 'fzV:body_log:50', 1, 70, 20);          // 店舗で両方 → 56.0（店舗）
+  ins.run(D.b, 'trainer:inbody', 'd1', null, null, 69, null);               // 店舗の体重だけ
+  ins.run(D.b, 'self', 'd1', null, null, null, 25);                         //   ＋ご自身の体脂肪率だけ＝出所をまたぐ → 出さない
+  ins.run(D.c, 'self', 'd1', null, null, 68.4, 22.5);                       // ご自身で両方 → 53.0（ご自身）
+  ins.run(D.e, 'self', 'd1', null, null, 68, null);                         // 体重だけ → 出さない
+  ins.run(D.f, 'trainer:inbody', 'd1', null, null, 67.5, 21);               // 両方の出所で出せる日 → 店舗 53.3
+  ins.run(D.f, 'self', 'd1', null, null, 68, 24);                           //   （混ぜた体重・体脂肪率はこちらが後勝ち）
+  ins.run(D.g, 'self', 'd1', null, null, 67, 20);                           // 同じ出所の後勝ち：体脂肪率は後の 22 → 52.3
+  ins.run(D.g, 'self', 'd1', null, null, null, 22);
+  const EXP = { [D.a]: [56, 'i'], [D.c]: [53, 's'], [D.f]: [53.3, 'i'], [D.g]: [52.3, 's'] };
+  const okRows = (rows, get, src) => [D.a, D.b, D.c, D.e, D.f, D.g].every((dd) => { const r = rows.find((x) => x.date === dd || x.d === dd) || {}; const e = EXP[dd]; return e ? (get(r) === e[0] && src(r) === e[1]) : (get(r) == null); });
+  //   トレーナーのカルテ（入口から）
+  const kb = await call('U_T1', 'k_body', { customerId: 'C5' });
+  const kr = kb.rows || [];
+  ok('20-3 ★k_body：同じ日・同じ出所で両方ある日だけ lbm（店舗 56.0／ご自身 53.0・52.3／両方なら店舗 53.3）', kb.success && kb.ready && okRows(kr, (r) => r.lbm, (r) => r.s && r.s.lbm), JSON.stringify(kr.map((r) => [r.d, r.lbm, r.s && r.s.lbm])));
+  const kB = kr.find((r) => r.d === D.b) || {};
+  ok('20-4 ★出所をまたぐ組み合わせ（店舗の体重×ご自身の体脂肪率）は混ぜない：lbm は無い（混ぜた体重・体脂肪率は在る）', kB.w === 69 && kB.pbf === 25 && kB.lbm === undefined, JSON.stringify(kB));
+  ok('20-5 片方だけの日（体重だけ）は lbm が無い', (kr.find((r) => r.d === D.e) || {}).lbm === undefined);
+  //   会員のカルテ：既定（書かない）・on 以外は鍵ごと無い
+  for (const v of [undefined, 'off', 'ON', ' on']) {
+    if (v === undefined) delete env.MEMBER_KARTE_LBM; else env.MEMBER_KARTE_LBM = v;
+    const me = await call('U_C5', 'c_myKarte', {});
+    const pv = await call('U_T1', 'k_memberPreview', { customerId: 'C5' });
+    ok(`20-6 ★MEMBER_KARTE_LBM が ${JSON.stringify(v)} なら会員にも見え方にも lbm を載せない`, me.status === 200 && pv.status === 200 && !/lbm/i.test(JSON.stringify(me.body)) && !/lbm/i.test(JSON.stringify(pv.body)) && (me.body.series || []).length === 6, JSON.stringify(me.body).slice(0, 200));
+  }
+  env.MEMBER_KARTE_LBM = 'on';
+  const me = await call('U_C5', 'c_myKarte', {});
+  const b = me.body || {};
+  const SRC = { i: 'store', s: 'self' };
+  ok('20-7 ★on：series の lbm／lbmSource はトレーナーの k_body と同じ値（同じ関数）', okRows(b.series || [], (r) => r.lbm, (r) => ({ store: 'i', self: 's' })[r.lbmSource]), JSON.stringify((b.series || []).map((r) => [r.date, r.lbm, r.lbmSource])));
+  ok('20-8 ★on：材料の無い日は lbm も lbmSource も null（鍵はある）', (b.series || []).filter((r) => r.date === D.b || r.date === D.e).every((r) => r.lbm === null && r.lbmSource === null && 'lbm' in r));
+  ok('20-9 on：最新（latest）は 52.3（ご自身）・前回（prev）は店舗の 53.3', b.latest && b.latest.lbm === 52.3 && b.latest.lbmSource === 'self' && b.prev && b.prev.lbm === 53.3 && b.prev.lbmSource === 'store', JSON.stringify([b.latest, b.prev]));
+  const rcF = (b.recent || []).filter((r) => r.date === D.f);
+  ok('20-10 on：最近の記録は出所の行ごとにその出所の値（店舗 53.3・ご自身 51.7＝68×0.76）', rcF.length === 2 && rcF[0].source === 'store' && rcF[0].lbm === 53.3 && rcF[1].source === 'self' && rcF[1].lbm === 51.7, JSON.stringify(rcF));
+  const pv = await call('U_T1', 'k_memberPreview', { customerId: 'C5' });
+  ok('20-11 ★on：お客様の見え方も同じ体の記録（I-M7）', pv.status === 200 && JSON.stringify(pv.body) === JSON.stringify(b));
+  ok('20-12 synthesizeBody を直接：sheet と d1 の後勝ちの順（d1 が後）でも出所ごと', (() => { const r = synthesizeBody([
+    { id: 2, origin: 'd1', source_raw: 'self', measured_date: '2026-01-01', weight_kg: null, body_fat_pct: 30 },
+    { origin: 'sheet', sheet_order: 1, source_raw: 'self', measured_date: '2026-01-01', weight_kg: 60, body_fat_pct: 20 }])[0]; return r.lbm === 42 && r.s.lbm === 's'; })());
+  delete env.MEMBER_KARTE_LBM;
 }
 
 console.log(`\n${fail ? '❌' : '✅'} 会員画面 C2（入口から） 検証: ${pass} passed / ${fail} failed`);
