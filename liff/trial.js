@@ -3,10 +3,11 @@
  *   ★GAS がスイッチ off なら NOT_OPEN＝トレーナーの行もボタンも出さない（既定で誰にも出ない）。お客様の招待の画面は券の状態だけで出し分ける
  *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない（例外は確定済みの招待の［取り消す］だけ＝2026-12-16 オーナー決定）・名前は textContent で入れる
  *   ★金額は書かない（決定0253）。招待の画面に「料金は担当に確認」の1行だけ（2026-12-16 オーナー決定・確定の LINE には足さない）
+ *   ★設計119：招待の一覧に［日時を変える］（GAS の一覧が move:true のときだけ・招待中と確定だけ）→ 日付と時刻 → 確認の1段（変更前 → 変更後）→ 送る。日時は日本時間で組む
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-17a';
+  var TRIAL_UI_BUILD = '2026-12-24v';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -263,6 +264,72 @@
     var when = String(x.startLabel || '').split('〜')[0];
     return (x.name ? x.name + '様 ' : '') + when + ' の体験を取り消します。お客様に取り消しの LINE が届きます。';
   }
+  function subFill(sub, x) {
+    sub.textContent = '';
+    sub.appendChild(el('span', 'tri-chip', x.status === 'open' ? '招待中' : (x.status === 'used' ? '確定' : '直し中')));
+    sub.appendChild(document.createTextNode(' ' + (x.status === 'open' ? x.expiresLabel + ' まで' : (x.name ? x.name + ' 様' : '')) + '　担当 ' + x.trainerName));
+  }
+
+  // ================================================================ トレーナー：招待の日時を変える（設計119）
+  //   ★時間は日本時間で組む（端末の時間帯に頼らない）。読み上げは未登録客の枠と同じ「12月28日(日) 午後3:00［15:00］」（午前・午後の取り違えの防止）
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function jstOf(ms) { var d = new Date(Number(ms) + 9 * 3600000); return { date: d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()), time: pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) }; }
+  function moveISO(date, time) { return /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? date + 'T' + time + ':00+09:00' : ''; }
+  function weekdayOf(date) { var a = date.split('-'); return ['日', '月', '火', '水', '木', '金', '土'][new Date(Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2]))).getUTCDay()]; }
+  function moveSay(date, time) {
+    if (!moveISO(date, time)) return '';
+    var a = date.split('-'), t = time.split(':'), h = Number(t[0]);
+    return Number(a[1]) + '月' + Number(a[2]) + '日(' + weekdayOf(date) + ') ' + (h < 12 ? '午前' : '午後') + ((h % 12) || 12) + ':' + t[1] + '　［' + time + '］';
+  }
+  function moveShort(date, time) { var a = date.split('-'); return Number(a[1]) + '/' + Number(a[2]) + '（' + weekdayOf(date) + '）' + time; }
+  var MOVE_NG = { SLOT_TAKEN: 'この時間は予定が入っています', TOO_LATE: '3時間を切る時間には変えられません', PAST: '開始を過ぎています', PAST_TIME: '過去の時間には変えられません',
+    SAME: '今と同じ日時です', EXPIRED: '招待の期限が切れています', BUSY: '混み合っています。もう一度お試しください', TOO_FAR: '先すぎる日時です' };
+  function moveEntry(c, x, sub) {
+    var mv = btn('tri-ghost', '日時を変える'); mv.setAttribute('data-tri', 'move');
+    var panel = el('div'); panel.setAttribute('data-tri', 'move-panel'); panel.style.display = 'none';
+    var pick = jstOf(x.startAt);
+    function close() { panel.style.display = 'none'; panel.textContent = ''; }
+    function step1(errText) {
+      panel.textContent = ''; panel.style.display = '';
+      var d = el('input', 'tri-in'); d.type = 'date'; d.value = pick.date; d.setAttribute('data-tri', 'move-date');
+      var t = el('input', 'tri-in'); t.type = 'time'; t.step = '900'; t.value = pick.time; t.setAttribute('data-tri', 'move-time');
+      var say = el('div', 'tri-sub'); say.setAttribute('data-tri', 'move-say');
+      var err = el('div', 'tri-warn', errText || ''); err.setAttribute('data-tri', 'move-err');
+      var next = btn('tri-main', '次へ'); next.setAttribute('data-tri', 'move-next');
+      function sync() { var iso = moveISO(d.value, t.value); say.textContent = iso ? '→ ' + moveSay(d.value, t.value) : ''; next.disabled = !iso; }
+      d.addEventListener('input', sync); d.addEventListener('change', sync); t.addEventListener('input', sync); t.addEventListener('change', sync);
+      next.onclick = function () { if (!moveISO(d.value, t.value)) return; pick = { date: d.value, time: t.value }; step2(); };
+      panel.appendChild(d); panel.appendChild(t); panel.appendChild(say); panel.appendChild(err); panel.appendChild(next);
+      panel.appendChild(btn('tri-link', 'やめる', close));
+      sync();
+    }
+    function step2() {
+      panel.textContent = '';
+      var ask = el('div', 'tri-when', String(x.startLabel || '').split('〜')[0] + ' → ' + moveShort(pick.date, pick.time)); ask.setAttribute('data-tri', 'move-ask');
+      var go = btn('tri-main', x.status === 'used' ? '変えてお客様に知らせる' : '変える'); go.setAttribute('data-tri', 'move-go');
+      go.onclick = function () {
+        go.disabled = true;
+        call({ action: 'line_trialInviteMove', ticketId: x.ticketId, startISO: moveISO(pick.date, pick.time) }).then(function (y) {
+          if (!y.success) { step1(MOVE_NG[y.code] || '変えられませんでした'); return; }
+          x.startLabel = y.startLabel || x.startLabel; if (y.expiresLabel) x.expiresLabel = y.expiresLabel;
+          x.startAt = Date.parse(moveISO(pick.date, pick.time)) || x.startAt;
+          var wh = c.querySelector('.tri-when'); if (wh) wh.textContent = x.startLabel;
+          subFill(sub, x); close();
+          var old = c.querySelector('[data-tri="move-notice"]'); if (old) old.parentNode.removeChild(old);
+          if (y.notice === 'failed' || y.notice === 'unknown') {
+            var n = el('div', 'tri-sub tri-warn', y.notice === 'failed' ? 'お客様に届いていません' : 'お客様に届いたか分かりません'); n.setAttribute('data-tri', 'move-notice');
+            c.insertBefore(n, panel);
+          }
+          toast('変えました');
+        });
+      };
+      panel.appendChild(ask); panel.appendChild(go);
+      panel.appendChild(btn('tri-link', 'やめる', close));
+    }
+    mv.onclick = function () { if (panel.style.display === 'none') step1(); else close(); };
+    c.appendChild(mv); c.appendChild(panel);
+  }
+
   function openInviteList() {
     var w = root('招待中', function () { closeRoot(); });
     var list = el('div', '', '…'); w.appendChild(list);
@@ -274,9 +341,9 @@
         var c = el('div', 'tri-card'); c.setAttribute('data-tri-ticket', x.ticketId);
         c.appendChild(el('div', 'tri-when', x.startLabel));
         var sub = el('div', 'tri-sub');
-        sub.appendChild(el('span', 'tri-chip', x.status === 'open' ? '招待中' : (x.status === 'used' ? '確定' : '直し中')));
-        sub.appendChild(document.createTextNode(' ' + (x.status === 'open' ? x.expiresLabel + ' まで' : (x.name ? x.name + ' 様' : '')) + '　担当 ' + x.trainerName));
+        subFill(sub, x);
         c.appendChild(sub);
+        if (r.move && (x.status === 'open' || x.status === 'used')) moveEntry(c, x, sub);
         if (x.status !== 'repair_required') {
           var del = btn('tri-ghost', '取り消す', function () {
             //   ★確定済みだけ、押す前に確かめる（お客様に取り消しの LINE が届くため・2026-12-16 オーナー決定）。確定前の招待は今どおり確かめない

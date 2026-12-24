@@ -73,6 +73,8 @@ function makeCal(id, w) {
       getStartTime: () => new w.FakeDate(ev._s), getEndTime: () => new w.FakeDate(ev._e),
       setTitle: (t) => { if (w.fail.set && w.fail.set(id, 'title', ev)) throw new Error('set failed'); ev._t = t; },
       setDescription: (d) => { if (w.fail.set && w.fail.set(id, 'desc', ev)) throw new Error('set failed'); ev._d = d; },
+      //   設計119：その場で動かす（予定 ID は変わらない）。w.fail.setTime(id, ev, s, e) が 'throw' なら例外・'noop' なら黙って動かない
+      setTime: (s, e) => { const f = w.fail.setTime && w.fail.setTime(id, ev, s.getTime(), e.getTime()); if (f === 'throw' || f === true) throw new Error('setTime failed'); if (f === 'noop') return ev; ev._s = s.getTime(); ev._e = e.getTime(); return ev; },
       deleteEvent: () => { if (w.fail.del && w.fail.del(id, ev)) throw new Error('delete failed'); ev._deleted = true; },
     };
     return ev;
@@ -138,6 +140,7 @@ export function world(o = {}) {
     _lbNumbersPost: (path, body) => { w.posts.push({ path, body }); if (w.fail.post) throw new Error('post failed'); return w.postReply ? w.postReply(body) : { success: true, accepted: body.rows.map((r) => ({ id: r.trial_id, rev: r.rev })) }; },
     getCustomerByLine: (line) => { const r = members.find((m) => m[0] === line); return r ? { row: 2, data: r } : null; },
     _lbResvGate: () => ({ mode: 'ledger' }),   // 設計105 S3：ledger の経路（d1 は gas-resv-s3-*.test.js）
+    _lbResvCount: () => {},   // 設計105 S3 の数（o.d1 のときは本物で置き換わる）
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
@@ -146,7 +149,7 @@ export function world(o = {}) {
     writeLockSrc(LB),
     ...['_lbProp', '_lbNormPhone', '_lbWithSama', '_lbStripSama', '_lbTrainerById', '_lbIsOwnerRole', '_lbAdminSlotGuard', '_lbAdminB1Busy', '_lbAdminSlotKind', '_lbPushOnce', '_lbPushCode', '_lbPushBody', '_lbAdminSanitize'].map((n) => pluck(LB, n)),
     ...['_lbJstParts', '_lbJstMs', '_lbNormTok', '_lbOverlaps', '_lbEventOverlaps', '_lbClassifyBooking'].map((n) => pluck(RULES, n)),
-    pluck(CODE, 'sanitizeCell'), pluck(CODE, '_lbIsBusyTitle'),
+    pluck(CODE, 'sanitizeCell'), pluck(CODE, '_lbIsBusyTitle'), pluck(LB, '_lbResvRefuseUnlessLedger'),
     pluck(NUDGE, '_lbNudgeLiffUrl'),
     TRIAL_SRC,
   ];

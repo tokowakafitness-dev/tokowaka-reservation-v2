@@ -88,6 +88,12 @@
         ／顧客自身の決済／退会3年後の削除                                       ⬜
 ```
 
+## ■ 招待の体験の日時を変える（設計119・2026-12-24 オーナー決定）
+- ✅ 2026-12-24 設計・関門①（2周）・実装・検査（gas-trial-move・liff-trial MV）・枝 claude/trial-reschedule（未 push・GAS／LIFF 2026-12-24v）
+- 🔄 関門② → GAS の反映（off のまま）・LIFF のマージ → オーナーが文面（ops/design/90-trial-messages.md の「日時の変更」）を確かめて `lbTrialMoveSetOwner` → 自分の招待で open と used を1回ずつ → 関門③ → `lbTrialMoveSetOn`
+- ★設計105 S3 で truth を d1 に変える前に：Worker に trial を動かす op を足すか `lbTrialMoveSetOff`（d1 の間は自分で断る）
+- 片づいた心配ごと：新しい予定の対を作る案は採らない（B1 の予定 ID＝trial_id が変わり、数値の体験が2か所に出る・来なかったの削除と見回りが外れる）＝その場で setTime
+
 ## ■ 固定枠の自動予約を25日0時台に・お知らせは8時（設計118・2026-12-24 オーナー決定）
 - ✅ 2026-12-24 実装・検査（gas-autobook-midnight 42本・run-all 309本×2〔RUN_ALL_JOBS=4・TZ=UTC〕）・関門①②③（Codex）
 - 🔄 GAS の反映 → オーナーが GAS エディタで `setupRecurringTriggers` を1回（Logger に「✅ そろっています」）
