@@ -15,9 +15,10 @@ import { lightOnFor, lightAny, lightLenByDay, pickByDay, slotDays, rangeDays, li
 //     readHome の中で起動すると、handler の Promise.all がまだ終わっていないため
 //     比較のD1読み書きが本体と競合し、本体が落ちれば handler ごと 500 になる。
 import { runDeferred } from './boot.js';
-import { dayKeyJst, DAILY_CAP } from '../lib/remain-read-on.js';
+import { dayKeyJst, DAILY_CAP, readCalcInputStatus } from '../lib/remain-read-on.js';   // readCalcInputStatus＝設計117 改訂1 の分母の材料の鮮度（I53）
 import { oneClosed, anyResvClosed, countCovers } from '../lib/write-covers.js';   // 設計45・I79
-import { vhBounds, buildVisitHistory } from '../lib/visit-history.js';   // 設計117
+import { vhBounds, buildVisitHistory, vhMonthlyOf, vhWithOf } from '../lib/visit-history.js';   // 設計117
+import { assembleCalcInput } from '../calc.js';
 
 const JST = 9 * 3600 * 1000;
 const DOW = { ja: ['日', '月', '火', '水', '木', '金', '土'],
@@ -419,7 +420,27 @@ export async function compatVisitHistory({ env, who, body, ctx }) {
   if (await oneClosed(env, customerId, 'resv')) { await countCovers(env, ctx, 'resv'); return { _fallback: true }; }
   const nameOf = {};
   for (const t of (trainers.results || [])) nameOf[String(t.trainer_id)] = String(t.name || '');
-  return buildVisitHistory(rows.results || [], nameOf, now, (ms) => resvLabel(ms, 'ja'));
+  const out = buildVisitHistory(rows.results || [], nameOf, now, (ms) => resvLabel(ms, 'ja'));
+  return vhWithOf(out, await visitContractOf(env, customerId, out.counts.map((c) => c.month), now));
+}
+
+//   設計117 改訂1：各月の分母（月額の契約の回数）。残数の計算の入力（calc_contract_rows・calc_meta）だけを読む。
+//   ★材料が古い・欠ける・読めない＝分母を出さない（回数は今のまま返す）。行の中身は応答に載せない（回数の数字だけ）
+async function visitContractOf(env, customerId, months, now) {
+  try {
+    if ((await readCalcInputStatus(env, now)) !== 'ok') return null;
+    const [meta, cr] = await Promise.all([
+      env.DB.prepare("SELECT payload FROM calc_meta WHERE key = 'contract_cols'").first(),
+      env.DB.prepare('SELECT idx, row_json, start_ms, end_ms FROM calc_contract_rows WHERE customer_id = ? ORDER BY idx').bind(customerId).all(),
+    ]);
+    if (!meta) return null;
+    let cols = null;
+    try { cols = JSON.parse(meta.payload).cols; } catch (_) { cols = null; }
+    if (!cols || cols.name == null) return null;   // loadCalcInput と同じ（BAD_META）
+    const asm = assembleCalcInput(customerId, cols, (cr && cr.results) || [], [], null);
+    if (!asm.ok) return null;
+    return vhMonthlyOf(asm.rows, months);
+  } catch (_) { return null; }
 }
 
 // ---------------------------------------------------------------
