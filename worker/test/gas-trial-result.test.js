@@ -138,8 +138,9 @@ console.log('=== 後から足した列 reason_note（今のシートは35列の�
 {
   const w = world({ now: jst(2026, 12, 7, 12, 0) });
   w.on('LB_TRIAL_LOG'); w.on('LB_TRIAL_RESULT');
-  const OLD = w.ctx.LB_TRIAL.LOG_HEAD.slice(0, -1);
-  ok('H0 足したのは末尾の1列だけ', w.ctx.LB_TRIAL.LOG_HEAD[w.ctx.LB_TRIAL.LOG_HEAD.length - 1] === 'reason_note' && OLD.length === 35 && !w.ctx.LB_TRIAL.D1_COLS.includes('reason_note'));
+  const OLD = w.ctx.LB_TRIAL.LOG_HEAD.slice(0, 35);
+  //   設計120 で末尾に3列（channel・backfill_run・bf_state）を足した＝後から足した列は reason_note から4列
+  ok('H0 後から足したのは末尾の4列（reason_note・channel・backfill_run・bf_state）', JSON.stringify(w.ctx.LB_TRIAL.LOG_HEAD.slice(35)) === JSON.stringify(['reason_note', 'channel', 'backfill_run', 'bf_state']) && JSON.stringify(w.ctx.LB_TRIAL.LOG_LATE) === JSON.stringify(['reason_note', 'channel', 'backfill_run', 'bf_state']) && !w.ctx.LB_TRIAL.D1_COLS.includes('reason_note') && !w.ctx.LB_TRIAL.D1_COLS.includes('backfill_run'));
   const sh = w.ss.insertSheet('trial_log');
   sh.data.push(OLD.slice());
   const oldRow = OLD.map((h) => ({ trial_id: 'EVOLD', route: 'web', basis: 'none', kind: '体験', start_at: jst(2026, 12, 7, 10, 0), end_at: jst(2026, 12, 7, 11, 30), trainer_id: 'A', name: '甲野 花子', phone: '090-0000-0001', rev: 1, sent_rev: 1, person_key: 'P1', created_at: 1 }[h] ?? ''));
@@ -151,8 +152,9 @@ console.log('=== 後から足した列 reason_note（今のシートは35列の�
   let t;
   ok('H1 ★35列の見出しのシートも読める（reason_note は空）', (() => { try { t = w.ctx._lbTrialLogT(); return t.rows.length === 1 && t.rows[0].reason_note === '' && t.headShort === true; } catch (e) { return false; } })());
   const r = w.ctx.trialResultSave(TR.A, { trialId: 'EVOLD', attended: 'yes', outcome: 'declined', reasons: 'other', reasonNote: '架空のひとこと' });
-  ok('H2 ★最初に書くときに列を足して見出しを書く', r.success && inserted === 1 && sh.data[0][35] === 'reason_note' && sh.data[1][35] === '架空のひとこと', JSON.stringify({ r, inserted, h: sh.data[0][35] }));
-  ok('H3 次からは36列の見出しで読める', w.ctx._lbTrialLogT().headShort === false);
+  ok('H2 ★最初に書くときに列を足して見出しを書く', r.success && inserted === 4 && sh.data[0][35] === 'reason_note' && sh.data[0][38] === 'bf_state' && sh.data[1][35] === '架空のひとこと', JSON.stringify({ r, inserted, h: sh.data[0][35] }));
+  ok('H3 次からは39列の見出しで読める', w.ctx._lbTrialLogT().headShort === false);
+  ok('H3b reason_note まで在る36列のシートも読める（設計120 の3列は空）', (() => { const w4 = world(); const s4 = w4.ss.insertSheet('trial_log'); s4.data.push(w4.ctx.LB_TRIAL.LOG_HEAD.slice(0, 36)); try { const t4 = w4.ctx._lbTrialLogT(); return t4.headShort === true; } catch (e) { return false; } })());
   const w2 = world();
   const sh2 = w2.ss.insertSheet('trial_log');
   const bad = OLD.slice(); bad[3] = 'x';
