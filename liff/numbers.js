@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-22a';
+  var NUMBERS_BUILD = '2026-12-24c';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -540,6 +540,7 @@
       w.appendChild(rc);
     } else closedCard(w, r.closed);
     sessionsCard(w, r.sessions, '担当したセッション（全種別）');
+    ratesCard(w, r.rates, '契約率・継続率（自分）', 'mine');
   }
   /** 担当会員ごとの今月（未予約の多い順）。押すと今と同じお客様の詳細（index.html の renderCustomerDetail を ctx.open で） */
   function memberList(w, r, tg) {
@@ -588,6 +589,56 @@
     }
     sessionsCard(w, r.sessions, '店舗のセッション（全種別）');
     membersCard(w, r.members, '店舗の会員');
+    ratesCard(w, r.rates, 'トレーナーごとの契約率・継続率', 'store');
+  }
+  // ---------------------------------------------------------------- 契約率・継続率（設計84 §30・決定0313）
+  //   ★率だけを大きく出さない：分子・分母・期間を必ず添える。分母10未満＝データ不足（件数は出す）・3未満＝件数も出さない（Worker が数を返さない）
+  //   ★色は中立（注意の色を使わない）。会員の名前・個別の行は出さない
+  function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
+  function rateVal(v, dash) { return !v ? '—' : v.state === 'ok' ? pct(v.rate) : v.state === 'thin' ? 'データ不足' : v.state === 'suppressed' ? '件数が少ない' : (dash || '—'); }
+  function ratesCard(w, R, title, key) {
+    if (!R) return;
+    var c = el('div', 'num-card'); c.setAttribute('data-num', 'rates-' + key);
+    c.appendChild(el('div', 'num-h', title));
+    if (R.state !== 'ok') { c.appendChild(el('div', 'num-sub', '—')); w.appendChild(c); return; }
+    var per = md(R.window.from) + '〜' + md(R.window.to);
+    var curMk = new Date(Number(R.window.to) + 9 * 3600000).toISOString().slice(0, 7);
+    //   カレンダーの体験（HPB・手入力）を数えた月と、担当が決まらない体験の件数（率に入れていない）
+    var cm = (R.calMonths || []).map(monthLabel).join('・');
+    var head = el('div', 'num-sub', 'HPB・手入力の体験：' + (cm ? cm + 'の締めの明細から' : 'まだ締めた月が無い') + (R.unassigned ? ' ・ 担当不明の体験 ' + R.unassigned + '件（率に入れていない）' : ''));
+    head.setAttribute('data-num', 'rate-cal'); c.appendChild(head);
+    (R.trainers || []).forEach(function (t) {
+      var row = el('div', 'num-mrow'); row.setAttribute('data-rate-tid', t.trainerId);
+      if (key === 'store') row.appendChild(el('div', 'nm', t.trainerId === '?' ? '担当なし' : t.name));
+      var ct = t.contract || {};
+      kv(row, '契約率（直近' + R.window.days + '日）', rateVal(ct, ct.state === 'checking' ? '確認中' : '—'), '', 'rate-contract');
+      if (ct.state === 'ok' || ct.state === 'thin') row.appendChild(el('div', 'num-sub', '入会 ' + ct.num + '／来店 ' + ct.den + '・' + per));
+      var ex = [];
+      if (ct.unentered) ex.push('結果の未入力 ' + ct.unentered + '件');
+      if (ct.noshow) ex.push('来なかった ' + ct.noshow + '件');
+      if (ct.mismatch) ex.push('予約と結果の食い違い ' + ct.mismatch + '件');
+      if (ct.typeUnknown) ex.push('判定できない予定 ' + ct.typeUnknown + '件あり');
+      if (ct.outside) ex.push('予約の表に無い体験 ' + ct.outside + '件');
+      if (ct.hpb) ex.push('うち HPB の体験 ' + ct.hpb + '件');
+      if (ct.manual) ex.push('うち手入力の体験 ' + ct.manual + '件');
+      if (t.hpb) ex.push('締めていない月の HPB の体験 ' + t.hpb + '件（率に入れていない）');
+      if (ct.unlinkable) ex.push('結べない明細 ' + ct.unlinkable + '件（率に入れていない）');
+      if (ct.dupRows) ex.push('予約の表の重なった行 ' + ct.dupRows + '行（1つとして数えた）');
+      if (ex.length) { var e = el('div', 'num-sub', ex.join(' ・ ')); e.setAttribute('data-num', 'rate-notes'); row.appendChild(e); }
+      var ch = t.churn || { months: [], avg: { state: 'none' } };
+      (ch.months || []).forEach(function (m) {
+        var bd = Number(String(m.baseDay || '').slice(8, 10)), tags = [];
+        if (bd > 1) tags.push(bd + '日から');
+        if (m.month === curMk) tags.push('途中');
+        var lab = monthLabel(m.month) + (tags.length ? '（' + tags.join('・') + '）' : '');
+        kv(row, '退会率 ' + lab, rateVal(m), 'ind', 'rate-churn');
+        if (m.state === 'ok' || m.state === 'thin') row.appendChild(el('div', 'num-sub', '退会 ' + m.num + '／在籍 ' + m.den + '・' + monthLabel(m.month) + (m.gone ? '・名簿から消えた ' + m.gone + '人' : '')));
+      });
+      if (!(ch.months || []).length) kv(row, '退会率', '—', 'ind', 'rate-churn');
+      kv(row, '退会率（3か月の平均）', ch.avg && ch.avg.state === 'ok' ? pct(ch.avg.rate) + '（' + ch.avg.months + 'か月）' : '—', 'ind', 'rate-churn-avg');
+      c.appendChild(row);
+    });
+    w.appendChild(c);
   }
   // ---------------------------------------------------------------- 経営のタブ（オーナーだけ）：お金と管理だけ（店舗タブと同じ回数の数字は出さない）
   function all(w, r) {

@@ -951,7 +951,110 @@ T1・T3・T5（配色）は並行。T4 は T1〜T3 の後。
 
 ---
 
+## 30. トレーナーごとの契約率・継続率（2026-12-24・決定0313・オーナー追加「すべての予約をもれなく統合」）
+
+> 設計を先に書いてから実装。スイッチ `NUMBERS_RATES`（既定オフ・'on' のときだけ n_store／n_mine に `rates`）。分析の型 §3・決定0214 の出し方。
+
+### 30-1. 契約率＝入会 ÷ 来店した体験（体験を担当したトレーナーごと・直近90日）
+
+**分母の正本＝予約の表（D1 `bookings`）の体験の行**（trial_log だけで数えない・オーナー 12/24）。
+- 体験の行＝`countable(row)` が count で種別が `体験`（`体験`・`[RESERVED]体験`・kind=trial を含む・COUNT_TYPES と同じ判定）。取消・変更（cancelled／changed）とブロックは入れない
+- 期間＝開始が「今から90日前 ≦ start_at ＜ 今」（まだ来ていない体験は入れない）
+- 担当＝`bookings.trainer_id`（その体験に入ったトレーナー）。空は '?'（オーナーにだけ）
+
+**入口ごとに bookings に入っているか**（設計69 §10-11・設計105 §5・`lib/booking-import.js`・`routes/resv-confirm.js` で確かめた）
+| 入口 | bookings に入るか | 行の出どころ |
+|---|---|---|
+| LINE の予約（会員）・代行・振替 | ○ | S3 の後は origin=worker（/resv/confirm）。S3 の前の分は台帳の取り込み（origin=ledger） |
+| Web の体験（makeReservation／recordReservation） | ○ | 台帳の行（origin=ledger）→ S3 の後は worker |
+| 招待（券つきの体験の押さえ・設計90） | ○ | origin=calendar（kind=trial・channel=trial_hold）／S3 の後は worker の trial_hold |
+| 枠を作る（未登録客の体験の押さえ・makeAdminBooking） | △ | S3 の後は worker の行（book_type＝体験）。**S3 の前の取り込み（origin=calendar・admin_hold）は種別が空**＝「判定できない予定」に数える（体験かもしれない） |
+| **人がカレンダーに直接入れた体験** | **×（未統合）** | 設計105 §5 の「人のカレンダーの直接の変更は止められない」。会員の手入力のセッションは cal_session として入るが会員でない人の体験は入らない。締めた月は §30-1b の明細で母集団に足す |
+| **HPB の体験（[HPB予約]）** | **×（未統合）** | 設計69 §10-11・設計105：HPB は calendar_events の埋まりのまま。trial_log にも段4 まで入らない。締めた月は §30-1b の明細で母集団に足す |
+
+**未統合の入口の出し方**：
+- カレンダーだけの体験＝trial_log の行（取り消しでない・期間の中・過去）で、bookings の `b1_event_id` と結べないもの → 担当ごとに「予約の表に無い体験 N件」（分母に入れない）
+- HPB＝billing の件数（`numbers_counts` の type=HPB体験・今月と前月だけ・3時間以内の回）→ 担当ごとに「HPB の体験 N件（今月・前月）」（分母に入れない）。件数が古い・無いときは出さない
+
+### 30-1b. HPB の体験・手入力の体験を分母の母集団に足す（2026-12-24 改訂・予約DBの移行の担当の返事：bookings に入れるのは早くても2月より後）
+
+**calendar_events からは数えられない**（実物の列とコードで確かめた）：
+1. 題名も種別も持たない：`worker/schema.sql` の `calendar_events`（generation・calendar_id・event_id・role・trainer_id・effect・reason・start_at・end_at・all_day・src_rid だけ）。`worker/src/routes/calsync.js` 冒頭「★タイトル・氏名は保存しない（§4）。GASも送ってこない」。送る側の `gas/PushToEdge.js` `_calsyncClassify` は B1 の予定を `[消化]` か否かだけで `room_busy`／`ignore`（reason は `room`／`consumed`）にし、HPB か体験かを持たない
+2. B1 の行に担当が無い：schema.sql「trainer_id … role=trainer のときだけ入る」・`calclass.js` `trainerVariesPerEvent`（capacity_b1 は担当という概念がない）
+3. 過去の予定を持たない：`gas/PushToEdge.js` の calsync は `horizonStart = 今日の0時` から読み、`calsync.js` は公開中＋2世代だけ残す（KEEP_READY=3）＝直近90日の体験（今より前）が入っていない
+4. 鍵の形が違う：calendar_events.event_id は `getId() + '#' + 開始ms`（繰り返しの回ごとに一意にした値・PushToEdge.js の uid）。bookings.b1_event_id は getId() のまま
+
+**使う出どころ＝billing の締めの明細**（`numbers_closed_rows`・source=close の最新の回・設計85）：
+- 種別の規則は billing そのもの（`billing.gs` `_parseEventTitle`：題名「種別_担当名_顧客名」の先頭。`体験` は `[RESERVED]`／消化つきなら `[RESERVED]体験`。`importCalendarLog` は B1 と 1F（1F の体験は B1 と二重なので除外）・`✅`・`[TEST]`・LINE の消化の CLOSED 済みの予定を除く）。明細の `type` に入る＝**billing の HPB 体験の判定と同じ規則**
+- 鍵＝`key`（key_kind='ev'）＝`ev.getId()`（billing.gs の logKeys）。bookings.b1_event_id と同じ形＝`reconcileCountable` が既に結んでいる鍵（I-NUM13）
+- 担当＝題名の担当名を予約 GAS が trainer_id に**完全一致**で置き換えた `trainer_key`（同じ名前が2人・当たらない＝'?'・I-NUM4）。カレンダーの色は使わない（色を読む実装が無く、規則が書けない）
+- 担当が決まらない（'?'）体験は「担当不明の体験 N件（率に入れていない）」と全員に件数だけ。トレーナーの率に混ぜない
+- 重複：予約の表にも同じ鍵の行がある予定は数えない（bookings の b1_event_id を担当で絞らずに読む）
+- 結果は trial_log（鍵＝B1 の予定 ID）。結べない（HPB は trial_log に入らない）＝「結果の未入力」に入り、分母から黙って落ちない（件数で見える）。内訳として「うち HPB の体験 N件」「うち手入力の体験 N件」
+- 締めていない月（今月・前月の締めの前）は明細が無い＝数えられない。HPB だけは billing の件数（numbers_counts）で「締めていない月の HPB の体験 N件（率に入れていない）」と出す。手入力は trial_log にだけある行を「予約の表に無い体験」として出す（今までどおり）
+- LP の体験：予約の表には入らないが、カレンダーの題名が「体験_担当_…」の形なら締めの明細に入る＝ここで数わる（題名の形でない予定は billing も計上しない＝数えない）
+
+**結果（来店・入会・見送り）の正本＝trial_log**（トレーナーが入れる結果）。鍵＝`bookings.b1_event_id` ＝ `trial_log.trial_id`（B1 の予定 ID・I-TRI1）。S3 の後の worker の行も ack で b1_event_id が入る（resv-confirm.js）。
+- 来店＝trial_log の attended='yes'（**bookings の状態は来店を知らない**＝booked は「予約どおり」、consumed は当日キャンセルの消化。来店の正本は trial_log）
+- 結べない（b1_event_id が空・trial_log に行が無い）または attended が空 →「結果の未入力 N件」。来店にも未来店にも数えない（決定0214）
+- attended='no' → 来なかった（分母に入れない）
+- 食い違い：bookings では生きている体験なのに trial_log が cancelled → 「食い違い N件」（分母に入れない）
+- 入会＝来店のうち outcome='joined'
+
+**判定できない予定**：期間の中の bookings で `countable` が unknown（種別が読めない・状態が知らない値）の行を担当ごとに数え、1件以上なら率の横に「判定できない予定 N件あり」（体験かもしれないため）
+
+### 30-2. 継続率＝月ごとの退会率（その月に退会した担当会員 ÷ 月初の在籍）
+
+**出どころを比べた結果**
+| 出どころ | 使えるか |
+|---|---|
+| `numbers_member_snap`（1日1回の名簿の写し・各月の最初の写しは消さずに残す） | ○ 月初の在籍と担当がそのまま分かる。**写しは 2026-12-05 から**＝さかのぼれるのは12月から |
+| `customers.contract_status`（今の名簿） | 今月の終わりの状態（月の途中）にだけ使う |
+| `calc_contract_rows` の終了日 | ×：休会・統合・契約の切り替え（終了→新しい行）を区別できず、退会の月を誤る（設計84 §23-12 Q5 と同じ理由）。使わない |
+
+**数え方**
+- 月 M の分母＝M の最初の写しで在籍（状態が 退会・休会・統合済み 以外）の会員。担当＝その写しの担当（月初の担当＝その月の名簿の担当）
+- 分子＝そのうち、次の月の最初の写し（今月なら今の名簿）で状態が「退会」の会員。統合済み・休会になった人・名簿から消えた人は数えない（消えた人は「不明 N」）
+- 担当が月の途中で替わった会員は月初の担当に付く（決定0313 の「今の名簿の担当」は、月ごとに見ると「その月の初めの名簿の担当」になる。今月は今月初めの写し）
+- 月の最初の写しが1日でない（12月＝5日）月は「途中から」の印（baseDay を返す）。写しの無い月は「—」
+- 今月は途中（partial）。3か月の平均＝今月を除いた直近3か月のうち、分母が10以上の月の退会率の平均。そういう月が無ければ「—」
+
+### 30-3. 出し方（決定0214・分析の型 §3）
+- 率だけを大きく出さない：契約率は「入会 3／来店 8・直近90日」、退会率は「退会 1／在籍 22・12月」と分子・分母・期間を必ず添える
+- 分母が10未満は率を出さず「データ不足」（件数は出す）。**分母が3未満は件数も出さない**（Worker が数を返さず `suppressed`）
+- 色は中立（注意の色を使わない）。字は 12・14・16・17・18
+
+### 30-4. 見せる範囲と窓口
+- n_store（トレーナー全員）：担当ごとの率の材料（分子・分母・期間・未入力・食い違い・判定できない・予約の表に無い・HPB の件数）。金額ではない＝I-NUM1 の例外ではない。担当なし（'?'）はオーナーにだけ。会員の名前・個別の行は返さない
+- n_mine：自分の分だけ（同じ形）
+- 経営タブは今のまま（店舗タブと重ねない）
+- 作り置き（I-NUM23）の世代に trial_log の受け取りの時刻（MAX(received_at)）を足す（名簿の変化は既に sync_state の customers と numbers_member_snap で入っている）
+
+### 30-5. 今の本番のデータでの見込み
+- trial_log は12月から・体験は1人のトレーナーに月数件 → 当面ほぼ全員「データ不足」（件数は出る）。分母が3未満のトレーナーは件数も出ない
+- 退会率は12月（5日から・途中）だけ → 3か月の平均は「—」。1月の写し（1/1）ができると12月が締まり、12月の退会率が出る（12月は「途中から」の印つき）
+
+### 30-6. 不変条件（MODEL.md に足す）：I-NUM26
+- 期間の境は SQL（読む範囲）と純粋関数（数える範囲）の2か所で守る（片方だけ壊しても数は変わらない＝両方を壊して落ちることを確かめた）
+- S3 の前の90日（台帳の取り込みの行）の体験は trial_log が12月からのため結べないものが多く、「結果の未入力」に入る
+### 30-7. 検査：`worker/test/numbers-rates.test.js`（入口から）・`liff-numbers-target.test.js`（カード）
+
+### 30-8. 関門①②（Codex・2026-12-24）の指摘と対処　**→ 関門②通過（2026-12-24・再々確認の後）**
+
+| # | 指摘 | 確かめた事実 | 対処 |
+|---|---|---|---|
+| 高1 | 継続率の「次の写し」が次の月でなくても使われる（12月の次が2月だけなら、12月の判定に2月の名簿） | 当たっていた：`churnCounts` は `list[i+1].month > f.month` だけを見ていた | ちょうど次の月（`nextMonthKey`）の写しのときだけ使う。それ以外はその月を数えない（「—」）。検査 32 |
+| 高2 | 締めの明細の key が空の行が黙って消える・key の形が b1_event_id と違うと二重に数える | 当たっていた：SQL が `key_kind = 'ev'` で絞り、鍵の無い明細（billing の logKeys で kk=''・CLOSED の注入の sid）を読んでいなかった。関数も key が空なら黙って飛ばしていた。形：billing の logKeys は `ev.getId()`（claude/trainer-numbers-billing の billing.gs 627行）、bookings.b1_event_id も getId() のまま（台帳 col12・S3 の ack＝`_lbS3Commit` の b1EventId） | 鍵の無い明細も読み、予定 ID の形でない鍵（key_kind が ev でない・空・'#' や空白を含む＝calendar_events の event_id のような値）は母集団に足さず「結べない明細 N件」に数えて見せる（`keyLooksLikeEventId`）。検査 29 |
+| 中3 | 予約の表に同じ b1_event_id の行が複数あると二重に加算 | 当たっていた：migration 0041 の一意の制約は session_id・alloc_key・(source_calendar_id, external_event_id) だけで、b1_event_id には無い | 同じ b1_event_id の行は updated_at の最も新しい1行（同じなら reservation_id の大きい方）＝その予定のいまの状態だけを数え、採らなかった行は「予約の表の重なった行 N行」に数える。新しい行が取消なら数えない。検査 30・31 |
+| 再確認 中〜高 | ratesInputs が trainerId のとき予約を担当で先に絞る＝n_mine では同じ b1_event_id の別担当の新しい行が読めない（古い行 t1・booked／新しい行 t2・取消で、t1 の n_mine だけが来店・入会に数える） | 当たっていた：calc-inputs.js の予約の SQL に `AND trainer_id = ?`。あわせて、時刻を期間の外へ動かした新しい行も期間で絞って読めていなかった（同じ形の誤り） | 予約は担当で絞らず、期間の中の行と「期間の中の行と同じ b1_event_id を持つ行（期間の外も）」を読み、最新の1行を選んでから担当ごとに数える。返すのは本人の分だけ（他の担当の数は返さない）。検査 33〜36（n_mine と n_store を入口から比べる） |
+| 再々確認 低〜中（性能） | bookings に b1_event_id だけの索引が無く、同じ予定の行の読みとサブクエリが全表を読む | 当たっていた：0041 の索引（58〜63行）は session_id・alloc_key・(source_calendar_id, external_event_id)・(customer_id, start_at)・部分索引2つだけ。さらに OR の形だと索引を足しても外側が全表を読む（EXPLAIN QUERY PLAN で確かめた） | migration `0059_bookings_b1_event_idx.sql` で `idx_bk_b1_event ON bookings(b1_event_id)`（一意ではない）。番号は origin/main（0056 まで）と共有 repo の全ブランチ（claude/task-hub-defs が 0057・0058）を見て 0059。bookings は schema.sql に無い表なので索引は migration だけ。読みを「期間の中の行 UNION その b1_event_id の行」に分けた。検査 37〜40（本物の SQLite に全 migration を流して索引がある・本物のソースの SQL の読みの計画が索引を使う・二度流しても通る） |
+| 却下 | numbers-rates.test.js が karte-sqlite-env.mjs を見つけられない | Codex に渡したファイルの抜けが原因（run-all では通っている・司令塔の判断） | 直さない |
+
+
+---
+
 ## 改訂の経緯
+- 改訂14（2026-12-24）：トレーナーごとの契約率・継続率（§30・決定0313）
 - 改訂13（2026-12-22）：札を押すと会員の一覧（§29）・S3 の main（f71e412）に載せ直し
 - 改訂12（2026-12-18）：速さ・答え合わせの差の内訳・下のタブの余白（§28）
 - 改訂11（2026-12-18）：トレーナー全員へ公開の前の直し（§27）

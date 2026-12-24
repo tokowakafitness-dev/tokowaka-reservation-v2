@@ -7,6 +7,7 @@ import { monthStartMs, addMonths } from './pay-due.js';
 import { FRESH_SQL } from './fresh.js';
 import { masterCols, masterByCustomer, findHeader, cellNum, cellDate } from './contract-pick.js';
 import { TARGET_RULES, memberTarget, unitRewardOf } from './target.js';
+import { trialSchemaOk } from './trial-schema.js';
 
 const BOOKING_COLS = 'reservation_id, session_id, customer_id, trainer_id, start_at, kind, book_type, attendee_count, status, b1_event_id, external_event_id, origin';
 
@@ -138,3 +139,70 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
   return { state: 'ok', monthKey, rows };
 }
 function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+
+// ================================================================ 設計84 §30：トレーナーごとの契約率・継続率の入力（読むだけ）
+//   ★bookings（体験の分母）・trial_log（結果）・numbers_member_snap（各月の最初の写し）・customers（今の名簿）・numbers_counts（HPB の件数）
+//   ★opts.trainerId を渡すと、予約の表以外は SQL で担当に絞る（予約の表は重複を除くために全担当分を読み、数えた後で本人の分だけを返す）。氏名は読まない
+export async function ratesInputs(env, nowMs, win, opts) {
+  const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
+  const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null, cal: null, calMonths: [], uncovered: [] };
+  const W = tid != null ? ' AND trainer_id = ?' : '';
+  const A = tid != null ? [tid] : [];
+  try {
+    //   ★関門② 再確認（2026-12-24）：予約は担当で絞らずに読む。同じ b1_event_id の行が別の担当・期間の外（時刻を動かした新しい行）にあっても、
+    //     最新の1行を選んでから担当ごとに数える（n_mine と n_store が同じ予定について同じ結論になる）。返すのは本人の担当の数だけ（publicRates）
+    //   ★2つに分けて UNION（OR だと外側が全表を読む）：期間の中の行 ＋ その b1_event_id を持つ行（索引 idx_bk_b1_event・migration 0059）
+    const BC = 'reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at';
+    const r = await env.DB.prepare(`SELECT ${BC} FROM bookings WHERE start_at >= ? AND start_at < ?
+       UNION
+       SELECT ${BC} FROM bookings WHERE b1_event_id IN (SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> '')`).bind(win.from, win.to, win.from, win.to).all();
+    out.bookings = (r && r.results) || [];
+  } catch (_) { out.bookings = null; }
+  try {
+    const sc = await trialSchemaOk(env);
+    if (!sc.ok) out.trialState = 'checking';
+    else {
+      //   ★担当で絞るときも、予約の表の体験と結ぶ行は担当が違っても要る（体験の担当が予約と結果で違うことがある）＝期間の行を全部読み、担当の分は関数の中で分ける。返すのは数だけ
+      const r = await env.DB.prepare('SELECT trial_id, trainer_id, start_at, attended, outcome, route FROM trial_log WHERE start_at >= ? AND start_at < ?').bind(win.from - 7 * 86400000, win.to + 86400000).all();
+      out.trials = (r && r.results) || [];
+    }
+  } catch (_) { out.trialState = 'none'; }
+  try {
+    const days = (((await env.DB.prepare(`SELECT MIN(day) AS d FROM numbers_member_snap GROUP BY substr(day, 1, 7) ORDER BY d DESC LIMIT 5`).all()) || {}).results || []).map((x) => String(x.d));
+    for (const d of days) {
+      const r = await env.DB.prepare(`SELECT customer_id, trainer_id, status FROM numbers_member_snap WHERE day = ?${W}`).bind(d, ...A).all();
+      out.firsts.push({ month: d.slice(0, 7), day: d, rows: (r && r.results) || [] });
+    }
+    const cr = await env.DB.prepare(`SELECT customer_id, COALESCE(default_trainer_id, '') AS trainer_id, COALESCE(contract_status, '') AS status FROM customers`).all();
+    out.current = (cr && cr.results) || [];
+  } catch (_) { out.firsts = []; out.current = []; }
+  //   ★カレンダーの体験（HPB・手入力・LP＝予約の表に入らない入口・設計84 §30-1b）：billing の締めの明細（numbers_closed_rows・source=close の最新の回）。
+  //     billing が題名「種別_担当_顧客」（_parseEventTitle）で種別を決め、予約 GAS が担当名を trainer_id に完全一致で置き換えた行（当たらなければ '?'）。
+  //     calendar_events は使えない：題名・種別の列が無い（schema.sql calendar_events）・B1 の行に担当が無い・今日より前の予定を持たない（PushToEdge.js horizonStart＝今日）
+  try {
+    const months = [];
+    for (let m = monthKeyOfMs(win.from); m <= monthKeyOfMs(win.to - 1); m = addMonths(m, 1)) months.push(m);
+    const rows = [];
+    for (const m of months) {
+      const bt = await env.DB.prepare(`SELECT batch_id FROM numbers_closed_batches WHERE month_key = ? AND source = 'close' AND complete = 1 ORDER BY batch_id DESC LIMIT 1`).bind(m).first();
+      if (!bt) { out.uncovered.push(m); continue; }
+      out.calMonths.push(m);
+      //   ★鍵の無い明細（key_kind が ev でない）も読む＝結べない明細として数える（黙って消さない・関門② 高2）
+      const r = await env.DB.prepare(`SELECT key_kind, key, trainer_key, start_at, type FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? AND row_kind = 'd' AND type IN ('体験', '[RESERVED]体験', 'HPB体験')${tid != null ? ' AND trainer_key = ?' : ''}`).bind(m, bt.batch_id, ...A).all();
+      for (const x of ((r && r.results) || [])) rows.push(x);
+    }
+    //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）
+    const bi = await env.DB.prepare(`SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> ''`).bind(win.from - 7 * 86400000, win.to + 86400000).all();
+    out.cal = { rows, bookingIds: (((bi && bi.results) || [])).map((x) => String(x.b1_event_id)) };
+  } catch (_) { out.cal = null; }
+  try {
+    const meta = await env.DB.prepare('SELECT batch_id, computed_at FROM numbers_counts_meta WHERE id = 1').first();
+    if (meta && nowMs - Number(meta.computed_at) <= 3 * 3600000) {
+      //   締めていない月（明細の無い月）の HPB の体験だけを件数で（分母に入れない・締めた月は上の明細で数える）
+      const um = out.uncovered.length ? out.uncovered : ['-'];
+      const r = await env.DB.prepare(`SELECT trainer_key, SUM(done + upcoming) AS n FROM numbers_counts WHERE batch_id = ? AND type = 'HPB体験' AND month_key IN (${um.map(() => '?').join(', ')})${tid != null ? ' AND trainer_key = ?' : ''} GROUP BY trainer_key`).bind(meta.batch_id, ...um, ...A).all();
+      out.hpb = Object.fromEntries((((r && r.results) || [])).map((x) => [String(x.trainer_key), Number(x.n)]));
+    }
+  } catch (_) { out.hpb = null; }
+  return out;
+}
