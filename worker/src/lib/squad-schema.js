@@ -33,8 +33,8 @@ export const SQ_KEYS = [
   'selfheal_stale', 'selfheal_watch_fail', 'shadow_diff', 'shadow_idle', 'shadow_incomplete', 'shadow_sweep_expired',
   'shadow_sweep_read_fail', 'shadow_sweep_short', 'shadow_sweep_stale', 'shadow_sweep_state_broken',
   'squad_check_fail', 'squad_quiet', 'summary_check_fail', 'summary_send_fail', 'sync_never', 'sync_stale', 'taskhub_check_fail', 'taskhub_warn', 'transfer_seen',
-  'trial_check_fail', 'trial_late_noshow', 'trial_notice_late', 'trial_notice_stuck', 'trial_ok', 'trial_push_many', 'trial_recon_added',
-  'trial_repair', 'trial_schema_bad', 'trial_sweep_stale', 'trial_ticket_overdue', 'trigger_check_fail',
+  'trial_bf_until_bad', 'trial_check_fail', 'trial_key_secret_bad', 'trial_key_secret_missing', 'trial_late_noshow', 'trial_notice_late', 'trial_notice_stuck', 'trial_ok', 'trial_push_many', 'trial_recon_added',
+  'trial_repair', 'trial_route_fail', 'trial_schema_bad', 'trial_sweep_stale', 'trial_ticket_overdue', 'trigger_check_fail',
   'trigger_create_fail', 'trigger_dup', 'trigger_missing', 'trigger_near_limit', 'vacancy_stale', 'ws_backlog',
   'ws_check_fail', 'ws_danger', 'ws_erase_stuck', 'ws_not_running', 'ws_partial'
 ];

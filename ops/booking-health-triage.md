@@ -110,6 +110,10 @@ cal_manual・cancel_notify_slow・consec_counts・d1_read_served・gen_behind・
 | trial_notice_late | B | 予定の終わりから30分たっても1回目の結果の知らせが送れていない体験 |
 | trial_late_noshow | C | 締めた月（か締めたか分からない月）の来なかった体験＝予定を残した＝報酬の調整が要る（月ごとの件数） |
 | trial_recon_added | info | 見回りが足した行（作る処理が落とした数＝倒れた回数） |
+| trial_key_secret_missing | B | 体験の記録の秘密の鍵が無い（H・S の行を書けず遡り・HPB の取り消しだけの行が止まっている）。作るのはオーナーの初期化の関数だけ（設計120） |
+| trial_key_secret_bad | B | 秘密の鍵の状態が KEY_WITHOUT_MARK・SECRET_LOST・UNREADABLE（止まっている）。直すのはオーナーの判断の後の専用の関数（設計120） |
+| trial_bf_until_bad | B | 遡りの上限（切り替えの開始の時刻 LB_TRIAL_BF_UNTIL）が空・日付でない・0 以下・未来＝遡りが止まっている（設計120） |
+| trial_route_fail | B | 体験の記録を作る処理（LP・枠を作る）が昨日か今日に失敗・ロックの取り損ね・予定なし（設計120 I-TRU43） |
 | trial_push_many | B | 体験の記録の写しが1日500行を超えた（毎回全部を送る誤りの疑い） |
 | trial_schema_bad | B | D1 の trial_log の形が決めた形と違う（受け口は 503 で止まっている） |
 | trial_check_fail | AB | 体験の記録：上の点検そのものが失敗した。facts は exception だけ |
@@ -137,7 +141,8 @@ A 2 ＋ B へ移した 13 ＋ A→B 14 ＋ B 25 ＋ B（名前）8 ＋ C 6 ＋ �
 ＋ 設計92 で足した 2（light_input_bad・light_check_fail）＝ 124（2026-12-11）。
 ＋ 設計111 で足した 2（summary_send_fail・summary_check_fail）＝ 126（2026-12-17）。
 ＋ 設計113 で足した 2（taskhub_warn・taskhub_check_fail）＝ 128（2026-12-21）。
-＋ 設計82 §14 で足した 4（reassign_ok・reassign_fix_left・reassign_fix_owner・reassign_check_fail）＝ **132**（2026-12-17・main の設計113 と合流 2026-12-21）。
+＋ 設計82 §14 で足した 4（reassign_ok・reassign_fix_left・reassign_fix_owner・reassign_check_fail）＝ 132（2026-12-17・main の設計113 と合流 2026-12-21）。
+＋ 設計120 段A-1 で足した 4（trial_key_secret_missing・trial_key_secret_bad・trial_bf_until_bad・trial_route_fail）＝ **136**（2026-12-24）。
 部隊だけが出す key（GAS は出さない＝この表の数えに入れない）：`squad_gas_quiet`（心拍・要約が届かない）・`squad_read_fail`（部隊が読めない）・`squad_not_completed`（未完走が続く）。Mac の台本が作り、報告（④）でオーナーへ届く。
 子の点検（calslots・karte_ai・contract_input）が出す細かい項目は未分類＝P1 で足す。
 

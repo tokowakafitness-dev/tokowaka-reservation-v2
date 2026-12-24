@@ -782,7 +782,7 @@ function makeReservation(params) {
     recordReservation(params, assigned, start, endShown);   // 台帳は表示と同じ60分（実際の確保90分はカレンダー側が持つ）
 
     // ⑤-2 体験の記録（設計90・LB_TRIAL_LOG が on のときだけ・同じロックの中）。失敗しても予約の結果は変えない
-    try { if (typeof _lbTrialOnWeb === 'function') _lbTrialOnWeb(params, assigned, start, end, _b1Ev); } catch (eTrial) {}
+    try { if (typeof _lbTrialOnWeb === 'function') _lbTrialOnWeb(params, assigned, start, end, _b1Ev); } catch (eTrial) { try { _lbTrialRouteCount('web', 'outer'); } catch (eTrial2) {} }   // 設計120 I-TRU43：握りつぶさず数える
 
     // ⑥ キャッシュ更新
     invalidateCache();
