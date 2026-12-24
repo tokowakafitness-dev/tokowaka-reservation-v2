@@ -553,6 +553,7 @@ trg_alloc_return_pack       同
 | I-VH2 | **見られる範囲は残数と同じ（Worker `canSeeCustomer`・GAS `_lbTrainerMaySeeCustomer`：トレーナーは担当と担当なし・オーナーは全員・名簿に無い会員は誰にも出さない）。会員の端末からは届かない（許可表 trainer だけ）。返すのは日時の文字・担当の姓・札だけ（顧客の氏名・予約 ID・会員 ID を返さない）** | `visit-history.test.js` G2・W2・W1-5・P1、`entry-perms.test.js`（visitHistory） |
 | I-VH3 | **写しが古い（予約 20分）・その会員の書き込みを写しが含まない（I79）ときは Worker は答えず GAS へ。台帳が読めないときは 0回と言わない（NO_SHEET）。画面は読めない・形が違う・古い GAS（UNKNOWN_ACTION）のとき欄を出さない。書き込みの直後は端末が GAS に聞く（EDGE_HOME_ACTIONS）** | `visit-history.test.js` W3・G2-6・S3・P3 |
 | I-VH4 | **回数の分母（設計117 改訂1・2026-12-24）＝その月の月額の契約の回数（残数の画面の「月{q}回」＝GAS `_lbBuildHome` の quota＝`_lbMonthlyCoverage` と同じ数）。繰越・回数券は入れない（分子の来店は回数券・振替でも1回）。選び方は割当器と同じ（その月を覆う月額の行のうち開始の月がいちばん新しい行＝初月だけ別の行の月はその行・ペアも支払いが月額なら月額の行）。判定できない月は `of` の鍵を作らず画面は今の「n回」（0 と言わない）：契約の写しが I53 で古い・列の地図が壊れている・残数の計算が要確認を返す形（`_lbRowsToEntitlements` の issues・割当器が断る月額の行・今の月までに同じ開始の月で回数か繰越の上限が割れている）・その月を覆う月額の行が無い（回数券だけ・契約なし・切れた月）・0回の月。Worker だけが付ける（GAS の `line_getVisitHistory` は分母を返さない＝落ちたときは回数だけ）。返すのは数字だけ（契約の行の中身・氏名・ID を返さない）** | `visit-history.test.js` C1〜C6（C6＝`_lbComputeRemaining` の freq と全部の組で一致）・S5・S6 |
+| I-VH5 | **今月の回数＝来店＋今月のこれからの予約（設計117 改訂2・2026-12-24 オーナー要望・見出しは「予約の履歴」）。予約＝D1 `booked` で開始が今以後かつ JST で今月中（来月の予約・当日取消・無料取消・変更前は入れない）。`counts[0]` に内訳 `visit`（来店）・`upcoming`（予約）を付け `n＝visit＋upcoming`。先月・先々月は来店だけ（内訳の鍵を作らない）。一覧は今のまま過去の予約だけ（これからの予約は画面の上の「今後のご予約」と重なるので出さない）。**Worker だけ**が予約を数える（GAS の `line_getVisitHistory` は来店だけ・内訳の鍵なし＝画面は内訳を出さない＝区別できる）。画面は内訳を今月だけ・両方0以上の整数・合計が n のときだけ受け、外れたら欄ごと出さない** | `visit-history.test.js` V1〜V8・W1-1・W1-4（GAS の n＝Worker の visit）・C1-2・S1-9・S7・S8 |
 
 ★**新しい不変条件を足したら、この表に「守っている検査」を必ず書く。**
 　空欄のまま残すと、2026-10-09 のように**検査が飾りになっていても気づけない**。
@@ -573,7 +574,7 @@ trg_alloc_return_pack       同
 | （設計92）ライトのコース | 契約表の既存の「コース」列に「ライト」 | 写し `calc_contract_rows.row_json` のコース列（`calc_meta.contract_cols.course`） | 答えの表 `_lbLightLenDecide`（gas/BookingRules.js の区切りと worker/src/light-len.js は1文字も違わない＝`light-len-drift.test.js`） |
 | （設計92）月3の繰越の上限＝1（`LB_CARRY_CAP_TABLE` の `3: 1`） | ★ライトのスイッチと独立（off の60分の月3の会員にも反映した時点で効く・会社の決定0289） | 同じ表（gas/Allocate.js・worker/src/allocate.js・billing の写し） | `carry-cap-3.test.js`・`allocate-drift.test.js` |
 | （設計92）30分の枠の組 | `buildAvailableSlots` の返り値の別の項目 `slots30`（JSON にすると落ちる） | `slots_cache.payload.slots30`（大きすぎれば落として `slots30Omitted`） | 送る `_edgeSlotRows`／読む `slots.js readCache`（内部の呼び手 compat にだけ渡す） |
-| （設計117）来店の履歴の札 | 来店＝`confirmed` かつ開始が過去／当日取消＝`consumed` | 来店＝`booked` かつ `start_at` が過去／当日取消＝`consumed` | GAS `_lbVhKind`（gas/LineBooking.js）／Worker `vhKind`（worker/src/lib/visit-history.js）。写しの変換は上の `_edgeReservations` |
+| （設計117）予約の履歴（旧 来店の履歴）の札 | 来店＝`confirmed` かつ開始が過去／当日取消＝`consumed` | 来店＝`booked` かつ `start_at` が過去／当日取消＝`consumed` | GAS `_lbVhKind`（gas/LineBooking.js）／Worker `vhKind`（worker/src/lib/visit-history.js）。写しの変換は上の `_edgeReservations` |
 ★2026-10-09、台帳の語彙で数えたため**通常の予約を1件も数えていなかった**。
 
 ### カルテの種目の部位・重量（★2026-11-06）

@@ -8,6 +8,11 @@
 //
 //   月は日本時間。回数は今月・先月・先々月の3つ。一覧は「3か月前の同じ日（その月に無ければ月末）の0時」から。
 //   当日取消を数えるかの既定（数えない）は VH_COUNT_SAMEDAY の1か所で変える。
+//
+//   ★設計117 改訂2（2026-12-24 オーナー要望「予約の履歴」）：今月だけ、来店に「今月のこれからの予約」（booked で開始が今以後・今月中〔日本時間〕）を
+//     足して数える（目標＝月の契約の回数に届くかが分かるように）。counts[0] に内訳 visit（来店）・upcoming（予約）を付け n＝visit＋upcoming。
+//     先月・先々月は来店だけ（内訳の鍵を作らない）。来月の予約・当日取消・無料取消・変更前は足さない。一覧は今のまま（これからの予約は出さない）。
+//     ★GAS の写し（_lbVh*）は予約を数えない（Worker が答えないときの代わり）＝内訳の鍵が無い応答は「来店だけ」で、画面は内訳を出さない。
 
 import { _lbRowsToEntitlements, _lbMonthlyCoverage, _lbResolveCarryCap } from '../allocate.js';
 
@@ -44,6 +49,11 @@ export function vhKind(status, startMs, nowMs) {
   return null;
 }
 
+/** 今月のこれからの予約か（設計117 改訂2）：booked で開始が今以後、かつ日本時間で今月（curMonth＝'YYYY-MM'） */
+export function vhUpcoming(status, startMs, nowMs, curMonth) {
+  return status === 'booked' && startMs >= nowMs && vhMonthKey(startMs) === curMonth;
+}
+
 /** 名簿の表示名から姓（最初の空白の前）。空白が無ければ全体 */
 export function vhSurname(name) {
   const s = String(name || '').replace(/^[\s　]+|[\s　]+$/g, '');
@@ -54,7 +64,7 @@ export function vhSurname(name) {
  * rows: [{ start_at, status, trainer_id }]（その会員の行だけ）
  * nameOf: trainer_id → 表示名
  * label: (ms) => 'M月d日(曜) HH:mm'
- * 返す形：{ counts: [{ month, n }]×3（今月→先々月）, items: [{ dateLabel, trainerName, kind }]（新しい順）, more }
+ * 返す形：{ counts: [{ month, n, visit, upcoming }（今月・n＝visit＋upcoming）, { month, n }, { month, n }], items: [{ dateLabel, trainerName, kind }]（新しい順）, more }
  *   ★顧客の氏名・予約 ID・会員 ID を返さない
  */
 export function buildVisitHistory(rows, nameOf, nowMs, label) {
@@ -62,10 +72,13 @@ export function buildVisitHistory(rows, nameOf, nowMs, label) {
   const n = {};
   months.forEach((k) => { n[k] = 0; });
   const all = [];
+  let upcoming = 0;
   for (const r of rows || []) {
     const s = Number(r.start_at);
     if (!Number.isFinite(s) || s < fromMs) continue;
-    const kind = vhKind(String(r.status || ''), s, nowMs);
+    const st = String(r.status || '');
+    if (vhUpcoming(st, s, nowMs, months[0])) { upcoming++; continue; }   // 今月のこれからの予約：回数だけ（一覧には出さない）
+    const kind = vhKind(st, s, nowMs);
     if (!kind) continue;
     if (kind === 'visit' || VH_COUNT_SAMEDAY) {
       const k = vhMonthKey(s);
@@ -79,7 +92,8 @@ export function buildVisitHistory(rows, nameOf, nowMs, label) {
     trainerName: vhSurname(nameOf[x.tid] || ''),
     kind: x.kind,
   }));
-  return { counts: months.map((k) => ({ month: k, n: n[k] })), items, more: all.length > VH_MAX_ITEMS };
+  const counts = months.map((k, i) => (i === 0 ? { month: k, n: n[k] + upcoming, visit: n[k], upcoming } : { month: k, n: n[k] }));
+  return { counts, items, more: all.length > VH_MAX_ITEMS };
 }
 
 // ---------------------------------------------------------------- 分母（2026-12-24 オーナー要望「何回中何回」・設計117 改訂1）
@@ -133,6 +147,6 @@ export function vhMonthlyOf(rows, months) {
 /** 回数の各月に分母（of）を足す。分からない月は鍵を作らない */
 export function vhWithOf(result, ofMap) {
   if (!result || !Array.isArray(result.counts) || !ofMap) return result;
-  result.counts = result.counts.map((c) => (Number.isInteger(ofMap[c.month]) && ofMap[c.month] >= 1 ? { month: c.month, n: c.n, of: ofMap[c.month] } : c));
+  result.counts = result.counts.map((c) => (Number.isInteger(ofMap[c.month]) && ofMap[c.month] >= 1 ? Object.assign({}, c, { of: ofMap[c.month] }) : c));   // 内訳（visit・upcoming）は残す
   return result;
 }
