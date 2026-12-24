@@ -369,7 +369,7 @@ async function nMine({ env, ctx, who }) {
   const tOn = targetOn(env);
   //   ★作り置きの鍵は担当ごと（I-NUM1）。中身は隠す前の材料
   const nOn = nextOn(env);
-  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-') + (ratesOn(env) ? 'r' : '-') + (nOn ? 'n' : '-'), nowMs, async () => {
+  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-') + (ratesOn(env) ? 'r' : '-') + (nOn ? ':n' : ''), nowMs, async () => {
     const [sessions, I, closed, members] = await Promise.all([
       sessionCounts(env, mk, nowMs, tid),
       calcInputs(env, mk, nowMs, { trainerId: tid }),
@@ -410,7 +410,7 @@ async function nStore({ env, ctx, who }) {
   //   ★店舗の材料は役割に関係なく同じ（店舗の合計・担当ごとの回数）。役割での絞り（'?'・unknown・売上の門）は返す直前
   const rOn = ratesOn(env);
   const nOn = nextOn(env);
-  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-') + (rOn ? 'r' : '-') + (nOn ? 'n' : '-'), nowMs, async () => {
+  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-') + (rOn ? 'r' : '-') + (nOn ? ':n' : ''), nowMs, async () => {
     const [sessions, members] = await Promise.all([sessionCounts(env, mk, nowMs, null), membersFor(env, mk, null)]);
     const rates = rOn ? await ratesCore(env, nowMs, {}) : null;
     const trs0 = rOn ? (((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || []) : null;

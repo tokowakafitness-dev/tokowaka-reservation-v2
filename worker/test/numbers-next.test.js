@@ -66,6 +66,8 @@ member('A11', 't1', '', 4, { base: 0, cov: 'uncovered' }, { src: 2, svBv: 1 }); 
 member('A12', 't1', '休会', 4, { base: 0, cov: 'uncovered' }); putC('A12', 'monthly', 4, OLD, EOM);                   // 今月が paused＝減らさない
 member('A13', 't1', '', null, { base: 2 }); putC('A13', 'monthly', 2, M1, null);                                       // 今月は none・翌月から月額＝その他の増減 +2
 member('A14', 't1', '退会', 4, { base: 0, cov: 'uncovered' }); putC('A14', 'monthly', 4, OLD, EOM);                   // excluded＝数えない
+member('A15', 't1', '', 4, null); putC('A15', 'monthly', 4, OLD, EOM); putC('A15', 'monthly', 0, M1, null);       // ★関門② 高：休会の形だが翌月の枠の行が無い＝確認中（減らさない）
+member('A16', 't1', '', 4, { base: 0, cov: 'uncovered', asOf: PRV }); putC('A16', 'monthly', 4, OLD, EOM);            // ★関門② 高：退会の形だが翌月の枠の行が前の月に作られた＝確認中（減らさない）
 member('K1', 't1', '', null, null); putC('K1', 'ticket', null, OLD, M2 + 86400000 * 60, { ideal: 3 });               // 回数券・続く
 member('K2', 't1', '', null, null); putC('K2', 'ticket', null, OLD, EOM, { ideal: 2 });                               // 回数券が今月で切れる＝減らさない
 const P = d.prepare(`INSERT INTO ticket_packs (pack_id, customer_id, kind, total, used, valid_from, valid_to, updated_at) VALUES (?, ?, 'normal', 8, 0, ?, ?, 1)`);
@@ -96,8 +98,8 @@ const nx = m.next || {};
   ok('N5 ★休会で減る＝A4（翌月を覆う頻度0の行）4', nx.down && nx.down.pause === 4, JSON.stringify(nx.down));
   ok('N6 その他の増減＝A13（翌月から月額）+2・A6（更新済み）は 0', nx.down && nx.down.other === 2, JSON.stringify(nx.down));
   //   確認中：A5（空白）A7（写しの行なし）A8（作った月が前の月）A9（世代違い）A10（付与と頻度の食い違い）A11（今月が checking）
-  ok('N7 ★確認中 6人（空白・写しの欠け・月の初め・世代違い・食い違い・今月が確認中）＝合計にも減る数にも入れない', nx.checking === 6, String(nx.checking));
-  ok('N8 今月が休会（paused）は減らさず休会に数える・退会（excluded）は数えない', nx.paused === 1 && nx.members === 16, JSON.stringify([nx.paused, nx.members]));
+  ok('N7 ★確認中 8人（空白・写しの欠け・月の初め・世代違い・食い違い・今月が確認中・枠の行の無い休会・古い枠の行の退会）＝合計にも減る数にも入れない', nx.checking === 8, String(nx.checking));
+  ok('N8 今月が休会（paused）は減らさず休会に数える・退会（excluded）は数えない', nx.paused === 1 && nx.members === 18, JSON.stringify([nx.paused, nx.members]));
   ok('N9 回数券が今月で切れる 1人（減らさない）', nx.ticketEnding === 1, String(nx.ticketEnding));
   ok('N10 契約なし（C1）1人', nx.noContract === 1, String(nx.noContract));
 }
@@ -123,7 +125,7 @@ ok('N12 鍵は決まった形だけ', Object.keys(nx).sort().join(',') === 'book
 {
   calcFresh(NOW - 46 * 60000);
   const r = await call('U_t1', 'n_mine');
-  ok('N18 契約の写しが古い：退会・休会で減らさない（月額は確認中）', r.next && r.next.down.withdraw === 0 && r.next.down.pause === 0 && r.next.checking >= 12, JSON.stringify(r.next));
+  ok('N18 契約の写しが古い：退会・休会で減らさない（月額は確認中）', r.next && r.next.down.withdraw === 0 && r.next.down.pause === 0 && r.next.checking >= 14, JSON.stringify(r.next));
   calcFresh(NOW - 60000);
 }
 // ---- 純粋関数の境：今月の状態の順 ----
@@ -139,6 +141,25 @@ ok('N12 鍵は決まった形だけ', Object.keys(nx).sort().join(',') === 'book
   ok('N24 写しが要確認（bad）・写しの行なし（missing）・写し全体が古い → 確認中', memberNext({ state: 'ok', kind: 'monthly', target: 4 }, null, q, sv, { state: 'bad' }, true, CUR).state === 'checking'
     && memberNext({ state: 'ok', kind: 'monthly', target: 4 }, null, q, sv, null, true, CUR).state === 'checking'
     && memberNext({ state: 'ok', kind: 'monthly', target: 4 }, null, q, sv, ctW, false, CUR).state === 'checking');
+}
+// ---- 関門② 高：休会・退会も翌月の枠の行が使えるときだけ減らす（行が無い・古い・世代が違う・写しが新しくない＝確認中）----
+{
+  const c1 = { state: 'ok', kind: 'monthly', target: 4 };
+  const PAUSE = { state: 'ok', cur: 4, next: 0, later: false }, LEAVE = { state: 'ok', cur: 4, next: null, later: false };
+  const qP = { baseFreq: 0, coverage: 'limited', asOf: CUR, bv: 1, used: 0 }, qL = { baseFreq: 0, coverage: 'uncovered', asOf: CUR, bv: 1, used: 0 }, sv = { bv: 1, fresh: true };
+  const run = (ct, q, s2) => memberNext(c1, null, q, s2, ct, true, CUR);
+  ok('N27 休会：枠の行が使える → 休会で減る', run(PAUSE, qP, sv).pause === 4 && run(PAUSE, qP, sv).state === 'ok');
+  ok('N28 退会：枠の行が使える → 退会で減る', run(LEAVE, qL, sv).withdraw === 4 && run(LEAVE, qL, sv).state === 'ok');
+  for (const [nm, ct, q] of [['休会', PAUSE, qP], ['退会', LEAVE, qL]]) {
+    const cases = [['行が無い', null, sv], ['作った月が前の月', { ...q, asOf: PRV }, sv], ['世代が違う', { ...q, bv: 2 }, sv], ['写しが新しくない', q, { bv: 1, fresh: false }], ['世代が NULL', { ...q, bv: null }, sv]];
+    for (const [cn, qq, ss] of cases) { const r = run(ct, qq, ss); ok('N29 ' + nm + '：' + cn + ' → 確認中（減らさない）', r.state === 'checking' && r.pause === 0 && r.withdraw === 0, JSON.stringify(r)); }
+  }
+  ok('N30 休会なのに枠の行の付与が0でない・退会なのに枠の行が limited → 確認中', run(PAUSE, { ...qP, baseFreq: 4 }, sv).state === 'checking' && run(LEAVE, { ...qL, coverage: 'limited', baseFreq: 4 }, sv).state === 'checking');
+}
+// ---- 関門② 中：NUMBERS_NEXT が off のとき作り置きの鍵が今と同じ（on のときだけ ':n' を足す）----
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../src/routes/numbers.js', import.meta.url), 'utf8');
+  ok('N31 作り置きの鍵は on のときだけ ":n"（off は今の鍵のまま）', (src.match(/\+ \(nOn \? ':n' : ''\)/g) || []).length === 2 && !/nOn \? 'n' : '-'/.test(src));
 }
 // ---- 作り置きの世代（関門① 条件4）：1項目だけ変えても世代が変わる ----
 {

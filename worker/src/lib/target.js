@@ -113,6 +113,9 @@ export function unitRewardOf(masterRows, kind, dates) {
 export const NEXT_KEYS = Object.freeze(['target', 'booked', 'unbooked', 'members', 'checking', 'freqMissing', 'ticketEnding', 'paused', 'noContract']);
 function nextZero() { const o = {}; for (const k of NEXT_KEYS) o[k] = 0; o.down = { withdraw: 0, pause: 0, other: 0 }; return o; }
 
+/** 翌月の枠の行が使える：行がある・作った月が今の月・行の世代が会員の世代と同じ・会員の写しが新しい（§31-2(d)） */
+function rowUsable(q, sv, nowKey) { return !!(q && sv && sv.fresh && q.asOf === String(nowKey) && q.bv != null && sv.bv != null && q.bv === sv.bv); }
+
 /** 会員1人の翌月。返り値 { state: 'ok'|'checking'|'freq_missing'|'paused'|'none'|'excluded', target, booked, withdraw, pause, other, ticketEnding } */
 export function memberNext(c1, c2, q, sv, ct, contractsOk, nowKey) {
   const o = { state: 'none', target: 0, booked: 0, withdraw: 0, pause: 0, other: 0, ticketEnding: false };
@@ -134,12 +137,13 @@ export function memberNext(c1, c2, q, sv, ct, contractsOk, nowKey) {
   if (C.state === 'ok' && C.next != null) {
     //   翌月を覆う月額の行がある
     if (C.next === 0) {   // 休会（頻度0の行）
+      //   ★関門② 高：翌月の枠の行が使える（limited・付与0）ときだけ減らす。行が無い・古い・世代が違う＝確認中
+      if (!rowUsable(q, sv, nowKey) || q.coverage !== 'limited' || q.baseFreq !== 0) { o.state = 'checking'; return o; }
       o.state = 'ok'; o.target = 0;
       if (curOk && c1.kind === 'monthly' && curBase > 0) o.pause = curBase;
       return o;
     }
-    const usable = q && sv && sv.fresh && q.coverage === 'limited' && q.asOf === String(nowKey) && q.bv != null && sv.bv != null && q.bv === sv.bv
-      && Number.isInteger(q.baseFreq) && q.baseFreq === C.next;
+    const usable = rowUsable(q, sv, nowKey) && q.coverage === 'limited' && Number.isInteger(q.baseFreq) && q.baseFreq === C.next;
     if (!usable) { o.state = 'checking'; return o; }
     o.state = 'ok'; o.target = q.baseFreq; o.booked = Math.min(Math.max(0, q.used), q.baseFreq);
     if (curOk && curBase != null) o.other = o.target - curBase;
@@ -149,6 +153,8 @@ export function memberNext(c1, c2, q, sv, ct, contractsOk, nowKey) {
   if (C.state === 'ok' && C.cur != null) {
     //   今月は月額・翌月を覆う月額の行が無い
     if (C.later) { o.state = 'checking'; return o; }   // 契約の空白（翌月より後に始まる行がある）＝退会と言わない
+    //   ★関門② 高：翌月の枠の行が使える（uncovered＝枠の計算も翌月を覆わないと言っている）ときだけ退会で減らす。行が無い・古い・世代が違う＝確認中
+    if (!rowUsable(q, sv, nowKey) || q.coverage !== 'uncovered') { o.state = 'checking'; return o; }
     if (curOk && c1.kind === 'monthly' && curBase > 0) o.withdraw = curBase;
     o.state = 'ok'; o.target = 0;
     //   翌月に回数券があればその分を足す（月額は終わる）
