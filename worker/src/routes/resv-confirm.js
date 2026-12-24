@@ -408,6 +408,13 @@ export async function voidCore(env, opId, now, resolved) {
       stmts.push([`UPDATE bookings SET trainer_id = ?3, trainer_event_id = ?4, updated_at = ?5 WHERE reservation_id = ?1 AND write_token = ?2 AND trainer_id = ?6 AND status = 'booked'`,
         [a.rid, opId, a.trainer_id, a.trainer_event_id, now, a.to]]);
     }
+    if (vp.trialMove) {   // 設計105 改訂6：元の時刻へ。元の時刻が他の行で埋まっていれば見張り FACILITY・TRAINER で戻す（op は confirmed のまま）
+      const a = vp.trialMove;
+      stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM bookings WHERE reservation_id = ?1 AND write_token = ?2 AND status = 'booked' AND customer_id IS NULL)`), [a.rid, opId]]);
+      stmts.push([`UPDATE bookings SET start_at = ?3, end_at = ?4, session_min = ?5, updated_at = ?6 WHERE reservation_id = ?1 AND write_token = ?2 AND status = 'booked'`,
+        [a.rid, opId, a.start_at, a.end_at, a.session_min, now]]);
+      stmts.push(...confirmOverlapGuards([a.rid]));
+    }
     if (vp.credit && vp.created.length) {
       stmts.push(['UPDATE booking_transfer_credits SET used_at = NULL, used_by_rid = NULL WHERE credit_id = ?1 AND used_by_rid IN (' + vp.created.map((_, i) => '?' + (i + 2)).join(',') + ')', [vp.credit, ...vp.created]]);
       stmts.push([guard('state', 'EXISTS (SELECT 1 FROM booking_transfer_credits WHERE credit_id = ?1 AND (used_at IS NOT NULL OR used_by_rid IS NOT NULL))'), [vp.credit]]);

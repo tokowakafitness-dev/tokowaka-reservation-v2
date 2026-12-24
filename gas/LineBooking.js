@@ -14345,7 +14345,7 @@ function debugCarryRangeImpact() {
 //   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI24
 // ============================================================
 
-var LB_TRIAL_BUILD = '2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
+var LB_TRIAL_BUILD = '2026-12-24w 設計105 改訂6 trialInviteMove の d1 の経路（Worker の trial_move を先に・2回目の読み・拾い役は券で決める）／前版 2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
 
 var LB_TRIAL = {
   LOG_SHEET: 'trial_log', TICKET_SHEET: 'entry_tickets', NOTICE_SHEET: 'trial_notices',
@@ -15112,7 +15112,7 @@ function trialInviteRevoke(trainer, ticketId) {
 // ============================================================ 招待：日時を変える（設計119・既定 off＝LB_TRIAL_MOVE）
 //   ★今ある2つの予定をその場で動かす（setTime）。予定 ID（＝trial_id・billing と bookings.b1_event_id の鍵）・題・説明欄・券 ID・紹介者・お客様は変えない（I-TRI25）
 //   ★対象は open（期限内）と used（開始前）だけ。権限は取り消しと同じ＋招待を作るときと同じ日時の規則（I-TRI26）
-//   ★予約の正本が D1 の間は断る（R：customer NULL の trial を動かす op が Worker に無い）
+//   ★予約の正本が D1 の間は Worker の trial_move を先に通す（設計105 改訂6 X-4：確定 → B1 の重なり → 動かす → 2回目の読み → 券 → commit。NG は void）
 //   ★お客様への LINE は used のときだけ・ロックの外で1回。同じ時刻への2回目は SAME で送らない（I-TRI27）
 /** B1 の [s,e) に重なる予定があるか（[消化] は席を空ける・この券の B1 の予定 ownId は除く）。読めなければ例外 */
 function _lbTrialMoveB1Busy(calB1, s, e, ownId) {
@@ -15145,7 +15145,7 @@ function trialInviteMove(trainer, body) {
   if (!_lbTrialMoveAllowed(trainer)) return { success: false, code: 'NOT_OPEN' };
   var after = null, repairTk = null;
   var r = _lbTrialWithLock(function () {
-    var ng = _lbResvRefuseUnlessLedger(); if (ng) { return ng; }
+    var _rg = _lbResvGate(); if (_rg.refuse) { return _rg.refuse; }   // 設計105 改訂6：freeze は断る・ledger は今どおり・d1 は Worker を先に
     var tt = _lbTrialTicketT(), tk = _lbTrialFind(tt, 'ticket_id', body && body.ticketId);
     if (!tk) return { success: false, code: 'NOT_FOUND' };
     if (!_lbTrialMayTouch(trainer, tk)) return { success: false, code: 'FORBIDDEN' };
@@ -15170,8 +15170,15 @@ function trialInviteMove(trainer, body) {
     if (st === 'used') { lt = _lbTrialLogT(); row = _lbTrialFind(lt, 'trial_id', tk.trial_id); if (!row) return { success: false, code: 'NO_RECORD' }; }
     var calB1 = g.calB1, tcal = _lbTrialCalTr(tk.trainer_id);
     if (!_lbTrialPairAt(calB1, tcal, tk, tk, mark)) return { success: false, code: 'CAL_MISMATCH' };
-    var busy; try { busy = _lbTrialMoveB1Busy(calB1, ns, ne, tk.hold_b1_id); } catch (eB) { return { success: false, code: 'BUSY' }; }
-    if (busy) return { success: false, code: 'SLOT_TAKEN', message: LB_ADMIN_TAKEN };
+    //   設計105 改訂6：d1 は Worker の確定を先に（B1 の重なりを読む前）。この後の NG は同じ op を void してから返す（ng）
+    var cf = null;
+    if (_rg.mode === 'd1') {
+      cf = _lbS3TrialMoveConfirm(trainer, tk, ns, ne);
+      if (!cf.ok) return cf.res;
+    }
+    function ng(res) { return cf ? _lbS3VoidThen(cf.opId, res) : res; }
+    var busy; try { busy = _lbTrialMoveB1Busy(calB1, ns, ne, tk.hold_b1_id); } catch (eB) { return ng({ success: false, code: 'BUSY' }); }
+    if (busy) return ng({ success: false, code: 'SLOT_TAKEN', message: LB_ADMIN_TAKEN });
     //   動かす：B1 → 担当 → 保存した ID で読み直し（新しい時刻を入れた券の写しで）。どこかで外れたら両方を元の時刻へ
     var nt = {}; for (var k in tk) if (tk.hasOwnProperty(k)) nt[k] = tk[k];
     nt.start_at = ns; nt.end_at = ne;
@@ -15185,11 +15192,21 @@ function trialInviteMove(trainer, body) {
       try { if (st === 'used') { var lt0 = _lbTrialLogT(), r0 = _lbTrialFind(lt0, 'trial_id', tk.trial_id); if (r0) _lbTrialRowPut(lt0, { trial_id: r0.trial_id, repair: 'cal_pair' }); } } catch (eR) {}
       repairTk = { ticket_id: tk.ticket_id, trainer_id: tk.trainer_id, what: what + (saved ? '' : '（券を書けませんでした）') };
       _lbTrialStatAdd('move', 'repair');
+      if (cf) _lbS3ReleaseAll(cf);   // 設計105 改訂6：void しない（予定がどちらの時刻か分からない）。op は confirmed のまま拾い役が券で決める（X-5）
       return { success: false, code: 'REPAIR_REQUIRED' };
     }
     if (!moved) {
-      if (_lbTrialMoveBack(calB1, tcal, tk, mark)) { _lbTrialStatAdd('move', 'rollback'); return { success: false, code: 'BUSY' }; }
+      if (_lbTrialMoveBack(calB1, tcal, tk, mark)) { _lbTrialStatAdd('move', 'rollback'); return ng({ success: false, code: 'BUSY' }); }
       return giveUp(LB_TRIAL_TEXT.moveRepair);
+    }
+    //   設計105 改訂6：d1 は動かした後にもう一度 B1 を読む（自分の B1 は ID で除く＝印の無い取り込んだ招待も自分を数えない）
+    if (cf) {
+      var busy2; try { busy2 = _lbTrialMoveB1Busy(calB1, ns, ne, tk.hold_b1_id); } catch (eB2) { busy2 = null; }
+      if (busy2 !== false) {
+        if (busy2) _lbResvCount('recheck_conflict');
+        if (_lbTrialMoveBack(calB1, tcal, tk, mark)) { _lbTrialStatAdd('move', 'rollback'); return ng(busy2 ? { success: false, code: 'SLOT_TAKEN', message: LB_ADMIN_TAKEN } : { success: false, code: 'BUSY' }); }
+        return giveUp(LB_TRIAL_TEXT.moveRepair);
+      }
     }
     //   券と記録の時刻を直す（trial_id・紹介者・お客様・person_key は触らない）
     try {
@@ -15202,13 +15219,16 @@ function trialInviteMove(trainer, body) {
       tk.start_at = os; tk.end_at = oe; if (exp) tk.expires_at = oexp;
       var back = _lbTrialMoveBack(calB1, tcal, tk, mark), saved = false;
       try { _lbTrialSave(tt, tk); saved = true; } catch (eS2) { saved = false; }
-      if (back && saved) { _lbTrialStatAdd('move', 'rollback'); return { success: false, code: 'BUSY' }; }
+      if (back && saved) { _lbTrialStatAdd('move', 'rollback'); return ng({ success: false, code: 'BUSY' }); }
       return giveUp(LB_TRIAL_TEXT.moveRepair);
     }
+    //   設計105 改訂6：commit（予定 ID を D1 へ）。届かなくても予定・券・D1 は新しい時刻＝成功を返す（拾い役が券で commit・X-5）
+    //   ★commit が分からないときは知らせを送らない（拾い役が commit した後に送る＝二重にしない・関門② 中1）
+    var notifyNow = cf ? _lbS3TrialMoveCommit(cf, tk) : true;
     _lbTrialStatAdd('move', 'ok');
     Logger.log('trialInviteMove: 券 …' + _lbTrialTail(tk.ticket_id));
     after = { st: st, ticket_id: String(tk.ticket_id), start: ns, old: os, trainer_id: String(tk.trainer_id), created_by: String(tk.created_by || ''),
-      line: row ? String(row.line_user_id || '') : '', name: row ? String(row.name || '') : '' };
+      line: row ? String(row.line_user_id || '') : '', name: row ? String(row.name || '') : '', notifyNow: notifyNow };
     return { success: true, status: st, startLabel: _lbTrialWhenRange(ns), expiresLabel: exp ? _lbTrialWhen(exp.expiresMs) : '' };
   });
   if (r.busy) return _lbWlBusy();
@@ -15216,7 +15236,7 @@ function trialInviteMove(trainer, body) {
   if (repairTk) { try { _lbTrialRepairAlert(repairTk, repairTk.what); } catch (eA) {} }
   if (res.success && after) {
     try { _lbScheduleCalSync(); } catch (e) {}
-    res.notice = _lbTrialMoveNotify(after, String(trainer.trainerId || ''));
+    res.notice = after.notifyNow ? _lbTrialMoveNotify(after, String(trainer.trainerId || '')) : (after.st === 'used' ? 'unknown' : '');   // 設計105 改訂6：後で拾い役が送る
   }
   return _lbTrialPick(res, ['success', 'code', 'message', 'status', 'startLabel', 'expiresLabel', 'notice']);
 }
@@ -17024,6 +17044,25 @@ function _lbS3Hold(o) {
   if (!_lbS3Commit(opId, { done: done, events: [{ reservationId: rid, b1EventId: b1Id || null, trainerEventId: trId || null }] })) return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') };
   return { ok: true, b1Ev: evB1, trEv: evTr, rid: rid, opId: opId };
 }
+// ---- trial_move（設計105 改訂6 X-4）：招待の体験の開始・終了を Worker で動かす（担当は変えない）。呼び手は trialInviteMove（ロックの中）
+//   op_id は呼ぶたびに新しい（同じ呼び出しの送り直しだけ同じ op）。返す {ok:true, opId, rid, jobs, leaseToken}／{ok:false, res}
+function _lbS3TrialMoveConfirm(trainer, tk, ns, ne) {
+  var opId = _lbS3OpId(null, 'G');
+  var p = { op: 'trial_move', opId: opId, actor: _lbIsOwnerRole(trainer) ? 'owner' : 'trainer', rulesVer: LB_RESV_RULES_VER, ticketId: String(tk.ticket_id),
+    expectStart: Number(tk.start_at), expectEnd: Number(tk.end_at), expectTrainerId: String(tk.trainer_id), startAt: ns, endAt: ne };
+  if (tk.resv_id) p.reservationId = String(tk.resv_id); else p.b1EventId = String(tk.hold_b1_id || '');
+  var c = _lbResvConfirm(p);
+  if (!c.ok) return { ok: false, res: c.code === 'SLOT_TAKEN' ? { success: false, code: 'SLOT_TAKEN', message: LB_ADMIN_TAKEN } : _lbS3Ng(c.code) };
+  var b = c.body || {}, rid = String(b.reservationId || '');
+  if (!rid || (b.replay === true && b.phase !== 'committed')) { _lbResvCount('apply_fail'); return { ok: false, res: _lbS3Ng('OUTCOME_PENDING') }; }
+  return { ok: true, opId: opId, rid: rid, jobs: b.jobs || [], leaseToken: b.leaseToken || (opId + ':sync') };
+}
+//   commit（done は全部の job・events に券の予定 ID）。返す true＝committed
+function _lbS3TrialMoveCommit(cf, tk) {
+  var done = [];
+  for (var j = 0; j < cf.jobs.length; j++) done.push({ jobId: cf.jobs[j].jobId, leaseToken: cf.leaseToken });
+  return _lbS3Commit(cf.opId, { done: done, events: [{ reservationId: cf.rid, b1EventId: tk.hold_b1_id ? String(tk.hold_b1_id) : null, trainerEventId: tk.hold_tr_id ? String(tk.hold_tr_id) : null }] });
+}
 // ---- release・trial_release・trial_noshow（§4-1 の表）：Worker で cancelled → 予定を消す（呼び手）→ _lbS3ReleaseApply で ack commit
 //   ref＝{ b1EventId } か { reservationId }。返す {ok:true, opId, jobs, leaseToken, reservationId}／{ok:false, res}
 //   anyReplay：同じ op の再送は段を問わず当てに進む（券・体験の行ごとに決まる op＝前の回が途中で止まった続き。当てる関数は冪等）
@@ -17428,7 +17467,7 @@ var LB_S3_PICK = {
   BUDGET_MS: 60000,          // 1回の予算（op に入る前に見る）
   TICK_MAX_MS: 180000,       // tick の経過がこれ以上なら入らない
   WIN_MS: 12 * 3600000,      // 自分の予定を探す幅（開始・終了の前後）＝人が時刻をずらした予定も「自分の予定がある」と数える
-  JUDGED: { reserve: 1, reserve_many: 1, change: 1, reassign: 1, admin_hold: 1, block: 1, trial_hold: 1, trial: 1 },
+  JUDGED: { reserve: 1, reserve_many: 1, change: 1, reassign: 1, admin_hold: 1, block: 1, trial_hold: 1, trial: 1, trial_move: 1 },
   NO_COMMIT: { trial: 1, trial_hold: 1 },
   B1_ONLY: { admin_hold: 1, block: 1, trial_hold: 1 },   // 2回目の読みは B1 だけ（#28・同期の経路と同じ引数）
   TO_LEDGER: { booked: 'confirmed', consumed: 'consumed', cancelled: 'cancelled', changed: 'changed' }
@@ -17439,6 +17478,11 @@ function _lbS3Pickup(t0) {
   var rep = { commit: 0, voided: 0, applied: 0, fail: 0, maybeLost: 0, owner: [] };
   var r = _lbS3PickupWithLock(function () { _lbS3PickupRun(rep); return true; });
   if (r.busy) { _lbResvCount('pickup_busy'); return { skip: 'busy' }; }
+  //   設計105 改訂6：拾い役が commit した日時の変更の知らせ（ロックの外・送る直前に券を読み直す＝_lbTrialMoveNotify）。届かなければ数える
+  for (var tn = 0; tn < (rep.trialNotify || []).length; tn++) {
+    var nv = ''; try { nv = _lbTrialMoveNotify(rep.trialNotify[tn], ''); } catch (eTn) { nv = 'unknown'; }
+    if (rep.trialNotify[tn].st === 'used' && nv !== 'sent') rep.maybeLost++;
+  }
   _lbS3PickupMail(rep);
   return rep;
 }
@@ -17698,6 +17742,7 @@ function _lbS3PickDecide(op, jobs, data, rep) {
   }
   var det = _lbS3Post('/resv/op-detail', { opId: op.opId });
   if (!(det && det.http === 200 && det.body && det.body.success === true)) return _lbS3PickUndecided(op, data, rep, data.rows[jobs[0].reservationId] || null);   // 知らせの日時・担当は借りた行から（関門② 軽）
+  if (op.kind === 'trial_move') return _lbS3PickTrialMove(op, jobs, data, rep, det.body);   // 設計105 改訂6 X-5：券で決める
   var all = det.body.rows || [], rows = [], exStart = null, i, j;
   for (i = 0; i < all.length; i++) {
     if (all[i].writtenByOp && String(all[i].status) === 'booked') rows.push(all[i]);
@@ -17751,6 +17796,38 @@ function _lbS3PickDecide(op, jobs, data, rep) {
   for (i = 0; i < all2.length; i++) {
     try { if (_lbS3PickLedgerRow(all2[i])) _lbS3LedgerConverge(all2[i], data); } catch (eL) { _lbResvCount('pickup_apply_fail'); rep.fail++; }
   }
+}
+//   設計105 改訂6 X-5：confirmed の trial_move を券で決める（券を書くのは2回目の読みを通った後＝券が新しい時刻なら GAS は判定を通した）
+//   券が新しい時刻・予定2つも新しい時刻で券と合う → commit／券が元の時刻 → 予定を元の時刻へ（新しい方だけ setTime）して2つとも合えば void／それ以外は決めない
+function _lbS3PickTrialMove(op, jobs, data, rep, det) {
+  var a = (det.op && det.op.trialMoved) || op.trialMoved || null, row = null, rs = det.rows || [];
+  for (var i = 0; i < rs.length; i++) if (a && String(rs[i].reservation_id) === String(a.rid) && rs[i].writtenByOp && String(rs[i].status) === 'booked') row = rs[i];
+  if (!a || !row) return _lbS3PickUndecided(op, data, rep, row);
+  var tk = null;
+  try { tk = _lbTrialFind(_lbTrialTicketT(), 'ticket_id', String(a.ticket)); } catch (eT) { tk = null; }
+  if (!tk) return _lbS3PickUndecided(op, data, rep, row);
+  var st = String(tk.status), mark = st === 'open' ? LB_TRIAL.MARK_HOLD : (st === 'used' ? LB_TRIAL.MARK_DONE : null);
+  var calB1 = CalendarApp.getCalendarById(CALENDAR_IDS.CAPACITY_B1), tcal = _lbTrialCalTr(tk.trainer_id);
+  var ns = Number(row.start_at), ne = Number(row.end_at), os = Number(a.start_at), oe = Number(a.end_at);
+  if (Number(tk.start_at) === ns && Number(tk.end_at) === ne && _lbTrialPairAt(calB1, tcal, tk, tk, mark)) {
+    var ev = [{ reservationId: String(row.reservation_id), b1EventId: tk.hold_b1_id ? String(tk.hold_b1_id) : null, trainerEventId: tk.hold_tr_id ? String(tk.hold_tr_id) : null }];
+    if (!_lbS3Ack(op.opId, { commit: true, events: ev })) return _lbS3PickUndecided(op, data, rep, row);
+    rep.commit++; _lbResvCount('pickup_commit');
+    op.phase = 'committed';
+    _lbS3PickApplyOp(op, jobs, data, rep);
+    //   ★GAS は commit が分からないとき知らせを送らない＝拾い役が1回送る。送るのはロックの外（_lbS3Pickup・関門② 再 中1）
+    try {
+      var lr = st === 'used' && tk.trial_id ? _lbTrialFind(_lbTrialLogT(), 'trial_id', tk.trial_id) : null;
+      (rep.trialNotify || (rep.trialNotify = [])).push({ st: st, ticket_id: String(tk.ticket_id), start: ns, old: os, trainer_id: String(tk.trainer_id), created_by: String(tk.created_by || ''),
+        line: lr ? String(lr.line_user_id || '') : '', name: lr ? String(lr.name || '') : '' });
+    } catch (eN) { rep.maybeLost++; }
+    return;
+  }
+  if (!(Number(tk.start_at) === os && Number(tk.end_at) === oe)) return _lbS3PickUndecided(op, data, rep, row);
+  if (!_lbTrialMoveBack(calB1, tcal, tk, mark)) return _lbS3PickUndecided(op, data, rep, row);   // 元の時刻の券の写しで2つとも合うまで void しない
+  var v = _lbResvVoid(op.opId);
+  if (!v.ok) return _lbS3PickUndecided(op, data, rep, row);
+  rep.voided++; _lbResvCount('pickup_void');
 }
 //   決まらない：リースで次の回。上限に届いたら needs_owner・オーナーへ（予約日時・担当・op ID だけ）
 function _lbS3PickUndecided(op, data, rep, row) {

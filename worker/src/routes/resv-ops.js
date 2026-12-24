@@ -347,6 +347,57 @@ async function buildRelease(env, n, hash, now) {
 }
 
 // ============================================================
+// trial_move（設計105 改訂6 X-3）：招待の体験（kind trial・customer NULL・channel trial_hold）の開始・終了を動かす。担当は変えない
+//   行は reservationId か b1EventId のどちらか1つで指す（b1EventId は booked の trial の行がちょうど1つのときだけ）
+//   ★期待の開始・終了・担当のままでなければ STATE。開始を過ぎた行は STATE。新しい時刻の重なりは見張り FACILITY・TRAINER（SLOT_TAKEN）
+//   ★控えは prev.trialMoved（元の値）。prev.moved は move_customer が使う
+//   ★void：元の開始・終了へ（重なりの見張りも通す）
+// ============================================================
+const TICKET_RE = /^T\d{14}[0-9a-f]{6}$/;
+export function normalizeTrialMove(body, now) {
+  const b = baseOf(body, { trainer: 1, owner: 1 }); if (b.code) return b;
+  const rid = body.reservationId == null || body.reservationId === '' ? null : ridOf(body.reservationId);
+  const ev = body.b1EventId == null || body.b1EventId === '' ? null : String(body.b1EventId);
+  if ((rid == null) === (ev == null)) return { code: 'BAD_RESERVATION' };
+  if (body.reservationId != null && body.reservationId !== '' && !rid) return { code: 'BAD_RESERVATION' };
+  if (ev != null && !EV_ID_RE.test(ev)) return { code: 'BAD_EVENT' };
+  const ticket = String(body.ticketId || ''); if (!TICKET_RE.test(ticket)) return { code: 'BAD_TICKET' };
+  const tid = String(body.expectTrainerId || ''); if (!ID_RE.test(tid)) return { code: 'BAD_TRAINER' };
+  if (!isInt(body.expectStart) || !isInt(body.expectEnd)) return { code: 'BAD_START' };
+  if (!isInt(body.startAt) || body.startAt <= now || body.startAt > now + 400 * DAY) return { code: 'BAD_START' };
+  if (!isInt(body.endAt) || body.endAt <= body.startAt || body.endAt - body.startAt > MAX_HOLD_MS) return { code: 'BAD_END' };
+  if (body.startAt === body.expectStart && body.endAt === body.expectEnd) return { code: 'BAD_START' };
+  return { op: 'trial_move', opId: b.opId, actor: b.actor, rid, ev, ticket, trainerId: tid, expectStart: body.expectStart, expectEnd: body.expectEnd, startAt: body.startAt, endAt: body.endAt };
+}
+const lenOf = (s, e) => { const m = (e - s) / 60000; return SESSION_MIN[m] ? m : null; };
+async function buildTrialMove(env, n, hash, now) {
+  if (!await truthIsD1(env)) return { response: refuse('NOT_READY', { why: 'truth' }) };
+  let r = null;
+  if (n.rid) r = await readRow(env, n.rid);
+  else {
+    const hits = (await env.DB.prepare(`SELECT ${BOOKING_COLS.join(', ')} FROM bookings WHERE b1_event_id = ? AND status = 'booked' AND customer_id IS NULL AND kind = 'trial'`).bind(n.ev).all()).results || [];
+    if (hits.length > 1) return { response: refuse('STATE_CONFLICT', { why: 'ambiguous' }) };
+    r = hits[0] || null;
+  }
+  if (!r || r.status !== 'booked' || r.customer_id != null || r.kind !== 'trial' || String(r.channel) !== 'trial_hold'
+      || Number(r.start_at) !== n.expectStart || Number(r.end_at) !== n.expectEnd || String(r.trainer_id) !== n.trainerId) return { response: refuse('STATE_CONFLICT') };
+  if (!(Number(r.start_at) > now)) return { response: refuse('STATE_CONFLICT', { why: 'past' }) };
+  const rid = String(r.reservation_id);
+  const stmts = [truthGuard()];
+  stmts.push([`UPDATE bookings SET start_at = ?2, end_at = ?3, session_min = ?4, updated_at = ?5, write_token = ?6
+     WHERE reservation_id = ?1 AND status = 'booked' AND customer_id IS NULL AND kind = 'trial' AND start_at = ?7 AND end_at = ?8 AND trainer_id = ?9 AND start_at > ?5`,
+    [rid, n.startAt, n.endAt, lenOf(n.startAt, n.endAt), now, n.opId, n.expectStart, n.expectEnd, n.trainerId]]);
+  stmts.push([guard('state', `NOT EXISTS (SELECT 1 FROM bookings WHERE reservation_id = ?1 AND start_at = ?2 AND end_at = ?3 AND write_token = ?4 AND status = 'booked')`),
+    [rid, n.startAt, n.endAt, n.opId]]);
+  stmts.push(...confirmOverlapGuards([rid]));
+  const ob = outboxStatements(n.opId, now, [{ rid, kind: 'cal_b1' }, { rid, kind: 'cal_trainer' }]);
+  stmts.push(...ob.stmts);
+  const reply = { opId: n.opId, leaseToken: ob.token, reservationId: rid, startAt: n.startAt, endAt: n.endAt, jobs: ob.jobs };
+  return done(n, 'trial_move', null, rid, hash, now, stmts, reply,
+    { trialMoved: { rid, ticket: n.ticket, start_at: Number(r.start_at), end_at: Number(r.end_at), session_min: r.session_min == null ? null : Number(r.session_min) } });
+}
+
+// ============================================================
 // link・cal_session（§3-1・§3-2）：カレンダーに既にある会員の予定を会員の予約にする（新1行・引当を作り直す）
 //   cal_session：日次の取り込み（channel calendar_sync／transfer・op_id は GAS が予定 ID から決める＝毎日の再実行で同じ op＝再送）
 //   link：未紐付けの予定を会員に紐付ける（channel manual_link）。D1 に同じ予定の customer NULL の仮押さえ（admin_hold・trial）があれば同じ batch で cancelled
@@ -495,19 +546,20 @@ export const OP_SPECS = {
   release: spec(normalizeRelease, buildRelease), trial_release: spec(normalizeRelease, buildRelease), trial_noshow: spec(normalizeRelease, buildRelease),
   link: spec(normalizeLink, buildLink), cal_session: spec(normalizeLink, buildLink),
   move_customer: spec(normalizeMove, buildMove),
+  trial_move: spec(normalizeTrialMove, buildTrialMove),   // 設計105 改訂6
 };
 
 /**
  * void で戻すもの（§4-1 の表の最後の列）。res＝booking_ops の result_json・row＝その行
- *   返す：{ cid, created:[rid], restore:[{rid, status, note_suffix, changed_to, from}], reassign, credit, rebuild } か { code }
+ *   返す：{ cid, created:[rid], restore:[{rid, status, note_suffix, changed_to, from}], reassign, trialMove, credit, rebuild } か { code }
  */
-const VOIDABLE = { reserve: 1, reserve_many: 1, change: 1, reassign: 1, admin_hold: 1, block: 1, trial_hold: 1, trial: 1 };
+const VOIDABLE = { reserve: 1, reserve_many: 1, change: 1, reassign: 1, admin_hold: 1, block: 1, trial_hold: 1, trial: 1, trial_move: 1 };
 export function voidPlanOf(res, row) {
   if (!res || !VOIDABLE[res.op]) return { code: 'NOT_VOIDABLE' };
   const prev = res.prev || {};
   const cid = row.customer_id == null ? null : String(row.customer_id);
   const created = Array.isArray(prev.created) ? prev.created.map(String) : [];
-  const out = { cid, created, restore: [], reassign: null, credit: prev.credit ? String(prev.credit) : null, rebuild: false };
+  const out = { cid, created, restore: [], reassign: null, trialMove: null, credit: prev.credit ? String(prev.credit) : null, rebuild: false };
   const bad = { code: 'INTERNAL_MISMATCH', why: 'result' };
   if (res.op === 'reserve' || res.op === 'reserve_many') {
     if (!created.length || !cid) return bad;
@@ -522,6 +574,10 @@ export function voidPlanOf(res, row) {
     const a = prev.reassigned;
     if (!a || !a.rid || !a.trainer_id || !a.to || !cid) return bad;
     out.reassign = { rid: String(a.rid), trainer_id: String(a.trainer_id), trainer_event_id: a.trainer_event_id == null ? null : String(a.trainer_event_id), to: String(a.to) };
+  } else if (res.op === 'trial_move') {   // 設計105 改訂6：元の開始・終了へ
+    const a = prev.trialMoved;
+    if (!a || !a.rid || !isInt(a.start_at) || !isInt(a.end_at) || cid) return bad;
+    out.trialMove = { rid: String(a.rid), start_at: a.start_at, end_at: a.end_at, session_min: a.session_min == null ? null : Number(a.session_min) };
   } else {
     if (created.length !== 1 || cid) return bad;   // customer NULL の新1行
   }

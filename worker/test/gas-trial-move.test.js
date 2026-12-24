@@ -186,9 +186,12 @@ console.log('=== S 断り ===');
 }
 {
   const { w, tk } = confirmed();
+  //   設計105 改訂6：D1 の間は Worker の trial_move を先に通す（本物の Worker で通す検査は gas-resv-s3-trial-move.test.js）。断られたら動かさない
   w.ctx._lbResvGate = () => ({ mode: 'd1' });
+  let called = 0;
+  w.ctx._lbS3TrialMoveConfirm = () => { called++; return { ok: false, res: { success: false, code: 'STATE_CONFLICT' } }; };
   const r = w.ctx.trialInviteMove(TR.A, { ticketId: tk.ticket_id, startISO: ISO(jst(2026, 12, 10, 11, 0)) });
-  ok('S15 ★予約の正本が D1 の間は断る（TRUTH_D1・動かさない）', r.code === 'TRUTH_D1' && w.live('B1')[0]._s === S0, JSON.stringify(r));
+  ok('S15 ★予約の正本が D1 の間は Worker の確定を先に呼び、断られたら動かさない', called === 1 && r.code === 'STATE_CONFLICT' && w.live('B1')[0]._s === S0 && w.tickets()[0].start_at === S0, JSON.stringify(r));
   w.ctx._lbResvGate = () => ({ refuse: { success: false, code: 'RESV_FROZEN' } });
   ok('S16 freeze も断る', w.ctx.trialInviteMove(TR.A, { ticketId: tk.ticket_id, startISO: ISO(jst(2026, 12, 10, 11, 0)) }).code === 'RESV_FROZEN');
 }
