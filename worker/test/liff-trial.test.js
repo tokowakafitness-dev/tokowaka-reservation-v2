@@ -281,6 +281,61 @@ async function inviteList(answer) {
   ok('RV4 確かめで［OK］なら取り消しを送る', asks.length === 1 && calls.filter((c) => c.action === 'line_trialInviteRevoke').length === 1 && calls.find((c) => c.action === 'line_trialInviteRevoke').ticketId === 'T-used');
 }
 
+console.log('=== 招待の一覧の［日時を変える］（設計119） ===');
+const START_USED = Date.UTC(2026, 11, 16, 16 - 9, 45), START_OPEN = Date.UTC(2026, 11, 17, 10 - 9, 0);
+async function moveList(o = {}) {
+  const { w, doc, calls } = win({ reply: (p) => {
+    if (p.action === 'line_trialInviteList') return { success: true, move: o.move !== false, invites: [
+      { ticketId: 'T-open', status: 'open', startLabel: '12/17（木）10:00〜11:15', startAt: START_OPEN, expiresLabel: '12/16（水）17:00', trainerName: 'テスト 一郎' },
+      { ticketId: 'T-used', status: 'used', startLabel: '12/16（水）16:45〜18:00', startAt: START_USED, name: '甲野 太郎', trainerName: 'テスト 一郎' },
+      { ticketId: 'T-rep', status: 'repair_required', startLabel: '12/18（金）10:00〜11:15', startAt: START_OPEN + 86400000, name: '甲野 花子', trainerName: 'テスト 一郎' }] };
+    if (p.action === 'line_trialInviteMove') return o.moveReply ? o.moveReply(p) : { success: true, status: 'used', startLabel: '12/18（金）15:00〜16:15', notice: 'sent' };
+    return {};
+  } });
+  w.TrialUI.openInviteList(); await settle();
+  const card = (id) => doc.querySelector('[data-tri-ticket="' + id + '"]');
+  const q = (id, k) => card(id).querySelector('[data-tri="' + k + '"]');
+  const set = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input')); };
+  return { w, doc, calls, card, q, set };
+}
+{
+  const { calls, card, q, set, doc } = await moveList();
+  ok('MV1 ★［日時を変える］は招待中と確定だけ（直し中には出さない）', !!q('T-open', 'move') && !!q('T-used', 'move') && !q('T-rep', 'move'));
+  q('T-used', 'move').click(); await settle();
+  ok('MV2 日付と時刻は今の開始で埋まる（日本時間）・読み上げは午前／午後と24時間の両方', q('T-used', 'move-date').value === '2026-12-16' && q('T-used', 'move-time').value === '16:45'
+     && q('T-used', 'move-say').textContent === '→ 12月16日(水) 午後4:45　［16:45］', q('T-used', 'move-say').textContent);
+  set(q('T-used', 'move-date'), '2026-12-18'); set(q('T-used', 'move-time'), '15:00');
+  ok('MV3 入れ直すと読み上げも変わる', q('T-used', 'move-say').textContent === '→ 12月18日(金) 午後3:00　［15:00］');
+  ok('MV3b 押す前は何も送らない', !calls.some((c) => c.action === 'line_trialInviteMove'));
+  q('T-used', 'move-next').click(); await settle();
+  ok('MV4 ★確認の1段：変更前 → 変更後の1行と［変えてお客様に知らせる］（説明文は書かない）', q('T-used', 'move-ask').textContent === '12/16（水）16:45 → 12/18（金）15:00' && q('T-used', 'move-go').textContent === '変えてお客様に知らせる'
+     && !calls.some((c) => c.action === 'line_trialInviteMove'));
+  q('T-used', 'move-go').click(); await settle();
+  const mv = calls.filter((c) => c.action === 'line_trialInviteMove');
+  ok('MV5 ★送る中身：券と日本時間の ISO だけ', mv.length === 1 && mv[0].ticketId === 'T-used' && mv[0].startISO === '2026-12-18T15:00:00+09:00' && Object.keys(mv[0]).sort().join() === 'action,startISO,ticketId', JSON.stringify(mv));
+  ok('MV6 成功：カードの日時が新しくなり、入力の段は閉じる・取り消すは残る', card('T-used').querySelector('.tri-when').textContent === '12/18（金）15:00〜16:15' && q('T-used', 'move-panel').style.display === 'none'
+     && [...card('T-used').querySelectorAll('button')].some((b) => b.textContent === '取り消す') && /変えました/.test(doc.body.textContent));
+  q('T-open', 'move').click(); await settle(); q('T-open', 'move-next').click(); await settle();
+  ok('MV7 招待中のボタンは［変える］', q('T-open', 'move-go').textContent === '変える');
+  [...card('T-open').querySelectorAll('button')].find((b) => b.textContent === 'やめる').click(); await settle();
+  ok('MV7b ［やめる］で閉じ、送らない', q('T-open', 'move-panel').style.display === 'none' && calls.filter((c) => c.action === 'line_trialInviteMove').length === 1);
+}
+{
+  const { q, card } = await moveList({ moveReply: () => ({ success: true, status: 'used', startLabel: '12/18（金）15:00〜16:15', notice: 'failed' }) });
+  q('T-used', 'move').click(); await settle(); q('T-used', 'move-next').click(); await settle(); q('T-used', 'move-go').click(); await settle();
+  const n = card('T-used').querySelector('[data-tri="move-notice"]');
+  ok('MV8 ★お客様に届かなければカードに赤の1行が残る（日時は新しい）', n && n.textContent === 'お客様に届いていません' && card('T-used').querySelector('.tri-when').textContent === '12/18（金）15:00〜16:15');
+}
+{
+  const { q, card } = await moveList({ moveReply: () => ({ success: false, code: 'SLOT_TAKEN' }) });
+  q('T-used', 'move').click(); await settle(); q('T-used', 'move-next').click(); await settle(); q('T-used', 'move-go').click(); await settle();
+  ok('MV9 ★断られたら入力の段へ戻り、理由の1行（コード名を出さない）・日時は元のまま', q('T-used', 'move-err').textContent === 'この時間は予定が入っています' && card('T-used').querySelector('.tri-when').textContent === '12/16（水）16:45〜18:00');
+}
+{
+  const { q } = await moveList({ move: false });
+  ok('MV10 ★GAS が move を返さない（スイッチ off・古い GAS）ならボタンを出さない', !q('T-open', 'move') && !q('T-used', 'move'));
+}
+
 console.log('=== 押す場所・配線 ===');
 {
   ok('P0 画面の上限・［その他］の鍵が GAS と同じ', (SRC.match(/NOTE_MAX = (\d+)/) || [])[1] === (GAS.match(/NOTE_MAX: (\d+)/) || [])[1] && (SRC.match(/REASON_OTHER = '(\w+)'/) || [])[1] === (GAS.match(/REASON_OTHER: '(\w+)'/) || [])[1]);

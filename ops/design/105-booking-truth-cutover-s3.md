@@ -133,6 +133,7 @@
 | _lbTrialRepairOne（13572） | W（確定の前の後始末＝消す 13580）／—（確定の後の作り直し 13593〜13598） | trial_release／— | 作り直す予定に lbResId を付ける（D1 の行は在る） |
 | trialResultSave（13849） | W | trial_noshow（過去の行を cancelled） | B1 を消す前（13879） |
 | trialResultUndo（13893） | — | — | 予定を戻さない（記録の列だけ）＝枠を変えない |
+| trialInviteMove（設計119・2026-12-24） | R | — | 2つの予定を setTime でその場で動かす。customer NULL の trial を動かす op が Worker に無い＝D1 の間は頭で断る。d1 に変える前に op（trial_move）を足すか LB_TRIAL_MOVE を off に |
 | makeReservation（コード.js:658） | W | trial（LP の体験予約・customer NULL） | 公開の窓口。Worker が `SLOT_TAKEN` なら今の「この時間帯はすでに予約が入りました」と同じ文で返す。1F への書き込み（754）は今どおり（1F は判定に使わない・計画書 Q5） |
 
 ★今ある未来の体験の予定（S2 の取り込みが `trial_skipped` で外したもの）は、**切り替えの取り込みで kind=trial・origin=calendar として入れる**（§5 手順③）。入れないと S4 で D1 が知らない埋まりになる。

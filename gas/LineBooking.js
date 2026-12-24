@@ -857,6 +857,7 @@ function _lbDispatch(params, action, lineUserId, auth) {
     case 'line_trialInviteCreate':  return trialInviteCreate(requireTrainer(lineUserId), { trainerId: params.trainerId, startISO: params.startISO, opId: _lbScreenOpId(params.opId) });
     case 'line_trialInviteList':    return trialInviteList(requireTrainer(lineUserId));
     case 'line_trialInviteRevoke':  return trialInviteRevoke(requireTrainer(lineUserId), params.ticketId);
+    case 'line_trialInviteMove':    return trialInviteMove(requireTrainer(lineUserId), { ticketId: params.ticketId, startISO: params.startISO });   // 設計119
     case 'line_trialInviteOpen':    return trialInviteOpen(lineUserId, params.inv);
     case 'line_trialInviteConfirm': return trialInviteConfirm(lineUserId, { inv: params.inv, lastName: params.lastName, firstName: params.firstName, phone: params.phone });
     case 'line_trialInviteWeb':     return trialInviteWeb(lineUserId, params.inv);
@@ -14344,11 +14345,12 @@ function debugCarryRangeImpact() {
 //   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI24
 // ============================================================
 
-var LB_TRIAL_BUILD = '2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
+var LB_TRIAL_BUILD = '2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
 
 var LB_TRIAL = {
   LOG_SHEET: 'trial_log', TICKET_SHEET: 'entry_tickets', NOTICE_SHEET: 'trial_notices',
   PROP_LOG: 'LB_TRIAL_LOG', PROP_RESULT: 'LB_TRIAL_RESULT', PROP_INVITE: 'LB_TRIAL_INVITE', STAT_PROP: 'LB_TRIAL_SWEEP',
+  PROP_MOVE: 'LB_TRIAL_MOVE',   // 設計119：日時を変える（未設定＝off／owner／on）
   LOG_HEAD: ['trial_id', 'route', 'basis', 'hpb_id', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
     'name', 'phone', 'line_user_id', 'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
     'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'sent_rev',
@@ -14399,7 +14401,13 @@ var LB_TRIAL_TEXT = {
   recheckNudge: '【検討中の方の確かめ直し】\n{list}\n{link}',
   confirmStaffFail: '【招待の確定の知らせが担当に{state}】\n日時：{when}\n宛先：{to}\n担当へ直接お伝えください。',
   repairAlert: '【招待の予定の直しが必要です】\n券 …{tail}：{what}\nカレンダーを確かめてください。',
-  overlapAlert: '【招待の体験の枠が重なっている恐れ】\n券 …{tail}：置き直す時間に別の予定があります。どちらかを動かしてください。'
+  overlapAlert: '【招待の体験の枠が重なっている恐れ】\n券 …{tail}：置き直す時間に別の予定があります。どちらかを動かしてください。',
+  //   設計119：日時を変えたとき（お客様＝確定済みだけ・確定の文と同じ形で2行目だけ違う／トレーナー＝担当と紹介者・押した本人を除く）
+  moveCustomer: '{name} 様\n\n体験のご予約の日時を変更しました。\n\n日時：{when}\n担当：{trainer}\n場所：パーソナルジムTOKOWAKA 吉祥寺\nhttps://maps.google.com/?cid=242651090825663109\n\nご都合が変わった場合は、このトークでご連絡ください。',
+  moveStaff: '【招待の体験の日時を変更しました】\n日時：{when}\n変更前：{old}\n担当：{trainer}\nお名前：{name} 様\n{link}',
+  moveStaffOpen: '【招待の日時を変更しました】\n日時：{when}\n変更前：{old}\n担当：{trainer}\n{link}',
+  moveNoLine: '【日時の変更の知らせがお客様に届いていません】\n日時：{when}\nお名前：{name} 様\nお電話などでご連絡ください。',
+  moveRepair: '日時の変更の途中で止まりました'
 };
 function _lbTrialFill(tpl, v) {
   return String(tpl).replace(/\{(\w+)\}/g, function (m, k) { return v.hasOwnProperty(k) ? String(v[k]) : m; });
@@ -14438,6 +14446,16 @@ function lbTrialInviteSetOwner() { lbTrialInviteSetList('A'); }
 function lbTrialInviteSetOwnerOki() { lbTrialInviteSetList('A,C'); }
 function lbTrialInviteSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_INVITE, 'on'); Logger.log('LB_TRIAL_INVITE=on'); }
 function lbTrialInviteSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_INVITE); Logger.log('LB_TRIAL_INVITE=off'); }
+/** 設計119：日時を変える。owner＝オーナーだけ（先に自分の招待で確かめる）→ on＝招待を触れる全員 */
+function _lbTrialMoveAllowed(trainer) {
+  var v = String(_lbProp(LB_TRIAL.PROP_MOVE) || '').replace(/^\s+|\s+$/g, '');
+  if (v === 'on') return !!trainer;
+  if (v === 'owner') return !!trainer && _lbIsOwnerRole(trainer);
+  return false;
+}
+function lbTrialMoveSetOwner() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_MOVE, 'owner'); Logger.log('LB_TRIAL_MOVE=owner'); }
+function lbTrialMoveSetOn() { PropertiesService.getScriptProperties().setProperty(LB_TRIAL.PROP_MOVE, 'on'); Logger.log('LB_TRIAL_MOVE=on'); }
+function lbTrialMoveSetOff() { PropertiesService.getScriptProperties().deleteProperty(LB_TRIAL.PROP_MOVE); Logger.log('LB_TRIAL_MOVE=off'); }
 
 // ------------------------------------------------------------ 小道具
 function _lbTrialNow() { return new Date().getTime(); }
@@ -15055,7 +15073,7 @@ function trialInviteList(trainer) {
       expiresLabel: st === 'open' ? _lbTrialWhen(Number(tk.expires_at)) : '', trainerName: _lbTrialTrainerName(tk.trainer_id), name: row ? String(row.name || '') : '' });
   }
   out.sort(function (a, b) { return a.startAt - b.startAt; });
-  return { success: true, invites: out };
+  return { success: true, invites: out, move: _lbTrialMoveAllowed(trainer) };   // 設計119：［日時を変える］を出すか
 }
 //   消せなかったときの画面のコード：今の2つ（合わない・消せない）は REPAIR_REQUIRED のまま。設計105 S3 の断り（RESV_FROZEN・BUSY・OUTCOME_PENDING 等）はそのまま返す
 function _lbTrialDelCode(d) { return (d.code === 'MISMATCH' || d.code === 'DELETE_FAILED') ? 'REPAIR_REQUIRED' : String(d.code || 'BUSY'); }
@@ -15089,6 +15107,150 @@ function trialInviteRevoke(trainer, ticketId) {
   if (r.value && r.value.success) { try { _lbScheduleCalSync(); } catch (e) {} }
   if (after && after.line) _lbPush(after.line, _lbTrialFill(LB_TRIAL_TEXT.cancelCustomer, { name: after.name, when: _lbTrialWhenRange(after.at) }), 'trial_cancel');
   return _lbTrialPick(r.value, ['success', 'code', 'status']);
+}
+
+// ============================================================ 招待：日時を変える（設計119・既定 off＝LB_TRIAL_MOVE）
+//   ★今ある2つの予定をその場で動かす（setTime）。予定 ID（＝trial_id・billing と bookings.b1_event_id の鍵）・題・説明欄・券 ID・紹介者・お客様は変えない（I-TRI25）
+//   ★対象は open（期限内）と used（開始前）だけ。権限は取り消しと同じ＋招待を作るときと同じ日時の規則（I-TRI26）
+//   ★予約の正本が D1 の間は断る（R：customer NULL の trial を動かす op が Worker に無い）
+//   ★お客様への LINE は used のときだけ・ロックの外で1回。同じ時刻への2回目は SAME で送らない（I-TRI27）
+/** B1 の [s,e) に重なる予定があるか（[消化] は席を空ける・この券の B1 の予定 ownId は除く）。読めなければ例外 */
+function _lbTrialMoveB1Busy(calB1, s, e, ownId) {
+  var evs = calB1.getEvents(new Date(s), new Date(e)) || [];
+  for (var i = 0; i < evs.length; i++) {
+    var ev = evs[i];
+    if (String(ev.getTitle()).indexOf('[消化]') === 0) continue;
+    if (ownId && String(ev.getId()) === String(ownId)) continue;
+    if (_lbEventOverlaps(ev, s, e)) return true;
+  }
+  return false;
+}
+/** 券に保存した ID の2つを読み直し、券の写し t の時刻・印で両方合うか */
+function _lbTrialPairAt(calB1, tcal, tk, t, mark) {
+  return _lbTrialEvMatches(_lbTrialEv(calB1, tk.hold_b1_id), t, mark) && _lbTrialEvMatches(_lbTrialEv(tcal, tk.hold_tr_id), t, mark);
+}
+/** 2つを元の時刻へ戻す（時刻が元と違う方だけ）。戻して両方が元の時刻で合えば true */
+function _lbTrialMoveBack(calB1, tcal, tk, mark) {
+  var os = Number(tk.start_at), oe = Number(tk.end_at);
+  var evs = [_lbTrialEv(calB1, tk.hold_b1_id), _lbTrialEv(tcal, tk.hold_tr_id)];
+  for (var i = 0; i < evs.length; i++) {
+    var ev = evs[i]; if (!ev) continue;
+    var same = false; try { same = ev.getStartTime().getTime() === os && ev.getEndTime().getTime() === oe; } catch (e) { same = false; }
+    if (!same) { try { ev.setTime(new Date(os), new Date(oe)); } catch (eT) {} }
+  }
+  return _lbTrialPairAt(calB1, tcal, tk, tk, mark);
+}
+function trialInviteMove(trainer, body) {
+  if (!trainer) return { success: false, code: 'FORBIDDEN' };
+  if (!_lbTrialMoveAllowed(trainer)) return { success: false, code: 'NOT_OPEN' };
+  var after = null, repairTk = null;
+  var r = _lbTrialWithLock(function () {
+    var ng = _lbResvRefuseUnlessLedger(); if (ng) { return ng; }
+    var tt = _lbTrialTicketT(), tk = _lbTrialFind(tt, 'ticket_id', body && body.ticketId);
+    if (!tk) return { success: false, code: 'NOT_FOUND' };
+    if (!_lbTrialMayTouch(trainer, tk)) return { success: false, code: 'FORBIDDEN' };
+    var st = String(tk.status), now = _lbTrialNow();
+    if (st !== 'open' && st !== 'used') return { success: false, code: st === 'repair_required' ? 'REPAIR_REQUIRED' : 'ALREADY' };
+    if (Number(tk.start_at) <= now) return { success: false, code: 'PAST' };
+    if (st === 'open' && now > Number(tk.expires_at)) return { success: false, code: 'EXPIRED' };
+    //   日時の規則は招待を作るときと同じ（形・過去・400日・水平越権）。B1 は読まない（自分の予定を ID で除いて下で見る）
+    var g = _lbAdminSlotGuard(trainer, tk.trainer_id, body && body.startISO, '体験', true);
+    if (!g.ok) return { success: false, code: g.code, message: g.message };
+    var ns = g.start.getTime(), ne = g.end.getTime(), os = Number(tk.start_at), oe = Number(tk.end_at);
+    if (ns === os && ne === oe) return { success: false, code: 'SAME' };
+    var exp = null;
+    if (st === 'open') {
+      if (now > ns - LB_TRIAL.LEAD_MS) return { success: false, code: 'TOO_LATE' };
+      exp = _lbTrialInviteExpiry(Number(tk.created_at) || now, ns);   // 作った時刻から24時間を超えて URL を延ばさない
+      if (!exp.ok || exp.expiresMs < now) return { success: false, code: 'TOO_LATE' };
+    }
+    var mark = st === 'open' ? LB_TRIAL.MARK_HOLD : LB_TRIAL.MARK_DONE;
+    //   確定済みは体験の記録の行が在ること（無ければ動かさない＝記録と予定を食い違わせない）
+    var lt = null, row = null;
+    if (st === 'used') { lt = _lbTrialLogT(); row = _lbTrialFind(lt, 'trial_id', tk.trial_id); if (!row) return { success: false, code: 'NO_RECORD' }; }
+    var calB1 = g.calB1, tcal = _lbTrialCalTr(tk.trainer_id);
+    if (!_lbTrialPairAt(calB1, tcal, tk, tk, mark)) return { success: false, code: 'CAL_MISMATCH' };
+    var busy; try { busy = _lbTrialMoveB1Busy(calB1, ns, ne, tk.hold_b1_id); } catch (eB) { return { success: false, code: 'BUSY' }; }
+    if (busy) return { success: false, code: 'SLOT_TAKEN', message: LB_ADMIN_TAKEN };
+    //   動かす：B1 → 担当 → 保存した ID で読み直し（新しい時刻を入れた券の写しで）。どこかで外れたら両方を元の時刻へ
+    var nt = {}; for (var k in tk) if (tk.hasOwnProperty(k)) nt[k] = tk[k];
+    nt.start_at = ns; nt.end_at = ne;
+    var b1 = _lbTrialEv(calB1, tk.hold_b1_id), tr = _lbTrialEv(tcal, tk.hold_tr_id);
+    var moved = false;
+    try { b1.setTime(new Date(ns), new Date(ne)); tr.setTime(new Date(ns), new Date(ne)); moved = _lbTrialPairAt(calB1, tcal, tk, nt, mark); } catch (eM) { moved = false; }
+    function giveUp(what) {
+      tk.status = 'repair_required'; tk.repair_at = now; tk.alerted_at = now;
+      //   ★券に直し中を書けなかったら、知らせの文にそう書く（券は open／used のまま＝見回りの直しに乗らない。人が直す）
+      var saved = true; try { _lbTrialSave(tt, tk); } catch (eS) { saved = false; _lbTrialStatAdd('move', 'repairSaveFail'); }
+      try { if (st === 'used') { var lt0 = _lbTrialLogT(), r0 = _lbTrialFind(lt0, 'trial_id', tk.trial_id); if (r0) _lbTrialRowPut(lt0, { trial_id: r0.trial_id, repair: 'cal_pair' }); } } catch (eR) {}
+      repairTk = { ticket_id: tk.ticket_id, trainer_id: tk.trainer_id, what: what + (saved ? '' : '（券を書けませんでした）') };
+      _lbTrialStatAdd('move', 'repair');
+      return { success: false, code: 'REPAIR_REQUIRED' };
+    }
+    if (!moved) {
+      if (_lbTrialMoveBack(calB1, tcal, tk, mark)) { _lbTrialStatAdd('move', 'rollback'); return { success: false, code: 'BUSY' }; }
+      return giveUp(LB_TRIAL_TEXT.moveRepair);
+    }
+    //   券と記録の時刻を直す（trial_id・紹介者・お客様・person_key は触らない）
+    try {
+      tk.start_at = ns; tk.end_at = ne; if (exp) tk.expires_at = exp.expiresMs;
+      _lbTrialSave(tt, tk);
+      if (st === 'used' && !_lbTrialRowPut(lt, { trial_id: row.trial_id, start_at: ns, end_at: ne })) throw new Error('TRIAL_ROW_PUT');
+    } catch (eW) {
+      //   書けなかった：予定を元へ・券の時刻も元へ書き直す。どちらかが済まなければ直し中（券が正）
+      var oexp = exp ? Number(nt.expires_at) : null;
+      tk.start_at = os; tk.end_at = oe; if (exp) tk.expires_at = oexp;
+      var back = _lbTrialMoveBack(calB1, tcal, tk, mark), saved = false;
+      try { _lbTrialSave(tt, tk); saved = true; } catch (eS2) { saved = false; }
+      if (back && saved) { _lbTrialStatAdd('move', 'rollback'); return { success: false, code: 'BUSY' }; }
+      return giveUp(LB_TRIAL_TEXT.moveRepair);
+    }
+    _lbTrialStatAdd('move', 'ok');
+    Logger.log('trialInviteMove: 券 …' + _lbTrialTail(tk.ticket_id));
+    after = { st: st, ticket_id: String(tk.ticket_id), start: ns, old: os, trainer_id: String(tk.trainer_id), created_by: String(tk.created_by || ''),
+      line: row ? String(row.line_user_id || '') : '', name: row ? String(row.name || '') : '' };
+    return { success: true, status: st, startLabel: _lbTrialWhenRange(ns), expiresLabel: exp ? _lbTrialWhen(exp.expiresMs) : '' };
+  });
+  if (r.busy) return _lbWlBusy();
+  var res = r.value || { success: false, code: 'SERVER_ERROR' };
+  if (repairTk) { try { _lbTrialRepairAlert(repairTk, repairTk.what); } catch (eA) {} }
+  if (res.success && after) {
+    try { _lbScheduleCalSync(); } catch (e) {}
+    res.notice = _lbTrialMoveNotify(after, String(trainer.trainerId || ''));
+  }
+  return _lbTrialPick(res, ['success', 'code', 'message', 'status', 'startLabel', 'expiresLabel', 'notice']);
+}
+/** 日時を変えた後の知らせ（ロックの外）。返す notice：sent／failed（400番台・宛先なし）／unknown（例外・読めない）／''（招待中＝お客様に送らない・後の変更に任せた）
+ *   ★送る直前に券を読み直し、開始が自分の書いた時刻でなければ送らない（その後の別の変更が自分の知らせを送る） */
+function _lbTrialMoveNotify(a, actorId) {
+  //   読めない（例外）なら送る（届かない方が害が大きい）。券が無い・状態が変わった（取り消し等）・開始が違うなら送らない
+  var tk = null, readOk = false;
+  try { tk = _lbTrialFind(_lbTrialTicketT(), 'ticket_id', a.ticket_id); readOk = true; } catch (eR) { readOk = false; }
+  if (readOk && (!tk || String(tk.status) !== a.st || Number(tk.start_at) !== Number(a.start))) { _lbTrialStatAdd('move', 'superseded'); return ''; }
+  var when = _lbTrialWhenRange(a.start), old = _lbTrialWhenRange(a.old), trainer = _lbTrialTrainerName(a.trainer_id), notice = '';
+  if (a.st === 'used') {
+    if (!a.line) notice = 'failed';
+    else {
+      var pr;
+      try { pr = _lbPushOnce(a.line, _lbTrialFill(LB_TRIAL_TEXT.moveCustomer, { name: a.name, when: when, trainer: trainer }), { purpose: 'trial_move' }); }
+      catch (e) { pr = { ok: false, code: 'EXCEPTION', uncertain: true }; }
+      var v = _lbTrialConfirmVerdict(pr || { ok: false, code: 'EXCEPTION', uncertain: true });
+      notice = v === 'sent' ? 'sent' : (/^stuck:/.test(v) ? 'unknown' : 'failed');
+    }
+    if (notice !== 'sent') _lbTrialStatAdd('move', 'custFail');
+  }
+  var ids = [a.trainer_id]; if (a.created_by && ids.indexOf(a.created_by) < 0) ids.push(a.created_by);
+  for (var i = 0; i < ids.length; i++) {
+    if (!ids[i] || ids[i] === actorId) continue;   // 押した本人は画面で結果を見ている
+    var to = getTrainerLineId(ids[i]); if (!to) continue;
+    var msgs = [{ type: 'text', text: a.st === 'used'
+      ? _lbTrialFill(LB_TRIAL_TEXT.moveStaff, { when: when, old: old, trainer: trainer, name: a.name, link: _lbTrialLink('invite') })
+      : _lbTrialFill(LB_TRIAL_TEXT.moveStaffOpen, { when: when, old: old, trainer: trainer, link: _lbTrialLink('invite') }) }];
+    if (notice === 'failed') msgs.push({ type: 'text', text: _lbTrialFill(LB_TRIAL_TEXT.moveNoLine, { when: when, name: a.name }) });
+    var sp; try { sp = _lbPushOnce(to, msgs[0].text, { purpose: 'trial_staff_line', messages: msgs }); } catch (e2) { sp = { ok: false }; }
+    if (!sp || !sp.ok) _lbTrialStatAdd('move', 'staffFail');
+  }
+  return notice;
 }
 
 // ============================================================ 期限切れの掃除・直し（warmupCache の末尾・スイッチが off でも動く＝I-TRI4）

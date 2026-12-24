@@ -34,6 +34,8 @@ export const TABLE = {
   _lbRaFixOne: 'R',
   //   設計82 改訂2（2026-12-20）：未登録客の枠の担当替え。admin_hold には D1 の op が無い＝D1 の間は頭で断る（R）
   _lbReassignHoldCore: 'R',
+  //   設計119（2026-12-24）：招待の体験の日時を変える（2つの予定を setTime）。customer NULL の trial を動かす op が Worker に無い＝D1 の間は頭で断る（R）
+  trialInviteMove: 'R', _lbTrialMoveBack: 'H',
   //   設計82 関門②（2026-12-21）：題を元へ戻す部品（_lbReassignCore〔W〕・_lbReassignHoldCore〔R〕のロックの中からだけ呼ぶ）
   _lbRaRestoreTitle: 'H',
   //   設計115（2026-12-22）：開始後のオーナーの無料取消で B1 の1件・トレーナーの予定を消して読み直す部品（cancelReservationLine〔W〕の ledger の経路からだけ呼ぶ。d1 は _lbS3CancelEvents）
@@ -65,6 +67,8 @@ const WIRED = new Set([
   'renameSurnameTitlesToFullName', 'fixDoubleSamaTitles', 'seedShadowTest', 'migrateParkfitReservations',
   //   設計82 §14（main の S3 の上に載せ直し・2026-12-21）：日次の直し直しの1件。D1 の間は retry（記録を残して次の日）
   '_lbRaFixOne', '_lbReassignHoldCore',
+  //   設計119（2026-12-24）：招待の日時を変える（ロックの後の頭で断る）
+  'trialInviteMove',
 ]);
 
 const PATS = {
@@ -105,8 +109,8 @@ ok('T1-2 表の関数は今も書いている（消えた・名前が変わっ�
 const stale = [...FUTURE].filter((n) => found.has(n));
 ok('T1-2b ★FUTURE の関数が gas/ に入ったら FUTURE から消す（消し忘れで欠落を見逃さない）', stale.length === 0, 'FUTURE に残っている: ' + stale.join(', '));
 ok('T1-3 振り分けは W・R・H・— のどれか', Object.values(TABLE).every((v) => ['W', 'R', 'H', '—'].includes(v)));
-ok('T1-4 振り分けの数（設計105 §3：W 26 の入口は関数にすると15・R は14＋設計82 改訂2 の _lbReassignHoldCore＝15）', Object.values(TABLE).filter((v) => v === 'W').length === 15
-   && Object.values(TABLE).filter((v) => v === 'R').length === 15, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
+ok('T1-4 振り分けの数（設計105 §3：W 26 の入口は関数にすると15・R は14＋設計82 改訂2 の _lbReassignHoldCore＋設計119 の trialInviteMove＝16）', Object.values(TABLE).filter((v) => v === 'W').length === 15
+   && Object.values(TABLE).filter((v) => v === 'R').length === 16, JSON.stringify(Object.values(TABLE).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {})));
 //   WIRED に入った関数だけ、確定を先に呼ぶ（W）／頭で断る（R）を形で確かめる
 const SRC = readdirSync(GAS).filter((x) => x.endsWith('.js')).map((f) => readFileSync(join(GAS, f), 'utf8')).join('\n');
 for (const n of WIRED) {
