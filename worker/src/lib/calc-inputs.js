@@ -102,17 +102,20 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
   const mc = C.state === 'ok' ? masterCols(C.headers) : { ok: false };
   const byCust = mc.ok ? masterByCustomer(C.rows, mc.cols) : new Map();
   const fCol = C.headers && C.headers.length ? findHeader(C.headers, TARGET_RULES.idealFreqHeaders) : -1;
-  const sCol = mc.ok ? mc.cols.start : -1, eCol = mc.ok ? mc.cols.end : -1, tCol = mc.ok ? mc.cols.type : -1;
+  const sCol = mc.ok ? mc.cols.start : -1, tCol = mc.ok ? mc.cols.type : -1;
   const first = ymdJst(from), last = ymdJst(to - 1), today = ymdJst(nowMs);
   const dates = (today >= first && today <= last) ? [today, last, first] : [last, first];
+  //   ★一度書いたら、書き直すまで使う（オーナー 2026-12-25）：その月までに始まった行のうち、記入のある行でいちばん新しい開始のもの。
+  //     契約の終わりは見ない（チケットを足すと新しい行は空欄＝前の行の期限が切れても前の記入を使う）。翌月以降に始まる行はその月まで使わない
+  //   ★読めない記入（「4回」等）は前の行へ戻らず null＝頻度の未記入に出す（書き間違いを隠さない）
   function idealFreqOf(cid) {
     if (fCol < 0) return null;
     let best = null;
     for (const x of (C.rows || [])) {
       if (x.customer_id !== cid || !Array.isArray(x.row)) continue;
-      if (tCol >= 0 && String(x.row[tCol] == null ? '' : x.row[tCol]).trim() !== 'チケット') continue;
-      const s = sCol >= 0 ? cellDate(x.row[sCol], false) : '', e = eCol >= 0 ? cellDate(x.row[eCol], true) : '';
-      if ((s && s > last) || (e && e < first)) continue;
+      if (tCol >= 0 && !TARGET_RULES.idealFreqTypes.includes(String(x.row[tCol] == null ? '' : x.row[tCol]).trim())) continue;
+      const s = sCol >= 0 ? cellDate(x.row[sCol], false) : '';
+      if (s && s > last) continue;
       const raw = x.row[fCol];
       if (raw === '' || raw == null) continue;
       const v = cellNum(raw);
