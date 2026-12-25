@@ -163,7 +163,7 @@ export async function ratesInputs(env, nowMs, win, opts) {
     if (!sc.ok) out.trialState = 'checking';
     else {
       //   ★担当で絞るときも、予約の表の体験と結ぶ行は担当が違っても要る（体験の担当が予約と結果で違うことがある）＝期間の行を全部読み、担当の分は関数の中で分ける。返すのは数だけ
-      const r = await env.DB.prepare('SELECT trial_id, trainer_id, start_at, attended, outcome, route FROM trial_log WHERE start_at >= ? AND start_at < ?').bind(win.from - 7 * 86400000, win.to + 86400000).all();
+      const r = await env.DB.prepare('SELECT trial_id, trainer_id, start_at, attended, outcome, route FROM trial_log WHERE start_at >= ? AND start_at < ? AND repair <> \'rekeyed\'').bind(win.from - 7 * 86400000, win.to + 86400000).all();
       out.trials = (r && r.results) || [];
     }
   } catch (_) { out.trialState = 'none'; }

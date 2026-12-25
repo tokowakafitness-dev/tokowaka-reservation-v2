@@ -32,7 +32,7 @@ const SETTINGS = { TIMEZONE: 'Asia/Tokyo' };
 const cellDate = new Date(1899, 11, 30, 9, 0, 0);   // シートの時刻型セルが返す値
 
 console.log('=== ① _lbRecurTime ===');
-const RT = 'var _LB_RECUR_TZ = null;\n' + pluckFn(LB, '_lbRecurTz') + '\n' + pluckFn(LB, '_lbRecurTime');
+const RT = 'var _LB_RECUR_TZ = null;\n' + pluckFn(LB, '_lbRecurTz') + '\n' + pluckFn(LB, '_lbRecurTime') + '\n' + pluckFn(LB, '_lbRecurMonthKeyOf') + '\n' + pluckFn(LB, '_lbRecurPatsUniq');
 const ctx1 = { Utilities, SETTINGS, String, Number, isNaN, _lbSs };
 vm.createContext(ctx1); vm.runInContext(RT, ctx1);
 ok('①-1 ★日付型のセル → "09:00"', ctx1._lbRecurTime(cellDate) === '09:00', ctx1._lbRecurTime(cellDate));

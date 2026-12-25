@@ -62,6 +62,12 @@ async function token(sub) {
   return h + '.' + pl + '.' + b64u(sig);
 }
 
+//   ★検査の「今」は JST の今日 12:00 から実時間で進める（2026-12-25 0:01 に S5-9 が落ちた：20分前の行が前の日の欄に入る）
+{
+  const REAL_NOW = Date.now, T0 = REAL_NOW(), DAY = 86400000, J = 9 * 3600000;
+  const noon = Math.floor((T0 + J) / DAY) * DAY - J + 12 * 3600000;
+  Date.now = () => noon + (REAL_NOW() - T0);
+}
 const NOW = Date.now();
 const jstDay = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 const jstIso = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 19) + '+09:00';

@@ -58,7 +58,9 @@ console.log('=== §5-2 確定済みの予定が外から消えた ===');
   w.ctx.lbTrialSweepTick(w.now);
   const tk = w.tickets()[0];
   ok('G1 ★両方消えた確定済み→見回りが体験の題で B1 と担当の cal に置き直す（券は used に戻る）', tk.status === 'used' && w.live('B1').length === 1 && /^\[RESERVED\] 体験_/.test(w.live('B1')[0]._t) && w.live('calA').length === 1 && w.live('B1')[0]._s === start);
-  ok('G2 置き直した予定の ID を券に残す・行の repair は空に戻る', tk.hold_b1_id === w.live('B1')[0]._id && w.log()[0].repair === '');
+  //   設計121：作り直した B1 の予定 ID に記録の鍵をそろえる（古い行は rekeyed で残る）
+  const lg2 = w.log(), nw = lg2.find((r) => r.trial_id === w.live('B1')[0]._id);
+  ok('G2 置き直した予定の ID を券に残す・鍵をそろえた行の repair は空・券の trial_id も新しい ID', tk.hold_b1_id === w.live('B1')[0]._id && tk.trial_id === w.live('B1')[0]._id && nw && nw.repair === '' && lg2.length === 2 && lg2[0].repair === 'rekeyed');
   const w2 = world();
   const m2 = makeInvite(w2);
   w2.ctx.trialInviteConfirm(USER, { inv: m2.inv, ...NAME });
