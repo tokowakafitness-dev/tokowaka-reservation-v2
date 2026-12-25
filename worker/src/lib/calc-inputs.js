@@ -8,6 +8,8 @@ import { FRESH_SQL } from './fresh.js';
 import { masterCols, masterByCustomer, findHeader, cellNum, cellDate } from './contract-pick.js';
 import { TARGET_RULES, memberTarget, unitRewardOf } from './target.js';
 import { trialSchemaOk } from './trial-schema.js';
+import { assembleCalcInput } from '../calc.js';
+import { vhNextOf } from './visit-history.js';
 
 const BOOKING_COLS = 'reservation_id, session_id, customer_id, trainer_id, start_at, kind, book_type, attendee_count, status, b1_event_id, external_event_id, origin';
 
@@ -139,6 +141,48 @@ export async function targetInputs(env, monthKey, nowMs, opts, contracts) {
   return { state: 'ok', monthKey, rows };
 }
 function monthKeyOfMs(ms) { const d = new Date(ms + JST_MS); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+
+// ================================================================ 設計84 §31：翌月のあるべきの入力（読むだけ・I-NUM27）
+//   ★母集団は customers の在籍の会員（targetInputs と同じ範囲）。行の有無から始めない（行が無い会員を数え落とさない）
+//   ★翌月の枠の行（monthly_quota）：付与（base_freq）・覆い方・作った月・世代・引当の数。会員の写しの世代（built_version）と新しさ（FRESH_SQL）
+//   ★契約の写し（calc_contract_rows）は会員ごとに割当器と同じ読み方（vhNextOf）＝退会・休会の内訳はここから決める（monthly_quota の coverage を見ない）
+//   ★氏名は読まない。返すのは会員ごとの材料（Map）だけで、窓口は数と人数にしてから返す
+/**
+ * 返り値 { state: 'ok'|'none', curKey, nextKey, contractsOk, quota: Map(cid→{baseFreq, coverage, asOf, bv, used}), sv: Map(cid→{bv, fresh}), contract: Map(cid→vhNextOf の結果) }
+ */
+export async function nextInputs(env, curKey, nowMs, opts) {
+  const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
+  const nextKey = addMonths(curKey, 1);
+  const ex = TARGET_RULES.excludedStatuses;
+  const scope = tid != null
+    ? { sql: `customer_id IN (SELECT customer_id FROM customers WHERE default_trainer_id = ? AND COALESCE(contract_status, '') NOT IN (${ex.map(() => '?').join(', ')}))`, args: [tid, ...ex] }
+    : { sql: `customer_id IN (SELECT customer_id FROM customers WHERE COALESCE(contract_status, '') NOT IN (${ex.map(() => '?').join(', ')}))`, args: [...ex] };
+  const out = { state: 'none', curKey, nextKey, contractsOk: false, quota: new Map(), sv: new Map(), contract: new Map() };
+  try {
+    const [qs, vs, cr, meta, st] = await Promise.all([
+      env.DB.prepare(`SELECT customer_id, base_freq, coverage, as_of_month, built_version, used FROM monthly_quota WHERE month_key = ? AND ${scope.sql}`).bind(nextKey, ...scope.args).all(),
+      env.DB.prepare(`SELECT customer_id, built_version, CASE WHEN ${FRESH_SQL} THEN 1 ELSE 0 END AS f FROM customer_sync_version WHERE ${scope.sql}`).bind(...scope.args).all(),
+      env.DB.prepare(`SELECT customer_id, idx, row_json, start_ms, end_ms FROM calc_contract_rows WHERE ${scope.sql} ORDER BY customer_id, idx`).bind(...scope.args).all(),
+      env.DB.prepare("SELECT payload FROM calc_meta WHERE key = 'contract_cols'").first(),
+      readCalcInputStatus(env, nowMs),
+    ]);
+    for (const r of ((qs && qs.results) || [])) out.quota.set(r.customer_id, { baseFreq: r.base_freq == null ? null : Number(r.base_freq), coverage: r.coverage == null ? null : String(r.coverage), asOf: r.as_of_month == null ? null : String(r.as_of_month), bv: r.built_version == null ? null : Number(r.built_version), used: Number(r.used || 0) });
+    for (const r of ((vs && vs.results) || [])) out.sv.set(r.customer_id, { bv: r.built_version == null ? null : Number(r.built_version), fresh: Number(r.f) === 1 });
+    let cols = null;
+    try { cols = meta ? JSON.parse(meta.payload).cols : null; } catch (_) { cols = null; }
+    //   列の形が読めない（loadCalcInput の BAD_META と同じ）・写しが古い（I53）＝契約の写しから何も決めない（全員 bad＝確認中に倒れる）
+    out.contractsOk = st === 'ok' && !!cols && cols.name != null;
+    const by = new Map();
+    for (const r of ((cr && cr.results) || [])) { if (!by.has(r.customer_id)) by.set(r.customer_id, []); by.get(r.customer_id).push(r); }
+    for (const [cid, list] of by) {
+      if (!out.contractsOk) { out.contract.set(cid, { state: 'bad' }); continue; }
+      const asm = assembleCalcInput(cid, cols, list, [], null);
+      out.contract.set(cid, asm.ok ? vhNextOf(asm.rows, curKey, nextKey) : { state: 'bad' });
+    }
+    out.state = 'ok';
+  } catch (_) { return { ...out, state: 'none' }; }
+  return out;
+}
 
 // ================================================================ 設計84 §30：トレーナーごとの契約率・継続率の入力（読むだけ）
 //   ★bookings（体験の分母）・trial_log（結果）・numbers_member_snap（各月の最初の写し）・customers（今の名簿）・numbers_counts（HPB の件数）

@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-24u';
+  var NUMBERS_BUILD = '2026-12-25c';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -106,6 +106,7 @@
     '.num-q{min-height:44px;min-width:44px;border:0;background:transparent;color:#243b66;font-size:14px}',
     '.num-qh{margin:-12px 0;padding:0;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-weight:400}',
     '.num-note{margin-top:0}.num-rules{margin-bottom:4px}',
+    '.num-next{margin-top:8px}',
     '.num-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:8px 0;border-top:1px solid #e7ebf0;font-size:14px}',
     '.num-row:first-of-type{border-top:0}.num-row .nm{font-weight:700;font-size:17px;min-width:72px}',
     '.num-row > span{white-space:nowrap}',
@@ -215,6 +216,37 @@
     kv(c, '予約（これから）', tg.upcoming + '回', 'ind', 'upcoming');
     unbookedBand(c, tg.unbooked);
     chips(c, tg, rows);
+  }
+  // ---------------------------------------------------------------- 翌月のあるべき（設計84 §31・NUMBERS_NEXT・回数だけ）
+  //   ★今月のカードのいちばん下に1行（項目名 … 回数）と補足1行。0 の項目は出さない。決まりは題の隣の「?」に畳む（説明文を常に並べない）
+  //   ★減る数に注意の色を使わない（注意の色は未予約と種別の分からない予定だけ）
+  var NEXT_RULES = ['翌月の付与だけ（繰越は含みません）', '予約は入ってから数えます', '退会は契約終了日、休会は頻度0の契約から数えます。記録の無い方・確かめられない方は減らしません', '確認できない会員は合計・減る数に入れていません'];
+  function nextParts(nx) {
+    var p = ['予約済み ' + nx.booked];
+    var dn = nx.down || {};
+    if (dn.withdraw > 0) p.push('退会で −' + dn.withdraw);
+    if (dn.pause > 0) p.push('休会で −' + dn.pause);
+    if (dn.other) p.push('その他 ' + (dn.other > 0 ? '+' : '−') + Math.abs(dn.other));
+    if (nx.checking > 0) p.push('確認中 ' + nx.checking + '人');
+    if (nx.freqMissing > 0) p.push('頻度の未記入 ' + nx.freqMissing + '人');
+    if (nx.ticketEnding > 0) p.push('回数券が今月で切れる ' + nx.ticketEnding + '人');
+    return p;
+  }
+  function nextBlock(c, nx) {
+    //   ★関門③ 条件：読めなかった（error）は消さずに「確認中（読めませんでした）」の1行。off・出すものが無い（none）は出さない
+    if (nx && nx.state === 'error') { kv(c, '翌月（' + monthLabel(nx.month) + '）のあるべき', '確認中（読めませんでした）', 'num-next', 'next'); return; }
+    if (!nx || nx.state !== 'ok') return;
+    var d = el('div', 'num-kv num-next'); d.setAttribute('data-num', 'next');
+    var k = el('span', 'k', '翌月（' + monthLabel(nx.month) + '）のあるべき'); d.appendChild(k);
+    var q = el('button', 'num-q num-qh', '?'); q.type = 'button'; q.setAttribute('aria-label', '翌月の数え方'); q.setAttribute('aria-expanded', 'false'); q.setAttribute('data-num', 'next-q');
+    d.appendChild(q);
+    d.appendChild(el('span', 'v', nx.target + '回'));
+    c.appendChild(d);
+    var sub = el('div', 'num-sub', nextParts(nx).join(' ・ ')); sub.setAttribute('data-num', 'next-sub'); c.appendChild(sub);
+    var box = el('div', 'num-rules'); box.setAttribute('data-num', 'next-rules'); box.hidden = true;
+    NEXT_RULES.forEach(function (t) { box.appendChild(el('div', 'num-sub', t)); });
+    c.appendChild(box);
+    q.onclick = function () { box.hidden = !box.hidden; q.setAttribute('aria-expanded', box.hidden ? 'false' : 'true'); };
   }
   // ================================================================ 入口（トレーナー画面の一覧の最上段）
   //   ★n_mine の応答に target が無い（NUMBERS_TARGET が off）なら、今までどおりの1行（済・予約）。描く中身を変えない・下のタブも出さない
@@ -508,6 +540,11 @@
       ['あるべき ' + x.target, '実施済み ' + x.done, '予約 ' + x.upcoming, '会員 ' + x.members + '人'].forEach(function (s) { meta.appendChild(el('span', '', s)); });
       if (x.freqMissing > 0) meta.appendChild(el('span', '', '頻度の未記入 ' + x.freqMissing));
       if (x.checking > 0) meta.appendChild(el('span', '', '確認中 ' + x.checking));
+      if (t.next) {
+        var ns = el('span', '', '翌月 ' + t.next.target + '回'); ns.setAttribute('data-num', 'next-row'); meta.appendChild(ns);
+        if (t.next.down && t.next.down.withdraw > 0) meta.appendChild(el('span', '', '退会 −' + t.next.down.withdraw));
+        if (t.next.down && t.next.down.pause > 0) meta.appendChild(el('span', '', '休会 −' + t.next.down.pause));
+      }
       row.appendChild(meta);
       c.appendChild(row);
     });
@@ -523,7 +560,7 @@
     if (!r.target) { sessionsCard(w, r.sessions, '担当したセッション（全種別）'); estimateCard(w, r.month, r.estimate); closedCard(w, r.closed); membersCard(w, r.members); return; }
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'target');
     c.appendChild(el('div', 'num-h', '担当会員の契約の枠（' + ml + '）' + (r.trainerName ? ' ' + r.trainerName : '')));
-    if (!tg) c.appendChild(el('div', 'num-big', '—')); else frameBody(c, tg, true, tg.rows || null);
+    if (!tg) c.appendChild(el('div', 'num-big', '—')); else { frameBody(c, tg, true, tg.rows || null); nextBlock(c, r.next); }
     w.appendChild(c);
     if (tg && tg.rows) memberList(w, r, tg);
     if (tg && tg.yen) {
@@ -579,10 +616,12 @@
     if (!r.target) { sessionsCard(w, r.sessions, '店舗のセッション（全種別）'); membersCard(w, r.members, '店舗の会員'); return; }
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'store-total');
     c.appendChild(el('div', 'num-h', '店舗の契約の枠（' + ml + '）'));
-    if (r.target.state !== 'ok') c.appendChild(el('div', 'num-big', '—')); else frameBody(c, r.target, true);
+    if (r.target.state !== 'ok') c.appendChild(el('div', 'num-big', '—')); else { frameBody(c, r.target, true); nextBlock(c, r.next); }
     w.appendChild(c);
-    //   ★担当なしの会員の行は出さない（経営タブの管理へ）
-    trainerList(w, (r.target.trainers || []).filter(function (t) { return t.trainerId !== '?'; }).map(function (t) { return { trainerId: t.trainerId, name: t.name, target: t }; }), null);
+    //   ★担当なしの会員の行は出さない（経営タブの管理へ）。翌月は nextTrainers（数だけ）を担当の ID で引く
+    var nxBy = {};
+    (r.nextTrainers || []).forEach(function (x) { if (x && x.next && x.next.state === 'ok') nxBy[x.trainerId] = x.next; });
+    trainerList(w, (r.target.trainers || []).filter(function (t) { return t.trainerId !== '?'; }).map(function (t) { return { trainerId: t.trainerId, name: t.name, target: t, next: nxBy[t.trainerId] || null }; }), null);
     if (r.sales && r.sales.state !== 'hidden') {
       var sc = el('div', 'num-card'); sc.setAttribute('data-num', 'store-sales');
       sc.appendChild(el('div', 'num-h', '店舗の売上（' + ml + '）'));

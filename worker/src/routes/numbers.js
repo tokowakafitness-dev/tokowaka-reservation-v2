@@ -14,9 +14,9 @@
 //   ★I-NUM12 取り込めない予定・計上対象の食い違い・鍵の無い行が1件でもある月は、Worker の金額を確定に使わず、トレーナーに見込みの金額を出さない
 //   ★I-NUM14 numbers_* の書き込みは1日 10,000 行まで。超えたら書かずに日次点検で知らせる
 import { safeEqual } from '../lib/safe-equal.js';
-import { calcInputs, targetInputs, ratesInputs } from '../lib/calc-inputs.js';
+import { calcInputs, targetInputs, ratesInputs, nextInputs } from '../lib/calc-inputs.js';
 import { contractCounts, contractView, churnCounts, churnView, rateWindow } from '../lib/trainer-rates.js';
-import { sumTargets } from '../lib/target.js';
+import { sumTargets, nextTarget, NEXT_KEYS } from '../lib/target.js';
 import { rewardForMonth } from '../lib/reward.js';
 import { salesForMonth } from '../lib/sales.js';
 import { countable, reconcileCountable, COUNT_TYPES } from '../lib/countable.js';
@@ -208,6 +208,28 @@ async function membersFor(env, mk, trainerId) {
 // ================================================================ あるべきセッション（設計84 §23・決定0299・スイッチ NUMBERS_TARGET 既定オフ）
 //   ★I-NUM18 判定できない会員は合計に入れない（target.js）。★I-NUM19 回数は n_store で全担当分・金額は n_mine（本人）と n_all（オーナー）だけ
 function targetOn(env) { return String((env && env.NUMBERS_TARGET) || '') === 'on'; }
+//   設計84 §31：翌月のあるべき（NUMBERS_NEXT・既定 off・NUMBERS_TARGET も on のときだけ）
+function nextOn(env) { return targetOn(env) && String((env && env.NUMBERS_NEXT) || '') === 'on'; }
+/** 翌月の材料（作り置きの中で1回）。T＝今月の targetInputs の結果・contracts＝同じ回の契約の写し（単価の計算と同じものを渡す） */
+async function nextCore(env, mk, nowMs, opts, T, contracts) {
+  if (!T || T.state !== 'ok') return null;
+  const nk = addMonths(mk, 1);
+  //   ★関門③ 条件（2026-12-25）：読みの失敗は「出すものが無い」（none）と分けて error で返す＝画面は「確認中（読めませんでした）」
+  try {
+    const [T2, NI] = await Promise.all([targetInputs(env, nk, nowMs, opts, contracts), nextInputs(env, mk, nowMs, opts)]);
+    if (!T2 || T2.state !== 'ok' || !NI || NI.state !== 'ok') return { month: nk, error: true };
+    const N = nextTarget(T.rows, T2.rows, NI, mk);
+    return { month: nk, total: N.total, by: Object.fromEntries(N.by) };
+  } catch (_) { return { month: nk, error: true }; }
+}
+/** 返す形（専用・関門① 条件5）：数と人数だけ。rows・customerId・name・yen・unit・yenExcluded の鍵を作らない */
+function publicNext(month, s) {
+  if (!s) return { state: 'none', month };
+  const o = { state: 'ok', month };
+  for (const k of NEXT_KEYS) o[k] = Number(s[k] || 0);
+  o.down = { withdraw: Number(s.down.withdraw || 0), pause: Number(s.down.pause || 0), other: Number(s.down.other || 0) };
+  return o;
+}
 const TARGET_COUNT_KEYS = ['members', 'monthly', 'ticket', 'paused', 'freqMissing', 'checking', 'noContract', 'target', 'booked', 'done', 'upcoming', 'unbooked', 'over', 'transfer'];
 /** 担当ごとの合計を、見せる範囲に合わせて組み直す（withYen が偽なら金額の鍵を作らない） */
 function publicTarget(month, s, withYen) {
@@ -292,6 +314,12 @@ export async function numbersGen(env) {
       (SELECT COUNT(*) || ':' || IFNULL(MAX(decided_at), 0) FROM reservation_allocations) AS ra,
       (SELECT COUNT(*) || ':' || TOTAL(used) || ':' || TOTAL(quota) FROM monthly_quota) AS mq,
       (SELECT COUNT(*) || ':' || TOTAL(used) FROM ticket_packs) AS tp,
+      -- ★設計84 §31（関門① 条件4）：付与・覆い方・前借り・作った月・世代・回数券の期間と枚数・契約の写しの会員ごとの変化
+      (SELECT TOTAL(base_freq) || ':' || SUM(base_freq IS NULL) || ':' || SUM(coverage = 'limited') || ':' || SUM(coverage = 'uncovered') || ':' || SUM(coverage = 'unlimited') || ':' || SUM(coverage IS NULL)
+          || ':' || TOTAL(lent) || ':' || SUM(lent IS NULL) || ':' || IFNULL(MIN(as_of_month), '') || ':' || IFNULL(MAX(as_of_month), '') || ':' || SUM(as_of_month IS NULL) || ':' || TOTAL(CAST(REPLACE(IFNULL(as_of_month, '0'), '-', '') AS INTEGER))
+          || ':' || IFNULL(MAX(updated_at), 0) || ':' || SUM(built_version IS NULL) || ':' || TOTAL(built_version) FROM monthly_quota) AS mq2,
+      (SELECT TOTAL(valid_from) || ':' || TOTAL(valid_to) || ':' || TOTAL(total) || ':' || IFNULL(MAX(updated_at), 0) FROM ticket_packs) AS tp2,
+      (SELECT COUNT(*) || ':' || IFNULL(MAX(synced_at), 0) || ':' || TOTAL(end_ms) || ':' || TOTAL(start_ms) FROM calc_contract_rows) AS cc,
       (SELECT IFNULL(MAX(updated_at), 0) || ':' || TOTAL(source_version) || ':' || TOTAL(built_version) FROM customer_sync_version) AS cv`).first();
     return r ? JSON.stringify(r) : null;
   } catch (_) { return null; }   // 世代が読めない＝作り置かない（毎回計算する側へ倒す）
@@ -343,7 +371,8 @@ async function nMine({ env, ctx, who }) {
   const isOwner = who.role === 'owner';
   const tOn = targetOn(env);
   //   ★作り置きの鍵は担当ごと（I-NUM1）。中身は隠す前の材料
-  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-') + (ratesOn(env) ? 'r' : '-'), nowMs, async () => {
+  const nOn = nextOn(env);
+  const C = await cached(env, 'mine:' + mk + ':' + tid + ':' + (tOn ? 't' : '-') + (ratesOn(env) ? 'r' : '-') + (nOn ? ':n' : ''), nowMs, async () => {
     const [sessions, I, closed, members] = await Promise.all([
       sessionCounts(env, mk, nowMs, tid),
       calcInputs(env, mk, nowMs, { trainerId: tid }),
@@ -353,7 +382,8 @@ async function nMine({ env, ctx, who }) {
     const R = rewardForMonth({ bookings: I.bookings.rows, contracts: I.contracts, monthKey: mk, nowMs });
     const T = tOn ? await targetInputs(env, mk, nowMs, { trainerId: tid }, I.contracts) : null;
     const rates = ratesOn(env) ? await ratesCore(env, nowMs, { trainerId: tid }) : null;
-    return { rates, sessions, closed, members, truth: I.truth, typeUnknown: Number(R.store.unresolved.type_unknown || 0), estimate: estimateOf(R, I), T };
+    const N = nOn ? await nextCore(env, mk, nowMs, { trainerId: tid }, T, I.contracts) : null;
+    return { rates, sessions, closed, members, truth: I.truth, typeUnknown: Number(R.store.unresolved.type_unknown || 0), estimate: estimateOf(R, I), T, N };
   });
   const V = C.val;
   let estimate = V.estimate.state === 'ok' ? { ...V.estimate, updatedAt: C.at } : V.estimate;
@@ -369,6 +399,8 @@ async function nMine({ env, ctx, who }) {
     res.target = T && T.state === 'ok' ? { ...publicTarget(mk, sumTargets(T.rows), withYen), rows: memberRows(T, withYen) } : { state: 'none', month: mk };
   }
   if (ratesOn(env)) res.rates = publicRates(V.rates, mk, [tid], { [tid]: who.name || '' });
+  //   ★翌月は本人の担当の数だけ（他の担当の数を返さない）・金額なし
+  if (nOn && tOn) res.next = !V.N ? { state: 'none', month: addMonths(mk, 1) } : V.N.error ? { state: 'error', month: V.N.month } : publicNext(V.N.month, V.N.by[tid] || null);
   deferStat(ctx, env, 'n_mine:' + V.sessions.state + (V.sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
   deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
   return res;
@@ -380,7 +412,8 @@ async function nStore({ env, ctx, who }) {
   const tOn = targetOn(env);
   //   ★店舗の材料は役割に関係なく同じ（店舗の合計・担当ごとの回数）。役割での絞り（'?'・unknown・売上の門）は返す直前
   const rOn = ratesOn(env);
-  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-') + (rOn ? 'r' : '-'), nowMs, async () => {
+  const nOn = nextOn(env);
+  const C = await cached(env, 'store:' + mk + ':' + (tOn ? 't' : '-') + (rOn ? 'r' : '-') + (nOn ? ':n' : ''), nowMs, async () => {
     const [sessions, members] = await Promise.all([sessionCounts(env, mk, nowMs, null), membersFor(env, mk, null)]);
     const rates = rOn ? await ratesCore(env, nowMs, {}) : null;
     const trs0 = rOn ? (((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || []) : null;
@@ -390,7 +423,9 @@ async function nStore({ env, ctx, who }) {
     //   ★回数だけ（契約の写しを渡さない＝単価を計算しない・I-NUM19）
     const T = await targetInputs(env, mk, nowMs, {}, null);
     const trs = ((await env.DB.prepare('SELECT trainer_id, name FROM trainers WHERE active = 1 ORDER BY trainer_id').all()) || {}).results || [];
-    return { sessions, members, sales, T, trs, rates };
+    //   翌月：今月の店舗の T と同じ材料の渡し方（契約の写しを渡さない＝単価を計算しない）
+    const N = nOn ? await nextCore(env, mk, nowMs, {}, T, null) : null;
+    return { sessions, members, sales, T, trs, rates, N };
   });
   const V = C.val;
   //   ★店舗は件数だけ（金額の欄は無い）。担当の当たらない行も合計に入る（I-NUM4）
@@ -407,6 +442,18 @@ async function nStore({ env, ctx, who }) {
       const keys = [...V.trs.map((t) => t.trainer_id), ...(isOwner ? ['?'] : [])];
       const rows = keys.filter((k) => by.has(k)).map((k) => ({ trainerId: k, name: k === '?' ? '?' : String((V.trs.find((t) => t.trainer_id === k) || {}).name || ''), ...publicTarget(mk, sumTargets(by.get(k)), false) }));
       res.target = { ...publicTarget(mk, sumTargets(T.rows), false), trainers: rows };
+    }
+    if (nOn) {
+      //   ★翌月：店舗の合計（担当なしの会員も入る）と担当ごと（担当なし '?' はオーナーにだけ・I-NUM4）。名前は target.trainers の側にある
+      const N = V.N;
+      const nk = addMonths(mk, 1);
+      if (!N) { res.next = { state: 'none', month: nk }; res.nextTrainers = []; }
+      else if (N.error) { res.next = { state: 'error', month: nk }; res.nextTrainers = []; }
+      else {
+        res.next = publicNext(nk, N.total);
+        const keys = [...(V.trs || []).map((t) => t.trainer_id), ...(isOwner ? ['?'] : [])];
+        res.nextTrainers = keys.filter((k) => N.by[k]).map((k) => ({ trainerId: k, next: publicNext(nk, N.by[k]) }));
+      }
     }
   }
   if (rOn) {
