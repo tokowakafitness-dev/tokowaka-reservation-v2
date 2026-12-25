@@ -200,6 +200,10 @@ function world(o = {}) {
   w3.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'reconcile', frozenAt: T }); w3.props.LB_RESV_MODE = 'freeze';
   w3.ctx._lbHealMail = () => false;
   ok('CT-8-8 メールが送れなくても例外にしない（mail_fail）', w3.ctx.lbResvFreezeWatch(T + 95 * 60000) === 'mail_fail');
+  const w5 = world();
+  w5.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'reconcile', frozenAt: T }); w5.props.LB_RESV_MODE = 'freeze';
+  ok('CT-8-10 ★15分ごとの実行が時計に揃っても（90分ちょうど→105分）窓を逃さない', w5.ctx.lbResvFreezeWatch(T + 90 * 60000) === 'young' && w5.ctx.lbResvFreezeWatch(T + 105 * 60000) === 'mailed'
+     && w5.ctx.lbResvFreezeWatch(T + 120 * 60000) === 'wait' && w5.ctx.lbResvFreezeWatch(T + (90 + 360 + 15) * 60000) === 'mailed' && w5.ctx.mails.length === 2);
   ok('CT-8-6 pushToEdgeLight が見張りを呼ぶ', /\n  try \{ lbResvFreezeWatch\(\); \}/.test(pluckFnFrom(PE, 'pushToEdgeLight')));
 }
 // CT-L ロックを放さない

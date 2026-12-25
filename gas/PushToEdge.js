@@ -7692,8 +7692,10 @@ function lbResvFreezeWatch(nowMs) {
   var cache = null;
   //   送るのは「90分を超えてから6時間ごと」の先頭の15分（pushToEdgeLight の1回分）だけ。キャッシュ（取れない・書けない）に頼らず15分ごとに送り続けない（関門② 中）。
   //   同じ15分の中の2回目はキャッシュの印で止める
-  if ((now - Number(rec.frozenAt) - LB_CUT_WATCH.AFTER_MS) % (LB_CUT_WATCH.CACHE_S * 1000) >= 15 * 60000) return 'wait';
-  var key = 'lb_frz_' + String(rec.frozenAt) + '_' + Math.floor((now - Number(rec.frozenAt) - LB_CUT_WATCH.AFTER_MS) / (LB_CUT_WATCH.CACHE_S * 1000));   // 6時間の回ごとの印
+  //   窓は (90分, 90分+15分]・(90分+6時間, …] のように終わりを含む＝15分ごとの実行が時計に揃っても必ず1回は窓に入る（関門② 再々）
+  var after = now - Number(rec.frozenAt) - LB_CUT_WATCH.AFTER_MS - 1;
+  if (after % (LB_CUT_WATCH.CACHE_S * 1000) >= 15 * 60000) return 'wait';
+  var key = 'lb_frz_' + String(rec.frozenAt) + '_' + Math.floor(after / (LB_CUT_WATCH.CACHE_S * 1000));   // 6時間の回ごとの印
   try { cache = CacheService.getScriptCache(); if (cache.get(key)) return 'sent'; } catch (eC) { cache = null; }
   var ok = typeof _lbHealMail === 'function' && _lbHealMail('【要対応】予約の受付が止まったままです（' + min + '分）',
     '予約の正本の切り替え（設計105）の途中で、会員・トレーナー・LP の予約・キャンセル・変更を止めたまま ' + min + '分たちました。\n'
