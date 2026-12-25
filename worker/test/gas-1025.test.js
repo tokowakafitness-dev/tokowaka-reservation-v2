@@ -24,7 +24,7 @@ const Utilities = { formatDate: (d, tz, f) => f === 'HH:mm' ? pad(d.getHours()) 
 const SETTINGS = { TIMEZONE: 'Asia/Tokyo', SESSION_MINUTES: 60 };
 const _lbSs = () => ({ getSpreadsheetTimeZone: () => 'Asia/Tokyo' });
 const RP_COL = { PATTERN_ID: 1, CUSTOMER_ID: 2, WEEKDAY: 3, TIME: 4, TRAINER_ID: 5, ACTIVE: 6, SOURCE: 7, CREATED_AT: 8, LAST_MONTH: 9, NOTE: 10 };
-const RT = 'var _LB_RECUR_TZ = null;\n' + pluckFn(LB, '_lbRecurTz') + '\n' + pluckFn(LB, '_lbRecurTime');
+const RT = 'var _LB_RECUR_TZ = null;\n' + pluckFn(LB, '_lbRecurTz') + '\n' + pluckFn(LB, '_lbRecurTime') + '\n' + pluckFn(LB, '_lbRecurMonthKeyOf') + '\n' + pluckFn(LB, '_lbRecurPatsUniq');
 const noRemainSrc = (LB.match(/var _LB_AUTOBOOK_NO_REMAIN = [^\n]*/) || [''])[0] + '\n' + (LB.match(/var _LB_AUTOBOOK_NEED_REVIEW = [^\n]*/) || [''])[0];
 
 //   2026-10-25 06:00 に走らせて 11月を取る。quota＝予約できる回数（超えたら NO_REMAINING）

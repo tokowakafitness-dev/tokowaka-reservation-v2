@@ -231,7 +231,7 @@ console.log('=== ⑤ 固定枠の自動予約 ===');
       _lbDwMarkDirty: () => {}, lbDwEnqueue: () => 1, _lbNotifyAutoBook: () => {},
     };
     vm.createContext(ctx);
-    vm.runInContext(['var _LB_RECUR_TZ = null;', pluck(LBsrc, '_lbRecurTz'), pluck(LBsrc, '_lbRecurTime'), pluck(LBsrc, '_lbDatesOfWeekdayInMonth'), pluck(LBsrc, 'autoBookRecurringPatterns')].join('\n'), ctx);
+    vm.runInContext(['var _LB_RECUR_TZ = null;', pluck(LBsrc, '_lbRecurTz'), pluck(LBsrc, '_lbRecurTime'), pluck(LBsrc, '_lbRecurMonthKeyOf'), pluck(LBsrc, '_lbRecurPatsUniq'), pluck(LBsrc, '_lbDatesOfWeekdayInMonth'), pluck(LBsrc, 'autoBookRecurringPatterns')].join('\n'), ctx);
     ctx.autoBookRecurringPatterns();
     return st;
   }
