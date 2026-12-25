@@ -28,7 +28,7 @@ const J = (y, mo, d, h, mi = 0) => Date.UTC(y, mo - 1, d, h - 9, mi);
 const jstParts = (ms) => { const x = new Date(ms + 9 * 3600000); return { y: x.getUTCFullYear(), mo: x.getUTCMonth() + 1, d: x.getUTCDate(), h: x.getUTCHours(), mi: x.getUTCMinutes() }; };
 const pad = (n) => ('0' + n).slice(-2);
 const SRC = [
-  'var _LB_RECUR_TZ = null;', pluckFn(LB, '_lbRecurTz'), pluckFn(LB, '_lbRecurTime'), pluckFn(LB, '_lbDatesOfWeekdayInMonth'),
+  'var _LB_RECUR_TZ = null;', pluckFn(LB, '_lbRecurTz'), pluckFn(LB, '_lbRecurTime'), pluckFn(LB, '_lbRecurMonthKeyOf'), pluckFn(LB, '_lbRecurPatsUniq'), pluckFn(LB, '_lbDatesOfWeekdayInMonth'),
   pluckVar(LB, 'LB_AUTOBOOK_RUNNING_PROP'), pluckFn(LB, '_lbAbRunClaim'), pluckFn(LB, '_lbAbRunRelease'),
   pluckFn(LB, 'autoBookRecurringPatterns'),
   pluckVar(LB, 'LB_AUTOBOOK_HELD_PROP'), pluckFn(LB, '_lbAutoBookHeldNote'), pluckFn(LB, 'lbAutoBookHeldDailyCheck'),
@@ -39,7 +39,7 @@ const SRC = [
 
 //   C1：火曜 9:00／C2：木曜 9:00／C3：水曜 9:00（busy で保留にする役）
 const ROWS = () => [['P-1', 'C1', 2, '09:00', 'B', true, '', '', '', ''], ['P-2', 'C2', 4, '09:00', 'B', true, '', '', '', ''], ['P-3', 'C3', 3, '09:00', 'B', true, '', '', '', '']];
-function world({ rows = ROWS(), startMs = J(2026, 12, 25, 0, 10), props = {}, triggers = [] } = {}) {
+function world({ rows = ROWS(), startMs = J(2026, 12, 25, 0, 10), props = {}, triggers = [], autoDate = false } = {}) {
   let nowMs = startMs;
   const st = { rows: rows.map((r) => r.slice()), ledger: {}, calls: [], notices: [], props: Object.assign({}, props), logs: [], busy: () => false,
     notifyThrows: () => false, notifyCostMs: 0, setFails: () => false, triggers: triggers.slice(), created: [], deleted: 0 };
@@ -48,13 +48,16 @@ function world({ rows = ROWS(), startMs = J(2026, 12, 25, 0, 10), props = {}, tr
     String, Number, isNaN, isFinite, Math, JSON, Object, Array, RegExp, Date: FD, RP_COL,
     SETTINGS: { TIMEZONE: 'Asia/Tokyo', SESSION_MINUTES: 60 },
     Utilities: {
-      formatDate: (d, tz, f) => { const p = jstParts(d.getTime()); return f === 'H' ? String(p.h) : f === 'd' ? String(p.d) : f === 'HH:mm' ? pad(p.h) + ':' + pad(p.mi) : String(d); },
+      formatDate: (d, tz, f) => { const p = jstParts(d.getTime()); return f === 'H' ? String(p.h) : f === 'd' ? String(p.d) : f === 'yyyy-MM' ? p.y + '-' + pad(p.mo) : f === 'HH:mm' ? pad(p.h) + ':' + pad(p.mi) : String(d); },
       sleep: (ms) => { nowMs += ms; },
     },
     _lbSs: () => ({ getSpreadsheetTimeZone: () => 'Asia/Tokyo', getSheetByName: () => ({ appendRow: () => {} }) }),
     Logger: { log: (s) => st.logs.push(String(s)) },
     _lbTruthy: (v) => v === true, LB_AUTOBOOK_RESULT_PREFIX: 'LB_AUTOBOOK_RESULT_',
-    _lbRecurSheet: () => ({ getLastRow: () => st.rows.length + 1, getRange: (r, c) => ({ getValues: () => st.rows.map((x) => x.slice()), setValue: (v) => { st.rows[r - 2][c - 1] = v; } }) }),
+    //   autoDate：本物のシートの「自動」の書式＝'2027-01' を書くと日付に変わる（書式を文字 '@' にした範囲は変わらない）。2026-12-25 本番の再現
+    _lbRecurSheet: () => ({ getLastRow: () => st.rows.length + 1, getRange: (r, c) => { let fmt = null; const rg = { getValues: () => st.rows.map((x) => x.slice()),
+      setNumberFormat: (f) => { fmt = f; return rg; },
+      setValue: (v) => { const m = String(v).match(/^(\d{4})-(\d{2})$/); st.rows[r - 2][c - 1] = (autoDate && fmt !== '@' && m) ? new FD(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1) - 9 * 3600000) : v; return rg; } }; return rg; } }),
     _lbResvSessions: (cid) => (st.ledger[cid] || []).map((ms) => ({ startAt: ms, channel: 'line' })),
     _lbCustInfoById: (cid) => ({ customerId: cid, customerName: 'テスト', contractType: '', lineUserId: 'Uxx' + cid }), _lbPickBalancedTrainer: () => 'B',
     getBookableRemaining: () => ({ ok: true, monthlyRem: null }),
@@ -91,7 +94,9 @@ function world({ rows = ROWS(), startMs = J(2026, 12, 25, 0, 10), props = {}, tr
   vm.runInContext(SRC, ctx);
   return { ctx, st, at: (ms) => { nowMs = ms; }, now: () => nowMs };
 }
-const runPace = (w) => { try { w.ctx.refreshPaceBoard(); return 'done'; } catch (e) { return e.message; } };
+//   トリガーの回は第1引数にイベントのオブジェクトが来る（日次点検・人の実行は引数なし）
+const runPace = (w) => { try { w.ctx.refreshPaceBoard({ triggerUid: 't1' }); return 'done'; } catch (e) { return e.message; } };
+const runPaceNoArg = (w) => { try { w.ctx.refreshPaceBoard(); return 'done'; } catch (e) { return e.message; } };   // 日次点検（dailyHealthCheck）の呼び方
 const qKeys = (w) => Object.keys(w.st.props).filter((k) => /^LB_ABNQ_\d{6}_/.test(k)).sort();
 const daily = (w) => w.ctx.lbAutoBookNoticeDailyCheck((k) => (k in w.st.props ? w.st.props[k] : null), Object.keys(w.st.props), w.now());
 const janDates = (wd) => { const out = []; for (let d = 1; d <= 31; d++) { const x = new Date(2027, 0, d, 9); if (x.getDay() === wd) out.push(x.getTime()); } return out; };
@@ -230,6 +235,84 @@ console.log('=== ⑦ 同時に2本走らない・予備の回の時刻 ===');
   ok('⑦-6 集計の段の例外は外へ出さない（会員には1通）', !threw && pushes.length === 1 && pushes[0] === 'U0000', JSON.stringify({ threw, pushes }));
 }
 
+
+console.log('=== ⑨ 設計122：2026-12-25 本番の再現（印が日付に変わる・0時／6時／7時の3回）===');
+{
+  //   本番：0時（月次トリガー）→6時（refreshPaceBoard のトリガー）→7時（dailyHealthCheck の中の refreshPaceBoard()・引数なし）→8時に送る
+  const v = world({ autoDate: true });
+  v.ctx.autoBookRecurringPatterns();
+  ok('⑨-1 印は文字 2027-01 のまま（書式を文字にしてから書く）', v.st.rows.every((r) => r[8] === '2027-01'), JSON.stringify(v.st.rows.map((r) => r[8])));
+  v.at(J(2026, 12, 25, 6, 20)); v.st.calls = []; runPace(v);
+  ok('⑨-2 6時の予備は全員の印を見て何もしない', v.st.calls.length === 0, v.st.calls.join(','));
+  v.at(J(2026, 12, 25, 7, 5)); runPaceNoArg(v);
+  ok('⑨-3 ★7時の日次点検（引数なしの refreshPaceBoard）は自動予約を走らせない', v.st.calls.length === 0, v.st.calls.join(','));
+  v.at(J(2026, 12, 25, 8, 10)); v.ctx.checkLineQuota();
+  const n1 = v.st.notices.find((x) => x.c === 'C1');
+  ok('⑨-4 ★会員への文は1回分（C1：火曜4回・同じ日時が並ばない）', v.st.notices.length === 3 && n1 && n1.b.length === 4 && new Set(n1.b.map((x) => x.ms)).size === 4, JSON.stringify(v.st.notices.map((x) => [x.c, x.b.length])));
+  const ab = JSON.parse(v.st.props['LB_AUTOBOOK_RESULT_2027-01']);
+  ok('⑨-5 ★結果は1回分（b=4・s=0・固定枠のラベル1つ）', ab.C1.b === 4 && ab.C1.s === 0 && ab.C1.p.length === 1, JSON.stringify(ab));
+}
+{
+  //   保留の会員が残っていても、7時の日次点検（引数なし）は取りに行かない（予備はトリガーの回だけ）
+  const v = world();
+  v.st.busy = (cid) => cid === 'C3';
+  v.ctx.autoBookRecurringPatterns();
+  v.at(J(2026, 12, 25, 7, 5)); v.st.calls = []; runPaceNoArg(v);
+  ok('⑨-3b ★7時の日次点検は保留の C3 も取りに行かない', v.st.calls.length === 0, v.st.calls.join(','));
+  v.at(J(2026, 12, 25, 7, 10)); v.st.busy = () => false; runPace(v);
+  ok('⑨-3c 遅れたトリガーの回（7時台・イベントあり）は C3 を取る', (v.st.ledger.C3 || []).length === 4);
+}
+{
+  //   印が既に日付になっている（今朝の本番の状態）とき：同じ月なら一致＝誰もやり直さない
+  const rows = ROWS().map((r) => { r[8] = new Date(Date.UTC(2027, 0, 1) - 9 * 3600000); return r; });
+  const v = world({ rows, autoDate: true });
+  v.ctx.autoBookRecurringPatterns();
+  ok('⑨-6 ★印が日付（2027-01-01）でも同じ月＝誰も処理しない・何もためない', v.st.calls.length === 0 && qKeys(v).length === 0, v.st.calls.join(','));
+  const rows2 = ROWS().map((r) => { r[8] = new Date(Date.UTC(2026, 11, 1) - 9 * 3600000); return r; });
+  const v2 = world({ rows: rows2, autoDate: true });
+  v2.ctx.autoBookRecurringPatterns();
+  ok('⑨-7 前の月（2026-12 の日付）の印は印なし扱い＝取る', (v2.st.ledger.C1 || []).length === 4);
+  ok('⑨-8 文字の揺れ（\'2027-01・2027/1）も同じ月', v2.ctx._lbRecurMonthKeyOf("'2027-01") === '2027-01' && v2.ctx._lbRecurMonthKeyOf('2027/1') === '2027-01' && v2.ctx._lbRecurMonthKeyOf('') === '' && v2.ctx._lbRecurMonthKeyOf(new Date(NaN)) === '');
+}
+{
+  //   印が効かない最悪の場合（古い版の印が残る・人が3回再実行）でも、会員への文と結果は1回分
+  const v = world();
+  v.ctx.autoBookRecurringPatterns();
+  for (let k = 0; k < 2; k++) { v.st.rows.forEach((r) => { r[8] = ''; }); v.at(v.now() + 3600000); v.ctx.autoBookRecurringPatterns(); }
+  const it = JSON.parse(v.st.props.LB_ABNQ_202701_C1);
+  ok('⑨-9 ★3回ためても日時ごとに1つ・最初の回に取れた日時は「新しく取れた」のまま', it.b.length === 4 && it.b.every((x) => x[1] === 0), v.st.props.LB_ABNQ_202701_C1);
+  const ab = JSON.parse(v.st.props['LB_AUTOBOOK_RESULT_2027-01']);
+  ok('⑨-10 ★結果も3回足さない（全部の行を処理した回は置き換え）', ab.C1.b === 4 && ab.C1.p.length === 1, JSON.stringify(ab.C1));
+  v.at(J(2026, 12, 25, 8, 10)); v.ctx.checkLineQuota();
+  ok('⑨-11 ★8時の文は1人1通・各4回', v.st.notices.length === 3 && v.st.notices.every((n) => n.b.length === 4 && n.b.every((x) => !x.already)), JSON.stringify(v.st.notices.map((x) => x.b.length)));
+}
+{
+  //   設計122 より前にためた（同じ日時が3回入った）分も、送る直前に1回分にする
+  const t = janDates(2), raw = { c: 'C1', m: '2027-01', b: [].concat(t, t, t).map((ms, i) => [ms, i < 4 ? 0 : 1]), s: [[t[0] + 86400000, 'SLOT_TAKEN'], [t[0] + 86400000, 'SLOT_TAKEN'], [t[1], 'SLOT_TAKEN']], at: J(2026, 12, 25, 0, 10), t: 0 };
+  const v = world({ startMs: J(2026, 12, 25, 8, 10), props: { LB_ABNQ_202701_C1: JSON.stringify(raw) } });
+  v.ctx.lbAutoBookNoticeFlush();
+  const n = v.st.notices[0];
+  ok('⑨-12 ★古い形の重なりも送る直前に1回分（取れた4・取れなかった1・取れた日時は取れなかったに出さない）', n && n.b.length === 4 && n.b.every((x) => !x.already) && n.s.length === 1, JSON.stringify(n));
+}
+{
+  //   固定枠を後から足した会員（一部の行だけ印なし）は今までどおり足す
+  const rows = ROWS().concat([['P-4', 'C1', 5, '09:00', 'B', true, '', '', '', '']]);
+  const v = world({ rows });
+  v.ctx.autoBookRecurringPatterns();
+  const before = JSON.parse(v.st.props['LB_AUTOBOOK_RESULT_2027-01']).C1;
+  //   全部の行を処理した回 → C1 は火4＋金5
+  v.st.rows[3][8] = ''; v.at(v.now() + 3600000); v.ctx.autoBookRecurringPatterns();
+  const after = JSON.parse(v.st.props['LB_AUTOBOOK_RESULT_2027-01']).C1;
+  ok('⑨-13 一部の行だけ処理した回は足す（火＋金の両方のラベル・件数は足し算）', before.p.length === 2 && after.p.length === 2 && after.b === before.b + janDates(5).length, JSON.stringify({ before, after }));
+}
+
+{
+  //   古い月の結果の鍵を消す（前の月は残す）
+  const v = world({ props: { 'LB_AUTOBOOK_RESULT_2026-10': '{}', 'LB_AUTOBOOK_RESULT_2026-11': '{}', 'LB_AUTOBOOK_RESULT_2026-12': '{}', LB_REMIND_ON: '1' } });
+  v.ctx.autoBookRecurringPatterns();
+  const ks = Object.keys(v.st.props).filter((k) => /^LB_AUTOBOOK_RESULT_/.test(k)).sort();
+  ok('⑨-14 結果の鍵は前の月と対象月だけ残る（月ごとに増え続けない）・ほかの鍵は触らない', JSON.stringify(ks) === JSON.stringify(['LB_AUTOBOOK_RESULT_2026-12', 'LB_AUTOBOOK_RESULT_2027-01']) && v.st.props.LB_REMIND_ON === '1', JSON.stringify(ks));
+}
 console.log('=== ⑧ トリガーの付け直し（setupRecurringTriggers）===');
 {
   const v = world({ triggers: ['autoBookRecurringPatterns', 'autoBookRecurringPatterns', 'sendShiftReminders', 'refreshPaceBoard', 'checkLineQuota', 'edgeJobPoll'] });

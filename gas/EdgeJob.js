@@ -122,7 +122,7 @@ function _ejDateMs(text) {
 //   作業依頼の仕組み自体の版（★反映されたかを毎回の結果で見分けるため）。
 //     2026-10-09、PushToEdge.js の印を上げ忘れたために
 //     「反映済みの変更を未反映だと誤認」した。印は変更のたびに上げる。
-var LB_JOB_BUILD = '2026-12-04a quotaBuild {resv:export|reconcile|compare|owncopy|backfill|status|reset|truth}（設計69 S2）／2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
+var LB_JOB_BUILD = '2026-12-25a remaining {autobookDup}（設計122）／2026-12-04a quotaBuild {resv:export|reconcile|compare|owncopy|backfill|status|reset|truth}（設計69 S2）／2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
 
 function _ejRun(op, args) {
   return '[job ' + LB_JOB_BUILD + ']\n' + _ejRunInner(op, args);
@@ -197,6 +197,8 @@ function _ejRunInner(op, args) {
       if (args && args.writeShadow) return _ejScrub(lbWriteShadowStatusText());
       //   設計75 P1：支払い方の値ごとの件数と決済ログの見出し・最新の日付・行数だけ（氏名・メール・金額の明細は返さない）。新しい op は足さない
       if (args && args.payP1) return _ejScrub(lbPayP1Text());
+      //   設計122：25日の自動予約が3回走った後の確かめ（台帳の二重・固定枠の印の型・結果の重なり）。件数だけ・新しい op は足さない
+      if (args && args.autobookDup) return _ejScrub(lbAutobookDupText(String(args.autobookDup)));
       if (args && args.date) return _ejScrub(dayReservationsText(args.date));
       return _ejScrub(remainingDebugText((args && args.name) || ''));
     // 過去のある時点の残数を再現する（2026-10-04）。args = { name, at: '2026-09-25 12:56' }。

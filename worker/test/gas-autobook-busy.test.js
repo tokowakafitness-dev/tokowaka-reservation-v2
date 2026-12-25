@@ -22,7 +22,7 @@ let pass = 0, fail = 0;
 function ok(name, cond, why) { if (cond) pass++; else { fail++; console.log(`❌ ${name}`); if (why) console.log(`   ${why}`); } }
 const pad = (n) => ('0' + n).slice(-2);
 const RP_COL = { PATTERN_ID: 1, CUSTOMER_ID: 2, WEEKDAY: 3, TIME: 4, TRAINER_ID: 5, ACTIVE: 6, SOURCE: 7, CREATED_AT: 8, LAST_MONTH: 9, NOTE: 10 };
-const RT = 'var _LB_RECUR_TZ = null;\n' + pluckFn(LB, '_lbRecurTz') + '\n' + pluckFn(LB, '_lbRecurTime');
+const RT = 'var _LB_RECUR_TZ = null;\n' + pluckFn(LB, '_lbRecurTz') + '\n' + pluckFn(LB, '_lbRecurTime') + '\n' + pluckFn(LB, '_lbRecurMonthKeyOf') + '\n' + pluckFn(LB, '_lbRecurPatsUniq');
 
 //   既定は 2026-10-25 06:00 に走らせて 11月を取る。busy(cid, startISO, n) が真のあいだ BUSY
 function world({ rows, busy = () => false, props = {}, startMs = new Date(2026, 9, 25, 6).getTime(), slowReserveMs = 0, ledger = {} }) {
