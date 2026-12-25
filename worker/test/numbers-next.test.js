@@ -188,5 +188,22 @@ ok('N12 鍵は決まった形だけ', Object.keys(nx).sort().join(',') === 'book
   ok('N26 作り置きの中でも、契約の写しの1会員の変化で翌月の値が作り直される（B1 の写しの行が戻る＝確認中→付与 4）', before === 1 && r2.next && r2.next.checking === 0 && r2.next.target === 4, JSON.stringify([r1.next, r2.next]));
   env.NUMBERS_CACHE_MS = '0';
 }
+// ---- 関門③ 条件：翌月の読みの失敗は error（出すものが無い none と分ける）----
+{
+  const own = await call('U_OWN', 'n_mine');
+  ok('N32 出すものが無い（担当会員のいないオーナーの n_mine）＝none', own.next && own.next.state === 'none' && own.next.month === NXT, JSON.stringify(own.next));
+  d.exec('ALTER TABLE monthly_quota RENAME COLUMN base_freq TO base_freq_x');
+  let em, es;
+  try { em = await call('U_t1', 'n_mine'); es = await call('U_t1', 'n_store'); } finally { d.exec('ALTER TABLE monthly_quota RENAME COLUMN base_freq_x TO base_freq'); }
+  ok('N33 ★翌月の材料が読めない：n_mine の next は error（今月の target はそのまま）', em.status === 200 && em.next && em.next.state === 'error' && em.next.month === NXT && Object.keys(em.next).sort().join(',') === 'month,state' && em.target && em.target.state === 'ok', JSON.stringify([em.status, em.next, em.target && em.target.state]));
+  ok('N34 ★n_store の next も error・担当ごとは空', es.status === 200 && es.next && es.next.state === 'error' && Array.isArray(es.nextTrainers) && es.nextTrainers.length === 0, JSON.stringify([es.next, es.nextTrainers]));
+  const back = await call('U_t1', 'n_mine');
+  ok('N35 表が戻れば ok', back.next && back.next.state === 'ok');
+}
+{
+  const toml = (await import('node:fs')).readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const live = toml.split('\n').filter((l) => /^\s*NUMBERS_NEXT\s*=/.test(l));
+  ok('N36 wrangler.toml：NUMBERS_NEXT は "on" の1行だけ（2026-12-25・関門③ 条件つき・戻すときはこの行を消す）', live.length === 1 && /^\s*NUMBERS_NEXT\s*=\s*"on"\s*$/.test(live[0]) && /関門③/.test(toml) && /この行を消して/.test(toml), JSON.stringify(live));
+}
 console.log(`numbers-next: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

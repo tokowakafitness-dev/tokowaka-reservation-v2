@@ -214,10 +214,13 @@ function nextOn(env) { return targetOn(env) && String((env && env.NUMBERS_NEXT) 
 async function nextCore(env, mk, nowMs, opts, T, contracts) {
   if (!T || T.state !== 'ok') return null;
   const nk = addMonths(mk, 1);
-  const [T2, NI] = await Promise.all([targetInputs(env, nk, nowMs, opts, contracts), nextInputs(env, mk, nowMs, opts)]);
-  if (!T2 || T2.state !== 'ok' || !NI || NI.state !== 'ok') return { month: nk, none: true };
-  const N = nextTarget(T.rows, T2.rows, NI, mk);
-  return { month: nk, total: N.total, by: Object.fromEntries(N.by) };
+  //   ★関門③ 条件（2026-12-25）：読みの失敗は「出すものが無い」（none）と分けて error で返す＝画面は「確認中（読めませんでした）」
+  try {
+    const [T2, NI] = await Promise.all([targetInputs(env, nk, nowMs, opts, contracts), nextInputs(env, mk, nowMs, opts)]);
+    if (!T2 || T2.state !== 'ok' || !NI || NI.state !== 'ok') return { month: nk, error: true };
+    const N = nextTarget(T.rows, T2.rows, NI, mk);
+    return { month: nk, total: N.total, by: Object.fromEntries(N.by) };
+  } catch (_) { return { month: nk, error: true }; }
 }
 /** 返す形（専用・関門① 条件5）：数と人数だけ。rows・customerId・name・yen・unit・yenExcluded の鍵を作らない */
 function publicNext(month, s) {
@@ -397,7 +400,7 @@ async function nMine({ env, ctx, who }) {
   }
   if (ratesOn(env)) res.rates = publicRates(V.rates, mk, [tid], { [tid]: who.name || '' });
   //   ★翌月は本人の担当の数だけ（他の担当の数を返さない）・金額なし
-  if (nOn && tOn) res.next = V.N && !V.N.none ? publicNext(V.N.month, V.N.by[tid] || null) : { state: 'none', month: addMonths(mk, 1) };
+  if (nOn && tOn) res.next = !V.N ? { state: 'none', month: addMonths(mk, 1) } : V.N.error ? { state: 'error', month: V.N.month } : publicNext(V.N.month, V.N.by[tid] || null);
   deferStat(ctx, env, 'n_mine:' + V.sessions.state + (V.sessions.fellBack ? '+fb' : '') + ':est_' + estimate.state, nowMs);
   deferStat(ctx, env, 'cache:' + (C.hit ? 'hit' : 'miss'), nowMs);
   return res;
@@ -444,7 +447,8 @@ async function nStore({ env, ctx, who }) {
       //   ★翌月：店舗の合計（担当なしの会員も入る）と担当ごと（担当なし '?' はオーナーにだけ・I-NUM4）。名前は target.trainers の側にある
       const N = V.N;
       const nk = addMonths(mk, 1);
-      if (!N || N.none) { res.next = { state: 'none', month: nk }; res.nextTrainers = []; }
+      if (!N) { res.next = { state: 'none', month: nk }; res.nextTrainers = []; }
+      else if (N.error) { res.next = { state: 'error', month: nk }; res.nextTrainers = []; }
       else {
         res.next = publicNext(nk, N.total);
         const keys = [...(V.trs || []).map((t) => t.trainer_id), ...(isOwner ? ['?'] : [])];
