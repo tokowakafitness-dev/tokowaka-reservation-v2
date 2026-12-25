@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-25c';
+  var NUMBERS_BUILD = '2026-12-25d';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -638,11 +638,11 @@
   function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
   function rateVal(v, dash) { return !v ? '—' : v.state === 'ok' ? pct(v.rate) : v.state === 'thin' ? 'データ不足' : v.state === 'suppressed' ? '件数が少ない' : (dash || '—'); }
   //   ★関門③ 条件1（2026-12-24）：カードの先頭に「暫定の集計」を常に1行。集計の決まりは題の隣の「?」に畳む（説明文を常に並べない・app-ui E1）
-  //     体験の結果の記録（trial_log）は 12/8 から＝それより前の体験は結果の未入力に数わる
+  //     母集団は体験の記録（trial_log・設計84 §30-1c）。12/8 より前は遡って入れた行
   var RATE_RULES = function (days) { return [
     '契約率は直近' + (days || 90) + '日・来店した体験が分母',
-    '体験の結果の記録は12/8から。それより前の体験は結果の未入力として率に入れていません',
-    'HPB・手入力の体験は締めた月の分だけ。締める前の件数は率に入れていません',
+    '体験は体験の記録から数えます（12/8 より前は遡って入れた分）。結果が空の体験は結果の未入力として率に入れていません',
+    '予約の表・締めの明細にあって体験の記録に無い体験は、件数だけ出して率に入れていません',
     '来店10件未満はデータ不足、3件未満は件数も出しません',
     '継続率は月初の名簿の写しがある月だけ・今月は途中'
   ]; };
@@ -663,10 +663,10 @@
     if (R.state !== 'ok') { c.appendChild(el('div', 'num-sub', '—')); w.appendChild(c); return; }
     var per = md(R.window.from) + '〜' + md(R.window.to);
     var curMk = new Date(Number(R.window.to) + 9 * 3600000).toISOString().slice(0, 7);
-    //   カレンダーの体験（HPB・手入力）を数えた月と、担当が決まらない体験の件数（率に入れていない）
+    //   記録に無い体験を照らした締めの明細の月と、担当が決まらない体験の件数（率に入れていない）
     var cm = (R.calMonths || []).map(monthLabel).join('・');
     //   ★関門③ 条件2：明細を読めなかった（closedState 'error'）は「まだ締めた月が無い」と分ける
-    var head = el('div', 'num-sub', 'HPB・手入力の体験：' + (R.closedState === 'error' ? '確認中（明細を読めませんでした）' : cm ? cm + 'の締めの明細から' : 'まだ締めた月が無い') + (R.unassigned ? ' ・ 担当不明の体験 ' + R.unassigned + '件（率に入れていない）' : ''));
+    var head = el('div', 'num-sub', '記録に無い体験の照合：' + (R.closedState === 'error' ? '確認中（明細を読めませんでした）' : cm ? cm + 'の締めの明細と予約の表' : '予約の表だけ（まだ締めた月が無い）') + (R.unassigned ? ' ・ 担当不明の体験 ' + R.unassigned + '件（率に入れていない）' : ''));
     head.setAttribute('data-num', 'rate-cal'); c.appendChild(head);
     (R.trainers || []).forEach(function (t) {
       var row = el('div', 'num-mrow'); row.setAttribute('data-rate-tid', t.trainerId);
@@ -679,10 +679,8 @@
       if (ct.noshow) ex.push('来なかった ' + ct.noshow + '件');
       if (ct.mismatch) ex.push('予約と結果の食い違い ' + ct.mismatch + '件');
       if (ct.typeUnknown) ex.push('判定できない予定 ' + ct.typeUnknown + '件あり');
-      if (ct.outside) ex.push('予約の表に無い体験 ' + ct.outside + '件');
-      if (ct.hpb) ex.push('うち HPB の体験 ' + ct.hpb + '件');
-      if (ct.manual) ex.push('うち手入力の体験 ' + ct.manual + '件');
-      if (t.hpb) ex.push('締めていない月の HPB の体験 ' + t.hpb + '件（率に入れていない）');
+      if (ct.notInLog) ex.push('記録に無い体験 ' + ct.notInLog + '件（率に入れていない）');
+      if (t.hpb) ex.push('締めていない月の HPB の予約 ' + t.hpb + '件（参考・記録に入った分は率に含む）');
       if (ct.unlinkable) ex.push('結べない明細 ' + ct.unlinkable + '件（率に入れていない）');
       if (ct.dupRows) ex.push('予約の表の重なった行 ' + ct.dupRows + '行（1つとして数えた）');
       if (ex.length) { var e = el('div', 'num-sub', ex.join(' ・ ')); e.setAttribute('data-num', 'rate-notes'); row.appendChild(e); }

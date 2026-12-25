@@ -64,10 +64,10 @@ console.log('=== M 確定済み（used）を動かす ===');
   ok('N3 ★同じ時刻への2回目（二度押し・送り直し）は SAME・何も書かず送らない', again.success === false && again.code === 'SAME' && toUser(w).length === 1 && Number(w.log()[0].rev) === Number(before.rev) + 1);
   //   数値（契約率）：動かした予定と記録は同じ鍵で結べる＝1件のまま
   const lr = w.log()[0];
-  const by = contractCounts([], [{ trial_id: lr.trial_id, trainer_id: 'A', start_at: lr.start_at, attended: 'yes', outcome: 'joined', route: 'invite' }], NS - DAYMS, NS + DAYMS,
+  const by = contractCounts([], [{ trial_id: lr.trial_id, trainer_id: 'A', start_at: lr.start_at, attended: 'yes', outcome: 'joined', route: 'invite', kind: String(lr.kind), repair: String(lr.repair || '') }], NS - DAYMS, NS + DAYMS,
     { rows: [{ key: b1._id, key_kind: 'ev', trainer_key: 'A', start_at: b1._s, type: '[RESERVED]体験' }], bookingIds: [] });
   const a = by.get('A');
-  ok('D1 ★数値の体験は1件のまま（来店1・入会1・記録の外0・未入力0）', a && a.manual === 1 && a.came === 1 && a.joined === 1 && a.outside === 0 && a.unentered === 0, JSON.stringify(a));
+  ok('D1 ★数値の体験は1件のまま（記録が母集団・来店1・入会1・明細と同じ鍵で結べる＝記録に無い体験0・未入力0・設計84 §30-1c）', a && a.came === 1 && a.joined === 1 && a.notInLog === 0 && a.unentered === 0 && a.typeUnknown === 0, JSON.stringify(a));
 }
 
 {

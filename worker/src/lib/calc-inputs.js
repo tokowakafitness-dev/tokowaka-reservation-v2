@@ -206,8 +206,12 @@ export async function ratesInputs(env, nowMs, win, opts) {
     const sc = await trialSchemaOk(env);
     if (!sc.ok) out.trialState = 'checking';
     else {
-      //   ★担当で絞るときも、予約の表の体験と結ぶ行は担当が違っても要る（体験の担当が予約と結果で違うことがある）＝期間の行を全部読み、担当の分は関数の中で分ける。返すのは数だけ
-      const r = await env.DB.prepare('SELECT trial_id, trainer_id, start_at, attended, outcome, route FROM trial_log WHERE start_at >= ? AND start_at < ? AND repair <> \'rekeyed\'').bind(win.from - 7 * 86400000, win.to + 86400000).all();
+      //   ★母集団の正本（設計84 §30-1c）：期間の中の行 UNION 期間の中の予約の表の b1_event_id に当たる行（主キー・期間の外も・取り消し・rekeyed も＝鍵が在るかの判定に使う）。
+      //     担当で絞らない（記録の担当と予約の担当が違うことがある）＝期間の行を全部読み、担当の分は関数の中で分ける。返すのは数だけ
+      const TC = 'trial_id, trainer_id, start_at, attended, outcome, route, kind, repair';
+      const r = await env.DB.prepare(`SELECT ${TC} FROM trial_log WHERE start_at >= ? AND start_at < ?
+         UNION
+         SELECT ${TC} FROM trial_log WHERE trial_id IN (SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> '')`).bind(win.from, win.to, win.from, win.to).all();
       out.trials = (r && r.results) || [];
     }
   } catch (_) { out.trialState = 'none'; }
@@ -220,7 +224,7 @@ export async function ratesInputs(env, nowMs, win, opts) {
     const cr = await env.DB.prepare(`SELECT customer_id, COALESCE(default_trainer_id, '') AS trainer_id, COALESCE(contract_status, '') AS status FROM customers`).all();
     out.current = (cr && cr.results) || [];
   } catch (_) { out.firsts = []; out.current = []; }
-  //   ★カレンダーの体験（HPB・手入力・LP＝予約の表に入らない入口・設計84 §30-1b）：billing の締めの明細（numbers_closed_rows・source=close の最新の回）。
+  //   ★締めの明細（設計84 §30-1b・§30-1c）：記録に無い体験を見つけるためだけに読む（母集団には足さない）。billing の締めの明細（numbers_closed_rows・source=close の最新の回）。
   //     billing が題名「種別_担当_顧客」（_parseEventTitle）で種別を決め、予約 GAS が担当名を trainer_id に完全一致で置き換えた行（当たらなければ '?'）。
   //     calendar_events は使えない：題名・種別の列が無い（schema.sql calendar_events）・B1 の行に担当が無い・今日より前の予定を持たない（PushToEdge.js horizonStart＝今日）
   const months = [];
@@ -238,6 +242,16 @@ export async function ratesInputs(env, nowMs, win, opts) {
     //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）
     const bi = await env.DB.prepare(`SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> ''`).bind(win.from - 7 * 86400000, win.to + 86400000).all();
     out.cal = { rows, bookingIds: (((bi && bi.results) || [])).map((x) => String(x.b1_event_id)) };
+    //   明細の鍵で、まだ読んでいない記録の行を主キーで引く（期間の外の記録も「在る」に数える・設計84 §30-1c）。読めなければ明細ごと読めなかった扱い（calError）
+    if (out.trials) {
+      const have = new Set(out.trials.map((t) => String(t.trial_id)));
+      const need = [...new Set(rows.map((x) => String(x.key || '')).filter((k) => k && !have.has(k)))];
+      for (let i = 0; i < need.length; i += 50) {
+        const part = need.slice(i, i + 50);
+        const q = await env.DB.prepare(`SELECT trial_id, trainer_id, start_at, attended, outcome, route, kind, repair FROM trial_log WHERE trial_id IN (${part.map(() => '?').join(', ')})`).bind(...part).all();
+        for (const x of ((q && q.results) || [])) out.trials.push(x);
+      }
+    }
   } catch (_) {
     //   ★読めなかった（関門③ 条件2・2026-12-24）：「まだ締めた月が無い」と同じにしない＝calError で分ける（画面は「確認中」）。
     //     明細を1件も率に足していないので、窓の月は全部「締めていない月」として HPB を件数で別に出す（途中まで読んだ月を締めた月に数えない）

@@ -64,11 +64,13 @@ console.log('=== 鍵をそろえる ===');
   const own = await call('U_OWN', 'n_trial');
   const tot = own.months && own.months[0].total;
   ok('D1 ★n_trial：体験は1件・取り消しは0（rekeyed の行を数えない）', own.state === 'ok' && tot.trials === 1 && tot.cancelled === 0, JSON.stringify(tot));
-  const calcSql = CALC.match(/'(SELECT trial_id, trainer_id, start_at, attended, outcome, route FROM trial_log WHERE (?:[^'\\]|\\.)*)'/)[1].replace(/\\'/g, "'");
-  const trials = d.prepare(calcSql).all(0, 9e15);
-  ok('D2 ★契約率の材料（calc-inputs の SQL）は新しい鍵の1行だけ', trials.length === 1 && trials[0].trial_id === b1._id, JSON.stringify(trials));
-  const cc = contractCounts([], trials, 0, 9e15, { rows: [{ key: b1._id, key_kind: 'ev', trainer_key: 'A', start_at: trials[0].start_at, type: '[RESERVED]体験' }], bookingIds: [] }).get('A');
-  ok('D3 ★契約率：カレンダーの体験（新しい B1 の ID）と記録が結べる＝記録の外0・母集団1', cc.manual === 1 && cc.outside === 0 && cc.unentered === 1, JSON.stringify(cc));
+  //   設計84 §30-1c：契約率の記録の読み（calc-inputs の SQL）は rekeyed の行も読み（鍵が在るかの判定）、母集団から外すのは contractCounts
+  const tq = CALC.match(/const TC = '([^']+)';\s*const r = await env\.DB\.prepare\(`([\s\S]*?)`\)\.bind\(win\.from, win\.to, win\.from, win\.to\)/);
+  const calcSql = tq ? tq[2].replace(/\$\{TC\}/g, tq[1]) : 'SELECT 1 WHERE 0';
+  const trials = d.prepare(calcSql).all(0, 9e15, 0, 9e15);
+  ok('D2 ★契約率の材料（calc-inputs の SQL）は古い行（rekeyed）と新しい鍵の行の2行・古い行は rekeyed のまま', !!tq && trials.length === 2 && trials.some((t) => t.trial_id === b1._id && t.repair !== 'rekeyed') && trials.some((t) => t.trial_id === oldId && t.repair === 'rekeyed'), JSON.stringify(trials));
+  const cc = contractCounts([], trials, 0, 9e15, { rows: [{ key: b1._id, key_kind: 'ev', trainer_key: 'A', start_at: trials[0].start_at, type: '[RESERVED]体験' }, { key: oldId, key_kind: 'ev', trainer_key: 'A', start_at: trials[0].start_at, type: '[RESERVED]体験' }], bookingIds: [] }).get('A');
+  ok('D3 ★契約率：母集団は新しい鍵の1行（結果の未入力1）・rekeyed の行は数えない・明細の新旧の鍵はどちらも記録に在る＝記録に無い体験0', cc && cc.unentered === 1 && cc.came === 0 && cc.notInLog === 0 && cc.mismatch === 0, JSON.stringify(cc));
   const s4 = MGMT.match(/const SQL_S4 = `([\s\S]*?)`;/)[1].replace('${CH_TRIAL}', "'x'");
   const m4 = d.prepare(s4).all({ 4: 9e15, 5: 0 }).reduce((a, r) => a + Number(r.booked), 0);
   //   経営の書き出し（SQL_S4）は会社側の設計書の文と一字一句同じ契約（mgmt-export.test.js X25）＝今回は変えない。rekeyed の行は「予約1・取り消し1」として出る（設計121 §7）

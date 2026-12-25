@@ -1,7 +1,8 @@
 // 設計84 §30：トレーナーごとの契約率・継続率（決定0313）
 //   ★純粋関数（D1・時計・環境を読まない）。入力は calc-inputs.js の ratesInputs だけ
-//   ★分母の正本＝予約の表（bookings）の体験の行。結果（来店・入会）の正本＝trial_log。鍵＝bookings.b1_event_id ＝ trial_log.trial_id
-//   ★判定できないものは推定で埋めない（決定0214）：結べない・未入力は「結果の未入力」、種別の分からない予定は別に数える
+//   ★母集団の正本＝体験の記録（trial_log・2026-12-25 設計84 §30-1c）。担当＝trial_log.trainer_id（紹介者では数えない）。鍵＝trial_log.trial_id ＝ bookings.b1_event_id ＝ 締めの明細の key
+//   ★予約の表・締めの明細は「記録に無い体験」（notInLog）を見つけるためだけに使う（件数だけ・分母に入れない）
+//   ★判定できないものは推定で埋めない（決定0214）：結果が空は「結果の未入力」、種別の分からない予定は別に数える
 //   ★分母が10未満は率を出さない（データ不足）・3未満は件数も出さない（suppressed＝再特定のおそれ）
 import { countable, countType } from './countable.js';
 
@@ -19,24 +20,31 @@ export function rateOf(num, den, rules) {
 }
 
 /**
- * 契約率の材料。
- *   bookings：期間の中（呼ぶ側が start_at で絞る）の行 { trainer_id, start_at, kind, book_type, status, b1_event_id }
- *   trials：trial_log の行 { trial_id, trainer_id, start_at, attended, outcome, route }
- *   返り値 Map(trainerKey → { came, joined, noshow, unentered, mismatch, typeUnknown, outside })
- */
-/**
- *   cal（任意）：カレンダーの体験（billing の締めの明細＝題名の規則で種別と担当を決めた行・設計84 §30-1b）
- *     { rows: [{ key: B1 の予定 ID, trainer_key: trainer_id か '?', start_at, type: '体験'｜'[RESERVED]体験'｜'HPB体験' }], bookingIds: [予約の表の b1_event_id …] }
- *     ★予約の表にもある予定（b1_event_id が同じ）は数えない（二重に数えない・dedup に数える）。残りを分母の母集団に足す（HPB＝hpb・手入力＝manual に内訳）
- *     ★担当が決まらない（'?'）行は '?' に付ける＝トレーナーの率に混ぜない
+ * 契約率の材料（設計84 §30-1c）。
+ *   trials：trial_log の行 { trial_id, trainer_id, start_at, attended, outcome, route, kind, repair }
+ *     ★期間の中の行に加えて、予約の表・明細の鍵に当たる行（期間の外・取り消し・rekeyed も）が入ってよい＝鍵が「在る」かの判定に使う
+ *   bookings：予約の表の行 { reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at }（同じ b1_event_id の行は期間の外も）
+ *   cal（任意）：締めの明細 { rows: [{ key_kind, key, trainer_key, start_at, type }], bookingIds: [予約の表の b1_event_id …] }
+ *   返り値 Map(trainerKey → { came, joined, noshow, unentered, mismatch, typeUnknown, notInLog, unlinkable, dupRows })
  */
 export function contractCounts(bookings, trials, fromMs, toMs, cal) {
   const by = new Map();
-  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0, hpb: 0, manual: 0, dedup: 0, unlinkable: 0, dupRows: 0 }); return by.get(k); };
-  const tl = new Map((trials || []).map((t) => [String(t.trial_id || ''), t]));
-  const linked = new Set();
-  //   ★関門② 中3：同じ b1_event_id の行が予約の表に2行以上ある（migration 0041 に一意の制約が無い）とき、1つの予定として1行だけ数える。
-  //     採る行＝updated_at が最も新しい行（同じなら reservation_id の大きい方）＝その予定のいまの状態。採らなかった行は dupRows に数える
+  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, notInLog: 0, unlinkable: 0, dupRows: 0 }); return by.get(k); };
+  const inWin = (x) => { const at = Number(x); return at >= fromMs && at < toMs; };
+  const tl = new Map();
+  for (const t of trials || []) { const id = String(t.trial_id || ''); if (id) tl.set(id, t); }
+  //   1. 母集団＝trial_log：期間の中・取り消しでない・rekeyed でない・種別が体験（カウンセリングは入れない・読めない種別は判定できない予定）
+  for (const t of tl.values()) {
+    if (!inWin(t.start_at) || String(t.repair || '') === 'rekeyed' || t.attended === 'cancelled') continue;
+    const kind = String(t.kind == null ? '' : t.kind);
+    if (kind === 'カウンセリング') continue;
+    const o = get(tkey(t.trainer_id));
+    if (kind !== '体験') { o.typeUnknown++; continue; }
+    if (t.attended === 'yes') { o.came++; if (t.outcome === 'joined') o.joined++; continue; }
+    if (t.attended === 'no') { o.noshow++; continue; }
+    o.unentered++;   // 結果が空（遡った行も同じ）
+  }
+  //   2. 予約の表：同じ b1_event_id の行は updated_at の新しい1行（同じなら reservation_id の大きい方）だけ（関門② 中3）。採らなかった行は dupRows
   const pick = new Map();
   for (const b of bookings || []) {
     const ev = String(b.b1_event_id || '');
@@ -45,60 +53,35 @@ export function contractCounts(bookings, trials, fromMs, toMs, cal) {
     const newer = !c || Number(b.updated_at || 0) > Number(c.updated_at || 0) || (Number(b.updated_at || 0) === Number(c.updated_at || 0) && String(b.reservation_id || '') > String(c.reservation_id || ''));
     if (newer) pick.set(ev, b);
   }
+  const missing = new Set();   // 記録に無い体験の鍵（予約の表と明細の両方にあっても1件）
   for (const b of bookings || []) {
-    const at = Number(b.start_at);
-    if (!(at >= fromMs && at < toMs)) continue;
-    const evp = String(b.b1_event_id || '');
-    if (evp && pick.get(evp) !== b) { get(tkey(b.trainer_id)).dupRows++; continue; }
+    if (!inWin(b.start_at)) continue;
+    const ev = String(b.b1_event_id || '');
+    if (ev && pick.get(ev) !== b) { get(tkey(b.trainer_id)).dupRows++; continue; }
+    const t = ev ? tl.get(ev) : null;
+    if (t && String(t.repair || '') === 'rekeyed') continue;   // 設計121：鍵をそろえた古い行＝予約の表の鍵が古いまま残ることがある（新しい鍵の行が母集団で数わる）。食い違いにも記録に無いにも数えない
     const v = countable(b);
-    const ev0 = String(b.b1_event_id || '');
-    if (ev0 && tl.has(ev0)) linked.add(ev0);   // 取消の行も鍵としては結ぶ（予約の表に在る体験）
     if (v.verdict === 'skip') {
-      //   取消・変更なのに結果は「来た」＝食い違い（分母に入れない・数える）
-      const t0 = ev0 ? tl.get(ev0) : null;
-      if (t0 && t0.attended === 'yes' && countType(b) === '体験') get(tkey(b.trainer_id)).mismatch++;
+      //   予約は取消・変更なのに記録は来店＝食い違い（記録を正として母集団に入れたまま・件数を並べる・2026-12-25 CEO 裁定）
+      if (t && t.attended === 'yes' && countType(b) === '体験') get(tkey(t.trainer_id)).mismatch++;
       continue;
     }
-    const o = get(tkey(b.trainer_id));
-    if (v.verdict === 'unknown') { o.typeUnknown++; continue; }
+    if (v.verdict === 'unknown') { if (!t) get(tkey(b.trainer_id)).typeUnknown++; continue; }   // 記録に在れば記録が決める
     if (v.type !== '体験') continue;
-    const ev = String(b.b1_event_id || '');
-    const t = ev ? tl.get(ev) : null;
-    if (t) linked.add(ev);
-    if (!t || !t.attended) { o.unentered++; continue; }
-    if (t.attended === 'cancelled') { o.mismatch++; continue; }   // 予約の表では生きているのに結果は取り消し（食い違い）
-    if (t.attended === 'no') { o.noshow++; continue; }
-    if (t.attended === 'yes') { o.came++; if (t.outcome === 'joined') o.joined++; continue; }
-    o.unentered++;
+    if (!t) { if (ev) { if (!missing.has(ev)) { missing.add(ev); get(tkey(b.trainer_id)).notInLog++; } } else get(tkey(b.trainer_id)).notInLog++; continue; }
+    if (t.attended === 'cancelled') get(tkey(t.trainer_id)).mismatch++;   // 予約の表では生きているのに記録は取り消し（分母に入らない）
   }
-  //   カレンダーの体験（予約の表に無いもの＝HPB・手入力・LP）を母集団に足す。結果は trial_log（鍵＝B1 の予定 ID）
+  //   3. 締めの明細（締めた月だけ）：記録にも予約の表にも無い体験の予定を「記録に無い体験」に。担当は明細の trainer_key（'?' は '?'）
   const bIds = new Set(((cal && cal.bookingIds) || []).map((x) => String(x || '')).filter(Boolean));
   for (const r of (cal && cal.rows) || []) {
-    const at = Number(r.start_at), key = String(r.key || '');
-    if (!(at >= fromMs && at < toMs)) continue;
-    const typ = String(r.type || '');
-    const isHpb = /HPB/.test(typ);
-    if (!isHpb && typ.replace(/^\[RESERVED\]\s*/, '') !== '体験') continue;
+    if (!inWin(r.start_at)) continue;
+    const typ = String(r.type || ''), key = String(r.key || '');
+    if (!/HPB/.test(typ) && typ.replace(/^\[RESERVED\]\s*/, '') !== '体験') continue;
     const o = get(String(r.trainer_key || '') === '?' ? '?' : tkey(r.trainer_key));
-    //   ★関門② 高2：結べない明細（鍵が予定 ID でない＝key_kind が ev でない・空・getId() の形でない）は母集団に足さず、黙って消さずに数える（unlinkable）。
-    //     形の根拠：billing の logKeys は ev.getId()、bookings.b1_event_id も getId() のまま（台帳 col12・S3 の ack）。
-    //     calendar_events の event_id のような「#開始ms」つき・空白を含む値は getId() ではない＝二重に数えるおそれがあるので足さない
+    //   ★関門② 高2：鍵が予定 ID の形でない明細は結べない＝黙って消さずに数える（unlinkable）
     if (!keyLooksLikeEventId(r.key_kind, key)) { o.unlinkable++; continue; }
-    if (bIds.has(key)) { o.dedup++; continue; }   // 予約の表にもある＝二重に数えない
-    if (isHpb) o.hpb++; else o.manual++;
-    const t = tl.get(key);
-    if (t) linked.add(key);
-    if (!t || !t.attended) { o.unentered++; continue; }
-    if (t.attended === 'cancelled') { o.mismatch++; continue; }
-    if (t.attended === 'no') { o.noshow++; continue; }
-    if (t.attended === 'yes') { o.came++; if (t.outcome === 'joined') o.joined++; continue; }
-    o.unentered++;
-  }
-  //   予約の表にもカレンダーの明細にも無い体験：期間の中・過去・取り消しでない trial_log の行で、どちらとも結べないもの（締めていない月の手入力など）。HPB は trial_log に入らない
-  for (const t of trials || []) {
-    const at = Number(t.start_at);
-    if (!(at >= fromMs && at < toMs) || t.attended === 'cancelled' || t.route === 'hpb') continue;
-    if (!linked.has(String(t.trial_id || ''))) get(tkey(t.trainer_id)).outside++;
+    if (tl.has(key) || bIds.has(key) || missing.has(key)) continue;   // 記録に在る／予約の表の側で決めた／もう数えた
+    missing.add(key); o.notInLog++;
   }
   return by;
 }
@@ -112,10 +95,9 @@ export function keyLooksLikeEventId(kind, key) {
 /** 契約率を出せる形に（分母＝来店）。分母が3未満なら件数を全部落とす */
 export function contractView(c, rules) {
   const r = rateOf(c.joined, c.came, rules);
-  const out = { ...r, unentered: c.unentered, mismatch: c.mismatch, typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0 };
-  if (r.state === 'suppressed') return { state: 'suppressed', typeUnknown: c.typeUnknown, outside: c.outside, hpb: c.hpb || 0, manual: c.manual || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
-  out.noshow = c.noshow;
-  return out;
+  const side = { typeUnknown: c.typeUnknown || 0, notInLog: c.notInLog || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0 };
+  if (r.state === 'suppressed') return { state: 'suppressed', ...side, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
+  return { ...r, unentered: c.unentered, mismatch: c.mismatch, noshow: c.noshow, ...side };
 }
 
 /**

@@ -338,7 +338,7 @@ async function cached(env, key, nowMs, build) {
 }
 
 // ================================================================ トレーナーごとの契約率・継続率（設計84 §30・決定0313・スイッチ NUMBERS_RATES 既定オフ）
-//   ★数だけ（分子・分母・期間・未入力・食い違い・判定できない・予約の表に無い・HPB）。会員の名前・個別の行は返さない。分母が3未満は件数も返さない（suppressed）
+//   ★数だけ（分子・分母・期間・未入力・食い違い・判定できない・記録に無い体験・HPB）。会員の名前・個別の行は返さない。分母が3未満は件数も返さない（suppressed）
 function ratesOn(env) { return String((env && env.NUMBERS_RATES) || '') === 'on'; }
 async function ratesCore(env, nowMs, opts) {
   const win = rateWindow(nowMs);
@@ -354,13 +354,13 @@ function publicRates(core, mk, keys, names) {
   const trainers = keys.map((k) => {
     const c = core.contract ? core.contract[k] : null;
     return { trainerId: k, name: k === '?' ? '?' : String(names[k] || ''),
-      contract: core.contractState !== 'ok' ? { state: core.contractState } : contractView(c || { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, outside: 0 }),
+      contract: core.contractState !== 'ok' ? { state: core.contractState } : contractView(c || { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, notInLog: 0 }),
       churn: churnView(core.churn[k] || [], mk),
       hpb: core.hpb ? (core.hpb[k] || 0) : null };
   });
-  //   担当不明（'?'）のカレンダーの体験は率に混ぜず、件数だけを全員に（会員・予定は出さない）
+  //   担当不明（'?'）の体験（母集団＝記録の行で担当が空・設計84 §30-1c）は率に混ぜず、件数だけを全員に（会員・予定は出さない）
   const q = core.contract && core.contract['?'];
-  const unassigned = q ? (q.hpb || 0) + (q.manual || 0) : 0;
+  const unassigned = q ? (q.came || 0) + (q.noshow || 0) + (q.unentered || 0) : 0;
   return { state: 'ok', window: { from: core.win.from, to: core.win.to, days: core.win.days }, hpbKnown: !!core.hpb, closedState: core.closedState || 'error', calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
 }
 
