@@ -122,7 +122,7 @@ function _ejDateMs(text) {
 //   作業依頼の仕組み自体の版（★反映されたかを毎回の結果で見分けるため）。
 //     2026-10-09、PushToEdge.js の印を上げ忘れたために
 //     「反映済みの変更を未反映だと誤認」した。印は変更のたびに上げる。
-var LB_JOB_BUILD = '2026-12-25a remaining {autobookDup}（設計122）／2026-12-04a quotaBuild {resv:export|reconcile|compare|owncopy|backfill|status|reset|truth}（設計69 S2）／2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
+var LB_JOB_BUILD = '2026-12-25b 合流：quotaBuild {resv:cutover} と remaining {autobookDup} の両方／前版 2026-12-25a(main) remaining {autobookDup}（設計122）／前版 2026-12-25a(S3) quotaBuild {resv:cutover}（設計105 改訂7 切り替えのコマンド・truth は断る）／2026-12-04a quotaBuild {resv:export|reconcile|compare|owncopy|backfill|status|reset|truth}（設計69 S2）／2026-12-01a remaining {payP1}（支払い方の値ごとの件数・決済ログの見出し・最新の日付・行数だけ・設計75 P1）／2026-11-26a remaining {vacancy}・{vacancyMode=list|off}（設計37 改訂5）／2026-11-24b remaining {wsPrecheck}・{writeShadow}・{wsProtect=setup}（設計54 S1a）／2026-11-24a remaining {healStatus}（自己修理 P1 の状態）／2026-11-20a 作業依頼の中の押し出しの記録をロックを放した直後に書く・実行中の印（設計47）';
 
 function _ejRun(op, args) {
   return '[job ' + LB_JOB_BUILD + ']\n' + _ejRunInner(op, args);

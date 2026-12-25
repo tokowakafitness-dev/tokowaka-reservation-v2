@@ -44,7 +44,8 @@ export function makeGas(world, d1) {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, v) => signed(createHash('sha256').update(typeof v === 'string' ? Buffer.from(v, 'utf8') : Buffer.from(v.map((b) => (b + 256) % 256))).digest()),
       newBlob: (s) => ({ getBytes: () => signed(Buffer.from(String(s), 'utf8')) }),
-      formatDate: (d, tz, f) => { const j = new Date(d.getTime() + 9 * 3600000).toISOString(); return f === 'yyyyMMddHHmmss' ? j.slice(0, 19).replace(/[-T:]/g, '') : j; },
+      formatDate: (d, tz, f) => { const j = new Date(d.getTime() + 9 * 3600000).toISOString(); return f === 'yyyyMMddHHmmss' ? j.slice(0, 19).replace(/[-T:]/g, '')
+        : f === 'yyyy/MM/dd HH:mm' ? j.slice(0, 16).replace(/-/g, '/').replace('T', ' ') : j; },
       getUuid: () => randomUUID(),
     },
     UrlFetchApp: d1 ? d1.urlFetchApp() : { fetch() { throw new Error('no d1'); } },

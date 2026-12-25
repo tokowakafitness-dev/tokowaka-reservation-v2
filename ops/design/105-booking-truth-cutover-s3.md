@@ -1023,6 +1023,140 @@ run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。壊して確かめた�
 | 2 中2 | 拾い役の commit の後・知らせの前のプロセス停止で知らせが抜ける | 直さない。通常の経路と同じ欠け方・送った印を足すと二重送信の方が重い（Codex も妥当と判定） |
 検査：gas-resv-s3-trial-move.test.js X1〜X13（23本）。壊して確かめた11か所：Worker の重なりの見張り・GAS の void（ng）・2回目の読み・拾い役の分岐・void の重なりの見張り・b1EventId の分岐・channel の絞り込み・拾い役の戻し・commit・commit が分からないときに送らない・拾い役の知らせ（ロックの外）。run-all 314 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。版の印 WORKER_BUILD／LB_TRIAL_BUILD 2026-12-24w
 
+## 改訂7（2026-12-25）切り替えのコマンド（§5-2・§5-3・§5-4 の実装の形）と訓練・本番の台本
+
+### C-1. 事実（実物で確かめた・main 57b9b5e）
+- 切り替えのコマンドは**まだ無い**。あるのは部品だけ：`lbResvJob` の export・reconcile・compare・owncopy・status と、**受付を止めずに truth を d1 にできる `truth` の case**（PushToEdge.js lbResvJob・確かめの語だけ）。Worker の `/resv/truth {to:'d1'}`（SQL_TRUTH_READY：最新の回の final から60分以内・3つの検査が ok・指紋と世代が今）と `{to:'ledger'}`（SQL_LEDGER_BACK_READY：outbox が空・確認中の op が無い・最新の照合が ok で、その時刻が予約の最後の変更と**切り替えの時刻より後**）。
+- 作業依頼は quotaBuild（書き込みの op＝ScriptLock を持って走る・edgeJobPoll）。1回の実行は GAS の6分まで。報告が10分無ければ CLAIM_TIMEOUT で閉じる。依頼1回の往復（PR→検査→マージ→登録→1分ごとの受け取り）は実測で約4〜5分＋実行の時間（12/23：照合 138秒・244秒で時間切れ・43秒（12/17）、取り込みの続き 75秒、part 0 からの取り込みは1回 CLAIM_TIMEOUT）。
+- 書き込みの ScriptLock は作業依頼の実行が持つ（`_lbTakeWriteLock` は hasLock なら取らない）。`syncExistingReservations` と `_lbDwLocked` は自分で tryLock して finally で releaseLock する＝作業依頼の中で呼ぶと、再入できたとしても作業依頼のロックを放す（§14 の未確認の1つ）。
+- カレンダー同期（lbCalSyncTick）は UserLock＝ScriptLock を持っていても止まらない（世代は進みうる）。拾い役は mode=d1 のときだけ動く（freeze では動かない）。
+- 照合（_lbResvReconcileInner）は D1 の origin=ledger の行だけを台帳と比べる。**Worker が作った行（origin=worker）があると、台帳のその行を missing_in_d1 に数える＝ok にならない＝戻し（§5-3）が通らない**（handoff の未確認「origin=worker の数え方」はここに効く）。
+
+### C-2. 手段（比べた）
+| 案 | オーナーの操作 | 止める時間 | 判定 |
+|---|---|---|---|
+| **A（採る）1つの作業依頼 `{resv:'cutover', to, drill, confirm:'cutover'}` を、結果の `next` のとおりに台本が出し直す** | 台本を1回 | 依頼4〜6回（約30〜45分） | 設計どおり（§5-2「同じ依頼をもう一度」）。Worker・作業依頼の仕組みを変えない |
+| B 作業依頼が自分で続きを積む（Worker の jobs.js に「もう一度」） | 台本を1回 | 約10〜15分 | 作業依頼の承認の形（I15）を変える＝この改訂ではしない。**提案に回す** |
+| C 段ごとに別の op | 何回も | 同じか長い | 段を飛ばす・順を間違える余地が残る |
+
+### C-3. コマンドの段（`LB_RESV_CUTOVER` に段・時刻・回の ID を残す。再実行は今の段から）
+★1回の実行では「軽い段は続けて・重い段（同期・取り込み・照合・比較・owncopy）は始めてよい経過の上限の内だけ」進む。上限を超えたら `state=continue` と `next`（同じ依頼）を返す。時間の上限：同期・取り込み・照合は開始から60秒まで・比較は180秒まで・owncopy と切り替えは240秒まで。
+**to:'d1'**
+| 段 | 中身 | 進む条件（合わなければ止める） |
+|---|---|---|
+| pre | 確かめるだけ（何も書かない）：Worker の truth＝ledger・LB_RESV_D1_READY・LB_REASSIGN_HOLD が off・今のモードが ledger（既に切り替え中なら今の段から続ける） | 全部 |
+| freeze（①②） | `LB_RESV_CUTOVER={dir:'d1', step:'sync', frozenAt, drill}` → `LB_RESV_MODE=freeze`。作業依頼が ScriptLock を持つ中で書く＝待っていた書き込みはロックの後で freeze を読んで断る（②は作業依頼のロックで満たす） | 書けた |
+| sync（③） | 実行中の印 `_LB_CUTOVER_PASS='sync'` を立て、`syncExistingReservations()` を1回（_lbResvGate は印と段が合い、Worker の truth が ledger のときだけ ledger として通す）。finally で印を消す | success:true |
+| drain（③） | `lbDualWriteDrain()` を待ち行列が空になるまで（予算90秒・残れば次の実行） | 待ちが0 |
+| export（③） | `lbResvExport`（回の ID と fromPart は記録から続ける） | final・書かなかった行0・丸ごと書かなかった part 0 |
+| reconcile（④⑤） | `lbResvReconcile` | ok=1（d1_only・missing_in_d1 も0）。時間切れは次の実行でやり直す（3回まで） |
+| compare（④） | `lbResvCompare` | ok=1（moved は次の実行でもう一度・3回まで） |
+| truth（⑥） | `LB_REASSIGN_FIX` が空 → owncopy を取り直す（ok=1・数を残す）→ `/resv/truth {to:'d1'}` | truth=d1。READY で戻り、最新の回の final から50分を超えていれば export からやり直す（新しい回・1回まで）。それ以外は owncopy から（3回まで） |
+| verify（⑦） | owncopy をもう一度取り、⑥の直前の数と同じか比べる | ok=1 で数が同じ |
+| open | 本番：`LB_RESV_CUTOVER={dir:'d1', step:'done', openedAt}` → `LB_RESV_MODE=d1` → `_lbResvMode()==='d1'` を読み直す。訓練（drill）：戻しへ（下の to:'ledger' の b_pickup から・同じ実行で続ける） | 読み直しが合う |
+**to:'ledger'（戻し・§5-3）**
+| 段 | 中身 | 進む条件 |
+|---|---|---|
+| b_start | `LB_RESV_MODE=freeze`・`LB_RESV_CUTOVER={dir:'ledger', step:'b_pickup'}`。**Worker の truth が ledger なら（⑥の前に止めた）すぐ b_done へ（取りやめ）** | 書けた |
+| b_pickup | 拾い役の本体（`_lbS3PickupRun`）を1回（freeze でも直接呼ぶ）→ `/resv/status` の outbox と確認中の op を読む | pending・running・dead・confirmed・needs_owner が全部0（dead があれば止めて数だけ出す） |
+| b_reconcile | `lbResvReconcile`（truth=d1 のまま・保存の時刻が切り替えより後になる） | ok=1 |
+| b_truth | `/resv/truth {to:'ledger'}` | truth=ledger |
+| b_done | `LB_RESV_CUTOVER={dir:'ledger', step:'done'}` → `LB_RESV_MODE=ledger` → `_lbResvMode()==='ledger'` を読み直す | 読み直しが合う |
+
+### C-4. 守ること
+- **コマンドの外から truth を d1 にしない**：`lbResvJob` の `truth` の case は断る（「cutover を使う」）。truth を d1 にするのは truth の段だけ（記録の dir=d1・段=truth・モード freeze の3つが合うとき）。
+- 結果の1行目は機械が読む形：`CUTOVER state=continue|done|stopped dir=… step=… truth=… mode=… frozen_min=… next=<依頼の args の JSON か ->`。2行目からは人が読む文（段ごとの所要・止めた理由・**止めたままにしたら何が残るか・戻し方**）。件数とコードだけ（予約ID・顧客ID・氏名を出さない）。
+- 止まったとき（stopped）は**モードを freeze のまま**にする（受付は止まったまま・何も書かない側）。戻し方は結果に必ず書く：truth=ledger なら `to:'ledger'` で取りやめ（1回の依頼）／truth=d1 なら `to:'ledger'` で戻す（照合が通れば）か、原因を直して `to:'d1'` で続ける。
+- 各段の判定は重い関数の文ではなく、関数が残す構造（`_LB_RESV_LAST`＝{kind, ok, …}・同じ実行の中だけ）で読む。
+- `syncExistingReservations` は作業依頼のロックを持ったまま呼ばれるので、**ロックを既に持っていれば取らず・放さない**形にする（hasLock・普段の呼ばれ方では今と同じ）。`_lbDwLocked` も同じ。
+
+### C-5. 訓練と本番で変えたこと（§5-2 ⑦・§5-4 から）
+- **⑦の検査会員の予約→取消は、この改訂では入れない**。本番に検査会員がいない（会員の名簿・契約・LINE が要る＝COO とオーナーの判断）。代わりに⑥の後に owncopy を取り直して⑥の直前と数で比べる。最初の Worker の確定は最初のお客様の操作になる（失敗は断る側＝NOT_READY・何も書かない）。→ 検査会員を作るかはオーナーに問う。
+- **§5-4 の2〜3（操作を1回ずつ・結果不明を作る）は訓練の台本に入れない**（検査会員と RESV_CONFIRM_DELAY_MS が無い）。訓練は §5-2 の①〜⑥と §5-3 を本番で通し、止める時間を測る。
+- 訓練の合格：止めた時間30分以内（台本が freeze から再開までを測る）・照合／比較／owncopy が ok・戻しの後に `_lbResvMode()==='ledger'` と Worker の truth=ledger。
+
+### C-6. 残る穴（この改訂では直さない・切り替えの前に決める）
+- **切り替えの後（受付を再開した後）の戻しは、照合が origin=worker の行を数えないため通らない**（C-1）。本番の切り替えの後に戻す必要が出たら、b_reconcile で止まる（freeze のまま・何も壊さない）。1/12 までに照合を直す（Worker が作った行も台帳と比べる）か、戻さない運用にするかを決める。
+- 往復の時間：訓練は依頼5〜7回（止める時間 約30〜45分）・本番は4〜5回（約25〜35分）。CI の日付の変わり目の検査（a382c42）が main に入っていなければ、0:00 前後の PR が落ちうる＝台本は 23:56〜0:26 に PR を作らず待つ（止める時間がその分のびる）。
+
+### 改訂7 の関門①（Codex・read-only・スレッド 01a2a8d4・2026-12-25）判定：高4・中3 → 高2 は実装で閉じる・高2 は既知・中3 を設計に足した
+| 指摘 | 対処 |
+|---|---|
+| 高1 `truth` の case がコマンドの外から d1 にできる | C-4 のとおり実装で断る（検査 CT-T） |
+| 高2 コマンドがまだ無い | この改訂で作る（設計の関門なので想定どおり） |
+| 高3 sync・drain が作業依頼のロックを放す | C-4 の hasLock の直しを実装（検査 CT-L） |
+| 高4 切り替えの後の戻しが origin=worker で塞がる | 既知（C-6）。オーナー・CEO の判断に上げる |
+| 中1 段の上限を足すと6分を超える | 読み違いの補い：C-3 の上限は**その実行の開始からの経過**（段ごとの持ち時間ではない）。重い段は「経過が上限より小さいときだけ始める」。照合は自分の3.5分の予算を持つので、始めてよいのは経過60秒まで＝最長でも約4.6分。比較・owncopy は予算を持たないので経過180／240秒より後には始めない |
+| 中2 CLAIM_TIMEOUT の後の出し直しで古い実行と競合 | GAS の実行は6分で必ず切られ、CLAIM_TIMEOUT は10分＝出し直しが届く時点で古い実行は終わっている（事実）。加えて、実行ごとに印（tok）を記録に書き、段を進める書き込みの前に読み直して自分の印でなければ止める |
+| 中3 2つの Script Property の書き込みが原子的でない | 書いたら必ず `_lbResvMode()` を読み直し、期待（freeze／d1／ledger）と違えば止める（stopped・モードは読めた値のまま報告）。b_start は freeze を書けて読み直せるまで先へ進まない |
+
+### 改訂7 の関門②（Codex・read-only・スレッド 01a2a8e3→01a2a8e6・2026-12-25）判定：重2・中1 → 直した → 指摘無し
+| 指摘 | 対処 |
+|---|---|
+| 重1 freeze の書き込みに失敗した後の再実行が freeze でないまま進む | 続きの実行も段を進める前に freeze を書いて読み直す（検査 CT-7-2）。補足：記録が d1 の途中なら _lbResvModeOf は値に関わらず freeze＝受付は開かない |
+| 中1 訓練の戻しの途中に to:'d1' で ledger に開く | 戻しの途中は to:'d1' を断る（CT-7-1） |
+| 重2 比較が500回で打ち切られても ok | 打ち切りは not_compared+1（ok を妨げる・CT-7-3） |
+
+### 改訂7 の関門③（Codex・read-only・スレッド 01a2a8e8・2026-12-25）判定：普段の ledger と freeze の書かない側は可・実施の前に決めること3つ
+| 指摘 | 対処 |
+|---|---|
+| 中 lbResvModeSet('d1') が途中の段（truth の後・⑦の前）から開ける | 直した：記録の段が done のときだけ（CT-7-4・CT-7-5） |
+| 重 止まったまま朝になる（日次点検は freeze の長さを見ない） | 手順書で「止まったら寝る前に abort」・台本は止まると取りやめの1本を出す。日次点検に freeze の長さの見張りを足すのは提案（未実装） |
+| 重 C-6（再開の後は戻せない） | 未決。オーナー・CEO の判断（照合を直す／戻さない運用） |
+| 中 最初の Worker の確定が最初のお客様の操作（検査会員なし） | 未決。オーナー・COO の判断 |
+| 軽 freeze 中も保留していた LINE 通知・カレンダーの写しは動く | そのまま（予約を作らない・消さない）。訓練で受付の再開後に照合が通ることで確かめる |
+| 事実の補い | 25日の自動予約は 1/7・1/8・1/12 と重ならない。LB_JOB_BUILD を 2026-12-25a に上げた |
+
+## 改訂8（2026-12-25・オーナーの判断）再開の後も台帳に戻せる照合・⑦の手動の確かめ・止める枠 23:00〜0:30・止めたままの見張り
+
+### Y-1. 事実（検査で再現した）
+- 改訂7 の C-6：d1 で予約（Worker の行・origin=worker）を作ると、照合は台帳のその行を missing_in_d1 に数え ok=0＝戻し（§5-3）が通らない（gas-resv-reconcile-worker RW1 を今のコードで落とした）。
+- origin=worker の行を比べると、違うのは**記録日時（11列目）だけ**：D1 は ms（分まで切り捨て）、台帳は GAS が JST の 'yyyy/MM/dd HH:mm' で書く（LineBooking.js recordReservationLine・_lbS3 の台帳の書き直し）。支払いの状態（payment_status）は Worker が 'paid'／'unpaid' に決める＝取り込みの変換の確かめ（prop:payment_status＝unknown）は当てはまらない。キャンセルの記録は Worker の行とそのまま一致した（cn_match）。
+- 枠・ブロック・体験（admin_hold・block・trial）の Worker の行は台帳に行が無く、カレンダーだけの照合は 'C'+予定の指紋の ID で当てる＝ID が 'W'… の Worker の行は当たらず cal_missing になる（同じ穴）。LP の体験は予定の説明欄に印が無く、カレンダーだけの照合に入らない。
+
+### Y-2. 直し（GAS の照合だけ・Worker は変えない）
+| 所 | 直し |
+|---|---|
+| 台帳の行ごと | D1 の行が origin=ledger **か worker** なら比べる。worker の行の記録日時は両方を JST の分までの文字にして比べる（_lbResvRecordedText・セルが日付に読み替えられても同じ）。prop:payment_status は ledger の行だけ |
+| d1_only | origin=ledger の行と、origin=worker で kind が normal・transfer（台帳に載る会員の予約）の行 |
+| 振替権・キャンセルの記録 | tc_d1_only・cn_d1_only に origin=worker も数える |
+| カレンダーだけ | 'C'… の行で当たらない予定は、Worker の行（admin_hold・block・trial・booked）に B1 か担当の予定 ID と開始・終了が同じなら当てる（1行に1つまで）。当たらない Worker の枠（admin_hold・block）で未来の booked は cal_d1_only。Worker の体験で当たらないもの（LP の体験）は数えない |
+- 判定できないとき：合わないものは全部 ok を妨げる鍵（field:・d1_only・cal_missing・cal_d1_only）＝戻さない側。
+- 切り替えのコマンドの b_reconcile の止め方の文から「Worker の行は数えない」を外した。
+
+### Y-3. ⑦（手動）・止める枠・見張り
+- ⑦は手順書に「オーナー自身の会員で、再開の直後に予約1件→すぐ取消」を足す（コードは変えない）。成功の印：予約の画面に出る・D1 の行（CEO が status で確かめる）・取消の後に残数が元に戻る。失敗なら abort。
+- 止める枠は 23:00〜0:30。台本は 23:00〜23:59 に始める（0:30 を越えそうなら手順書で abort の判断）。CI の 0時の待ち（23:56〜0:26）はそのまま（a382c42 が main に入れば待たない）。
+- 止めたままの見張り：pushToEdgeLight（15分ごと）の最後に lbResvFreezeWatch。モードが freeze で切り替えの記録の frozenAt から90分を超えたらオーナーへメール（abort の1本を添える・CacheService で6時間に1通・Script Property は増やさない）。戻さない・開けない（知らせるだけ）。
+
+### Y-4. 検査
+- `gas-resv-reconcile-worker.test.js`（GAS は本物の予約・取消・照合・Worker は本物の SQLite）：RW1 d1 の予約で ok／RW2 d1 の取消で ok／RW3 台帳を手で変えると ok=0／RW4 台帳に無い Worker の予約は d1_only・Worker だけのキャンセルは cn_d1_only／RW5 照合の後に戻しが通る／RW6 カレンダーだけの当て方（予定 ID・時刻・1行1つ・LP の体験は数えない）。壊して確かめた7か所
+- `gas-resv-cutover.test.js` CT-8（見張り・壊して確かめた3か所）
+- 確かめていない：当日取消で付けた振替権（Worker の行）とシートの行の一致は、入口から通していない（GAS は Worker の時刻をそのまま書く作り＝_lbGrantTransferCredit の grantedAtMs・expiresAtMs）
+
+### 改訂8 の関門①（Codex・read-only・スレッド 01a2aa80・2026-12-25）判定：重1・中2・軽1 → 重1・中1 を直した・中1 は安全側・軽1 は残す
+| 指摘 | 対処 |
+|---|---|
+| 重 Worker の体験（trial）の予定が消えても数えず戻せる | 招待の体験（channel trial_hold）は当たらなければ cal_d1_only。LP の体験（channel trial・予定に印が無い）だけ数えない（RW6-4・RW6-4b・RW6-4c） |
+| 中 B1 の予定 ID が当たると担当の予定 ID を試さない | 両方の候補を全部試す（RW6-7） |
+| 中 同じ予定 ID の Worker の行が上書きされる | 候補を配列にした。上書きしても余った行は cal_d1_only＝戻さない側（RW6-8） |
+| 軽 end_mismatch は B1 の予定がある行だけ | 残す。会員の予約は B1 の予定 ID を台帳の13列目で比べている |
+（この改訂は差分の案を作ってから関門①に出した。関門①の指摘は全部この差分の上で直した）
+
+### 改訂8 の関門②（Codex・read-only・スレッド 01a2aa87・2026-12-25）判定：重1・中1・軽1 → 重1・中1 を直した
+| 指摘 | 対処 |
+|---|---|
+| 重 カレンダーの当て方が Worker の行の種類・channel を見ない | 予定の種類と行の種類が同じで、体験は招待（channel trial_hold）の行だけに当てる（RW6-9・RW6-10） |
+| 中 CacheService が使えないと15分ごとにメール | キャッシュが無いときは90分を超えた最初の15分だけ送る（CT-8-7）。メールが送れなくても例外にしない（CT-8-8） |
+| 軽 記録日時の文字は 'yyyy/MM/dd HH:mm' 以外を読み替えない | 残す（合わない側＝戻さない側。GAS が書く形はこの1つ） |
+
+### 改訂8 の関門② 再（スレッド 01a2aa89→01a2aa91→01a2aa94・2026-12-25）
+| 指摘 | 対処 |
+|---|---|
+| 中 CacheService.put が失敗すると15分ごとにメール | キャッシュに頼らず「frozenAt＋90分から6時間ごと」の15分の窓だけ送る（CT-8-9）。キャッシュの印は回ごとの鍵 |
+| 中 15分ごとの実行が時計に揃うと窓を逃す | 窓は終わりを含む (90分, 105分]（CT-8-10） |
+| 残す | put が失敗すると同じ窓に2通まで（15分ごとの実行が窓に2回入るとき）。送り続けないので受け入れる |
+
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
 18回目の4点は成り立ち、二重予約・残数超過・予約の消失に直結する制御は広がっていないと確認された（高は18回目・19回目と続けて0）。
