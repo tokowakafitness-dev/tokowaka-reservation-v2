@@ -1,8 +1,8 @@
 // 設計84 §30：トレーナーごとの契約率・継続率（決定0313）を入口（index.js）から通す検査（本物の SQLite に schema.sql と全 migration）
 //   実行: node worker/test/numbers-rates.test.js
-//   1. 分母は予約の表（bookings）の体験：入口ごと（LINE・代行・Web・招待・S3 の枠を作る）に1件ずつ入れて全部が数わる・取消は入らない・90日の境
-//   2. 結果は trial_log（鍵＝b1_event_id）：来なかった体験は分母に入れない・結べない／未入力は「結果の未入力」・取り消しの食い違い
-//   3. 未統合：カレンダーだけの体験（trial_log にだけある）・HPB（billing の件数）は分母に入れず別に数える・種別の分からない予定は別に数える
+//   1. 母集団は体験の記録（trial_log・設計84 §30-1c）：予約の表に無い記録の行も・遡った行（route=sweep）も数える・取り消し／rekeyed／カウンセリングは入れない・90日の境
+//   2. 担当は記録の trainer_id（予約の担当・紹介者では数えない）・来なかった体験は分母に入れない・結果が空は「結果の未入力」・食い違い（予約が取消でも記録が来店なら分母に入れて数える）
+//   3. 記録に無い体験：予約の表・締めの明細にあって記録に同じ鍵の行が無いもの＝件数だけ（分母に入れない）・HPB（billing の件数）は参考で別に・種別の分からない予定は別に数える
 //   4. 分母10未満はデータ不足・3未満は件数も出さない・担当ごとに混ざらない
 //   5. 月の退会率：分母は月初の在籍（写しの担当）・休会は分母に入れない・今月は途中・3か月の平均は締まった月だけ
 //   6. 見せる範囲：担当なし（?）はオーナーにだけ・n_mine は自分だけ・会員の名前を返さない・スイッチ off なら鍵が無い
@@ -28,28 +28,37 @@ let n = 0;
 function bk(tid, at, o = {}) {
   const rid = 'R' + (++n), origin = o.origin || 'ledger';
   BK.run(rid, rid, tid, at, at + 3600000, o.kind || 'trial', o.bt == null ? '体験' : o.bt, o.status || 'booked', tid ? 1 : 0, origin === 'worker' ? 'unpaid' : 'unknown', origin === 'worker' ? 0 : 1, o.channel || 'line', o.ev === undefined ? 'E' + n : o.ev, origin);
-  return 'E' + n;
+  return o.ev === undefined ? 'E' + n : o.ev;
 }
-const TL = d.prepare(`INSERT INTO trial_log (trial_id, route, basis, kind, start_at, trainer_id, attended, outcome, rev, received_at) VALUES (?, ?, 'none', '体験', ?, ?, ?, ?, 1, ?)`);
-const tl = (id, tid, at, attended, outcome = '', route = 'admin') => TL.run(id, route, at, tid, attended, outcome, NOW);
+const TL = d.prepare(`INSERT INTO trial_log (trial_id, route, basis, kind, start_at, trainer_id, referrer_id, attended, outcome, repair, rev, received_at) VALUES (?, ?, 'none', ?, ?, ?, ?, ?, ?, ?, 1, ?)`);
+const tl = (id, tid, at, attended, outcome = '', route = 'admin', o = {}) => TL.run(id, route, o.kind == null ? '体験' : o.kind, at, tid, o.ref || '', attended, outcome, o.repair || '', NOW);
 const t0 = NOW - 10 * DAY;
 tl(bk('t1', t0, { channel: 'line' }), 't1', t0, 'yes', 'joined');                                       // LINE の予約
 tl(bk('t1', t0 + 1000, { channel: 'admin' }), 't1', t0 + 1000, 'yes', 'declined');                      // 代行
 tl(bk('t1', t0 + 2000, { channel: 'web' }), 't1', t0 + 2000, 'no');                                     // Web（来なかった＝分母に入れない）
 tl(bk('t1', t0 + 3000, { origin: 'calendar', channel: 'trial_hold' }), 't1', t0 + 3000, 'yes', 'considering', 'invite');   // 招待
 tl(bk('t1', t0 + 4000, { origin: 'worker', kind: 'admin_hold', channel: 'admin_hold' }), 't1', t0 + 4000, '');          // S3 の枠を作る（結果の未入力）
-bk('t1', t0 + 5000, { channel: 'line' });                                                                 // trial_log に結べない（結果の未入力）
-tl(bk('t1', t0 + 6000, { status: 'cancelled' }), 't1', t0 + 6000, 'yes', 'joined');                      // 取消＝分母に入れない
-tl(bk('t1', t0 + 7000), 't1', t0 + 7000, 'cancelled');                                                   // 予約は生きているのに結果は取り消し＝食い違い
-bk('t1', t0 + 8000, { kind: 'normal', bt: '' });                                                          // 種別の分からない予定
-tl('EMANUAL', 't1', t0 + 9000, 'yes', 'joined', 'sweep');                                                // 人がカレンダーに入れた体験（予約の表に無い）
+const E_NOLOG = bk('t1', t0 + 5000, { channel: 'line' });                                                 // 記録に無い体験（件数だけ）
+tl(bk('t1', t0 + 6000, { status: 'cancelled' }), 't1', t0 + 6000, 'yes', 'joined');                      // 予約は取消なのに記録は来店＝記録を正として分母に・食い違い
+tl(bk('t1', t0 + 7000), 't1', t0 + 7000, 'cancelled');                                                   // 予約は生きているのに記録は取り消し＝食い違い（分母に入らない）
+bk('t1', t0 + 8000, { kind: 'normal', bt: '' });                                                          // 種別の分からない予定（記録に無い）
+tl('EMANUAL', 't1', t0 + 9000, 'yes', 'joined', 'sweep');                                                // 人がカレンダーに入れた体験（予約の表に無い記録だけ）
 tl(bk('t1', NOW - 90 * DAY - 60000), 't1', NOW - 90 * DAY - 60000, 'yes', 'joined');                     // 90日より前＝入れない
 tl(bk('t1', NOW - 90 * DAY + 60000), 't1', NOW - 90 * DAY + 60000, 'yes', 'joined');                     // 90日の内＝入れる
 tl(bk('t1', NOW + DAY), 't1', NOW + DAY, '');                                                             // まだ先＝入れない
-tl('ESAMETIME', 't1', t0 + 1000, 'no');                                                                   // 同じ時刻・同じ担当でも鍵が違えば結ばない（予約の表に無い体験に数わる）
+tl('ESAMETIME', 't1', t0 + 1000, 'no');                                                                   // 記録だけ（来なかった）
+tl('EBF', 't1', t0 + 11000, '', '', 'sweep');                                                             // 遡った行（結果が空＝結果の未入力）
+tl(bk('t2', t0 + 12000), 't1', t0 + 12000, 'yes', 'joined');                                             // 予約の担当は t2・記録の担当は t1＝t1 に数える
+tl('ECOUN', 't1', t0 + 13000, 'yes', 'joined', 'sweep', { kind: 'カウンセリング' });                      // 体験でない＝入れない
+tl(bk('t1', t0 + 14000, { ev: 'EREK' }), 't1', t0 + 14000, 'cancelled', '', 'sweep', { repair: 'rekeyed' });   // 設計121：鍵をそろえた古い行（予約の表は古い鍵のまま）
+tl('ENEW', 't1', t0 + 14000, 'yes', 'declined', 'sweep');                                                 //   その新しい鍵の行
+tl('EKU', 't1', t0 + 15000, 'yes', 'joined', 'sweep', { kind: '' });                                      // 種別の読めない記録＝判定できない予定
+tl('EREF', 't9', t0 + 16000, 'yes', 'joined', 'web', { ref: 't1' });                                      // 紹介者が t1・担当は t9＝t1 に数えない
 for (let i = 0; i < 10; i++) tl(bk('t2', t0 + i * 60000), 't2', t0 + i * 60000, 'yes', i < 3 ? 'joined' : 'declined');   // 担当2：来店10・入会3
 for (let i = 0; i < 2; i++) tl(bk('OWN', t0 + i * 60000), 'OWN', t0 + i * 60000, 'yes', 'joined');                     // 店主：来店2＝件数も出さない
 tl(bk('', t0 + 99000), '', t0 + 99000, 'yes', 'joined');                                                  // 担当なし
+tl('EOLD', 't1', NOW - 200 * DAY, 'yes', 'joined', 'sweep');
+tl(bk('t1', t0 + 17000, { ev: 'EMOV' }), 't1', NOW - 120 * DAY, 'yes', 'joined');                     // 予約は期間の中・記録は期間の外（記録が母集団＝数えない・記録に無いにも数えない）                                              // 期間の外の記録（明細の鍵で引く）
 // HPB の体験（予約の表にも trial_log にも無い＝billing の件数）
 d.prepare(`INSERT INTO numbers_counts_meta (id, batch_id, fp, computed_at, received_at, rows) VALUES (1, 7, 'f', ?, ?, 2)`).run(NOW - 60000, NOW - 60000);
 d.prepare(`INSERT INTO numbers_counts (batch_id, month_key, trainer_key, type, done, upcoming, same_day) VALUES (7, ?, 't1', 'HPB体験', 1, 1, 0), (7, ?, 't1', 'HPB体験', 3, 0, 0)`).run(CUR, PREV);
@@ -77,12 +86,12 @@ const st = await call('U_t1', 'n_store');
 const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
 {
   const c = T(st, 't1').contract;
-  ok('1 分母＝予約の表の体験（LINE・代行・招待・90日の内＝来店4）・Web の来なかった体験は分母に入れない・取消と90日より前とまだ先は入れない', c.state === 'thin' && c.den === 4 && c.num === 2 && c.noshow === 1, JSON.stringify(c));
-  ok('2 結果の未入力＝結べない予約1・S3 の枠を作るの未入力1（来店にも未来店にも数えない）', c.unentered === 2, JSON.stringify(c));
-  ok('3 食い違い2（予約は生きているのに結果が取り消し・予約は取消なのに結果は来た）＝分母に入れない', c.mismatch === 2, String(c.mismatch));
-  ok('4 種別の分からない予定は別に数える', c.typeUnknown === 1);
-  ok('5 予約の表に無い体験（人がカレンダーに入れた・鍵の違う同じ時刻の行）＝未統合 2（分母に入れない）', c.outside === 2, String(c.outside));
-  ok('6 HPB の体験は billing の件数（今月・前月）で別に（分母に入れない）', T(st, 't1').hpb === 5 && st.rates.hpbKnown === true);
+  ok('1 母集団は記録：来店8（LINE・代行・招待・取消の予約に来店の記録・人が入れた記録・90日の内・予約の担当が違う記録・鍵をそろえた新しい行）・入会5・来なかった2・取消と90日より前とまだ先は入れない', c.state === 'thin' && c.den === 8 && c.num === 5 && c.noshow === 2, JSON.stringify(c));
+  ok('2 結果の未入力＝S3 の枠を作るの未入力1・遡った行の結果が空1（来店にも未来店にも数えない）', c.unentered === 2, JSON.stringify(c));
+  ok('3 食い違い2（予約は生きているのに記録は取り消し・予約は取消なのに記録は来店）・rekeyed の古い行は食い違いに数えない', c.mismatch === 2, String(c.mismatch));
+  ok('4 種別の分からない予定（予約の表の1・記録の種別が読めない1）は別に数える', c.typeUnknown === 2, String(c.typeUnknown));
+  ok('5 記録に無い体験（予約の表にだけある体験）＝1（分母に入れない）・rekeyed の鍵の予約は数えない', c.notInLog === 1 && !('outside' in c) && !('hpb' in c) && !('manual' in c), JSON.stringify(c));
+  ok('6 HPB の体験は billing の件数（今月・前月）で別に（参考）', T(st, 't1').hpb === 5 && st.rates.hpbKnown === true);
   const c2 = T(st, 't2').contract;
   ok('7 分母10以上で率（担当2：入会3／来店10）・担当ごとに混ざらない', c2.state === 'ok' && c2.num === 3 && c2.den === 10 && Math.abs(c2.rate - 0.3) < 1e-9 && c2.unentered === 0 && c2.typeUnknown === 0, JSON.stringify(c2));
   const c3 = T(st, 'OWN').contract;
@@ -105,9 +114,10 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('16 オーナーには担当なしの行', T(o, '?') && T(o, '?').contract.state === 'suppressed');
   ok('17 会員の名前・顧客の ID・予定の ID を返さない', !/会員|"M\d|"E\d|customer/.test(JSON.stringify(st.rates)));
   const m = await call('U_t1', 'n_mine');
-  ok('18 n_mine は自分の分だけ（同じ数）', m.rates.trainers.length === 1 && m.rates.trainers[0].trainerId === 't1' && m.rates.trainers[0].contract.den === 4 && m.rates.trainers[0].contract.outside === 2, JSON.stringify(m.rates));
+  ok('18 n_mine は自分の分だけ（同じ数）', m.rates.trainers.length === 1 && m.rates.trainers[0].trainerId === 't1' && m.rates.trainers[0].contract.den === 8 && m.rates.trainers[0].contract.notInLog === 1, JSON.stringify(m.rates));
+  ok('46 担当不明の体験の件数＝母集団で担当が空の記録（1）', st.rates.unassigned === 1, String(st.rates.unassigned));
 }
-// ================================================================ カレンダーの体験（HPB・手入力）を分母の母集団に足す（設計84 §30-1b・billing の締めの明細）
+// ================================================================ 締めの明細で記録に無い体験を見つける（設計84 §30-1c・母集団には足さない）
 {
   const B = NOW - 3000;
   d.prepare(`INSERT INTO numbers_closed_batches (month_key, batch_id, source, billing_version, cutover, switch_apply, close_id, expect_rows, complete, received_at) VALUES (?, ?, 'close', 'v', '', 0, '', 5, 1, ?)`).run(PREV, B, NOW);
@@ -119,16 +129,21 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   CR.run(PREV, B, 5, 'N1', t0, 't1', '通常');               // 体験でない
   d.prepare(`INSERT INTO numbers_closed_rows (month_key, batch_id, n, row_kind, key_kind, key, start_at, trainer_key, type, attendees, sale, reward) VALUES (?, ?, 6, 'd', '', '', ?, 't1', 'HPB体験', 1, 0, 0)`).run(PREV, B, t0);   // 鍵の無い明細
   CR.run(PREV, B, 7, 'E1#999', t0, 't1', '体験');           // 予定 ID の形でない鍵（#つき）＝予約の表の E1 と結べず二重に数えるおそれ
+  CR.run(PREV, B, 8, E_NOLOG, t0 + 5000, 't1', '体験');     // 予約の表にもあって記録に無い＝記録に無い体験は1件のまま
+  CR.run(PREV, B, 9, 'EOLD', t0, 't1', '体験');             // 記録の行は期間の外にある＝鍵で引いて「在る」（記録に無いに数えない）
+  CR.run(PREV, B, 10, 'EBF', t0 + 11000, 't1', 'HPB体験');  // 遡った HPB の行（記録に在る）
   const r = await call('U_t1', 'n_store');
   const c = T(r, 't1').contract;
-  ok('23 手入力の体験を母集団に足す（trial_log の来店・入会＝来店 4→5・入会 2→3）・予約の表にもある予定は二重に数えない', c.den === 5 && c.num === 3 && c.manual === 1, JSON.stringify(c));
-  ok('24 HPB の体験を母集団に足す（結果が無い＝結果の未入力 2→3・分母から黙って落とさない）', c.hpb === 1 && c.unentered === 3, JSON.stringify(c));
-  ok('25 カレンダーの明細と結んだ手入力は「予約の表に無い体験（trial_log だけ）」から外れる（2→1）', c.outside === 1, String(c.outside));
-  ok('26 担当が決まらない体験は率に混ぜず件数だけ（全員に）', r.rates.unassigned === 1 && !r.rates.trainers.some((x) => x.trainerId === '?') && T(r, 't2').contract.den === 10);
-  ok('27 締めた月はカレンダーの明細で数え、締めていない月だけ HPB の件数（今月の 2）', T(r, 't1').hpb === 2 && r.rates.calMonths.includes(PREV) && r.rates.uncovered.includes(CUR), JSON.stringify([T(r, 't1').hpb, r.rates.calMonths, r.rates.uncovered]));
-  ok('29 結べない明細（鍵が空・予定 ID の形でない）は母集団に足さず「結べない明細」に数える（関門② 高2）', c.unlinkable === 2 && c.hpb === 1 && c.manual === 1 && c.den === 5, JSON.stringify(c));
+  ok('23 明細は母集団に足さない（来店8・入会5のまま）', c.den === 8 && c.num === 5, JSON.stringify(c));
+  ok('24 記録にも予約の表にも無い明細（HPB 1）を記録に無い体験に（1→2）・予約の表と明細の両方にある予定は1件・記録に在る鍵（期間の外の記録も）は数えない', c.notInLog === 2, JSON.stringify(c));
+  ok('25 記録に在る遡った HPB の行は母集団で数わり、結果が空＝結果の未入力のまま（2）', c.unentered === 2, String(c.unentered));
+  ok('26 担当が決まらない明細は「?」の記録に無い体験＝トレーナーの率に混ぜない・担当不明の件数は母集団の「?」だけ', r.rates.unassigned === 1 && !r.rates.trainers.some((x) => x.trainerId === '?') && T(r, 't2').contract.den === 10);
+  ok('27 締めた月の明細を読み、締めていない月だけ HPB の件数（今月の 2）', T(r, 't1').hpb === 2 && r.rates.calMonths.includes(PREV) && r.rates.uncovered.includes(CUR), JSON.stringify([T(r, 't1').hpb, r.rates.calMonths, r.rates.uncovered]));
+  ok('29 結べない明細（鍵が空・予定 ID の形でない）は「結べない明細」に数える（関門② 高2）', c.unlinkable === 2 && c.den === 8, JSON.stringify(c));
   const m = await call('U_t1', 'n_mine');
-  ok('28 n_mine も同じ数（担当で絞っても重複を除く鍵は全部の予約から）', m.rates.trainers[0].contract.den === 5 && m.rates.trainers[0].contract.hpb === 1);
+  ok('28 n_mine も同じ数', m.rates.trainers[0].contract.den === 8 && m.rates.trainers[0].contract.notInLog === 2, JSON.stringify(m.rates.trainers[0].contract));
+  const o2 = await call('U_OWN', 'n_store');
+  ok('47 オーナーの「担当なし」の行に担当の決まらない明細の記録に無い体験（1）', T(o2, '?') && T(o2, '?').contract.notInLog === 1, JSON.stringify(T(o2, '?')));
   ok('42 締めた月がある：closedState ok', r.rates.closedState === 'ok' && m.rates.closedState === 'ok', JSON.stringify([r.rates.closedState, m.rates.closedState]));
   // ---- 関門③ 条件2：締めの明細を読めなかった（表が読めない）＝closedState error。「まだ締めた月が無い」と同じにしない
   d.exec('ALTER TABLE numbers_closed_rows RENAME TO numbers_closed_rows_x');
@@ -137,9 +152,9 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   try { e1 = await call('U_t1', 'n_store'); } finally { d.exec('ALTER TABLE numbers_closed_rows_x RENAME TO numbers_closed_rows'); }
   const ce = T(e1, 't1');
   ok('43 明細を読めない：closedState error・締めた月を言わない', e1.status === 200 && e1.rates.closedState === 'error' && e1.rates.calMonths.length === 0, JSON.stringify([e1.status, e1.rates && e1.rates.closedState, e1.rates && e1.rates.calMonths]));
-  ok('44 明細を読めない：明細を率に足さない（来店 5→4）・窓の月を全部締めていない月として HPB を件数で（前月3＋今月2）', ce.contract.den === 4 && !ce.contract.hpb && !ce.contract.manual && ce.hpb === 5 && e1.rates.uncovered.includes(PREV) && e1.rates.uncovered.includes(CUR), JSON.stringify([ce.contract, ce.hpb, e1.rates.uncovered]));
+  ok('44 明細を読めない：母集団は変わらない（来店8）・予約の表の分の記録に無い体験は出す（1）・窓の月を全部締めていない月として HPB を件数で（前月3＋今月2）', ce.contract.den === 8 && ce.contract.notInLog === 1 && ce.hpb === 5 && e1.rates.uncovered.includes(PREV) && e1.rates.uncovered.includes(CUR), JSON.stringify([ce.contract, ce.hpb, e1.rates.uncovered]));
   const back = await call('U_t1', 'n_store');
-  ok('45 表が戻れば ok に戻る', back.rates.closedState === 'ok' && T(back, 't1').contract.den === 5);
+  ok('45 表が戻れば ok に戻る', back.rates.closedState === 'ok' && T(back, 't1').contract.notInLog === 2);
 }
 
 // ================================================================ 作り置き（I-NUM23）の世代に trial_log
@@ -148,7 +163,7 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   const a = await call('U_t1', 'n_store');
   d.prepare(`UPDATE trial_log SET attended = 'yes', outcome = 'joined', received_at = ? WHERE trial_id = 'E5'`).run(NOW + 5000);
   const b = await call('U_t1', 'n_store');
-  ok('22 体験の結果（trial_log）が届いたら作り置きを作り直す（来店 5→6）', T(a, 't1').contract.den === 5 && T(b, 't1').contract.den === 6 && b.builtAt > a.builtAt - 1, `${T(a, 't1').contract.den}→${T(b, 't1').contract.den}`);
+  ok('22 体験の結果（trial_log）が届いたら作り置きを作り直す（来店 8→9）', T(a, 't1').contract.den === 8 && T(b, 't1').contract.den === 9 && b.builtAt > a.builtAt - 1, `${T(a, 't1').contract.den}→${T(b, 't1').contract.den}`);
   d.prepare(`UPDATE trial_log SET attended = '', outcome = '', received_at = ? WHERE trial_id = 'E5'`).run(NOW + 6000);
   env.NUMBERS_CACHE_MS = '0';
 }
@@ -162,10 +177,10 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   tl('EDUP', 't1', t0 + 50000, 'yes', 'joined');
   const r = await call('U_t1', 'n_store');
   const c = T(r, 't1').contract;
-  ok('30 同じ予定（b1_event_id）の2行は1つとして数える（来店 5→6・入会 3→4）・採らなかった行を数える', c.den === 6 && c.num === 4 && c.dupRows === 1, JSON.stringify(c));
+  ok('30 同じ予定（b1_event_id）の2行は1つとして数える（来店 8→9・入会 5→6）・採らなかった行を数える', c.den === 9 && c.num === 6 && c.dupRows === 1 && c.mismatch === 2, JSON.stringify(c));
   d.prepare(`UPDATE bookings SET status = 'cancelled' WHERE reservation_id = 'RDUPb'`).run();
   const c2 = T(await call('U_t1', 'n_store'), 't1').contract;
-  ok('31 採るのは updated_at の新しい行＝新しい行が取消なら数えない（古い booked の行で数えない）', c2.den === 5 && c2.dupRows === 1, JSON.stringify(c2));
+  ok('31 採るのは updated_at の新しい行＝新しい行が取消で記録が来店なら、記録を正として分母のまま食い違いに数える（2→3）', c2.den === 9 && c2.dupRows === 1 && c2.mismatch === 3, JSON.stringify(c2));
 }
 
 // ================================================================ 関門② 再確認：同じ予定の行が別の担当にあっても n_mine と n_store が同じ結論
@@ -183,10 +198,10 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   const mine1 = (await call('U_t1', 'n_mine')).rates.trainers[0].contract;
   const mine2 = (await call('U_t2', 'n_mine')).rates.trainers[0].contract;
   const s1 = T(st2, 't1').contract, s2 = T(st2, 't2').contract;
-  ok('33 別の担当の新しい行が取消なら、担当1 の古い booked の行を来店・入会に数えない（n_store）', s1.den === 5 && s1.num === 3, JSON.stringify(s1));
+  ok('33 記録が母集団：別の担当の新しい予約が取消でも、記録（担当1・来店・入会）で数える・食い違いは記録の担当に（n_store）', s1.den === 11 && s1.num === 8 && s1.mismatch === 4 && s2.mismatch === 0, JSON.stringify([s1, s2]));
   ok('34 n_mine（担当1）も n_store と同じ結論（来店・入会・重なった行）', mine1.den === s1.den && mine1.num === s1.num && mine1.dupRows === s1.dupRows && mine1.unentered === s1.unentered, JSON.stringify([mine1, s1]));
   ok('35 n_mine（担当2）も n_store と同じ結論（取消なのに来店＝食い違い）', mine2.mismatch === s2.mismatch && mine2.den === s2.den, JSON.stringify([mine2, s2]));
-  ok('36 新しい行が期間の外へ動いた予定は、期間の中の古い行で数えない', s1.dupRows >= 2, String(s1.dupRows));
+  ok('36 新しい行が期間の外へ動いた予定は、期間の中の古い行を重なった行に数える（記録は期間の中で1件）', s1.dupRows === 3, String(s1.dupRows));
 }
 
 // ================================================================ 索引（migration 0059）：b1_event_id で引く読みが全表を読まない
@@ -208,8 +223,12 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
 // ================================================================ 純粋関数の境
 {
   ok('19 rateOf：分母3未満＝suppressed・10未満＝thin・10以上＝ok', rateOf(1, 2).state === 'suppressed' && rateOf(1, 3).state === 'thin' && rateOf(1, 9).state === 'thin' && rateOf(1, 10).state === 'ok');
-  const by = contractCounts([{ trainer_id: 'a', start_at: 5, kind: 'trial', book_type: '体験', status: 'booked', b1_event_id: 'x' }], [{ trial_id: 'x', trainer_id: 'b', start_at: 5, attended: 'yes', outcome: 'joined' }], 0, 10);
-  ok('20 担当は予約の表の担当（結果の担当が違っても予約の側に付く）', by.get('a').came === 1 && !by.has('b'));
+  const by = contractCounts([{ trainer_id: 'a', start_at: 5, kind: 'trial', book_type: '体験', status: 'booked', b1_event_id: 'x' }], [{ trial_id: 'x', trainer_id: 'b', referrer_id: 'a', start_at: 5, attended: 'yes', outcome: 'joined', kind: '体験' }], 0, 10);
+  ok('20 担当は記録の担当（予約の担当・紹介者が a でも b に付く）', (by.get('b') || {}).came === 1 && (by.get('b') || {}).joined === 1 && !(by.get('a') && by.get('a').came));
+  const b2 = contractCounts([], [{ trial_id: 'y', trainer_id: 'b', start_at: 50, attended: 'yes', outcome: 'joined', kind: '体験' }, { trial_id: 'z', trainer_id: 'b', start_at: 5, attended: 'cancelled', kind: '体験' }], 0, 10);
+  ok('48 期間の外の記録と取り消しの記録は母集団に入らない', !b2.has('b'));
+  const b3 = contractCounts([], [], 0, 10, { rows: [{ key_kind: 'ev', key: 'q', trainer_key: 'a', start_at: 5, type: '体験' }, { key_kind: 'ev', key: 'q', trainer_key: 'a', start_at: 5, type: '体験' }], bookingIds: [] });
+  ok('49 同じ鍵の明細が2行でも記録に無い体験は1件', b3.get('a').notInLog === 1 && b3.get('a').came === 0);
   const cv = churnView(churnCounts([{ month: '2026-10', day: '2026-10-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '' }] }], [], '2026-12').get('a'), '2026-12');
   const gap = churnCounts([{ month: '2026-10', day: '2026-10-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '' }] }, { month: '2026-12', day: '2026-12-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '退会' }] }], [{ customer_id: 'x', trainer_id: 'a', status: '退会' }], '2026-12').get('a');
   ok('32 次の写しがちょうど次の月でなければその月は数えない（10月の次が12月だけ＝10月は「—」・関門② 高1）', !gap || !gap.some((m) => m.month === '2026-10'), JSON.stringify(gap));
