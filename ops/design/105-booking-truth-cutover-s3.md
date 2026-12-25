@@ -1107,6 +1107,42 @@ run-all 308 本（RUN_ALL_JOBS=4・TZ=UTC の両方）。壊して確かめた�
 | 軽 freeze 中も保留していた LINE 通知・カレンダーの写しは動く | そのまま（予約を作らない・消さない）。訓練で受付の再開後に照合が通ることで確かめる |
 | 事実の補い | 25日の自動予約は 1/7・1/8・1/12 と重ならない。LB_JOB_BUILD を 2026-12-25a に上げた |
 
+## 改訂8（2026-12-25・オーナーの判断）再開の後も台帳に戻せる照合・⑦の手動の確かめ・止める枠 23:00〜0:30・止めたままの見張り
+
+### Y-1. 事実（検査で再現した）
+- 改訂7 の C-6：d1 で予約（Worker の行・origin=worker）を作ると、照合は台帳のその行を missing_in_d1 に数え ok=0＝戻し（§5-3）が通らない（gas-resv-reconcile-worker RW1 を今のコードで落とした）。
+- origin=worker の行を比べると、違うのは**記録日時（11列目）だけ**：D1 は ms（分まで切り捨て）、台帳は GAS が JST の 'yyyy/MM/dd HH:mm' で書く（LineBooking.js recordReservationLine・_lbS3 の台帳の書き直し）。支払いの状態（payment_status）は Worker が 'paid'／'unpaid' に決める＝取り込みの変換の確かめ（prop:payment_status＝unknown）は当てはまらない。キャンセルの記録は Worker の行とそのまま一致した（cn_match）。
+- 枠・ブロック・体験（admin_hold・block・trial）の Worker の行は台帳に行が無く、カレンダーだけの照合は 'C'+予定の指紋の ID で当てる＝ID が 'W'… の Worker の行は当たらず cal_missing になる（同じ穴）。LP の体験は予定の説明欄に印が無く、カレンダーだけの照合に入らない。
+
+### Y-2. 直し（GAS の照合だけ・Worker は変えない）
+| 所 | 直し |
+|---|---|
+| 台帳の行ごと | D1 の行が origin=ledger **か worker** なら比べる。worker の行の記録日時は両方を JST の分までの文字にして比べる（_lbResvRecordedText・セルが日付に読み替えられても同じ）。prop:payment_status は ledger の行だけ |
+| d1_only | origin=ledger の行と、origin=worker で kind が normal・transfer（台帳に載る会員の予約）の行 |
+| 振替権・キャンセルの記録 | tc_d1_only・cn_d1_only に origin=worker も数える |
+| カレンダーだけ | 'C'… の行で当たらない予定は、Worker の行（admin_hold・block・trial・booked）に B1 か担当の予定 ID と開始・終了が同じなら当てる（1行に1つまで）。当たらない Worker の枠（admin_hold・block）で未来の booked は cal_d1_only。Worker の体験で当たらないもの（LP の体験）は数えない |
+- 判定できないとき：合わないものは全部 ok を妨げる鍵（field:・d1_only・cal_missing・cal_d1_only）＝戻さない側。
+- 切り替えのコマンドの b_reconcile の止め方の文から「Worker の行は数えない」を外した。
+
+### Y-3. ⑦（手動）・止める枠・見張り
+- ⑦は手順書に「オーナー自身の会員で、再開の直後に予約1件→すぐ取消」を足す（コードは変えない）。成功の印：予約の画面に出る・D1 の行（CEO が status で確かめる）・取消の後に残数が元に戻る。失敗なら abort。
+- 止める枠は 23:00〜0:30。台本は 23:00〜23:59 に始める（0:30 を越えそうなら手順書で abort の判断）。CI の 0時の待ち（23:56〜0:26）はそのまま（a382c42 が main に入れば待たない）。
+- 止めたままの見張り：pushToEdgeLight（15分ごと）の最後に lbResvFreezeWatch。モードが freeze で切り替えの記録の frozenAt から90分を超えたらオーナーへメール（abort の1本を添える・CacheService で6時間に1通・Script Property は増やさない）。戻さない・開けない（知らせるだけ）。
+
+### Y-4. 検査
+- `gas-resv-reconcile-worker.test.js`（GAS は本物の予約・取消・照合・Worker は本物の SQLite）：RW1 d1 の予約で ok／RW2 d1 の取消で ok／RW3 台帳を手で変えると ok=0／RW4 台帳に無い Worker の予約は d1_only・Worker だけのキャンセルは cn_d1_only／RW5 照合の後に戻しが通る／RW6 カレンダーだけの当て方（予定 ID・時刻・1行1つ・LP の体験は数えない）。壊して確かめた7か所
+- `gas-resv-cutover.test.js` CT-8（見張り・壊して確かめた3か所）
+- 確かめていない：当日取消で付けた振替権（Worker の行）とシートの行の一致は、入口から通していない（GAS は Worker の時刻をそのまま書く作り＝_lbGrantTransferCredit の grantedAtMs・expiresAtMs）
+
+### 改訂8 の関門①（Codex・read-only・スレッド 01a2aa80・2026-12-25）判定：重1・中2・軽1 → 重1・中1 を直した・中1 は安全側・軽1 は残す
+| 指摘 | 対処 |
+|---|---|
+| 重 Worker の体験（trial）の予定が消えても数えず戻せる | 招待の体験（channel trial_hold）は当たらなければ cal_d1_only。LP の体験（channel trial・予定に印が無い）だけ数えない（RW6-4・RW6-4b・RW6-4c） |
+| 中 B1 の予定 ID が当たると担当の予定 ID を試さない | 両方の候補を全部試す（RW6-7） |
+| 中 同じ予定 ID の Worker の行が上書きされる | 候補を配列にした。上書きしても余った行は cal_d1_only＝戻さない側（RW6-8） |
+| 軽 end_mismatch は B1 の予定がある行だけ | 残す。会員の予約は B1 の予定 ID を台帳の13列目で比べている |
+（この改訂は差分の案を作ってから関門①に出した。関門①の指摘は全部この差分の上で直した）
+
 ## 関門の記録
 ### 関門① 19回目（Codex・read-only・スレッド 01a27783・2026-12-15）判定：差し戻し（**高0**・中4）→ 中4つを直して**関門①を閉じる**
 18回目の4点は成り立ち、二重予約・残数超過・予約の消失に直結する制御は広がっていないと確認された（高は18回目・19回目と続けて0）。

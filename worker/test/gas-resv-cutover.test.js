@@ -52,7 +52,9 @@ function world(o = {}) {
     } },
     Utilities: { formatDate: () => '2026-12-25', getUuid: () => 'u' + Math.random().toString(16).slice(2, 10) },
     _lbProp: (k) => (k in props ? props[k] : null),
-    _lbHealMail: () => true,
+    mails: [], _cache: {},
+    _lbHealMail: (sub) => { ctx.mails.push(sub); return true; },
+    CacheService: { getScriptCache: () => ({ get: (k) => ctx._cache[k] || null, put: (k, v) => { ctx._cache[k] = v; } }) },
     _lbResvPost: (path, b) => { const r = ctx.UrlFetchApp.fetch('https://e' + path, { payload: JSON.stringify(b) }); return JSON.parse(r.getContentText()); },
     _lbResvErrName: () => 'Error',
     _LB_RESV_LAST: null,
@@ -127,7 +129,7 @@ function world(o = {}) {
   w7.runAll({ to: 'd1' });
   ok('CT-3-9 戻しは後始末の dead があれば止まる（truth は d1 のまま）', (() => { const r = w7.runAll({ to: 'ledger' }); return r.h.state === 'stopped' && r.h.step === 'b_pickup' && w7.W.truth === 'd1'; })());
   const w8 = world({ recOk: (W) => (W.truth === 'd1' ? 0 : 1) });
-  ok('CT-3-10 ★戻しの照合が ok=0 なら truth を ledger にしない（Worker が作った行の案内）', (() => { const r = w8.runAll({ to: 'd1', drill: true }); return r.h.state === 'stopped' && r.h.step === 'b_reconcile' && w8.W.truth === 'd1' && /origin=worker/.test(r.out); })());
+  ok('CT-3-10 ★戻しの照合が ok=0 なら truth を ledger にしない', (() => { const r = w8.runAll({ to: 'd1', drill: true }); return r.h.state === 'stopped' && r.h.step === 'b_reconcile' && w8.W.truth === 'd1' && /受付は止めたまま/.test(r.out); })());
   const w9 = world({ recOk: 'timeout' });
   ok('CT-3-11 照合の時間切れは3回まで出し直してから止まる', (() => { const r = w9.runAll({ to: 'd1' }); return r.h.state === 'stopped' && w9.ctx.seen.filter((s) => s.startsWith('reconcile')).length === 3; })());
 }
@@ -174,6 +176,18 @@ function world(o = {}) {
   w3.ctx.lbResvReconcile = () => { if (first) { first = false; w3.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'compare', tok: 'other' }); } w3.ctx._LB_RESV_LAST = { kind: 'reconcile', ok: 1 }; return ''; };
   ok('CT-6-4 ★記録の印が別の実行に変わっていたら進めない', w3.head(w3.job({ to: 'd1' })).state === 'stopped' && JSON.parse(w3.props.LB_RESV_CUTOVER).tok === 'other');
   void origSet;
+}
+// CT-8 止めたままの見張り
+{
+  const w = world();
+  const T = 1798000000000;
+  ok('CT-8-1 止めていなければ何もしない', w.ctx.lbResvFreezeWatch(T) === 'not_frozen' && w.ctx.mails.length === 0);
+  w.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'reconcile', frozenAt: T }); w.props.LB_RESV_MODE = 'freeze';
+  ok('CT-8-2 90分までは知らせない', w.ctx.lbResvFreezeWatch(T + 90 * 60000) === 'young' && w.ctx.mails.length === 0);
+  ok('CT-8-3 ★90分を超えたらメール（abort の1本を添える）', w.ctx.lbResvFreezeWatch(T + 91 * 60000) === 'mailed' && w.ctx.mails.length === 1 && /91分/.test(w.ctx.mails[0]));
+  ok('CT-8-4 同じ止め方では2通目を送らない（6時間）', w.ctx.lbResvFreezeWatch(T + 106 * 60000) === 'sent' && w.ctx.mails.length === 1);
+  ok('CT-8-5 ★見張りはモードも記録も変えない', w.props.LB_RESV_MODE === 'freeze' && JSON.parse(w.props.LB_RESV_CUTOVER).step === 'reconcile');
+  ok('CT-8-6 pushToEdgeLight が見張りを呼ぶ', /\n  try \{ lbResvFreezeWatch\(\); \}/.test(pluckFnFrom(PE, 'pushToEdgeLight')));
 }
 // CT-L ロックを放さない
 {

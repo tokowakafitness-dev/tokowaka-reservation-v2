@@ -2433,6 +2433,8 @@ function pushToEdgeLight() {
   try { lbSquadBeat(t0); } catch (e) { Logger.log('[squad] 心拍で例外'); }
   //   ★設計90：体験の記録を D1 へ（rev が送った印より大きい行だけ・1回50行・LB_TRIAL_LOG が on のときだけ）。最後に・別の try で
   try { lbTrialPushRows(); } catch (e) { Logger.log('[trial] 写しで例外'); }
+  //   ★設計105 改訂8：受付を止めたまま90分を超えたらオーナーへメール（別の try）
+  try { lbResvFreezeWatch(); } catch (e) { Logger.log('[resv] 止めたままの見張りで例外'); }
   //   ★設計112 §5：light の全体の長さ（取り直しの待ち・本体・後段）。日次点検 light_run_long
   try { _edgeLightRunNote(Date.now() - t0); } catch (e) {}
 }
@@ -6713,7 +6715,7 @@ function lbPaySnapDailyCheck(nowMs, get) {
 //   ★会員の氏名（col1）・LINE ID（col3）・トレーナー名（col5）は送らない。未登録客（customer_id が空）の行の col1 だけ送る（guest_name）。
 //   ★予約の多い時間に走らせない（ScriptLock を持つ間、予約は BUSY で待つ）。夜に作業依頼で流す。
 var LB_RESV = {
-  BUILD: '2026-12-25a 設計105 改訂7 切り替えのコマンド（cutover）／前版 2026-11-27a 設計69 S2',
+  BUILD: '2026-12-25b 設計105 改訂8 照合に Worker の行／前版 2026-12-25a 設計105 改訂7 切り替えのコマンド（cutover）／前版 2026-11-27a 設計69 S2',
   PART_ROWS: 400,                 // 1回の送信の行数（Worker の上限は500）
   TIME_BUDGET_MS: 3.5 * 60000,    // 作業依頼の4分半より前に切り上げ、続きの依頼の形を返す
   PREP_BUDGET_MS: 2.5 * 60000,    // 読み取り・照らし合わせ（送る前の段）にかけてよい時間。超えたら送らずに止める（関門② 中）
@@ -6997,10 +6999,36 @@ function _lbResvCalCompare(calItems, d1, t0, bump) {
   for (var i = 0; i < calItems.length; i++) {
     var it = calItems[i], sc = _lbResvCalSkipCode(it);
     if (sc) { bump('cal_skip:' + sc, null); continue; }
-    want[_lbResvMigId('C', _lbResvTrim(it.calendarId) + '|' + _lbResvTrim(it.eventUid))] = 1;
+    want[_lbResvMigId('C', _lbResvTrim(it.calendarId) + '|' + _lbResvTrim(it.eventUid))] = it;
   }
-  for (var k in want) { var d = d1[k]; bump(d && d.origin === 'calendar' && d.row[6] === 'confirmed' ? 'cal_match' : 'cal_missing', null); }
-  for (var r in d1) if (d1[r].origin === 'calendar' && d1[r].row[6] === 'confirmed' && d1[r].row[0] >= t0 && !want[r]) bump('cal_d1_only', null);
+  //   ★設計105 改訂8：d1 の間に Worker が作った枠（origin=worker の admin_hold・block・trial）は ID が 'W'… なので、予定 ID（B1・担当）と時刻で当てる
+  //     同じ予定 ID の行が複数あっても全部を候補にし（上書きしない）、1行に1つまで・B1 が合わなければ担当でも試す（関門① 中）
+  var wEv = {}, used = {}, norm = _lbResvNormEv;
+  function wAdd(k, rid) { (wEv[k] = wEv[k] || []).push(rid); }
+  //   予定に印（説明欄）があり calItems に入る Worker の枠＝admin_hold・block・招待の体験（channel trial_hold）。LP の体験（channel trial）は印が無い＝数えない
+  function wCounted(x) { return x.kind === 'admin_hold' || x.kind === 'block' || (x.kind === 'trial' && String(x.row[9]) === 'trial_hold'); }
+  for (var w in d1) {
+    var x = d1[w];
+    if (x.origin !== 'worker' || x.row[6] !== 'confirmed' || !(x.kind === 'admin_hold' || x.kind === 'block' || x.kind === 'trial')) continue;
+    if (x.b1) wAdd('b|' + norm(x.b1), w);
+    if (x.te) wAdd('t|' + norm(x.te), w);
+  }
+  for (var k in want) {
+    var d = d1[k];
+    if (d && d.origin === 'calendar' && d.row[6] === 'confirmed') { bump('cal_match', null); continue; }
+    var it2 = want[k], cands = [].concat(it2.b1EventId ? (wEv['b|' + norm(it2.b1EventId)] || []) : [], it2.trainerEventId ? (wEv['t|' + norm(it2.trainerEventId)] || []) : []);
+    var hit = null;
+    for (var ci = 0; ci < cands.length; ci++) { var c0 = d1[cands[ci]]; if (!used[cands[ci]] && c0.row[0] === it2.startAt && c0.end === it2.endAt) { hit = cands[ci]; break; } }
+    if (hit) { used[hit] = 1; bump('cal_match', null); continue; }
+    bump('cal_missing', null);
+  }
+  for (var r in d1) {
+    var y = d1[r];
+    if (y.row[6] !== 'confirmed' || y.row[0] < t0 || want[r] || used[r]) continue;
+    if (y.origin === 'calendar') bump('cal_d1_only', null);
+    //   Worker の枠で、カレンダーに当たる予定が無いもの（予定が消えた・同じ予定に2行）＝戻さない
+    else if (y.origin === 'worker' && wCounted(y)) bump('cal_d1_only', null);
+  }
 }
 
 function _lbResvFmtCounts(o) {
@@ -7145,6 +7173,12 @@ function _lbResvFetchAll(what, deadline) {
   }
   return { head: head, rows: rows };
 }
+//   設計105 改訂8：Worker が作った予約の記録日時。D1 は ms、台帳は GAS が JST の 'yyyy/MM/dd HH:mm' で書いた文字（シートが日付に読み替えれば Date）。
+//   どちらも JST の分までの文字にして比べる（数字の ms・読めない値はそのままの文字＝合わない側）
+function _lbResvRecordedText(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? 'NaN' : Utilities.formatDate(v, 'Asia/Tokyo', 'yyyy/MM/dd HH:mm');
+  return _lbResvTrim(v);
+}
 // 台帳の1行と、D1 の逆変換の1行を比べ、違う列の番号を返す
 function _lbResvDiffCols(raw, d) {
   var out = [], row = d.row;
@@ -7157,7 +7191,8 @@ function _lbResvDiffCols(raw, d) {
     if (_lbResvTrim(_lbResvCellText(raw[8]).split('|')[0]) !== _lbResvTrim(String(row[8]).split('|')[0])) out.push(8);
   } else if (_lbResvCellText(raw[8]) !== String(row[8])) out.push(8);
   if (_lbResvCellText(raw[9]) !== String(row[9])) out.push(9);
-  if (_lbResvCellText(raw[10]) !== String(row[10])) out.push(10);
+  if (d.origin === 'worker') { if (_lbResvRecordedText(raw[10]) !== _lbResvRecordedText(row[10] === '' ? '' : new Date(Number(row[10])))) out.push(10); }
+  else if (_lbResvCellText(raw[10]) !== String(row[10])) out.push(10);
   if (_lbResvTrim(raw[11]) !== String(row[11])) out.push(11);
   if (_lbResvTrim(raw[12]) !== String(row[12])) out.push(12);
   if (_lbResvCellText(raw[13]) !== String(row[13])) out.push(13);
@@ -7224,7 +7259,8 @@ function _lbResvReconcileInner(args, deadline, tm) {
     if (seen[rid]) { bump('dup_ledger_id', rowNo); continue; }
     seen[rid] = 1;
     var d = d1[rid];
-    if (!d || d.origin !== 'ledger') { if (skip[rid]) bump('skipped:' + skip[rid], rowNo); else bump('missing_in_d1', rowNo); continue; }
+    //   ★設計105 改訂8：Worker が作った予約（origin=worker・d1 の間に GAS が同じ ID で台帳へ書いた行）も比べる＝再開の後も §5-3 の戻しが通る
+    if (!d || (d.origin !== 'ledger' && d.origin !== 'worker')) { if (skip[rid]) bump('skipped:' + skip[rid], rowNo); else bump('missing_in_d1', rowNo); continue; }
     var diff = _lbResvDiffCols(raw, d);
     if (d.noteOther) bump('note_other', null);
     if (diff.length) { for (var q = 0; q < diff.length; q++) bump('field:' + diff[q], rowNo); continue; }
@@ -7232,7 +7268,7 @@ function _lbResvReconcileInner(args, deadline, tm) {
     var bt = String(raw[13] == null ? '' : raw[13]), ch = String(raw[9] == null ? '' : raw[9]);
     var wantKind = bt.indexOf('体験') >= 0 ? 'trial' : (ch === 'transfer' ? 'transfer' : 'normal');
     if (d.kind !== wantKind) bump('prop:kind', rowNo);
-    if (d.ps !== 'unknown') bump('prop:payment_status', rowNo);
+    if (d.origin === 'ledger' && d.ps !== 'unknown') bump('prop:payment_status', rowNo);   // Worker の行は Worker が決めた支払いの状態（取り込みの変換の確かめではない）
     var sMs = d.row[0], online = bt.indexOf('オンライン') >= 0;
     if ((d.occF === 0) !== (online && sMs < now.getTime())) bump('prop:occupancy', rowNo);
     if (sMs >= t0 && String(d.row[6]) === 'confirmed' && d.b1) {
@@ -7241,7 +7277,8 @@ function _lbResvReconcileInner(args, deadline, tm) {
     }
     bump('match', null);
   }
-  for (var r2 in d1) if (d1[r2].origin === 'ledger' && !seen[r2]) bump('d1_only', null);
+  //   Worker の行で台帳に載るのは会員の予約（normal・transfer）だけ（枠・ブロック・体験は台帳に行が無い＝カレンダーだけの照合で見る）
+  for (var r2 in d1) if ((d1[r2].origin === 'ledger' || (d1[r2].origin === 'worker' && (d1[r2].kind === 'normal' || d1[r2].kind === 'transfer'))) && !seen[r2]) bump('d1_only', null);
   //   カレンダーにだけある予定：件数で比べる
   chk();
   tm.mark('カレンダーだけ');
@@ -7261,7 +7298,7 @@ function _lbResvReconcileInner(args, deadline, tm) {
     var want = [_lbResvTrim(tr[0]), _lbResvSheetMs(tr[1]), _lbResvSheetMs(tr[2]), _lbResvSheetMs(tr[3]), s4, String(tr[5] == null ? '' : tr[5])];
     if (JSON.stringify(want) !== JSON.stringify(dt.row)) bump('tc_field', i + 2); else bump('tc_match', null);
   }
-  for (var t3 in tc) if (tc[t3].origin === 'sheet' && !tcSeen[t3]) bump('tc_d1_only', null);
+  for (var t3 in tc) if ((tc[t3].origin === 'sheet' || tc[t3].origin === 'worker') && !tcSeen[t3]) bump('tc_d1_only', null);
   var cn = {}; for (i = 0; i < C.rows.length; i++) cn[C.rows[i].id] = C.rows[i];
   var cnSeen = {};
   for (i = 0; i < (src.cn || []).length; i++) {
@@ -7274,7 +7311,7 @@ function _lbResvReconcileInner(args, deadline, tm) {
     for (var z = 5; z < 14; z++) wantC.push(z === 11 || z === 13 ? _lbResvCellText(cr[z]) : String(cr[z] == null ? '' : cr[z]));
     if (JSON.stringify(wantC) !== JSON.stringify(dc.row)) bump('cn_field', i + 2); else bump('cn_match', null);
   }
-  for (var c3 in cn) if (cn[c3].origin === 'sheet' && !cnSeen[c3]) bump('cn_d1_only', null);
+  for (var c3 in cn) if ((cn[c3].origin === 'sheet' || cn[c3].origin === 'worker') && !cnSeen[c3]) bump('cn_d1_only', null);
   //   引当の集合（Worker の SQL・/resv/rows の head.props）
   var pr = head.props || {};
   for (var pk in pr) counts[pk === 'cq_no_alloc' ? 'overage_diff' : 'prop:' + pk] = pr[pk];
@@ -7537,7 +7574,7 @@ function _lbCutRun(ctx) {
         if (R.ok === 1) { next(st === 'reconcile' ? 'compare' : 'b_truth', '照合 ok'); break; }
         if (R.timeout || R.ok == null) return retry('照合 時間切れ・保存できず');
         return stop('照合 ok=0（D1 に無い台帳の行 ' + (R.missing || 0) + '・台帳に無い D1 の行 ' + (R.d1only || 0) + '）'
-          + (st === 'b_reconcile' && R.missing ? '。★Worker が作った予約（origin=worker）は照合が数えないため、受付を再開した後の戻しはここで止まります（設計105 改訂7 C-6）' : ''));
+          + (st === 'b_reconcile' ? '。台帳か D1 のどちらかが違っています（受付は止めたまま・照合の行番号を CEO へ）' : ''));
       }
       case 'compare': {   // ④ 比較
         lbResvCompare({});
@@ -7641,6 +7678,26 @@ function _lbCutOut(state, dir, drill, lines) {
     else out.push('Worker の truth が読めません。受付は止まったまま。CTO に連絡');
   }
   return out.join('\n');
+}
+//   設計105 改訂8：受付を止めたまま（切り替えの記録の frozenAt から）90分を超えたらオーナーへメール（pushToEdgeLight の15分ごとに相乗り・6時間に1通まで）。
+//   ★戻さない・開けない（知らせるだけ）。記録の無い freeze（食い違いで倒れた）は _lbResvMismatch が既にメールしている
+var LB_CUT_WATCH = { AFTER_MS: 90 * 60000, CACHE_S: 6 * 3600 };
+function lbResvFreezeWatch(nowMs) {
+  var now = nowMs || Date.now();
+  if (_lbResvMode() !== 'freeze') return 'not_frozen';
+  var rec = null; try { rec = _lbCutRead(); } catch (e) { rec = null; }
+  if (!rec || !rec.frozenAt) return 'no_record';
+  var min = Math.round((now - Number(rec.frozenAt)) / 60000);
+  if (now - Number(rec.frozenAt) <= LB_CUT_WATCH.AFTER_MS) return 'young';
+  var key = 'lb_frz_' + String(rec.frozenAt), cache = null;
+  try { cache = CacheService.getScriptCache(); if (cache.get(key)) return 'sent'; } catch (eC) { cache = null; }
+  var ok = typeof _lbHealMail === 'function' && _lbHealMail('【要対応】予約の受付が止まったままです（' + min + '分）',
+    '予約の正本の切り替え（設計105）の途中で、会員・トレーナー・LP の予約・キャンセル・変更を止めたまま ' + min + '分たちました。\n'
+    + '段：' + String(rec.dir) + '/' + String(rec.step) + '\n'
+    + '受付を再開するには、Mac で次を実行してください（台帳に戻して再開）：\n'
+    + 'bash ~/.cache/gh-tools/gh-as.sh tokowakafitness-dev zsh ~/.cache/claude-runs/rel-cutover.zsh abort');
+  if (ok && cache) { try { cache.put(key, '1', LB_CUT_WATCH.CACHE_S); } catch (eP) {} }
+  return ok ? 'mailed' : 'mail_fail';
 }
 // ▲設計105 改訂7 切り替えのコマンドここまで
 // ===== RESVTRUTH:END =====
