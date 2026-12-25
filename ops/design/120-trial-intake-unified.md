@@ -673,3 +673,15 @@
 **関門②（2026-12-24）**：高1「遡った行が lbTrialPushRows で D1 に送られる」は却下（CEO）。理由＝契約率は D1 の trial_log を読むので、遡った行は D1 に届く必要がある＝意図どおり。送る列は D1_COLS の許可リストだけで、氏名・電話・HPB の予約番号は出ない。中1「LP の予約の応答が trial_log の記録の分だけ遅れうる」は受け入れ（前からある形・今回足したのは数えだけ）。気づき「makeAdminBooking が氏名を含む予定の題を実行ログに出す（8814）」は直した（固定の文と種別だけ・検査 L1）。
 
 **遡りの日の手順の注意**：遡った行は写しで D1 へ送られるので、その日の日次点検で trial_push_many（1日500行超）が1回鳴ることがある。遡りの分なら問題ない。
+
+
+## 追記（2026-12-25・オーナー決定・CEO 裁定）対象外（体験報酬なし）
+**決定**：契約率に数えるのは、体験報酬を払う体験だけ。紹介の体験などは何月かまで題を「体験_担当_名前」で書いていたので、題からは見分けられない＝オーナーが1件ずつ見て直す。
+**作り**（予約 repo claude/trial-excluded・MODEL I-TRU46〜I-TRU48）：
+- 新しい列 `scope`（''／'excluded'）。D1 は migration 0060 の `ALTER TABLE … ADD COLUMN … CHECK (scope IN ('','excluded'))`（表の末尾）・trialSchemaOk・D1_COLS。シートは scope・scope_by（owner／auto_kind／auto_title）・scope_at（scope だけ D1 へ）。既存の列は使わない：outcome・attended・outcome_by には CHECK があり新しい値が入らない、kind に入れると元の種別が消え「判定できない予定」に入る、repair は招待の見回りが空に戻す列、cancelled は予定の取り消し・D1 の release につながる。
+- 押せるのはオーナーだけ（結果のカードの［対象外（体験報酬なし）］・押すと一覧から消え5秒の［元に戻す］・下に畳んだ「対象外 n件」から［対象に戻す］）。結果の欄は変えない。
+- 契約率は対象外を母集団・未入力・記録に無い体験・食い違いから外し、注記に「対象外（体験報酬なし） n件」。
+- 自動（遡った行だけ）：カウンセリング＝auto_kind（billing の CONTENT_TYPES に無い＝体験報酬なし・新しい体験のカウンセリングの扱いは変えない）・予定の今の題が billing の報酬の種別（体験・[RESERVED]体験・HPB体験）でない＝auto_title（`lbTrialScopeAutoRun`・オーナーがエディタで1回）。オーナーの手が勝つ。「紹介」の字で自動にするのは作らない（題が「体験_…」なら billing は報酬を付けている＝題だけでは決められない）。
+- 反映の順：migration と Worker（worker-deploy.yml が main への push で migration も流す）→ GAS・LIFF。移り変わりの間、受け口は scope の無い行も受ける。GAS の反映を確かめたら `TRIAL_SCOPE_TRANSITION` を false にする小さな変更を出す。
+
+**関門②（2026-12-25）**：高「反映の順を逆にすると止まる」は手順で守る（受け入れ）。直した4点＝対象外の行は入会の自動（lbTrialDaily）でも結果の入力（trialResultSave＝SCOPE_EXCLUDED）でも結果を変えない／締めの明細の鍵で引く trial_log の読み（calc-inputs）も scope を読む／体験タブ（n_trial）の数字から対象外を外し件数だけ／前日のリマインド（lbTrialRemindTomorrow）を送らない。あわせて、自動の対象外はエディタから引数なしで lbTrialScopeAutoDry（数えるだけ）／lbTrialScopeAutoWrite（書く）を使い、lbTrialScopeAutoRun は引数が厳密に false のときだけ書く。

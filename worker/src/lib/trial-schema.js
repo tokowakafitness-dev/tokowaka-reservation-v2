@@ -6,7 +6,11 @@
 
 export const TRIAL_D1_COLS = ['trial_id', 'route', 'basis', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
   'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
-  'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at'];
+  'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at', 'scope'];
+//   ★設計120：scope（''／'excluded'＝体験報酬なしで契約率の対象外）を足した。GAS の反映が Worker より遅れる間だけ、scope の無い行も受ける（'' として書く）。
+//     GAS の反映を確かめたら TRIAL_SCOPE_TRANSITION を false にする小さな変更を出す（締める）
+export const TRIAL_SCOPE_TRANSITION = true;
+export const TRIAL_D1_COLS_LEGACY = TRIAL_D1_COLS.filter((c) => c !== 'scope');
 
 //   [名前, 型, NOT NULL, 既定値（PRAGMA の dflt_value の文字）, 主キー]
 const T = 'TEXT', I = 'INTEGER', E = "''";
@@ -18,6 +22,7 @@ export const TRIAL_SCHEMA = [
   ['result_at', I, 0, null, 0], ['nudged_at', I, 0, null, 0], ['nudged2_at', I, 0, null, 0], ['recheck_on', T, 1, E, 0],
   ['recheck_nudged_at', I, 0, null, 0], ['recheck_nudged_for', T, 1, E, 0], ['rev', I, 1, null, 0], ['person_key', T, 1, E, 0],
   ['repair', T, 1, E, 0], ['created_at', I, 0, null, 0], ['received_at', I, 1, null, 0],
+  ['scope', T, 1, E, 0],   // 設計120 migration 0060（ADD COLUMN は末尾）
 ];
 //   CREATE 文に含まれていなければならない CHECK（空白を詰めて比べる）
 export const TRIAL_CHECKS = [
@@ -27,6 +32,7 @@ export const TRIAL_CHECKS = [
   "CHECK(outcomeIN('','joined','considering','declined'))",
   "CHECK(outcome_byIN('','trainer','auto_30d','auto_contract'))",
   "CHECK(link_stateIN('','linked','ambiguous','none'))",
+  "CHECK(scopeIN('','excluded'))",   // 設計120
 ];
 
 /** 形が合えば { ok:true }。合わない・読めないは { ok:false, why }（判定できない＝合わない側） */

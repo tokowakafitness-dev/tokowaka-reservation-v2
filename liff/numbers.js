@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-25d';
+  var NUMBERS_BUILD = '2026-12-25f';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -680,6 +680,7 @@
       if (ct.mismatch) ex.push('予約と結果の食い違い ' + ct.mismatch + '件');
       if (ct.typeUnknown) ex.push('判定できない予定 ' + ct.typeUnknown + '件あり');
       if (ct.notInLog) ex.push('記録に無い体験 ' + ct.notInLog + '件（率に入れていない）');
+      if (ct.excluded) ex.push('対象外（体験報酬なし） ' + ct.excluded + '件（率に入れていない）');   // 設計120
       if (t.hpb) ex.push('締めていない月の HPB の予約 ' + t.hpb + '件（参考・記録に入った分は率に含む）');
       if (ct.unlinkable) ex.push('結べない明細 ' + ct.unlinkable + '件（率に入れていない）');
       if (ct.dupRows) ex.push('予約の表の重なった行 ' + ct.dupRows + '行（1つとして数えた）');
@@ -835,6 +836,7 @@
       //   理由は1件に複数ありうる＝各理由の数の合計は見送りの件数を超えうる。母数（見送りの件数）を並べる
       if (rs.length) c.appendChild(el('div', 'num-sub', '見送りの理由（見送り ' + t.declined + ' 件・重ねて数える） ' + rs.join(' ・ ')));
       if (t.unlinked) c.appendChild(el('div', 'num-sub num-warn', '未結合 ' + t.unlinked));
+      if (m.excluded) { var exn = el('div', 'num-sub', '対象外（体験報酬なし） ' + m.excluded + '件（数えていない）'); exn.setAttribute('data-num', 'trial-excluded'); c.appendChild(exn); }   // 設計120
       [['source', '流入元'], ['referrer', '紹介者']].forEach(function (d) {
         var o = (m.by || {})[d[0]] || {};
         Object.keys(o).sort().forEach(function (k) {

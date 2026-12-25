@@ -18,6 +18,7 @@ function blank() {
  */
 export function trialNumbers(rows, monthKey, nowMs) {
   const total = blank(), by = { source: {}, trainer: {}, referrer: {} }, persons = { total: new Set() };
+  let excluded = 0;   // 設計120：対象外（体験報酬なし）＝体験の数字に入れず件数だけ
   const add = (o, r) => {
     if (r.attended === 'cancelled') { o.cancelled++; return; }
     o.trials++;
@@ -41,6 +42,7 @@ export function trialNumbers(rows, monthKey, nowMs) {
   };
   for (const r of rows || []) {
     if (monthOf(r.start_at) !== monthKey) continue;
+    if (String(r.scope || '') === 'excluded') { excluded++; continue; }
     add(total, r);
     if (r.attended !== 'cancelled' && r.person_key) persons.total.add(r.person_key);
     for (const [dim, col] of [['source', 'source'], ['trainer', 'trainer_id'], ['referrer', 'referrer_id']]) {
@@ -54,5 +56,5 @@ export function trialNumbers(rows, monthKey, nowMs) {
   }
   total.persons = persons.total.size;
   for (const dim of Object.keys(by)) for (const k of Object.keys(by[dim])) by[dim][k].persons = (persons[dim + '|' + k] || new Set()).size;
-  return { month: monthKey, total, by };
+  return { month: monthKey, total, by, excluded };
 }

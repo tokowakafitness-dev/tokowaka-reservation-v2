@@ -8,21 +8,26 @@
 //   窓口（画面・LINE の ID トークン）：n_trial（trainer＝担当か紹介者の行だけ／owner＝全部）。入口で NUMBERS・NUMBERS_TRAINER・役割の鮮度を通ってから届く
 //     ★判定できないときは数を出さない：表の形が違う＝checking／一度も届いていない＝none／心拍が45分より古い＝stale（送った時刻だけ）
 import { safeEqual } from '../lib/safe-equal.js';
-import { trialSchemaOk, TRIAL_D1_COLS } from '../lib/trial-schema.js';
+import { trialSchemaOk, TRIAL_D1_COLS, TRIAL_D1_COLS_LEGACY, TRIAL_SCOPE_TRANSITION } from '../lib/trial-schema.js';
 import { trialNumbers, monthOf } from '../lib/trial-numbers.js';
 
 export const TRIAL_LIMITS = { MAX_ROWS: 50, MAX_BYTES: 256 * 1024, STALE_MS: 45 * 60000, HB_KEY: 'trial:hb', HB_TTL_S: 7 * 86400 };
 const jres = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const COLS_SORTED = [...TRIAL_D1_COLS].sort().join(',');
+const COLS_SORTED_LEGACY = [...TRIAL_D1_COLS_LEGACY].sort().join(',');   // 設計120：移り変わりの間だけ（scope の無い行）
 const INT_COLS = new Set(['start_at', 'end_at', 'result_at', 'nudged_at', 'nudged2_at', 'recheck_nudged_at', 'rev', 'created_at']);
 const NULLABLE = new Set(['end_at', 'result_at', 'nudged_at', 'nudged2_at', 'recheck_nudged_at', 'created_at']);
 const ENUM = {
   route: ['invite', 'admin', 'web', 'hpb', 'sweep'], basis: ['coupon', 'amount_only', 'none'], attended: ['', 'yes', 'no', 'cancelled'],
   outcome: ['', 'joined', 'considering', 'declined'], outcome_by: ['', 'trainer', 'auto_30d', 'auto_contract'], link_state: ['', 'linked', 'ambiguous', 'none'],
+  scope: ['', 'excluded'],
 };
 
 function rowShapeOk(r) {
-  if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).sort().join(',') !== COLS_SORTED) return false;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
+  const ks = Object.keys(r).sort().join(',');
+  //   ★設計120 の移り変わり：scope の無い行（古い GAS）は scope='' として受ける。余分な欄の付いた行は今まで通り丸ごと断る（I-TRI7）
+  if (ks !== COLS_SORTED) { if (TRIAL_SCOPE_TRANSITION && ks === COLS_SORTED_LEGACY) r.scope = ''; else return false; }
   for (const c of TRIAL_D1_COLS) {
     const v = r[c];
     if (INT_COLS.has(c)) { if (!(Number.isSafeInteger(v) || (v === null && NULLABLE.has(c)))) return false; }
@@ -82,7 +87,7 @@ async function nTrial({ env, who }) {
   const from = Date.parse(prev + '-01T00:00:00+09:00');
   const isOwner = who.role === 'owner', tid = String(who.trainerId || '');
   if (!isOwner && !tid) return { _error: 'NO_TRAINER', _status: 403 };
-  const sel = 'SELECT trial_id, route, basis, start_at, trainer_id, referrer_id, source, attended, outcome, decline_reason, link_state, person_key FROM trial_log WHERE start_at >= ? AND repair <> \'rekeyed\'';   // 設計121：鍵をそろえた古い行は数えない
+  const sel = 'SELECT trial_id, route, basis, start_at, trainer_id, referrer_id, source, attended, outcome, decline_reason, link_state, person_key, scope FROM trial_log WHERE start_at >= ? AND repair <> \'rekeyed\'';   // 設計120：scope（対象外は数えず件数だけ）   // 設計121：鍵をそろえた古い行は数えない
   const res = isOwner ? await env.DB.prepare(sel).bind(from).all() : await env.DB.prepare(sel + ' AND (trainer_id = ? OR referrer_id = ?)').bind(from, tid, tid).all();
   const rows = (res && res.results) || [];
   return { state: 'ok', sentAt: hb, now: nowMs, scope: isOwner ? 'all' : 'mine', months: [trialNumbers(rows, cur, nowMs), trialNumbers(rows, prev, nowMs)] };
