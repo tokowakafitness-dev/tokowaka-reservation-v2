@@ -11,6 +11,7 @@ export const TARGET_RULES = Object.freeze({
   pausedZero: true,          // Q2 休会：あるべき 0・「休会 N人」
   //   Q3 体験・振替・HPB はあるべきにも未予約の引き算にも入れない＝枠を使った予約（月額の used・チケットの引当）だけで数える。振替は件数だけ
   idealFreqHeaders: ['理想の来店頻度'],   // Q4 契約の写しの列（接頭辞一致：「理想の来店頻度（月あたり回数）」も当たる）
+  idealFreqTypes: ['チケット', 'レンタル'],   // 頻度を読む契約の種別（レンタルはオーナー 2026-12-25）
   idealFreqMax: 31,
   monthlyOverTicket: true,   // Q8 月額と回数券の両方：月額の枠だけ
   subtractLent: true,        // Q9 あるべき＝枠 − 前借りされた回数

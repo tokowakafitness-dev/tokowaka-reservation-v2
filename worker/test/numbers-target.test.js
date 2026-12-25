@@ -189,6 +189,31 @@ const noYen = (t) => !/"yen"|"yenExcluded"|"unit"/.test(JSON.stringify(t));
     && unitRewardOf([{ contentType: 'チケット', rewardRaw: '¥3000', unitPrice: 8000, ticketPrice: 8000, startDate: '', endDate: '' }], 'ticket', ['2026/12/01']).unit === 3000);
 }
 
+// ================================================================ 理想の来店頻度は一度書いたら書き直すまで使う（オーナー 2026-12-25）＝入口から
+{
+  const DEL = d.prepare("DELETE FROM calc_contract_rows WHERE customer_id = 'C5'");
+  const put = (list) => { DEL.run(); list.forEach((x, i) => { const r = row(x[0], '¥3000', 8000, 8000, x[3]); r[10] = x[1]; r[8] = x[2]; CR.run('C5#' + (50 + i), 'C5', 50 + i, JSON.stringify(r)); }); };
+  const c5 = async () => ((await call('U_t1', 'n_mine')).target.rows || []).find((x) => x.customerId === 'C5') || {};
+  const next = addMonths(CUR, 1).replace('-', '/') + '/01', cur = CUR.replace('-', '/') + '/01';
+  put([['チケット', '2020/01/01', '2020/06/30', 3], ['チケット', cur, '2099/12/31', '']]);
+  let r = await c5();
+  ok('前の行の期限が切れ、新しい行が空欄 → 前の記入を使う', r.state === 'ok' && r.target === 3, JSON.stringify(r));
+  put([['チケット', '2020/01/01', '2020/06/30', 3], ['チケット', cur, '2099/12/31', 6]]);
+  r = await c5(); ok('新しい行に書き直した → 新しい記入', r.target === 6, JSON.stringify(r));
+  put([['チケット', cur, '2099/12/31', 6], ['チケット', '2020/01/01', '2020/06/30', 3]]);
+  r = await c5(); ok('行の並びでなく開始日で選ぶ', r.target === 6, JSON.stringify(r));
+  put([['チケット', '2020/01/01', '2020/06/30', 3], ['チケット', next, '2099/12/31', 6]]);
+  r = await c5(); ok('翌月に始まる行の記入は今月に使わない', r.target === 3, JSON.stringify(r));
+  put([['レンタル', '2020/01/01', '2020/06/30', 2], ['レンタル', cur, '2099/12/31', '']]);
+  r = await c5(); ok('レンタルの行の記入も使う', r.state === 'ok' && r.target === 2, JSON.stringify(r));
+  put([['通常', '2020/01/01', '2020/06/30', 5], ['チケット', cur, '2099/12/31', '']]);
+  r = await c5(); ok('月額の行の記入は使わない＝未記入', r.state === 'freq_missing', JSON.stringify(r));
+  put([['チケット', '2020/01/01', '2020/06/30', 3], ['チケット', cur, '2099/12/31', '4回']]);
+  r = await c5(); ok('読めない記入は前へ戻らず未記入に出す', r.state === 'freq_missing', JSON.stringify(r));
+  put([['チケット', '2020/01/01', '2099/12/31', '']]);
+  r = await c5(); ok('一度も書いていない → 未記入のまま', r.state === 'freq_missing', JSON.stringify(r));
+}
+
 // ================================================================ 本番の設定（既定オフ）
 {
   const toml = readFileSync(join(HERE, '../wrangler.toml'), 'utf8');
