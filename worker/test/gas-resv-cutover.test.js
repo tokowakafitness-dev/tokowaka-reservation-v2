@@ -187,6 +187,14 @@ function world(o = {}) {
   ok('CT-8-3 ★90分を超えたらメール（abort の1本を添える）', w.ctx.lbResvFreezeWatch(T + 91 * 60000) === 'mailed' && w.ctx.mails.length === 1 && /91分/.test(w.ctx.mails[0]));
   ok('CT-8-4 同じ止め方では2通目を送らない（6時間）', w.ctx.lbResvFreezeWatch(T + 106 * 60000) === 'sent' && w.ctx.mails.length === 1);
   ok('CT-8-5 ★見張りはモードも記録も変えない', w.props.LB_RESV_MODE === 'freeze' && JSON.parse(w.props.LB_RESV_CUTOVER).step === 'reconcile');
+  const w2 = world();
+  w2.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'reconcile', frozenAt: T }); w2.props.LB_RESV_MODE = 'freeze';
+  w2.ctx.CacheService = { getScriptCache: () => { throw new Error('cache'); } };
+  ok('CT-8-7 ★キャッシュが使えなくても、90分を超えた最初の15分に1通だけ', w2.ctx.lbResvFreezeWatch(T + 95 * 60000) === 'mailed' && w2.ctx.lbResvFreezeWatch(T + 110 * 60000) === 'no_cache' && w2.ctx.mails.length === 1);
+  const w3 = world();
+  w3.props.LB_RESV_CUTOVER = JSON.stringify({ dir: 'd1', step: 'reconcile', frozenAt: T }); w3.props.LB_RESV_MODE = 'freeze';
+  w3.ctx._lbHealMail = () => false;
+  ok('CT-8-8 メールが送れなくても例外にしない（mail_fail）', w3.ctx.lbResvFreezeWatch(T + 95 * 60000) === 'mail_fail');
   ok('CT-8-6 pushToEdgeLight が見張りを呼ぶ', /\n  try \{ lbResvFreezeWatch\(\); \}/.test(pluckFnFrom(PE, 'pushToEdgeLight')));
 }
 // CT-L ロックを放さない

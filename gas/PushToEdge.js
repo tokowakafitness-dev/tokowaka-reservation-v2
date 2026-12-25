@@ -7018,7 +7018,7 @@ function _lbResvCalCompare(calItems, d1, t0, bump) {
     if (d && d.origin === 'calendar' && d.row[6] === 'confirmed') { bump('cal_match', null); continue; }
     var it2 = want[k], cands = [].concat(it2.b1EventId ? (wEv['b|' + norm(it2.b1EventId)] || []) : [], it2.trainerEventId ? (wEv['t|' + norm(it2.trainerEventId)] || []) : []);
     var hit = null;
-    for (var ci = 0; ci < cands.length; ci++) { var c0 = d1[cands[ci]]; if (!used[cands[ci]] && c0.row[0] === it2.startAt && c0.end === it2.endAt) { hit = cands[ci]; break; } }
+    for (var ci = 0; ci < cands.length; ci++) { var c0 = d1[cands[ci]]; if (!used[cands[ci]] && c0.kind === it2.kind && wCounted(c0) && c0.row[0] === it2.startAt && c0.end === it2.endAt) { hit = cands[ci]; break; } }   // 種類（体験は招待の channel）も同じとき（関門② 重）
     if (hit) { used[hit] = 1; bump('cal_match', null); continue; }
     bump('cal_missing', null);
   }
@@ -7691,6 +7691,8 @@ function lbResvFreezeWatch(nowMs) {
   if (now - Number(rec.frozenAt) <= LB_CUT_WATCH.AFTER_MS) return 'young';
   var key = 'lb_frz_' + String(rec.frozenAt), cache = null;
   try { cache = CacheService.getScriptCache(); if (cache.get(key)) return 'sent'; } catch (eC) { cache = null; }
+  //   キャッシュが使えないときは、90分を超えた最初の15分（pushToEdgeLight の1回分）だけ送る（15分ごとに送り続けない・関門② 中）
+  if (!cache && now - Number(rec.frozenAt) > LB_CUT_WATCH.AFTER_MS + 15 * 60000) return 'no_cache';
   var ok = typeof _lbHealMail === 'function' && _lbHealMail('【要対応】予約の受付が止まったままです（' + min + '分）',
     '予約の正本の切り替え（設計105）の途中で、会員・トレーナー・LP の予約・キャンセル・変更を止めたまま ' + min + '分たちました。\n'
     + '段：' + String(rec.dir) + '/' + String(rec.step) + '\n'

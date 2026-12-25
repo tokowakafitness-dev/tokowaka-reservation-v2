@@ -87,6 +87,10 @@ ok('RW5-2 ★Worker の予約と取消がある状態でも、照合の後なら
   ok('RW6-4c 招待の体験は予定 ID と時刻で当たる', c4c.cal_match === 1 && !c4c.cal_d1_only, JSON.stringify(c4c));
   const c7 = run([item({ b1: 'ev1', trainerEventId: 'tev2' })], { W1: wrow({ end: T + 2 * H }), W2: wrow({ b1: 'evZ', te: 'tev2' }) });
   ok('RW6-7 ★B1 の予定 ID の行が時刻違いでも、担当の予定 ID の行を試す（関門① 中）', c7.cal_match === 1 && c7.cal_d1_only === 1, JSON.stringify(c7));
+  const c9 = run([item({ b1: 'ev1', kind: 'block' })], { W1: wrow({}) });
+  ok('RW6-9 ★予定と行の種類が違えば当てない（block の予定に admin_hold の行）', c9.cal_missing === 1 && c9.cal_d1_only === 1 && !c9.cal_match, JSON.stringify(c9));
+  const c10 = run([item({ kind: 'trial', b1: 'ev9', ticket: 'T20270101000000abcdef' })], { W3: wrow({ kind: 'trial', ch: 'trial', b1: 'ev9' }) });
+  ok('RW6-10 ★招待の体験の予定に LP の体験の行は当てない', c10.cal_missing === 1 && !c10.cal_match, JSON.stringify(c10));
   const c8 = run([item({ b1: 'ev1' })], { W1: wrow({}), W2: wrow({}) });
   ok('RW6-8 ★同じ予定 ID の Worker の行が2つなら、余った1つは cal_d1_only', c8.cal_match === 1 && c8.cal_d1_only === 1, JSON.stringify(c8));
   const c5 = run([item({ b1: 'evX', trainerEventId: 'tev1' })], { W1: wrow({ b1: null, te: 'tev1' }) });
