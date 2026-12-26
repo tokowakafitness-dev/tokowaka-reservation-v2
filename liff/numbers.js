@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-25f';
+  var NUMBERS_BUILD = '2026-12-26a';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -837,6 +837,7 @@
       if (rs.length) c.appendChild(el('div', 'num-sub', '見送りの理由（見送り ' + t.declined + ' 件・重ねて数える） ' + rs.join(' ・ ')));
       if (t.unlinked) c.appendChild(el('div', 'num-sub num-warn', '未結合 ' + t.unlinked));
       if (m.excluded) { var exn = el('div', 'num-sub', '対象外（体験報酬なし） ' + m.excluded + '件（数えていない）'); exn.setAttribute('data-num', 'trial-excluded'); c.appendChild(exn); }   // 設計120
+      if (m.notTrial) { var ntn = el('div', 'num-sub', '体験ではない ' + m.notTrial + '件（数えていない）'); ntn.setAttribute('data-num', 'trial-not'); c.appendChild(ntn); }   // 設計120（12-26）
       [['source', '流入元'], ['referrer', '紹介者']].forEach(function (d) {
         var o = (m.by || {})[d[0]] || {};
         Object.keys(o).sort().forEach(function (k) {

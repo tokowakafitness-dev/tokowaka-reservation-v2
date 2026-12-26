@@ -6,11 +6,13 @@
 
 export const TRIAL_D1_COLS = ['trial_id', 'route', 'basis', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
   'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
-  'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at', 'scope'];
+  'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at', 'scope', 'tag', 'channel'];
 //   ★設計120：scope（''／'excluded'＝体験報酬なしで契約率の対象外）を足した。GAS の反映が Worker より遅れる間だけ、scope の無い行も受ける（'' として書く）。
 //     GAS の反映を確かめたら TRIAL_SCOPE_TRANSITION を false にする小さな変更を出す（締める）
 export const TRIAL_SCOPE_TRANSITION = true;
-export const TRIAL_D1_COLS_LEGACY = TRIAL_D1_COLS.filter((c) => c !== 'scope');
+//   ★設計120（12-26）：tag・channel も同じ移り変わり。受ける列の組は「全部」「tag・channel 無し（#177 の GAS）」「scope も無し（その前の GAS）」の3つ
+export const TRIAL_D1_COLS_NO_TAG = TRIAL_D1_COLS.filter((c) => c !== 'tag' && c !== 'channel');
+export const TRIAL_D1_COLS_LEGACY = TRIAL_D1_COLS_NO_TAG.filter((c) => c !== 'scope');
 
 //   [名前, 型, NOT NULL, 既定値（PRAGMA の dflt_value の文字）, 主キー]
 const T = 'TEXT', I = 'INTEGER', E = "''";
@@ -23,6 +25,7 @@ export const TRIAL_SCHEMA = [
   ['recheck_nudged_at', I, 0, null, 0], ['recheck_nudged_for', T, 1, E, 0], ['rev', I, 1, null, 0], ['person_key', T, 1, E, 0],
   ['repair', T, 1, E, 0], ['created_at', I, 0, null, 0], ['received_at', I, 1, null, 0],
   ['scope', T, 1, E, 0],   // 設計120 migration 0060（ADD COLUMN は末尾）
+  ['tag', T, 1, E, 0], ['channel', T, 1, E, 0],   // 設計120 migration 0061
 ];
 //   CREATE 文に含まれていなければならない CHECK（空白を詰めて比べる）
 export const TRIAL_CHECKS = [
@@ -33,6 +36,8 @@ export const TRIAL_CHECKS = [
   "CHECK(outcome_byIN('','trainer','auto_30d','auto_contract'))",
   "CHECK(link_stateIN('','linked','ambiguous','none'))",
   "CHECK(scopeIN('','excluded'))",   // 設計120
+  "CHECK(tagIN('','lp','hpb','other','referral','invite','counseling','not_trial'))",
+  "CHECK(channelIN('','lp','hpb','referral','manual','calendar','unknown'))",
 ];
 
 /** 形が合えば { ok:true }。合わない・読めないは { ok:false, why }（判定できない＝合わない側） */
