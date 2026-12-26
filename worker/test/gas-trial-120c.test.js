@@ -128,7 +128,7 @@ console.log('=== G 守り ===');
   const w = mkN();
   const keys = w.notices().map((n) => n.trial_id);
   ok('G1 ★守り①：遡った行に知らせを作らない（今の行には作る）', keys.indexOf('EVBF') < 0 && keys.indexOf('EVNOW') >= 0, JSON.stringify(keys));
-  const bad = LB.replace("if (!r.trial_id || String(r.attended) === 'cancelled' || r.backfill_run) continue;", "if (!r.trial_id || String(r.attended) === 'cancelled') continue;").replace("if (!r || r.backfill_run) return false;", 'if (!r) return false;');
+  const bad = LB.replace("if (!r.trial_id || String(r.attended) === 'cancelled' || r.backfill_run || String(r.scope || '') === 'excluded') continue;", "if (!r.trial_id || String(r.attended) === 'cancelled' || String(r.scope || '') === 'excluded') continue;").replace("if (!r || r.backfill_run || String(r.scope || '') === 'excluded') return false;", "if (!r || String(r.scope || '') === 'excluded') return false;");
   const fnS = bad.match(/\nfunction lbTrialNoticeStage\([^)]*\) \{[\s\S]*?\n\}/)[0], fnT = bad.match(/\nfunction _lbTrialNoticeTarget\([^)]*\) \{[\s\S]*?\n\}/)[0];
   ok('G2 壊す：守り①を外すと遡った行に知らせを作る', bad !== LB && mkN(fnS + fnT).notices().some((n) => n.trial_id === 'EVBF'));
   const chk = w.ctx.lbTrialDailyCheck(w.now, (k) => (w.props.has(k) ? w.props.get(k) : null), null, { notices: w.notices(), tickets: [], log: w.log() });
@@ -169,7 +169,7 @@ console.log('=== G 守り ===');
   };
   const w = mkE(), o = (w2, id) => w2.log().find((r) => r.trial_id === id).outcome;
   ok('G8 ★守り③：遡った行の検討中は自動で見送りにしない（今の行は見送り）', o(w, 'EVBF') === 'considering' && o(w, 'EVNOW') === 'declined');
-  const bad = LB.replace("if (String(r.outcome) !== 'considering' || r.backfill_run) continue;", "if (String(r.outcome) !== 'considering') continue;");
+  const bad = LB.replace("if (String(r.outcome) !== 'considering' || r.backfill_run || String(r.scope || '') === 'excluded') continue;", "if (String(r.outcome) !== 'considering' || String(r.scope || '') === 'excluded') continue;");
   ok('G9 壊す：守り③を外すと遡った行も見送りになる', bad !== LB && o(mkE(bad.match(/\nfunction _lbTrialExpire30\([^)]*\) \{[\s\S]*?\n\}/)[0]), 'EVBF') === 'declined');
 }
 console.log('=== O オーナーが先に見る ===');

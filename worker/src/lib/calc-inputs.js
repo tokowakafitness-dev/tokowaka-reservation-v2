@@ -211,7 +211,8 @@ export async function ratesInputs(env, nowMs, win, opts) {
     else {
       //   ★母集団の正本（設計84 §30-1c）：期間の中の行 UNION 期間の中の予約の表の b1_event_id に当たる行（主キー・期間の外も・取り消し・rekeyed も＝鍵が在るかの判定に使う）。
       //     担当で絞らない（記録の担当と予約の担当が違うことがある）＝期間の行を全部読み、担当の分は関数の中で分ける。返すのは数だけ
-      const TC = 'trial_id, trainer_id, start_at, attended, outcome, route, kind, repair';
+      //   設計120：scope＝対象外（体験報酬なし）
+      const TC = 'trial_id, trainer_id, start_at, attended, outcome, route, kind, repair, scope';
       const r = await env.DB.prepare(`SELECT ${TC} FROM trial_log WHERE start_at >= ? AND start_at < ?
          UNION
          SELECT ${TC} FROM trial_log WHERE trial_id IN (SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> '')`).bind(win.from, win.to, win.from, win.to).all();
@@ -245,13 +246,15 @@ export async function ratesInputs(env, nowMs, win, opts) {
     //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）
     const bi = await env.DB.prepare(`SELECT b1_event_id FROM bookings WHERE start_at >= ? AND start_at < ? AND b1_event_id IS NOT NULL AND b1_event_id <> ''`).bind(win.from - 7 * 86400000, win.to + 86400000).all();
     out.cal = { rows, bookingIds: (((bi && bi.results) || [])).map((x) => String(x.b1_event_id)) };
+    //   ★設計120：明細の鍵で引く行も scope を読む（読まないと対象外の行が契約率に残る＝関門② 高2）。列は期間の読みと同じ
+    const TC_KEYS = 'trial_id, trainer_id, start_at, attended, outcome, route, kind, repair, scope';
     //   明細の鍵で、まだ読んでいない記録の行を主キーで引く（期間の外の記録も「在る」に数える・設計84 §30-1c）。読めなければ明細ごと読めなかった扱い（calError）
     if (out.trials) {
       const have = new Set(out.trials.map((t) => String(t.trial_id)));
       const need = [...new Set(rows.map((x) => String(x.key || '')).filter((k) => k && !have.has(k)))];
       for (let i = 0; i < need.length; i += 50) {
         const part = need.slice(i, i + 50);
-        const q = await env.DB.prepare(`SELECT trial_id, trainer_id, start_at, attended, outcome, route, kind, repair FROM trial_log WHERE trial_id IN (${part.map(() => '?').join(', ')})`).bind(...part).all();
+        const q = await env.DB.prepare(`SELECT ${TC_KEYS} FROM trial_log WHERE trial_id IN (${part.map(() => '?').join(', ')})`).bind(...part).all();
         for (const x of ((q && q.results) || [])) out.trials.push(x);
       }
     }

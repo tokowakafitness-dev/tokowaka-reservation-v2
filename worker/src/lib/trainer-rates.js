@@ -21,7 +21,7 @@ export function rateOf(num, den, rules) {
 
 /**
  * 契約率の材料（設計84 §30-1c）。
- *   trials：trial_log の行 { trial_id, trainer_id, start_at, attended, outcome, route, kind, repair }
+ *   trials：trial_log の行 { trial_id, trainer_id, start_at, attended, outcome, route, kind, repair, scope }（scope='excluded'＝体験報酬なしの対象外・設計120）
  *     ★期間の中の行に加えて、予約の表・明細の鍵に当たる行（期間の外・取り消し・rekeyed も）が入ってよい＝鍵が「在る」かの判定に使う
  *   bookings：予約の表の行 { reservation_id, trainer_id, start_at, kind, book_type, status, b1_event_id, updated_at }（同じ b1_event_id の行は期間の外も）
  *   cal（任意）：締めの明細 { rows: [{ key_kind, key, trainer_key, start_at, type }], bookingIds: [予約の表の b1_event_id …] }
@@ -29,7 +29,8 @@ export function rateOf(num, den, rules) {
  */
 export function contractCounts(bookings, trials, fromMs, toMs, cal) {
   const by = new Map();
-  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, notInLog: 0, unlinkable: 0, dupRows: 0 }); return by.get(k); };
+  const get = (k) => { if (!by.has(k)) by.set(k, { came: 0, joined: 0, noshow: 0, unentered: 0, mismatch: 0, typeUnknown: 0, notInLog: 0, unlinkable: 0, dupRows: 0, excluded: 0 }); return by.get(k); };
+  const isEx = (t) => !!t && String(t.scope || '') === 'excluded';   // 設計120：体験報酬なし＝母集団・未入力・記録に無い体験・食い違いのどれにも入れない
   const inWin = (x) => { const at = Number(x); return at >= fromMs && at < toMs; };
   const tl = new Map();
   for (const t of trials || []) { const id = String(t.trial_id || ''); if (id) tl.set(id, t); }
@@ -39,6 +40,7 @@ export function contractCounts(bookings, trials, fromMs, toMs, cal) {
     const kind = String(t.kind == null ? '' : t.kind);
     if (kind === 'カウンセリング') continue;
     const o = get(tkey(t.trainer_id));
+    if (isEx(t)) { o.excluded++; continue; }
     if (kind !== '体験') { o.typeUnknown++; continue; }
     if (t.attended === 'yes') { o.came++; if (t.outcome === 'joined') o.joined++; continue; }
     if (t.attended === 'no') { o.noshow++; continue; }
@@ -59,7 +61,7 @@ export function contractCounts(bookings, trials, fromMs, toMs, cal) {
     const ev = String(b.b1_event_id || '');
     if (ev && pick.get(ev) !== b) { get(tkey(b.trainer_id)).dupRows++; continue; }
     const t = ev ? tl.get(ev) : null;
-    if (t && String(t.repair || '') === 'rekeyed') continue;   // 設計121：鍵をそろえた古い行＝予約の表の鍵が古いまま残ることがある（新しい鍵の行が母集団で数わる）。食い違いにも記録に無いにも数えない
+    if (t && (String(t.repair || '') === 'rekeyed' || isEx(t))) continue;   // 対象外の記録も同じ（設計120）   // 設計121：鍵をそろえた古い行＝予約の表の鍵が古いまま残ることがある（新しい鍵の行が母集団で数わる）。食い違いにも記録に無いにも数えない
     const v = countable(b);
     if (v.verdict === 'skip') {
       //   予約は取消・変更なのに記録は来店＝食い違い（記録を正として母集団に入れたまま・件数を並べる・2026-12-25 CEO 裁定）
@@ -95,7 +97,7 @@ export function keyLooksLikeEventId(kind, key) {
 /** 契約率を出せる形に（分母＝来店）。分母が3未満なら件数を全部落とす */
 export function contractView(c, rules) {
   const r = rateOf(c.joined, c.came, rules);
-  const side = { typeUnknown: c.typeUnknown || 0, notInLog: c.notInLog || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0 };
+  const side = { typeUnknown: c.typeUnknown || 0, notInLog: c.notInLog || 0, unlinkable: c.unlinkable || 0, dupRows: c.dupRows || 0, excluded: c.excluded || 0 };
   if (r.state === 'suppressed') return { state: 'suppressed', ...side, unentered: c.unentered > 0 && c.unentered >= (rules || RATE_RULES).countMin ? c.unentered : null };
   return { ...r, unentered: c.unentered, mismatch: c.mismatch, noshow: c.noshow, ...side };
 }

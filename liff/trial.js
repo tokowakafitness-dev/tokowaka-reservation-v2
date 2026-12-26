@@ -3,11 +3,12 @@
  *   ★GAS がスイッチ off なら NOT_OPEN＝トレーナーの行もボタンも出さない（既定で誰にも出ない）。お客様の招待の画面は券の状態だけで出し分ける
  *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない（例外は確定済みの招待の［取り消す］だけ＝2026-12-16 オーナー決定）・名前は textContent で入れる
  *   ★金額は書かない（決定0253）。招待の画面に「料金は担当に確認」の1行だけ（2026-12-16 オーナー決定・確定の LINE には足さない）
+ *   ★設計120：体験の結果のカードにオーナーだけ［対象外（体験報酬なし）］（GAS の一覧が owner:true のときだけ）→ 一覧から消え、5秒の［元に戻す］・下に畳んだ「対象外 n件」から［対象に戻す］
  *   ★設計119：招待の一覧に［日時を変える］（GAS の一覧が move:true のときだけ・招待中と確定だけ）→ 日付と時刻 → 確認の1段（変更前 → 変更後）→ 送る。日時は日本時間で組む
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-24v';
+  var TRIAL_UI_BUILD = '2026-12-25f';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -370,15 +371,43 @@
       list.textContent = '';
       if (!r.success) { list.appendChild(el('div', 'tri-card tri-warn', '読めませんでした')); return; }
       R.reasons = r.reasons || [];
-      if (!(r.items || []).length) { list.appendChild(el('div', 'tri-card', '入れる結果はありません')); return; }
-      r.items.forEach(function (it) { list.appendChild(resultCard(it)); });
+      if (!(r.items || []).length) list.appendChild(el('div', 'tri-card', '入れる結果はありません'));
+      (r.items || []).forEach(function (it) { list.appendChild(resultCard(it, !!r.owner)); });
+      if (r.owner && (r.excluded || []).length) list.appendChild(excludedBox(r.excluded));
     });
   }
-  function resultCard(it) {
+  //   設計120：対象外（体験報酬なし）。押せるのはオーナーだけ（GAS も断る）
+  function setScope(trialId, scope, rev, done) {
+    call({ action: 'line_trialScopeSave', trialId: trialId, scope: scope, rev: rev }).then(function (r) {
+      if (!r.success) { window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
+      done(r);
+    });
+  }
+  function excludedBox(rows) {
+    var d = el('details', 'tri-card'); d.setAttribute('data-tri', 'excluded');
+    d.appendChild(el('summary', '', '対象外 ' + rows.length + '件'));
+    rows.forEach(function (it) {
+      var row = el('div', 'tri-sub', (it.name ? it.name + ' 様　' : '') + it.startLabel + '　');
+      row.setAttribute('data-tri-excl', it.trialId);
+      row.appendChild(btn('', '対象に戻す', function () { setScope(it.trialId, '', it.rev, function () { if (row.parentNode) row.parentNode.removeChild(row); }); }));
+      d.appendChild(row);
+    });
+    return d;
+  }
+  function resultCard(it, owner) {
     var c = el('div', 'tri-card'); c.setAttribute('data-tri-item', it.trialId);
     c.appendChild(el('div', 'tri-when', it.name ? it.name + ' 様' : '—'));
     c.appendChild(el('div', 'tri-sub', it.startLabel));
     var st = { attended: it.attended === 'yes' ? 'yes' : '', rev: it.rev };
+    if (owner) {
+      var ex = btn('', '対象外（体験報酬なし）', function () {
+        setScope(it.trialId, 'excluded', st.rev, function (r) {
+          st.rev = r.rev; c.style.display = 'none';
+          scopeUndo(c, it.trialId, st);
+        });
+      });
+      ex.setAttribute('data-tri', 'exclude'); c.appendChild(ex);
+    }
     var seg1 = el('div', 'tri-seg'), seg2 = el('div', 'tri-seg'), chips = el('div', 'tri-chips'), rtail = el('div', 'tri-reason-tail'), rech = el('div', 'tri-chips');
     seg1.setAttribute('data-tri', 'attend'); seg2.setAttribute('data-tri', 'outcome'); chips.setAttribute('data-tri', 'reasons'); rech.setAttribute('data-tri', 'recheck');
     var yes = btn('', '来た'), no = btn('', '来なかった');
@@ -441,6 +470,16 @@
       if (v.outcome !== 'considering') card.style.opacity = '.5';
       if (r.undoable) undoBar(card, st);
     });
+  }
+  function scopeUndo(card, trialId, st) {
+    var old = document.getElementById('triUndo'); if (old && old.parentNode) old.parentNode.removeChild(old);
+    var u = el('div', 'tri-undo'); u.id = 'triUndo';
+    u.appendChild(el('span', '', '対象外にしました'));
+    u.appendChild(btn('', '元に戻す', function () {
+      setScope(trialId, '', st.rev, function (r) { st.rev = r.rev; card.style.display = ''; if (u.parentNode) u.parentNode.removeChild(u); });
+    }));
+    document.body.appendChild(u);
+    clearTimeout(_undoTimer); _undoTimer = setTimeout(function () { if (u.parentNode) u.parentNode.removeChild(u); }, 5000);
   }
   var _undoTimer = null;
   function undoBar(card, st) {
