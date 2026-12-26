@@ -132,11 +132,11 @@ console.log('=== O 画面の裏（オーナーだけ・一覧・守り） ===');
   const { w, rem } = mk();
   ok('O8 ★体験ではないは入会の自動でも結果を変えない・報酬なしのタグ（招待）は入会の自動が当たる', !row(w, 'EVN').outcome && row(w, 'EVI').outcome === 'joined');
   ok('O9 ★体験ではない・タグ未選択は結果の入力を SCOPE_EXCLUDED で断る・招待は入れられる', w.ctx.trialResultSave(TR.A, { trialId: 'EVN', attended: 'no' }).code === 'SCOPE_EXCLUDED' && w.ctx.trialResultSave(TR.O, { trialId: 'EVW', attended: 'no' }).code === 'SCOPE_EXCLUDED' && w.ctx.trialResultSave(TR.A, { trialId: 'EVI', attended: 'yes', outcome: 'declined', reasons: 'price' }).success);
-  ok('O10 ★前日のリマインドは招待（報酬なし）にも送る・体験ではないには送らない', rem.sent === 1 && w.fetches.some((f) => f.to === 'U0000000000000000000000000000r001') && !w.fetches.some((f) => f.to === 'U0000000000000000000000000000r002'));
+  ok('O10 ★前日のリマインドは招待（報酬なし）にも体験ではないにも送る（お客様への知らせはタグに依らない）', rem.sent === 2 && w.fetches.some((f) => f.to === 'U0000000000000000000000000000r001') && w.fetches.some((f) => f.to === 'U0000000000000000000000000000r002'));
   ok('O11 結果の知らせは体験ではない・タグ未選択に作らない', !w.notices().some((n) => n.trial_id === 'EVN' || n.trial_id === 'EVW'));
   const bad = LB.replace("function _lbTrialHidden(r) { return !!r && (String(r.tag || '') === 'not_trial' || (!r.tag && _lbTrialExcluded(r))); }", 'function _lbTrialHidden(r) { return _lbTrialExcluded(r); }');
   const b = mk(bad.match(/\nfunction _lbTrialHidden\([^)]*\) \{[\s\S]*?\n\}/)[0]);
-  ok('O12 壊す：一覧から外す判定を scope に戻すと招待のお客様に前日のリマインドが届かない（落ちる）', bad !== LB && b.rem.sent === 0);
+  ok('O12 壊す：一覧から外す判定を scope に戻すと、報酬なし（招待）の行が入会の自動から外れる（落ちる）', bad !== LB && !row(b.w, 'EVI').outcome);
 }
 {
   //   鍵のそろえ直し（設計121）はタグも写す
@@ -144,6 +144,43 @@ console.log('=== O 画面の裏（オーナーだけ・一覧・守り） ===');
   seed(w, { trial_id: 'OLD', start_at: NOW + 2 * DAY, route: 'invite' }); w.ctx._lbTrialTagPut(w.ctx._lbTrialLogT(), 'OLD', 'other', 'owner');
   const r = w.ctx._lbTrialRekey({ hold_b1_id: 'NEW', trial_id: 'OLD', start_at: NOW + 2 * DAY }, NOW, 'ledger', w.ctx._lbTrialLogT());
   ok('O13 ★鍵をそろえた新しい行にオーナーのタグを写す（推定で上書きしない）', r !== 'fail' && row(w, 'NEW') && row(w, 'NEW').tag === 'other' && row(w, 'NEW').tag_by === 'owner' && row(w, 'NEW').scope === '');
+}
+
+console.log('=== C お客様への知らせはタグに依らない（I-TRU51） ===');
+{
+  //   前日のリマインド：体験ではない・報酬なし（紹介）・タグ未選択（#177 の対象外）でも、取り消しでなければ送る。取り消しは送らない
+  const mk = (code) => {
+    const w = mkw(); if (code) w.run(code);
+    const s1 = jst(2026, 12, 27, 14, 0);
+    const ids = { N: 'U0000000000000000000000000000k001', R: 'U0000000000000000000000000000k002', L: 'U0000000000000000000000000000k003', X: 'U0000000000000000000000000000k004' };
+    seed(w, { trial_id: 'CN', route: 'invite', start_at: s1, line_user_id: ids.N }); w.ctx._lbTrialTagPut(w.ctx._lbTrialLogT(), 'CN', 'not_trial', 'owner');
+    seed(w, { trial_id: 'CR', route: 'invite', start_at: s1, line_user_id: ids.R }); w.ctx._lbTrialTagPut(w.ctx._lbTrialLogT(), 'CR', 'referral', 'owner');
+    seed(w, { trial_id: 'CL', route: 'invite', start_at: s1, line_user_id: ids.L }); legacyExcluded(w, 'CL');
+    seed(w, { trial_id: 'CX', route: 'invite', start_at: s1, line_user_id: ids.X, attended: 'cancelled' });
+    const r = w.ctx.lbTrialRemindTomorrow(w.now);
+    return { w, r, ids };
+  };
+  const a = mk();
+  ok('C1 ★体験ではない・報酬なし・タグ未選択のどれにも前日のリマインドを送る・取り消しには送らない', a.r.sent === 3 && [a.ids.N, a.ids.R, a.ids.L].every((u) => a.w.fetches.some((f) => f.to === u)) && !a.w.fetches.some((f) => f.to === a.ids.X), JSON.stringify(a.r));
+  const bad = LB.replace("    if (String(r.route) !== 'invite' || !r.line_user_id || r.attended) continue;", "    if (String(r.route) !== 'invite' || !r.line_user_id || r.attended || _lbTrialHidden(r)) continue;");
+  ok('C2 壊す：タグで止める形に戻すと体験ではない・タグ未選択に届かない（落ちる）', bad !== LB && mk(bad.match(/\nfunction lbTrialRemindTomorrow\([^)]*\) \{[\s\S]*?\n\}/)[0]).r.sent === 1);
+  //   確定の知らせ：送れなかった確定を、体験ではないにした後に見回りが送り直す
+  const { makeInvite, USER, NAME } = await import('./_trial-harness.mjs');
+  const mkc = (code) => {
+    const w = world(); if (code) w.run(code);
+    const { inv } = makeInvite(w);
+    w.pushCode = (to) => (to === USER ? 500 : 200);
+    w.ctx.trialInviteConfirm(USER, { inv, ...NAME });
+    const id = w.log()[0].trial_id;
+    w.ctx._lbTrialTagPut(w.ctx._lbTrialLogT(), id, 'not_trial', 'owner');
+    w.pushCode = () => 200;
+    w.ctx.lbTrialSweepTick(w.now);
+    return { w, sent: w.fetches.filter((f) => f.to === USER).length };
+  };
+  const c = mkc();
+  ok('C3 ★確定の知らせは体験ではないにした後でも送り直す（お客様に届く）', c.sent === 2 && c.w.notices().some((n) => n.kind === 'c_cust' && n.status === 'sent'), String(c.sent));
+  const SRCS = ['_lbTrialSendConfirm', 'lbTrialConfirmRetry', 'lbTrialRemindTomorrow'].map((n) => (LB.match(new RegExp('\\nfunction ' + n + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\}')) || [''])[0]);
+  ok('C4 お客様に送る3つの関数はタグ・scope・_lbTrialHidden・_lbTrialExcluded を見ない', SRCS.every((x) => x.length > 50 && !/_lbTrialHidden|_lbTrialExcluded|\.scope\b|\.tag\b/.test(x)));
 }
 
 console.log('=== D D1 ===');

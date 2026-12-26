@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-26a';
+  var NUMBERS_BUILD = '2026-12-26b';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -680,7 +680,7 @@
       if (ct.mismatch) ex.push('予約と結果の食い違い ' + ct.mismatch + '件');
       if (ct.typeUnknown) ex.push('判定できない予定 ' + ct.typeUnknown + '件あり');
       if (ct.notInLog) ex.push('記録に無い体験 ' + ct.notInLog + '件（率に入れていない）');
-      if (ct.excluded) ex.push('対象外（体験報酬なし） ' + ct.excluded + '件（率に入れていない）');   // 設計120
+      if (ct.excluded) ex.push('対象外（体験報酬なし・体験ではないを含む） ' + ct.excluded + '件（率に入れていない）');   // 設計120（12-26：契約率は体験ではないも scope=excluded で同じ数に入る）
       if (t.hpb) ex.push('締めていない月の HPB の予約 ' + t.hpb + '件（参考・記録に入った分は率に含む）');
       if (ct.unlinkable) ex.push('結べない明細 ' + ct.unlinkable + '件（率に入れていない）');
       if (ct.dupRows) ex.push('予約の表の重なった行 ' + ct.dupRows + '行（1つとして数えた）');

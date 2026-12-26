@@ -14558,7 +14558,7 @@ function debugCarryRangeImpact() {
 //   不変条件：ops/MODEL.md §3 I-TRI1〜I-TRI24
 // ============================================================
 
-var LB_TRIAL_BUILD = '2026-12-26a 設計120（12-26）体験の種別のタグ（tag・7つ・タグが正本で scope はタグから作る・書くのは _lbTrialTagPut・新しい行は推定・オーナーだけ trialTagSave・lbTrialTagAutoDry／Write・#177 の［対象外］は USE_TAG・遡った LP に utm を lbTrialUtmFillDry／Write）／前版 2026-12-25f 設計120 版の印をカルテ側（2026-12-25e）より後ろに／前版 2026-12-25d 設計120 関門②：対象外の行は自動の入会（lbTrialDaily）でも結果の入力（trialResultSave＝SCOPE_EXCLUDED）でも結果を変えない・前日のリマインドを送らない／前版 2026-12-25c 設計120 自動の対象外はエディタから引数なしで lbTrialScopeAutoDry（数えるだけ）／lbTrialScopeAutoWrite（書く）・lbTrialScopeAutoRun は引数が厳密に false のときだけ書く／前版 2026-12-25b 設計120 体験報酬なしの体験を対象外に（scope・オーナーだけ trialScopeSave・一覧から外しオーナーには対象外を別に・遡ったカウンセリングは自動・lbTrialScopeAutoRun＝予定の今の題が billing の報酬の種別でない遡った行を自動で・オーナーの手が勝つ・対象外に知らせ・30日・遅れを当てない）／前版 2026-12-25a 設計121 見回りが B1 の予定を作り直したら体験の記録の鍵（trial_id）を新しい B1 の予定 ID にそろえる（_lbTrialRekey・古い行は attended=cancelled・repair=rekeyed で1行残す・開始前・ledger のときだけ・見回りは券の印のある予定に行を足さない・来なかったで作り直した予定が残れば B1_LEFT・D1 は古い鍵か予約 ID）／前版 2026-12-24z 設計105 改訂6 trialInviteMove の d1 の経路（Worker の trial_move を先に・2回目の読み・拾い役は券で決める）／前版 2026-12-24x 設計120 段C 切り替えの前の遡り（B1 の予定だけ・ledger のときだけ・上限 LB_TRIAL_BF_UNTIL・書くのは trial_log だけ・数えるだけの回）・守り①知らせ②来なかった③30日・遡った行はオーナーが先に見る・列 channel／backfill_run／bf_state／前版 2026-12-24w 設計120 段A-1 土台（広い題の読み・経路の規則・秘密の鍵と HMAC・遡りの上限の検め＝どこからも呼ばない）・作る処理の失敗を経路と理由の鍵で数える（I-TRU43）／前版 2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
+var LB_TRIAL_BUILD = '2026-12-26b 設計120 関門②：お客様への知らせ（確定・前日のリマインド・取り消し）はタグ・scope に依らない（前日のリマインドの対象外の条件を外した）／前版 2026-12-26a 設計120（12-26）体験の種別のタグ（tag・7つ・タグが正本で scope はタグから作る・書くのは _lbTrialTagPut・新しい行は推定・オーナーだけ trialTagSave・lbTrialTagAutoDry／Write・#177 の［対象外］は USE_TAG・遡った LP に utm を lbTrialUtmFillDry／Write）／前版 2026-12-25f 設計120 版の印をカルテ側（2026-12-25e）より後ろに／前版 2026-12-25d 設計120 関門②：対象外の行は自動の入会（lbTrialDaily）でも結果の入力（trialResultSave＝SCOPE_EXCLUDED）でも結果を変えない・前日のリマインドを送らない／前版 2026-12-25c 設計120 自動の対象外はエディタから引数なしで lbTrialScopeAutoDry（数えるだけ）／lbTrialScopeAutoWrite（書く）・lbTrialScopeAutoRun は引数が厳密に false のときだけ書く／前版 2026-12-25b 設計120 体験報酬なしの体験を対象外に（scope・オーナーだけ trialScopeSave・一覧から外しオーナーには対象外を別に・遡ったカウンセリングは自動・lbTrialScopeAutoRun＝予定の今の題が billing の報酬の種別でない遡った行を自動で・オーナーの手が勝つ・対象外に知らせ・30日・遅れを当てない）／前版 2026-12-25a 設計121 見回りが B1 の予定を作り直したら体験の記録の鍵（trial_id）を新しい B1 の予定 ID にそろえる（_lbTrialRekey・古い行は attended=cancelled・repair=rekeyed で1行残す・開始前・ledger のときだけ・見回りは券の印のある予定に行を足さない・来なかったで作り直した予定が残れば B1_LEFT・D1 は古い鍵か予約 ID）／前版 2026-12-24z 設計105 改訂6 trialInviteMove の d1 の経路（Worker の trial_move を先に・2回目の読み・拾い役は券で決める）／前版 2026-12-24x 設計120 段C 切り替えの前の遡り（B1 の予定だけ・ledger のときだけ・上限 LB_TRIAL_BF_UNTIL・書くのは trial_log だけ・数えるだけの回）・守り①知らせ②来なかった③30日・遡った行はオーナーが先に見る・列 channel／backfill_run／bf_state／前版 2026-12-24w 設計120 段A-1 土台（広い題の読み・経路の規則・秘密の鍵と HMAC・遡りの上限の検め＝どこからも呼ばない）・作る処理の失敗を経路と理由の鍵で数える（I-TRU43）／前版 2026-12-24v 設計119 招待の体験の日時を変える（trialInviteMove・2つの予定をその場で setTime・trial_id は変えない・既定 off＝LB_TRIAL_MOVE・lbTrialMoveSetOwner/On/Off）／前版 2026-12-16a 設計90 §15 確定の知らせは宛先ごとに1回／前版 2026-12-07a 設計90 段1〜3（体験の記録・結果の入力と知らせ・招待 URL・既定オフ）';
 
 var LB_TRIAL = {
   LOG_SHEET: 'trial_log', TICKET_SHEET: 'entry_tickets', NOTICE_SHEET: 'trial_notices',
@@ -16412,7 +16412,7 @@ function lbTrialRemindTomorrow(nowMs) {
   var tom = _lbTrialAddDays(_lbTrialYmd(now), 1), sent = 0, failed = 0;
   for (var i = 0; i < lt.rows.length; i++) {
     var r = lt.rows[i];
-    if (String(r.route) !== 'invite' || !r.line_user_id || r.attended || _lbTrialHidden(r)) continue;   // 設計120：体験ではない行には送らない（報酬なしのタグでもお客様には送る）
+    if (String(r.route) !== 'invite' || !r.line_user_id || r.attended) continue;   // ★設計120（12-26 CEO 裁定）：お客様への知らせはタグ・scope に依らない（止めるのは取り消しと開始時刻だけ）
     if (_lbTrialYmd(Number(r.start_at)) !== tom) continue;
     var ok = _lbPush(String(r.line_user_id), _lbTrialFill(LB_TRIAL_TEXT.remindCustomer, { name: String(r.name || ''), when: _lbTrialWhenRange(Number(r.start_at)),
       trainer: _lbTrialTrainerName(r.trainer_id) }), 'trial_remind');
@@ -16525,7 +16525,8 @@ function lbTrialDailyCheck(nowMs, get, st, rows) {
 //   ★推定（tag_by=auto）は行を作るときと lbTrialTagAutoWrite。オーナーが選んだ行（tag_by=owner）は自動で二度と変えない
 //   ★PR #177 でオーナーが［対象外］を押した行（scope_by=owner・タグなし）は推測しない＝「タグ未選択」でオーナーに選んでもらう
 //   ★押せるのはオーナーだけ（trialTagSave・_lbIsOwnerRole）。結果の欄（attended・outcome）は触らない
-//   ★契約率・体験タブから外すのは scope（報酬なしの4つ）。一覧・知らせ・リマインド・入会の自動・結果の入力から外すのは _lbTrialHidden（体験ではない・タグ未選択の対象外）だけ
+//   ★契約率・体験タブから外すのは scope（報酬なしの4つ）。店の内側（トレーナーの一覧・トレーナーへの知らせ・入会の自動・30日・結果の入力）から外すのは _lbTrialHidden（体験ではない・タグ未選択の対象外）だけ。
+//     お客様への知らせ（確定・前日のリマインド・取り消し）はタグ・scope・_lbTrialHidden に依らない（I-TRU51）
 //   不変条件：ops/MODEL.md I-TRU46〜I-TRU50
 var LB_TRIAL_SCOPE = { EXCLUDED: 'excluded', REWARD_TYPES: { '体験': 1, '[RESERVED]体験': 1, 'HPB体験': 1 } };
 var LB_TRIAL_TAG = {
@@ -16536,8 +16537,8 @@ var LB_TRIAL_TAG = {
   TOKEN: '__lbTrialTag__'                                        // _lbTrialRowPut に tag・scope を渡してよい印（_lbTrialTagPut と鍵のそろえ直しだけ）
 };
 function _lbTrialExcluded(r) { return !!r && String(r.scope || '') === LB_TRIAL_SCOPE.EXCLUDED; }   // 契約率・体験タブの対象外（報酬なしのタグ）
-/** 一覧・知らせ・前日のリマインド・入会の自動・結果の入力から外す行：体験ではない（not_trial）と、#177 でオーナーが［対象外］を押したままタグ未選択の行だけ。
- *   ★報酬なしのタグ（紹介・招待・カウンセリング）は契約率から外すだけで、結果の入力とお客様への知らせは今まで通り（招待の前日のリマインドを止めない） */
+/** 店の内側から外す行（トレーナーの結果の一覧・トレーナーへの結果の知らせ・入会の自動・30日の自動の見送り・結果の入力）：体験ではない（not_trial）と、#177 でオーナーが［対象外］を押したままタグ未選択の行だけ。
+ *   ★お客様への知らせ（確定・前日のリマインド・取り消し）はここで止めない＝タグ・scope に依らない（12-26 CEO 裁定・I-TRU51）。報酬なしのタグは契約率・体験タブから外すだけ */
 function _lbTrialHidden(r) { return !!r && (String(r.tag || '') === 'not_trial' || (!r.tag && _lbTrialExcluded(r))); }
 function _lbTrialTagOk(tag) { return LB_TRIAL_TAG.LABEL.hasOwnProperty(String(tag)); }
 /** タグから欄を作る唯一の関数。by＝auto／owner */
