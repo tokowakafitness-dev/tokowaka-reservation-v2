@@ -56,7 +56,9 @@ console.log('=== 鍵をそろえる ===');
   const shift = Date.now() + 86400000 - S0;   // 月の窓（今月）に入れるため開始をずらす（2つの行を同じだけ）
   const D1COL = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, (k === 'start_at' || k === 'end_at') && v != null ? Number(v) + shift : v]));
   const post = async (rows) => (await worker.fetch(new Request('https://w.example/trial/rows', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': 'test-secret-0000' }, body: JSON.stringify({ rows: rows.map(D1COL) }) }), env, { waitUntil() {} })).json();
-  const pre = w.ctx._lbTrialD1Row({ ...before }), now1 = w.log().map((r) => w.ctx._lbTrialD1Row(r));
+  //   設計120（12-26）：招待の行は推定のタグが「招待」（体験報酬なし）＝契約率・体験タブから外れる。ここは鍵のそろえ直しを見るので、オーナーが「その他の体験」（報酬あり）を選んだ形で送る
+  const rw = (r) => Object.assign(w.ctx._lbTrialD1Row(r), { tag: 'other', scope: '' });
+  const pre = rw({ ...before }), now1 = w.log().map((r) => rw(r));
   await post([JSON.parse(JSON.stringify(pre))]);
   const pr = await post(JSON.parse(JSON.stringify(now1)));
   ok('D0 写しは受け取られた（2行）', pr.success === true && d.prepare('SELECT COUNT(*) AS n FROM trial_log').get().n === 2, JSON.stringify(pr));

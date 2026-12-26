@@ -3,12 +3,13 @@
  *   ★GAS がスイッチ off なら NOT_OPEN＝トレーナーの行もボタンも出さない（既定で誰にも出ない）。お客様の招待の画面は券の状態だけで出し分ける
  *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない（例外は確定済みの招待の［取り消す］だけ＝2026-12-16 オーナー決定）・名前は textContent で入れる
  *   ★金額は書かない（決定0253）。招待の画面に「料金は担当に確認」の1行だけ（2026-12-16 オーナー決定・確定の LINE には足さない）
- *   ★設計120：体験の結果のカードにオーナーだけ［対象外（体験報酬なし）］（GAS の一覧が owner:true のときだけ）→ 一覧から消え、5秒の［元に戻す］・下に畳んだ「対象外 n件」から［対象に戻す］
+ *   ★設計120（12-26）：体験の結果のカードにオーナーだけ種別のタグの印（GAS の一覧が owner:true と tags を返したときだけ）→ 押すと下から選択（報酬あり／報酬なし・数えないの2段）→ 選ぶとすぐ保存。
+ *     体験ではないを選んで一覧から消えるときだけ5秒の［元に戻す］・下に畳んだ「対象外 n件」（体験ではない・タグ未選択）でも同じ印から選び直す
  *   ★設計119：招待の一覧に［日時を変える］（GAS の一覧が move:true のときだけ・招待中と確定だけ）→ 日付と時刻 → 確認の1段（変更前 → 変更後）→ 送る。日時は日本時間で組む
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-25f';
+  var TRIAL_UI_BUILD = '2026-12-26a';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -34,6 +35,11 @@
     '.tri-seg button.on{background:#243b66;color:#fff;border-color:#243b66}',
     '.tri-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tri-chips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid #8692a6;background:#fff;font-size:14px}',
     '.tri-chips button.on{background:#243b66;color:#fff;border-color:#243b66}',
+    '.tri-tag{min-height:44px;padding:0 14px;border-radius:999px;border:0;background:#f3ecdc;color:#6b5427;font-size:14px;margin-top:8px}',
+    '.tri-tag.none{background:#fff0ea;color:#bb4630}',
+    '.tri-pick{position:fixed;left:0;right:0;bottom:0;z-index:63;background:#fff;border-radius:14px 14px 0 0;padding:12px 14px 18px;box-shadow:0 -2px 12px rgba(0,0,0,.15)}',
+    '.tri-pick .gh{font-size:12px;color:#5b6661;margin:8px 0 2px}.tri-pick .row{display:flex;flex-wrap:wrap;gap:8px}',
+    '.tri-pick button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #8692a6;background:#fff;font-size:15px}.tri-pick button.on{background:#243b66;color:#fff;border-color:#243b66}',
     '.tri-reason-tail{margin-top:10px}.tri-reason-tail .tri-in{margin:0 0 8px}',
     '.tri-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:#eef1f6}',
     '.tri-warn{color:#8a1c1c}',
@@ -372,16 +378,43 @@
       if (!r.success) { list.appendChild(el('div', 'tri-card tri-warn', '読めませんでした')); return; }
       R.reasons = r.reasons || [];
       if (!(r.items || []).length) list.appendChild(el('div', 'tri-card', '入れる結果はありません'));
-      (r.items || []).forEach(function (it) { list.appendChild(resultCard(it, !!r.owner)); });
-      if (r.owner && (r.excluded || []).length) list.appendChild(excludedBox(r.excluded));
+      R.tags = r.owner ? (r.tags || []) : [];
+      (r.items || []).forEach(function (it) { list.appendChild(resultCard(it, !!r.owner && R.tags.length)); });
+      if (r.owner && R.tags.length && (r.excluded || []).length) list.appendChild(excludedBox(r.excluded));
     });
   }
-  //   設計120：対象外（体験報酬なし）。押せるのはオーナーだけ（GAS も断る）
-  function setScope(trialId, scope, rev, done) {
-    call({ action: 'line_trialScopeSave', trialId: trialId, scope: scope, rev: rev }).then(function (r) {
+  //   設計120（12-26）：種別のタグ。押せるのはオーナーだけ（GAS も断る）
+  function tagLabel(k) { var t = (R.tags || []).filter(function (x) { return x.key === k; })[0]; return t ? t.label : 'タグ未選択'; }
+  function saveTag(trialId, tag, rev, done) {
+    call({ action: 'line_trialTagSave', trialId: trialId, tag: tag, rev: rev }).then(function (r) {
       if (!r.success) { window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
       done(r);
     });
+  }
+  //   下から出る選択（出し入れ式）：報酬ありの3つ／報酬なし・数えないの4つ。外を押すか選ぶと閉じる
+  function openPick(cur, onPick) {
+    var old = document.getElementById('triPick'); if (old && old.parentNode) old.parentNode.removeChild(old);
+    var p = el('div', 'tri-pick'); p.id = 'triPick'; p.setAttribute('data-tri', 'tag-pick');
+    [[true, '報酬あり'], [false, '報酬なし・数えない']].forEach(function (g) {
+      p.appendChild(el('div', 'gh', g[1]));
+      var row = el('div', 'row');
+      (R.tags || []).filter(function (t) { return !!t.reward === g[0]; }).forEach(function (t) {
+        var b = btn(t.key === cur ? 'on' : '', t.label, function () { if (p.parentNode) p.parentNode.removeChild(p); if (t.key !== cur) onPick(t.key); });
+        b.setAttribute('data-tag', t.key); row.appendChild(b);
+      });
+      p.appendChild(row);
+    });
+    document.body.appendChild(p);
+  }
+  function tagChip(it, st, onSaved) {
+    var b = btn(it.tag ? '' : 'none', tagLabel(it.tag)); b.className = 'tri-tag' + (it.tag ? '' : ' none'); b.setAttribute('data-tri', 'tag');
+    b.onclick = function () {
+      openPick(it.tag, function (k) {
+        var prev = it.tag;
+        saveTag(it.trialId, k, st.rev, function (r) { st.rev = r.rev; it.tag = k; b.textContent = tagLabel(k); b.className = 'tri-tag'; onSaved(r, prev); });
+      });
+    };
+    return b;
   }
   function excludedBox(rows) {
     var d = el('details', 'tri-card'); d.setAttribute('data-tri', 'excluded');
@@ -389,7 +422,8 @@
     rows.forEach(function (it) {
       var row = el('div', 'tri-sub', (it.name ? it.name + ' 様　' : '') + it.startLabel + '　');
       row.setAttribute('data-tri-excl', it.trialId);
-      row.appendChild(btn('', '対象に戻す', function () { setScope(it.trialId, '', it.rev, function () { if (row.parentNode) row.parentNode.removeChild(row); }); }));
+      var st = { rev: it.rev };
+      row.appendChild(tagChip(it, st, function (r) { if (!r.hidden && row.parentNode) row.parentNode.removeChild(row); }));
       d.appendChild(row);
     });
     return d;
@@ -400,13 +434,9 @@
     c.appendChild(el('div', 'tri-sub', it.startLabel));
     var st = { attended: it.attended === 'yes' ? 'yes' : '', rev: it.rev };
     if (owner) {
-      var ex = btn('', '対象外（体験報酬なし）', function () {
-        setScope(it.trialId, 'excluded', st.rev, function (r) {
-          st.rev = r.rev; c.style.display = 'none';
-          scopeUndo(c, it.trialId, st);
-        });
-      });
-      ex.setAttribute('data-tri', 'exclude'); c.appendChild(ex);
+      c.appendChild(tagChip(it, st, function (r, prev) {
+        if (r.hidden) { c.style.display = 'none'; tagUndo(c, it, st, prev, chipOf(c)); }   // 体験ではない＝一覧から消える
+      }));
     }
     var seg1 = el('div', 'tri-seg'), seg2 = el('div', 'tri-seg'), chips = el('div', 'tri-chips'), rtail = el('div', 'tri-reason-tail'), rech = el('div', 'tri-chips');
     seg1.setAttribute('data-tri', 'attend'); seg2.setAttribute('data-tri', 'outcome'); chips.setAttribute('data-tri', 'reasons'); rech.setAttribute('data-tri', 'recheck');
@@ -471,12 +501,14 @@
       if (r.undoable) undoBar(card, st);
     });
   }
-  function scopeUndo(card, trialId, st) {
+  function chipOf(card) { return card.querySelector('[data-tri="tag"]'); }
+  function tagUndo(card, it, st, prev, chip) {
     var old = document.getElementById('triUndo'); if (old && old.parentNode) old.parentNode.removeChild(old);
     var u = el('div', 'tri-undo'); u.id = 'triUndo';
-    u.appendChild(el('span', '', '対象外にしました'));
+    u.appendChild(el('span', '', tagLabel(it.tag) + 'にしました'));
     u.appendChild(btn('', '元に戻す', function () {
-      setScope(trialId, '', st.rev, function (r) { st.rev = r.rev; card.style.display = ''; if (u.parentNode) u.parentNode.removeChild(u); });
+      var back = prev || 'other';
+      saveTag(it.trialId, back, st.rev, function (r) { st.rev = r.rev; it.tag = back; if (chip) { chip.textContent = tagLabel(back); chip.className = 'tri-tag'; } card.style.display = ''; if (u.parentNode) u.parentNode.removeChild(u); });
     }));
     document.body.appendChild(u);
     clearTimeout(_undoTimer); _undoTimer = setTimeout(function () { if (u.parentNode) u.parentNode.removeChild(u); }, 5000);
