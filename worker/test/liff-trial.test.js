@@ -191,24 +191,36 @@ function setClipboard(w, impl) { Object.defineProperty(w.navigator, 'clipboard',
   ok('C13 URL は長押しで全部選べる（user-select:all）', /\.tri-url\{[^}]*user-select:all/.test(SRC));
 }
 
-console.log('=== 結果の入力（最大3タップ） ===');
-{
+console.log('=== 結果の入力（手元で選び、最後の［保存］1回で送る・手引き B20） ===');
+function resWin(items, saveReply) {
   const saves = [];
-  const items = [{ trialId: 'EV1', name: '甲野 花子', startLabel: '12/7（月）10:00', attended: '', outcome: '', rev: 1, choices: [{ days: 3, day: '2026-12-10' }, { days: 7, day: '2026-12-14' }] }];
-  const { w, doc } = win({ reply: (p) => {
+  const r = win({ reply: (p) => {
     if (p.action === 'line_trialResultList') return { success: true, items, reasons: [{ key: 'price', label: '料金' }, { key: 'other', label: 'その他' }] };
-    if (p.action === 'line_trialResultSave') { saves.push(p); return { success: true, rev: (p.rev || 1) + 1, undoable: true }; }
+    if (p.action === 'line_trialResultSave') { saves.push(p); return saveReply ? saveReply(p) : { success: true, rev: (p.rev || 1) + 1, undoable: true }; }
     return { success: true };
   } });
+  return Object.assign(r, { saves });
+}
+{
+  const items = [{ trialId: 'EV1', name: '甲野 花子', startLabel: '12/7（月）10:00', attended: '', outcome: '', rev: 1, choices: [{ days: 3, day: '2026-12-10' }, { days: 7, day: '2026-12-14' }] }];
+  const { w, doc, saves } = resWin(items);
   w.TrialUI.openResults(); await settle();
   const card = doc.querySelector('[data-tri-item="EV1"]');
   const btns = (sel) => Array.from(card.querySelectorAll(sel + ' button'));
-  ok('R1 1件＝1枚・［来た］［来なかった］', card && btns('[data-tri="attend"]').map((b) => b.textContent).join('|') === '来た|来なかった');
-  btns('[data-tri="attend"]')[0].click();
-  btns('[data-tri="outcome"]')[2].click();
-  const saveBtn = () => card.querySelector('[data-tri="reason-save"]');
+  const saveBtn = () => card.querySelector('[data-tri="save"]');
   const note = () => card.querySelector('[data-tri="note"]');
-  ok('RM1 ★理由を選ぶ前は［保存］を押せない（0個は保存できない）・ひとことの欄は出ない', saveBtn() && saveBtn().disabled === true && note().style.display === 'none');
+  ok('R1 1件＝1枚・［来た］［来なかった］・［保存］は1つで、何も選ばない間は押せない', card && btns('[data-tri="attend"]').map((b) => b.textContent).join('|') === '来た|来なかった' && card.querySelectorAll('[data-tri="save"]').length === 1 && saveBtn().disabled === true);
+  btns('[data-tri="attend"]')[1].click(); await settle();
+  ok('R2 ★［来なかった］を押しても送らない（手元で選ぶだけ）・［保存］が押せる', saves.length === 0 && saveBtn().disabled === false);
+  btns('[data-tri="attend"]')[0].click();
+  ok('R3 ［来た］に選び直すと、入会／検討中／見送りを選ぶまで［保存］は押せない', saveBtn().disabled === true && card.querySelector('[data-tri="outcome"]').style.display === '');
+  btns('[data-tri="outcome"]')[1].click(); await settle();
+  const chips = btns('[data-tri="recheck"]');
+  ok('R4 ★検討中を押しても送らない・チップは渡された選択肢だけ（30日を超える2週間後は出ない）・1週間後が選ばれた状態', saves.length === 0 && chips.map((b) => b.textContent).join('|') === '3日後|1週間後' && chips[1].className === 'on' && saveBtn().disabled === false);
+  chips[0].click(); await settle();
+  ok('R5 チップを選んでも送らない', saves.length === 0 && chips[0].className === 'on');
+  btns('[data-tri="outcome"]')[2].click();
+  ok('RM1 ★見送り：理由を選ぶ前は［保存］を押せない・ひとことの欄は出ない・チップは隠れる', saveBtn().disabled === true && note().style.display === 'none' && card.querySelector('[data-tri="recheck"]').style.display === 'none');
   saveBtn().click(); await settle();
   ok('RM2 0個で押しても送らない', saves.length === 0);
   card.querySelector('[data-reason="price"]').click();
@@ -219,26 +231,34 @@ console.log('=== 結果の入力（最大3タップ） ===');
   ok('RM5 もう一度押すと外れる・ひとことの欄も消える', card.querySelector('[data-reason="other"]').className === '' && note().style.display === 'none');
   card.querySelector('[data-reason="other"]').click();
   note().value = '架空のひとこと';
-  saveBtn().click(); await settle();
-  ok('R2 ★来た→見送り→理由（複数）→［保存］で1回送る・送る鍵は GAS が読む鍵（reasons・reasonNote）', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reasons === 'price,other' && saves[0].reasonNote === '架空のひとこと' && saves[0].reason === 'price', JSON.stringify(saves));
-  ok('R3 保存後に［元に戻す］', /元に戻す/.test(doc.getElementById('triUndo').textContent));
-  btns('[data-tri="outcome"]')[1].click(); await settle();
-  ok('R4 検討中は押した時点で1週間後で保存', saves.length === 2 && saves[1].outcome === 'considering' && Number(saves[1].recheckDays) === 7);
-  const chips = btns('[data-tri="recheck"]');
-  ok('R5 ★チップは渡された選択肢だけ（30日を超える2週間後は出ない）・1週間後が選ばれた状態', chips.map((b) => b.textContent).join('|') === '3日後|1週間後' && chips[1].className === 'on');
-  chips[0].click(); await settle();
-  ok('R6 チップで選び直して保存', saves.length === 3 && Number(saves[2].recheckDays) === 3);
-  ok('R7 検討中を押すと見送りの理由と［保存］は隠れる', card.querySelector('[data-tri="reasons"]').style.display === 'none' && !saveBtn());
+  saveBtn().click();
+  ok('R6 ★送っている間はそのカードだけ「保存中」・［保存］を押せない', card.getAttribute('data-saving') === '1' && card.querySelector('[data-tri="status"]').textContent === '保存中' && saveBtn().disabled === true);
+  await settle();
+  ok('R7 ★［保存］の1回で全部をまとめて送る（来た・見送り・理由・ひとこと・rev）・送る鍵は GAS が読む鍵', saves.length === 1 && saves[0].attended === 'yes' && saves[0].outcome === 'declined' && saves[0].reasons === 'price,other' && saves[0].reasonNote === '架空のひとこと' && saves[0].reason === 'price' && saves[0].rev === 1 && !('tag' in saves[0]), JSON.stringify(saves));
+  ok('R8 保存後に5秒の［元に戻す］・「保存中」は消える', /元に戻す/.test(doc.getElementById('triUndo').textContent) && card.getAttribute('data-saving') === null);
 }
 {
-  //   ［その他］を外したらひとことは送らない
+  //   保存中にほかのカードは止めない
+  const items = [{ trialId: 'A1', name: '', startLabel: 'x', attended: '', outcome: '', rev: 1, choices: [] }, { trialId: 'A2', name: '', startLabel: 'y', attended: '', outcome: '', rev: 1, choices: [] }];
+  let release; const hold = new Promise((r) => { release = r; });
   const saves = [];
-  const items = [{ trialId: 'EV2', name: '', startLabel: 'x', attended: 'yes', outcome: '', rev: 1, choices: [] }];
   const { w, doc } = win({ reply: (p) => {
-    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [{ key: 'price', label: '料金' }, { key: 'other', label: 'その他' }] };
-    if (p.action === 'line_trialResultSave') { saves.push(p); return { success: false, code: 'NOTE_TOO_LONG' }; }
+    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [] };
+    if (p.action === 'line_trialResultSave') { saves.push(p); return p.trialId === 'A1' ? hold.then(() => ({ success: true, rev: 2, undoable: true })) : { success: true, rev: 2, undoable: true }; }
     return { success: true };
   } });
+  w.TrialUI.openResults(); await settle();
+  const c1 = doc.querySelector('[data-tri-item="A1"]'), c2 = doc.querySelector('[data-tri-item="A2"]');
+  c1.querySelectorAll('[data-tri="attend"] button')[1].click(); c1.querySelector('[data-tri="save"]').click(); await settle();
+  c2.querySelectorAll('[data-tri="attend"] button')[1].click(); c2.querySelector('[data-tri="save"]').click(); await settle();
+  ok('R9 ★1枚目が保存中でも2枚目は選べて保存できる', c1.getAttribute('data-saving') === '1' && saves.length === 2 && saves[1].trialId === 'A2' && c2.getAttribute('data-saving') === null);
+  release(); await settle();
+  ok('R10 1枚目の返事が来たら「保存中」が消える', c1.getAttribute('data-saving') === null);
+}
+{
+  //   ［その他］を外したらひとことは送らない・字数で断られたら案内してまた押せる
+  const items = [{ trialId: 'EV2', name: '', startLabel: 'x', attended: 'yes', outcome: '', rev: 1, choices: [] }];
+  const { w, doc, saves } = resWin(items, () => ({ success: false, code: 'NOTE_TOO_LONG' }));
   const alerts = []; w.alert = (m) => alerts.push(m);
   w.TrialUI.openResults(); await settle();
   const card = doc.querySelector('[data-tri-item="EV2"]');
@@ -247,13 +267,98 @@ console.log('=== 結果の入力（最大3タップ） ===');
   card.querySelector('[data-tri="note"]').value = '残っている文';
   card.querySelector('[data-reason="other"]').click();
   card.querySelector('[data-reason="price"]').click();
-  card.querySelector('[data-tri="reason-save"]').click(); await settle();
+  card.querySelector('[data-tri="save"]').click(); await settle();
   ok('RM6 ［その他］を外したらひとことは送らない', saves.length === 1 && saves[0].reasons === 'price' && saves[0].reasonNote === '', JSON.stringify(saves));
   //   ★反映の順の両立：古い GAS（main 7380f50 の trialResultSave の受け方の身代わり＝reason だけを読み、許す鍵1つでなければ BAD_REQUEST）
   const OLD_KEYS = ['price', 'access', 'schedule', 'effect', 'other_gym', 'family', 'other'];
   const oldGas = (p) => { const reason = String(p.reason || ''); if (p.outcome === 'declined' && !OLD_KEYS.includes(reason)) return { success: false, code: 'BAD_REQUEST' }; return { success: true, saved: reason }; };
   ok('RM8 ★古い GAS でも見送りを断られず、選んだうちの1つ目が保存される', oldGas(saves[0]).success === true && oldGas(saves[0]).saved === 'price', JSON.stringify(saves[0]));
-  ok('RM7 上限を超えたと断られたら字数を案内し、［保存］をまた押せる', alerts.length === 1 && /100字まで/.test(alerts[0]) && card.querySelector('[data-tri="reason-save"]').disabled === false, JSON.stringify(alerts));
+  ok('RM7 上限を超えたと断られたら字数を案内し、［保存］をまた押せる', alerts.length === 1 && /100字まで/.test(alerts[0]) && card.querySelector('[data-tri="save"]').disabled === false, JSON.stringify(alerts));
+}
+{
+  //   ★古い GAS（tag を読まない）に当たったら、結果を書いた後に trialTagSave で2回目を送る
+  const items = [{ trialId: 'EV3', name: '', startLabel: 'x', attended: '', outcome: '', rev: 4, choices: [], tag: 'lp' }];
+  const calls = [];
+  const { w, doc } = win({ reply: (p) => {
+    calls.push(p);
+    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [], owner: true, tags: [{ key: 'lp', label: 'LPの体験', reward: true }, { key: 'referral', label: '紹介の体験', reward: false }, { key: 'not_trial', label: '体験ではない', reward: false }] };
+    if (p.action === 'line_trialResultSave') return { success: true, rev: 5, undoable: true };   // tagSaved が無い＝古い GAS
+    if (p.action === 'line_trialTagSave') return { success: true, rev: 6, hidden: false };
+    return { success: true };
+  } });
+  w.TrialUI.openResults(); await settle();
+  const card = doc.querySelector('[data-tri-item="EV3"]');
+  card.querySelector('[data-tri="tag"]').click(); doc.querySelector('[data-tri="tag-pick"] [data-tag="referral"]').click();
+  card.querySelectorAll('[data-tri="attend"] button')[1].click();
+  card.querySelector('[data-tri="save"]').click(); await settle();
+  const rs = calls.filter((c) => c.action === 'line_trialResultSave'), ts = calls.filter((c) => c.action === 'line_trialTagSave');
+  ok('R11 ★結果とタグは trialResultSave の1回（tag も送る）', rs.length === 1 && rs[0].tag === 'referral' && rs[0].attended === 'no');
+  ok('R12 ★古い GAS（tagSaved なし）なら trialTagSave で2回目（新しい rev）', ts.length === 1 && ts[0].tag === 'referral' && ts[0].rev === 5);
+}
+{
+  //   ★関門② 高3：古い GAS で結果は書けたがタグの2回目が落ちた＝「結果は保存しました。タグは…」・タグは前の値で選び直せる・結果の［元に戻す］は1回目の rev で効く
+  const items = [{ trialId: 'EV4', name: '', startLabel: 'x', attended: '', outcome: '', rev: 4, choices: [], tag: 'lp' }];
+  const calls = []; const alerts = [];
+  const TAGS = [{ key: 'lp', label: 'LPの体験', reward: true }, { key: 'referral', label: '紹介の体験', reward: false }];
+  const { w, doc } = win({ reply: (p) => {
+    calls.push(p);
+    if (p.action === 'line_trialResultList') return { success: true, items, reasons: [], owner: true, tags: TAGS };
+    if (p.action === 'line_trialResultSave') return { success: true, rev: 5, undoable: true };   // 古い GAS（tagSaved なし）
+    if (p.action === 'line_trialTagSave') return { success: false, code: 'BUSY' };
+    if (p.action === 'line_trialResultUndo') return { success: true, rev: 6 };
+    return { success: true };
+  } });
+  w.alert = (m) => alerts.push(m);
+  w.TrialUI.openResults(); await settle();
+  const card = doc.querySelector('[data-tri-item="EV4"]');
+  card.querySelector('[data-tri="tag"]').click(); doc.querySelector('[data-tri="tag-pick"] [data-tag="referral"]').click();
+  card.querySelectorAll('[data-tri="attend"] button')[1].click();
+  card.querySelector('[data-tri="save"]').click(); await settle();
+  const stx = card.querySelector('[data-tri="status"]').textContent;
+  ok('R13 ★2回目のタグが落ちても「保存できませんでした」と出さない・結果は保存した・タグは選び直す', alerts.length === 0 && stx === '結果は保存しました。タグは保存できませんでした（もう一度選んでください）' && card.getAttribute('data-saved') === 'no' && card.getAttribute('data-tag-failed') === '1', JSON.stringify({ alerts, stx }));
+  ok('R13b タグのチップは前の値（LPの体験）に戻り、もう一度選べる', card.querySelector('[data-tri="tag"]').textContent === 'LPの体験' && card.querySelector('[data-tri="tag"]').disabled !== true);
+  const ub = [...doc.querySelectorAll('#triUndo button')].find((b) => b.textContent === '元に戻す');
+  ok('R13c ★結果の［元に戻す］が出て、1回目の rev（5）で送る', !!ub);
+  if (ub) { ub.click(); await settle(); }
+  const un = calls.filter((c) => c.action === 'line_trialResultUndo');
+  ok('R13d 元に戻すは trialResultUndo（rev 5）', un.length === 1 && un[0].rev === 5 && un[0].trialId === 'EV4', JSON.stringify(un));
+}
+{
+  //   関門② 中4（判断：最小＝手引き B7 の範囲として受け入れる）：5秒の間に別のカードを保存すると［元に戻す］は最後の保存の分だけ。
+  //     前のカードは保存した値を見せたまま開いていて、選び直して［保存］すれば直せる（画面に新しい文は足さない）
+  const items = [{ trialId: 'U1', name: '', startLabel: 'x', attended: '', outcome: '', rev: 1, choices: [] }, { trialId: 'U2', name: '', startLabel: 'y', attended: '', outcome: '', rev: 1, choices: [] }];
+  const { w, doc, saves } = resWin(items);
+  const undos = []; const api0 = w.api; w.api = (p) => { if (p.action === 'line_trialResultUndo') undos.push(p); return api0(p); };
+  w.TrialUI.openResults(); await settle();
+  const c1 = doc.querySelector('[data-tri-item="U1"]'), c2 = doc.querySelector('[data-tri-item="U2"]');
+  c1.querySelectorAll('[data-tri="attend"] button')[1].click(); c1.querySelector('[data-tri="save"]').click(); await settle();
+  c2.querySelectorAll('[data-tri="attend"] button')[1].click(); c2.querySelector('[data-tri="save"]').click(); await settle();
+  ok('R14 ［元に戻す］は1つだけ（最後に保存したカードの分）', doc.querySelectorAll('#triUndo').length === 1);
+  [...doc.querySelectorAll('#triUndo button')].find((b) => b.textContent === '元に戻す').click(); await settle();
+  ok('R14b 押すと2枚目を戻す', undos.length === 1 && undos[0].trialId === 'U2');
+  c1.querySelectorAll('[data-tri="attend"] button')[0].click();
+  c1.querySelectorAll('[data-tri="outcome"] button')[0].click();
+  ok('R14d ★前のカードで選び直すと［保存］が押せ、新しい rev で送る', c1.querySelector('[data-tri="save"]').disabled === false && (c1.querySelector('[data-tri="save"]').click(), true));
+  await settle();
+  ok('R14e 選び直しは1回目の返事の rev（2）で送る', saves.length === 3 && saves[2].trialId === 'U1' && saves[2].rev === 2 && saves[2].outcome === 'joined', JSON.stringify(saves[2]));
+}
+{
+  //   対象外の箱のタグのチップ：その場で保存（B20 の例外にしない）・送る間はそのチップだけ「保存中」
+  let release; const hold = new Promise((r) => { release = r; });
+  const TAGS = [{ key: 'lp', label: 'LPの体験', reward: true }, { key: 'not_trial', label: '体験ではない', reward: false }];
+  const { w, doc, calls } = win({ reply: (p) => {
+    if (p.action === 'line_trialResultList') return { success: true, items: [], reasons: [], owner: true, tags: TAGS, excluded: [{ trialId: 'X1', startLabel: 'x', tag: 'not_trial', rev: 3 }] };
+    if (p.action === 'line_trialTagSave') return hold.then(() => ({ success: true, rev: 4, hidden: false }));
+    return { success: true };
+  } });
+  w.TrialUI.openResults(); await settle();
+  const ch = doc.querySelector('[data-tri-excl="X1"] [data-tri="tag"]');
+  ch.click(); doc.querySelector('[data-tri="tag-pick"] [data-tag="lp"]').click(); await settle();
+  ok('EX1 ★送る間はそのチップが「保存中」・押せない', ch.textContent === '保存中' && ch.disabled === true && ch.getAttribute('data-saving') === '1');
+  ch.click(); await settle();
+  ok('EX2 保存中に押しても2回目を送らない', calls.filter((c) => c.action === 'line_trialTagSave').length === 1 && !doc.querySelector('[data-tri="tag-pick"]'));
+  release(); await settle();
+  ok('EX3 返事が来たら外れる（報酬ありになった行は箱から消える）', !doc.querySelector('[data-tri-excl="X1"]'));
 }
 
 console.log('=== 招待の一覧の［取り消す］：確定済みだけ押す前に確かめる（2026-12-16 オーナー決定） ===');

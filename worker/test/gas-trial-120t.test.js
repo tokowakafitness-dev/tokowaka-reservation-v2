@@ -43,9 +43,9 @@ console.log('=== T 持ち方 ===');
   w.ctx._lbTrialTagPut(t, 'EV1', 'other', 'owner');
   ok('T4 報酬ありへ戻すと scope は空・channel はそのまま（その他は流入元を決めない）', row(w, 'EV1').scope === '' && row(w, 'EV1').channel === 'referral');
   ok('T5 7つ以外のタグ・auto／owner 以外は書かない', w.ctx._lbTrialTagPut(t, 'EV1', 'x', 'owner') === null && w.ctx._lbTrialTagPut(t, 'EV1', 'lp', 'trainer') === null);
-  const keys = (LB.match(/function _lbTrialRowPut[\s\S]*?\n\}/) || [''])[0];
-  const bad = LB.replace("  if (!tagOk && ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at'].some(function (k) { return fields.hasOwnProperty(k); })) { _lbTrialStatAdd('guard', 'badTag'); return null; }\n", '');
-  const w2 = mkw(); w2.run(bad.match(/\nfunction _lbTrialRowPut\([^)]*\) \{[\s\S]*?\n\}/)[0]); seed(w2, { trial_id: 'EV1', start_at: NOW - DAY });
+  const keys = (LB.match(/function _lbTrialRowPutOk[\s\S]*?\n\}/) || [''])[0];
+  const bad = LB.replace("  if (!tagOk && ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at'].some(function (k) { return fields.hasOwnProperty(k); })) { _lbTrialStatAdd('guard', 'badTag'); return false; }\n", '');
+  const w2 = mkw(); w2.run(bad.match(/\nfunction _lbTrialRowPutOk\([^)]*\) \{[\s\S]*?\n\}/)[0]); seed(w2, { trial_id: 'EV1', start_at: NOW - DAY });
   ok('T6 壊す：守りを外すと印の無い呼び手が scope を書けてしまう（落ちる）', bad !== LB && !!keys && w2.ctx._lbTrialRowPut(w2.ctx._lbTrialLogT(), { trial_id: 'EV1', scope: 'excluded' }) !== null && row(w2, 'EV1').scope === 'excluded');
 }
 
@@ -144,6 +144,70 @@ console.log('=== O 画面の裏（オーナーだけ・一覧・守り） ===');
   seed(w, { trial_id: 'OLD', start_at: NOW + 2 * DAY, route: 'invite' }); w.ctx._lbTrialTagPut(w.ctx._lbTrialLogT(), 'OLD', 'other', 'owner');
   const r = w.ctx._lbTrialRekey({ hold_b1_id: 'NEW', trial_id: 'OLD', start_at: NOW + 2 * DAY }, NOW, 'ledger', w.ctx._lbTrialLogT());
   ok('O13 ★鍵をそろえた新しい行にオーナーのタグを写す（推定で上書きしない）', r !== 'fail' && row(w, 'NEW') && row(w, 'NEW').tag === 'other' && row(w, 'NEW').tag_by === 'owner' && row(w, 'NEW').scope === '');
+}
+
+console.log('=== S 結果とタグを1回で保存（12-27・手引き B20・I-TRU53） ===');
+{
+  const mk = () => { const w = mkw(); seed(w, { trial_id: 'E1', start_at: NOW - 2 * DAY }); seed(w, { trial_id: 'E2', start_at: NOW - 2 * DAY, attended: 'yes', outcome: 'joined' }); return w; };
+  const w = mk();
+  const r0 = row(w, 'E1').rev;
+  const r = w.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral', rev: r0 });
+  ok('S1 ★オーナー：結果とタグを1回で（attended=no・tag=referral・tag_by=owner・scope=excluded・tagSaved）', r.success && r.tagSaved === true && row(w, 'E1').attended === 'no' && row(w, 'E1').tag === 'referral' && row(w, 'E1').tag_by === 'owner' && row(w, 'E1').scope === 'excluded' && r.rev === row(w, 'E1').rev, JSON.stringify(r));
+  const u = w.ctx.trialResultUndo(TR.O, { trialId: 'E1', rev: r.rev });
+  ok('S2 ★元に戻すで結果もタグも前へ（attended 空・tag lp・auto）', u.success && !row(w, 'E1').attended && row(w, 'E1').tag === 'lp' && row(w, 'E1').tag_by === 'auto' && row(w, 'E1').scope === '');
+  const b = JSON.stringify(row(w, 'E1'));
+  ok('S3 ★トレーナーが tag を送ると FORBIDDEN・何も書かない', w.ctx.trialResultSave(TR.A, { trialId: 'E1', attended: 'no', tag: 'referral' }).code === 'FORBIDDEN' && JSON.stringify(row(w, 'E1')) === b);
+  ok('S4 古い rev ならタグも書かない（OUTCOME_CHANGED）', w.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral', rev: 1 }).code === 'OUTCOME_CHANGED' && JSON.stringify(row(w, 'E1')) === b);
+  const n = w.ctx.trialResultSave(TR.O, { trialId: 'E2', attended: 'no', tag: 'not_trial' });
+  ok('S5 ★体験ではない：結果は書かずタグだけ（来た・入会のまま）・hidden・元に戻せる', n.success && n.tagSaved && n.hidden === true && n.undoable === true && row(w, 'E2').attended === 'yes' && row(w, 'E2').outcome === 'joined' && row(w, 'E2').tag === 'not_trial');
+  ok('S6 元に戻すとタグが前に戻り一覧に戻る', w.ctx.trialResultUndo(TR.O, { trialId: 'E2', rev: n.rev }).success && row(w, 'E2').tag === 'lp' && w.ctx.trialResultList(TR.O).excluded.every((x) => x.trialId !== 'E2'));
+  const t = w.ctx.trialResultSave(TR.O, { trialId: 'E1', tag: 'hpb' });
+  ok('S7 結果なし（attended 空）でタグだけも1回で', t.success && t.tagSaved && row(w, 'E1').tag === 'hpb' && !row(w, 'E1').attended);
+  seed(w, { trial_id: 'E3', start_at: NOW - 2 * DAY }); legacyExcluded(w, 'E3');
+  ok('S8 タグ未選択の対象外でも、オーナーが報酬ありのタグと一緒なら結果を入れられる・タグなしなら今まで通り断る', w.ctx.trialResultSave(TR.A, { trialId: 'E3', attended: 'no' }).code === 'SCOPE_EXCLUDED' && w.ctx.trialResultSave(TR.O, { trialId: 'E3', attended: 'no', tag: 'other' }).success && row(w, 'E3').attended === 'no' && row(w, 'E3').tag === 'other');
+  ok('S9 タグの値は7つの鍵だけ', w.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'excluded' }).code === 'BAD_REQUEST');
+  const bad = LB.replace("  if (tag && !_lbIsOwnerRole(trainer)) return { success: false, code: 'FORBIDDEN' };\n", '');
+  const x = mk(); x.run(bad.match(/\nfunction trialResultSave\([^)]*\) \{[\s\S]*?\n\}/)[0]);
+  ok('S10 壊す：オーナーだけの判定を外すとトレーナーがタグを書ける（落ちる）', bad !== LB && x.ctx.trialResultSave(TR.A, { trialId: 'E1', attended: 'no', tag: 'referral' }).success && row(x, 'E1').tag === 'referral');
+  const bad2 = LB.replace("    if (prev.hasOwnProperty('tag')) f[LB_TRIAL_TAG.TOKEN] = 1;   // 設計120（12-27）：結果と一緒に変えたタグも前の値へ（印つきで写す）\n", '');
+  const y = mk(); y.run(bad2.match(/\nfunction trialResultUndo\([^)]*\) \{[\s\S]*?\n\}/)[0]);
+  const ry = y.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' }); y.ctx.trialResultUndo(TR.O, { trialId: 'E1', rev: ry.rev });
+  ok('S11 壊す：元に戻すの印を外すとタグが戻らない（落ちる）', bad2 !== LB && row(y, 'E1').tag === 'referral');
+  //   関門② 重大1：結果とタグは1回の書き込み（rev は1つだけ進む・途中で落ちてもタグだけが残らない）
+  const z = mk(), z0 = Number(row(z, 'E1').rev); let puts = 0; const orig = z.ctx._lbTrialRowPut;
+  z.ctx._lbTrialRowPut = function (t, f) { if (f.trial_id === 'E1') puts++; return orig(t, f); };
+  const rz = z.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'invite' });
+  ok('S12 ★結果とタグで書き込みは1回・rev は1つだけ進む・scope と channel もタグから同じ書き込みで', rz.success && puts === 1 && Number(row(z, 'E1').rev) === z0 + 1 && rz.rev === z0 + 1 && row(z, 'E1').attended === 'no' && row(z, 'E1').tag === 'invite' && row(z, 'E1').scope === 'excluded' && row(z, 'E1').scope_by === 'tag', 'puts=' + puts);
+  const q = mk(); let n2 = 0; const o2 = q.ctx._lbTrialRowPut;
+  q.ctx._lbTrialRowPut = function (t, f) { if (f.trial_id === 'E1' && f.attended) { n2++; return null; } return o2(t, f); };
+  q.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' });
+  ok('S13 ★結果の書き込みが落ちたらタグも残らない（半分だけにならない）', n2 === 1 && row(q, 'E1').tag === 'lp' && !row(q, 'E1').attended);
+  //   関門② 2周目 高：書けない行なら BUSY・予定を消さない・D1 を取り消さない・元に戻すの控えを作らない（結果だけ・結果とタグの両方）
+  for (const [nm, extra] of [['結果だけ', {}], ['結果とタグ', { tag: 'referral' }]]) {
+    const v = mk(); const before = JSON.stringify(row(v, 'E1'));
+    const del = [], rel = [], cache = [];
+    v.ctx._lbTrialRowPutOk = () => false;   // 書けない行（守りが断る）の身代わり
+    v.ctx._lbTrialMonthState = () => ({ state: 'OPEN' }); v.ctx._lbResvGate = () => ({ mode: 'd1' }); v.ctx._lbS3ReleaseApply = () => true;   // 来なかったの予定を消す・D1 を取り消す道を開けておく
+    v.ctx._lbTrialEv = () => ({ getId: () => 'E1', deleteEvent: () => del.push(1) });
+    v.ctx._lbS3ReleaseConfirm = () => { rel.push(1); return { ok: true, res: {} }; };
+    const c0 = v.ctx.CacheService.getScriptCache(), put0 = c0.put; c0.put = function (k, val, t) { cache.push(k); return put0 ? put0.call(c0, k, val, t) : undefined; };
+    v.ctx.CacheService.getScriptCache = () => c0;
+    const rv = v.ctx.trialResultSave(TR.O, Object.assign({ trialId: 'E1', attended: 'no' }, extra));
+    ok('S16 ★書けないときは BUSY・行も変えない・予定を消さない・D1 を取り消さない・控えを作らない（' + nm + '）', rv.code === 'BUSY' && !rv.success && JSON.stringify(row(v, 'E1')) === before && del.length === 0 && rel.length === 0 && cache.length === 0, JSON.stringify({ rv, del: del.length, rel: rel.length, cache: cache.length }));
+  }
+  {
+    const v = mk(); let cache = 0;
+    const c0 = v.ctx.CacheService.getScriptCache(), put0 = c0.put; c0.put = function (k, val, t) { cache++; return put0 ? put0.call(c0, k, val, t) : undefined; };
+    v.ctx.CacheService.getScriptCache = () => c0;
+    v.ctx._lbTrialRowPut = () => null;   // 確かめを抜けた後に書けなかった（守りの2つ目）
+    const rv = v.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' });
+    ok('S17 書き込みが null なら success・tagSaved を返さず控えも作らない', rv.code === 'BUSY' && !rv.tagSaved && cache === 0, JSON.stringify(rv));
+  }
+  //   関門② 高2：対象外（タグ未選択）の行に結果を入れられるのは報酬ありのタグと一緒のときだけ
+  const h = mk(); seed(h, { trial_id: 'E4', start_at: NOW - 2 * DAY }); legacyExcluded(h, 'E4'); const hb = JSON.stringify(row(h, 'E4'));
+  ok('S14 ★報酬なしのタグ（referral・invite・counseling）と結果の組は SCOPE_EXCLUDED・何も書かない', ['referral', 'invite', 'counseling'].every((g) => h.ctx.trialResultSave(TR.O, { trialId: 'E4', attended: 'no', tag: g }).code === 'SCOPE_EXCLUDED') && JSON.stringify(row(h, 'E4')) === hb);
+  const hn = h.ctx.trialResultSave(TR.O, { trialId: 'E4', attended: 'yes', outcome: 'joined', tag: 'not_trial' });
+  ok('S15 体験ではない＋結果はタグだけ（結果は書かない）・タグだけ（referral）なら選び直せる', hn.success && row(h, 'E4').tag === 'not_trial' && !row(h, 'E4').attended && h.ctx.trialResultSave(TR.O, { trialId: 'E4', tag: 'referral' }).success && row(h, 'E4').tag === 'referral' && !row(h, 'E4').attended);
 }
 
 console.log('=== C お客様への知らせはタグに依らない（I-TRU51） ===');
@@ -245,6 +309,8 @@ console.log('=== L 画面 ===');
     w.eval(`var state = { trainerId: 'A' }; var liff = { isApiAvailable: function(){ return false; } };`);
     w.api = (p) => { calls.push(p); if (p.action === 'line_trialResultList') return Promise.resolve(Object.assign({ success: true, items: [{ trialId: 'EV1', name: '甲野 花子', startLabel: '12/7（月）10:00', attended: '', outcome: '', rev: 3, choices: [], tag: 'lp', tagBy: 'auto' }], reasons: [] }, owner ? { owner: true, tags: TAGS, excluded: [{ trialId: 'EV2', name: '乙川', startLabel: '11/2（月）10:00', rev: 5, tag: '' }] } : {}));
       if (p.action === 'line_trialTagSave') return Promise.resolve({ success: true, rev: (p.rev || 0) + 1, tag: p.tag, hidden: p.tag === 'not_trial', excluded: !['lp', 'hpb', 'other'].includes(p.tag) });
+      if (p.action === 'line_trialResultSave') return Promise.resolve({ success: true, rev: (p.rev || 0) + 1, tagSaved: !!p.tag, hidden: p.tag === 'not_trial', undoable: true });
+      if (p.action === 'line_trialResultUndo') return Promise.resolve({ success: true, rev: (p.rev || 0) + 1 });
       return Promise.resolve({ success: true }); };
     w.alert = () => {};
     w.eval(SRC);
@@ -259,12 +325,16 @@ console.log('=== L 画面 ===');
   ok('L2 押すと下から選択：報酬ありの3つ・報酬なし・数えないの4つの2段・今の値が選ばれた形', !!pick && pick.querySelectorAll('.row')[0].querySelectorAll('button').length === 3 && pick.querySelectorAll('.row')[1].querySelectorAll('button').length === 4 && pick.querySelector('[data-tag="lp"]').className === 'on');
   ok('L3 押す場所は 44px 以上（CSS）', /\.tri-pick button\{min-height:44px/.test(SRC) && /\.tri-tag\{min-height:44px/.test(SRC));
   pick.querySelector('[data-tag="referral"]').click(); await settle();
-  const sv = a.calls.filter((c) => c.action === 'line_trialTagSave').pop();
-  ok('L4 ★選ぶとすぐ保存（tag と rev を送る）・印が変わる・報酬なしでもカードは残る', sv.tag === 'referral' && sv.rev === 3 && chip.textContent === '紹介の体験' && a.doc.querySelector('[data-tri-item="EV1"]').style.display === '');
+  ok('L4 ★選んでも送らない（手元で選ぶだけ）・印は変わる・［保存］が押せる', !a.calls.some((c) => c.action === 'line_trialTagSave' || c.action === 'line_trialResultSave') && chip.textContent === '紹介の体験' && a.doc.querySelector('[data-tri-item="EV1"] [data-tri="save"]').disabled === false);
+  a.doc.querySelector('[data-tri-item="EV1"] [data-tri="save"]').click(); await settle();
+  const sv = a.calls.filter((c) => c.action === 'line_trialResultSave').pop();
+  ok('L4b ［保存］の1回で trialResultSave に tag と rev（タグだけ）・報酬なしでもカードは残る', !!sv && sv.tag === 'referral' && sv.rev === 3 && !sv.attended && a.calls.filter((c) => c.action === 'line_trialResultSave').length === 1 && a.doc.querySelector('[data-tri-item="EV1"]').style.display === '');
   chip.click(); a.doc.querySelector('[data-tri="tag-pick"] [data-tag="not_trial"]').click(); await settle();
-  ok('L5 ★体験ではない → カードが消え5秒の［元に戻す］', a.doc.querySelector('[data-tri-item="EV1"]').style.display === 'none' && /体験ではないにしました/.test(a.doc.getElementById('triUndo').textContent));
+  ok('L5a 体験ではないを選ぶと結果の欄が隠れる', a.doc.querySelector('[data-tri-item="EV1"] [data-tri="result-body"]').style.display === 'none');
+  a.doc.querySelector('[data-tri-item="EV1"] [data-tri="save"]').click(); await settle();
+  ok('L5 ★体験ではない → ［保存］でカードが消え5秒の［元に戻す］', a.doc.querySelector('[data-tri-item="EV1"]').style.display === 'none' && /元に戻す/.test(a.doc.getElementById('triUndo').textContent));
   Array.from(a.doc.getElementById('triUndo').querySelectorAll('button')).find((b) => b.textContent === '元に戻す').click(); await settle();
-  ok('L6 ［元に戻す］で前のタグ（紹介の体験）を送りカードが戻る', a.calls.filter((c) => c.action === 'line_trialTagSave').pop().tag === 'referral' && a.doc.querySelector('[data-tri-item="EV1"]').style.display === '');
+  ok('L6 ［元に戻す］で trialResultUndo を送りカードが戻る・印は前のタグ（紹介の体験）', a.calls.some((c) => c.action === 'line_trialResultUndo') && a.doc.querySelector('[data-tri-item="EV1"]').style.display === '' && chip.textContent === '紹介の体験');
   const ex = a.doc.querySelector('[data-tri-excl="EV2"] [data-tri="tag"]');
   ok('L7 対象外の畳みの行にも印（タグ未選択）', !!ex && ex.textContent === 'タグ未選択');
   ex.click(); a.doc.querySelector('[data-tri="tag-pick"] [data-tag="other"]').click(); await settle();

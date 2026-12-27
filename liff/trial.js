@@ -3,13 +3,14 @@
  *   ★GAS がスイッチ off なら NOT_OPEN＝トレーナーの行もボタンも出さない（既定で誰にも出ない）。お客様の招待の画面は券の状態だけで出し分ける
  *   ★説明文を書かない・押す場所は 44px 以上・確認ダイアログを足さない（例外は確定済みの招待の［取り消す］だけ＝2026-12-16 オーナー決定）・名前は textContent で入れる
  *   ★金額は書かない（決定0253）。招待の画面に「料金は担当に確認」の1行だけ（2026-12-16 オーナー決定・確定の LINE には足さない）
+ *   ★設計120（12-27・手引き B20）：結果のカードの上の操作は手元で選ぶだけ・最後の［保存］1回で結果とタグをまとめて送る・保存中はそのカードだけ止める
  *   ★設計120（12-26）：体験の結果のカードにオーナーだけ種別のタグの印（GAS の一覧が owner:true と tags を返したときだけ）→ 押すと下から選択（報酬あり／報酬なし・数えないの2段）→ 選ぶとすぐ保存。
  *     体験ではないを選んで一覧から消えるときだけ5秒の［元に戻す］・下に畳んだ「対象外 n件」（体験ではない・タグ未選択）でも同じ印から選び直す
  *   ★設計119：招待の一覧に［日時を変える］（GAS の一覧が move:true のときだけ・招待中と確定だけ）→ 日付と時刻 → 確認の1段（変更前 → 変更後）→ 送る。日時は日本時間で組む
  */
 (function () {
   'use strict';
-  var TRIAL_UI_BUILD = '2026-12-26a';
+  var TRIAL_UI_BUILD = '2026-12-27a';
   var LINE_OA = 'https://lin.ee/U8oLJPT';   // gas/コード.js SETTINGS.LINE_URL と同じ
   var PRIVACY_URL = 'https://tokowaka-gym.com/privacy-policy.html';   // 正本は会社 repo の tokowaka-lp/legal/privacy-policy.html（決定0258/0259）
   var H = { home: null, homeAt: 0 };
@@ -385,9 +386,9 @@
   }
   //   設計120（12-26）：種別のタグ。押せるのはオーナーだけ（GAS も断る）
   function tagLabel(k) { var t = (R.tags || []).filter(function (x) { return x.key === k; })[0]; return t ? t.label : 'タグ未選択'; }
-  function saveTag(trialId, tag, rev, done) {
+  function saveTag(trialId, tag, rev, done, fail) {
     call({ action: 'line_trialTagSave', trialId: trialId, tag: tag, rev: rev }).then(function (r) {
-      if (!r.success) { window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
+      if (!r.success) { if (fail) fail(r); window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
       done(r);
     });
   }
@@ -408,10 +409,14 @@
   }
   function tagChip(it, st, onSaved) {
     var b = btn(it.tag ? '' : 'none', tagLabel(it.tag)); b.className = 'tri-tag' + (it.tag ? '' : ' none'); b.setAttribute('data-tri', 'tag');
+    //   選ぶ1つで入力がそろう操作＝その場で保存（B20 の「全部入れてから送る」に当たる）。送る間はそのチップだけ「保存中」（関門② 12-27）
     b.onclick = function () {
+      if (st.busy) return;
       openPick(it.tag, function (k) {
         var prev = it.tag;
-        saveTag(it.trialId, k, st.rev, function (r) { st.rev = r.rev; it.tag = k; b.textContent = tagLabel(k); b.className = 'tri-tag'; onSaved(r, prev); });
+        st.busy = true; b.disabled = true; b.textContent = '保存中'; b.setAttribute('data-saving', '1');
+        var back = function () { st.busy = false; b.disabled = false; b.removeAttribute('data-saving'); b.textContent = tagLabel(it.tag); };
+        saveTag(it.trialId, k, st.rev, function (r) { st.rev = r.rev; it.tag = k; back(); b.className = 'tri-tag'; onSaved(r, prev); }, back);
       });
     };
     return b;
@@ -428,90 +433,118 @@
     });
     return d;
   }
+  //   ★設計120（12-27 オーナー決定・手引き B20）：カードの上の操作は手元で選ぶだけ（サーバーを動かさない）。最後の［保存］1回で結果とタグをまとめて送る。
+  //     送っている間はそのカードだけ「保存中」で止め、ほかのカード・画面は止めない。保存の後は5秒の［元に戻す］
   function resultCard(it, owner) {
     var c = el('div', 'tri-card'); c.setAttribute('data-tri-item', it.trialId);
     c.appendChild(el('div', 'tri-when', it.name ? it.name + ' 様' : '—'));
     c.appendChild(el('div', 'tri-sub', it.startLabel));
-    var st = { attended: it.attended === 'yes' ? 'yes' : '', rev: it.rev };
+    //   st：手元で選んだ値（送るのは［保存］のときだけ）
+    var st = { attended: it.attended === 'yes' ? 'yes' : '', outcome: '', picked: {}, days: 7, tag: it.tag || '', tag0: it.tag || '', rev: it.rev, busy: false };
+    var chip = null;
     if (owner) {
-      c.appendChild(tagChip(it, st, function (r, prev) {
-        if (r.hidden) { c.style.display = 'none'; tagUndo(c, it, st, prev, chipOf(c)); }   // 体験ではない＝一覧から消える
-      }));
+      chip = btn(it.tag ? 'tri-tag' : 'tri-tag none', tagLabel(it.tag)); chip.className = 'tri-tag' + (it.tag ? '' : ' none'); chip.setAttribute('data-tri', 'tag');
+      chip.onclick = function () { if (st.busy) return; openPick(st.tag, function (k) { st.tag = k; chip.textContent = tagLabel(k); chip.className = 'tri-tag'; sync(); }); };
+      c.appendChild(chip);
     }
+    var body = el('div'); body.setAttribute('data-tri', 'result-body'); c.appendChild(body);
     var seg1 = el('div', 'tri-seg'), seg2 = el('div', 'tri-seg'), chips = el('div', 'tri-chips'), rtail = el('div', 'tri-reason-tail'), rech = el('div', 'tri-chips');
     seg1.setAttribute('data-tri', 'attend'); seg2.setAttribute('data-tri', 'outcome'); chips.setAttribute('data-tri', 'reasons'); rech.setAttribute('data-tri', 'recheck');
     var yes = btn('', '来た'), no = btn('', '来なかった');
     seg1.appendChild(yes); seg1.appendChild(no);
     var j = btn('', '入会'), k = btn('', '検討中'), d = btn('', '見送り');
     seg2.appendChild(j); seg2.appendChild(k); seg2.appendChild(d);
-    seg2.style.display = st.attended === 'yes' ? '' : 'none';
-    if (st.attended === 'yes') yes.className = 'on';
-    chips.style.display = 'none'; rtail.style.display = 'none'; rech.style.display = 'none';
-    c.appendChild(seg1); c.appendChild(seg2); c.appendChild(chips); c.appendChild(rtail); c.appendChild(rech);
-    function hideReasons() { chips.style.display = 'none'; rtail.style.display = 'none'; chips.textContent = ''; rtail.textContent = ''; }
-    yes.onclick = function () { st.attended = 'yes'; yes.className = 'on'; no.className = ''; seg2.style.display = ''; };
-    no.onclick = function () { no.className = 'on'; yes.className = ''; save(c, st, { attended: 'no' }); };
-    j.onclick = function () { hideReasons(); save(c, st, { attended: 'yes', outcome: 'joined' }); };
-    k.onclick = function () {
-      hideReasons();
-      save(c, st, { attended: 'yes', outcome: 'considering', recheckDays: 7 }, function () {
-        rech.textContent = ''; rech.style.display = '';
-        (it.choices || []).forEach(function (ch) {
-          var b = btn(ch.days === 7 ? 'on' : '', ch.days === 3 ? '3日後' : (ch.days === 7 ? '1週間後' : '2週間後'));
-          b.setAttribute('data-days', ch.days);
-          b.onclick = function () { save(c, st, { attended: 'yes', outcome: 'considering', recheckDays: ch.days }, function () { Array.prototype.forEach.call(rech.children, function (x) { x.className = x === b ? 'on' : ''; }); }); };
-          rech.appendChild(b);
-        });
-      });
-    };
-    //   見送り：理由は複数選べる（もう一度押すと外れる）→［保存］。［その他］を選んだときだけひとこと（2026-12-15 オーナー決定）
-    d.onclick = function () {
-      chips.textContent = ''; chips.style.display = ''; rtail.textContent = ''; rtail.style.display = '';
-      var picked = {};
-      var note = el('input', 'tri-in'); note.type = 'text'; note.maxLength = NOTE_MAX; note.placeholder = 'ひとこと（任意）'; note.setAttribute('data-tri', 'note'); note.style.display = 'none';
-      var ok = btn('tri-main', '保存'); ok.setAttribute('data-tri', 'reason-save'); ok.disabled = true;
-      function keys() { return R.reasons.filter(function (rs) { return picked[rs.key]; }).map(function (rs) { return rs.key; }); }
-      function sync() { ok.disabled = !keys().length; note.style.display = picked[REASON_OTHER] ? '' : 'none'; }
-      R.reasons.forEach(function (rs) {
-        var b = btn('', rs.label, function () { picked[rs.key] = !picked[rs.key]; b.className = picked[rs.key] ? 'on' : ''; b.setAttribute('aria-pressed', picked[rs.key] ? 'true' : 'false'); sync(); });
-        b.setAttribute('data-reason', rs.key); b.setAttribute('aria-pressed', 'false'); chips.appendChild(b);
-      });
-      ok.onclick = function () {
-        var ks = keys(); if (!ks.length) return;
-        ok.disabled = true;
-        //   reason（1つ目）も送る：GAS の反映が LIFF より遅れる間、古い GAS は reason だけを読んで1つ目を保存する。新しい GAS は reasons を正にする
-        save(c, st, { attended: 'yes', outcome: 'declined', reasons: ks.join(','), reason: ks[0], reasonNote: picked[REASON_OTHER] ? note.value : '' }, null, function () { ok.disabled = !keys().length; });
-      };
-      rtail.appendChild(note); rtail.appendChild(ok);
-    };
-    return c;
-  }
-  function save(card, st, v, after, failed) {
-    var p = { action: 'line_trialResultSave', trialId: card.getAttribute('data-tri-item'), attended: v.attended, outcome: v.outcome || '', reasons: v.reasons || '', reason: v.reason || '', reasonNote: v.reasonNote || '', recheckDays: v.recheckDays || '', rev: st.rev };
-    call(p).then(function (r) {
-      if (!r.success) {
-        window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : (r.code === 'NOTE_TOO_LONG' ? 'ひとことは' + NOTE_MAX + '字までにしてください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')));
-        if (failed) failed();
-        return;
-      }
-      st.rev = r.rev;
-      card.setAttribute('data-saved', v.outcome || v.attended);
-      if (after) after();
-      if (v.outcome !== 'considering') card.style.opacity = '.5';
-      if (r.undoable) undoBar(card, st);
+    body.appendChild(seg1); body.appendChild(seg2); body.appendChild(chips); body.appendChild(rtail); body.appendChild(rech);
+    var note = el('input', 'tri-in'); note.type = 'text'; note.maxLength = NOTE_MAX; note.placeholder = 'ひとこと（任意）'; note.setAttribute('data-tri', 'note');
+    rtail.appendChild(note);
+    R.reasons.forEach(function (rs) {
+      var b = btn('', rs.label, function () { if (st.busy) return; st.picked[rs.key] = !st.picked[rs.key]; b.className = st.picked[rs.key] ? 'on' : ''; b.setAttribute('aria-pressed', st.picked[rs.key] ? 'true' : 'false'); sync(); });
+      b.setAttribute('data-reason', rs.key); b.setAttribute('aria-pressed', 'false'); chips.appendChild(b);
     });
-  }
-  function chipOf(card) { return card.querySelector('[data-tri="tag"]'); }
-  function tagUndo(card, it, st, prev, chip) {
-    var old = document.getElementById('triUndo'); if (old && old.parentNode) old.parentNode.removeChild(old);
-    var u = el('div', 'tri-undo'); u.id = 'triUndo';
-    u.appendChild(el('span', '', tagLabel(it.tag) + 'にしました'));
-    u.appendChild(btn('', '元に戻す', function () {
-      var back = prev || 'other';
-      saveTag(it.trialId, back, st.rev, function (r) { st.rev = r.rev; it.tag = back; if (chip) { chip.textContent = tagLabel(back); chip.className = 'tri-tag'; } card.style.display = ''; if (u.parentNode) u.parentNode.removeChild(u); });
-    }));
-    document.body.appendChild(u);
-    clearTimeout(_undoTimer); _undoTimer = setTimeout(function () { if (u.parentNode) u.parentNode.removeChild(u); }, 5000);
+    (it.choices || []).forEach(function (ch) {
+      var b = btn(ch.days === 7 ? 'on' : '', ch.days === 3 ? '3日後' : (ch.days === 7 ? '1週間後' : '2週間後'));
+      b.setAttribute('data-days', ch.days);
+      b.onclick = function () { if (st.busy) return; st.days = ch.days; Array.prototype.forEach.call(rech.children, function (x) { x.className = x === b ? 'on' : ''; }); sync(); };
+      rech.appendChild(b);
+    });
+    if (!(it.choices || []).some(function (ch) { return ch.days === 7; }) && (it.choices || []).length) st.days = it.choices[0].days;
+    var save = btn('tri-main', '保存'); save.setAttribute('data-tri', 'save');
+    var status = el('div', 'tri-sub'); status.setAttribute('data-tri', 'status');
+    c.appendChild(save); c.appendChild(status);
+    function keys() { return R.reasons.filter(function (rs) { return st.picked[rs.key]; }).map(function (rs) { return rs.key; }); }
+    function notTrial() { return st.tag === 'not_trial'; }
+    function ready() {
+      if (notTrial()) return st.tag !== st.tag0;                                   // 体験ではない＝タグだけを保存
+      if (st.attended === 'no') return true;
+      if (st.attended === 'yes') {
+        if (st.outcome === 'joined' || st.outcome === 'considering') return true;
+        if (st.outcome === 'declined') return keys().length > 0;
+        return st.tag !== st.tag0 && it.attended === 'yes';                        // 結果が前のままでタグだけ変えた
+      }
+      return st.tag !== st.tag0;                                                   // タグだけ
+    }
+    function sync() {
+      body.style.display = notTrial() ? 'none' : '';
+      yes.className = st.attended === 'yes' ? 'on' : ''; no.className = st.attended === 'no' ? 'on' : '';
+      seg2.style.display = st.attended === 'yes' ? '' : 'none';
+      [[j, 'joined'], [k, 'considering'], [d, 'declined']].forEach(function (p) { p[0].className = st.outcome === p[1] ? 'on' : ''; });
+      var dec = st.attended === 'yes' && st.outcome === 'declined';
+      chips.style.display = dec ? '' : 'none'; rtail.style.display = dec ? '' : 'none';
+      note.style.display = dec && st.picked[REASON_OTHER] ? '' : 'none';
+      rech.style.display = st.attended === 'yes' && st.outcome === 'considering' && (it.choices || []).length ? '' : 'none';
+      save.disabled = st.busy || !ready();
+    }
+    yes.onclick = function () { if (st.busy) return; st.attended = 'yes'; sync(); };
+    no.onclick = function () { if (st.busy) return; st.attended = 'no'; st.outcome = ''; sync(); };
+    j.onclick = function () { if (st.busy) return; st.outcome = 'joined'; sync(); };
+    k.onclick = function () { if (st.busy) return; st.outcome = 'considering'; sync(); };
+    d.onclick = function () { if (st.busy) return; st.outcome = 'declined'; sync(); };
+    save.onclick = function () {
+      if (st.busy || !ready()) return;
+      var p = { action: 'line_trialResultSave', trialId: it.trialId, rev: st.rev };
+      var resultToo = !notTrial() && st.attended && (st.attended === 'no' || st.outcome);
+      if (resultToo) {
+        p.attended = st.attended; p.outcome = st.attended === 'yes' ? st.outcome : '';
+        var ks = st.outcome === 'declined' ? keys() : [];
+        //   reason（1つ目）も送る：GAS の反映が LIFF より遅れる間、古い GAS は reason だけを読む
+        p.reasons = ks.join(','); p.reason = ks[0] || ''; p.reasonNote = st.outcome === 'declined' && st.picked[REASON_OTHER] ? note.value : '';
+        p.recheckDays = st.outcome === 'considering' ? st.days : '';
+      }
+      var tagSend = owner && st.tag && st.tag !== st.tag0;
+      if (tagSend) p.tag = st.tag;
+      st.prevTag = st.tag0;
+      st.busy = true; sync(); status.textContent = '保存中'; c.setAttribute('data-saving', '1');
+      var finish = function (r) {
+        st.busy = false; status.textContent = ''; c.removeAttribute('data-saving');
+        if (!r.success) {
+          window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : (r.code === 'NOTE_TOO_LONG' ? 'ひとことは' + NOTE_MAX + '字までにしてください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')));
+          sync(); return;
+        }
+        if (r.tagFailed) { st.tag = st.tag0; if (chip) { chip.textContent = tagLabel(st.tag); chip.className = 'tri-tag' + (st.tag ? '' : ' none'); } }   // タグは前の値に戻して選び直せるように
+        st.rev = r.rev; st.tag0 = st.tag;
+        c.setAttribute('data-saved', notTrial() ? 'not_trial' : (p.outcome || p.attended || 'tag'));
+        status.textContent = r.tagFailed ? '結果は保存しました。タグは保存できませんでした（もう一度選んでください）' : '保存しました';
+        if (r.tagFailed) c.setAttribute('data-tag-failed', '1'); else c.removeAttribute('data-tag-failed');
+        if (notTrial() || r.hidden) c.style.display = 'none';
+        sync();
+        if (r.undoable) undoBar(c, st);
+      };
+      //   いつも trialResultSave の1回（結果とタグを1つのロック・1回の rev で）。古い GAS に当たったとき：
+      //     タグだけで断られた（BAD_REQUEST）・結果は書けたがタグを読んでいない（tagSaved なし）→ trialTagSave で2回目を送る
+      var tagFallback = function (rev) { return call({ action: 'line_trialTagSave', trialId: it.trialId, tag: st.tag, rev: rev }).then(function (r2) { finish(r2.success ? { success: true, rev: r2.rev, hidden: r2.hidden, undoable: false } : r2); }); };
+      call(p).then(function (r) {
+        if (!r.success && !resultToo && tagSend && r.code === 'BAD_REQUEST') return tagFallback(st.rev);
+        if (r.success && tagSend && !r.tagSaved) {
+          //   ★関門② 高3：結果は1回目で保存済み。2回目（タグ）が落ちても「保存できませんでした」にしない＝結果は保存済み・タグだけ選び直す・結果の［元に戻す］は1回目の rev で効く
+          return call({ action: 'line_trialTagSave', trialId: it.trialId, tag: st.tag, rev: r.rev }).then(function (r2) {
+            finish(r2.success ? { success: true, rev: r2.rev, hidden: r2.hidden, undoable: false } : { success: true, rev: r.rev, undoable: r.undoable, hidden: false, tagFailed: true });
+          });
+        }
+        finish(r);
+      });
+    };
+    sync();
+    return c;
   }
   var _undoTimer = null;
   function undoBar(card, st) {
@@ -520,7 +553,10 @@
     u.appendChild(el('span', '', '保存しました'));
     u.appendChild(btn('', '元に戻す', function () {
       call({ action: 'line_trialResultUndo', trialId: card.getAttribute('data-tri-item'), rev: st.rev }).then(function (r) {
-        if (r.success) { st.rev = r.rev; card.style.opacity = ''; card.removeAttribute('data-saved'); }
+        if (r.success) {
+          st.rev = r.rev; card.style.display = ''; card.removeAttribute('data-saved'); var s = card.querySelector('[data-tri="status"]'); if (s) s.textContent = '';
+          if (st.prevTag !== undefined) { st.tag = st.tag0 = st.prevTag; var ch = card.querySelector('[data-tri="tag"]'); if (ch) { ch.textContent = tagLabel(st.tag); ch.className = 'tri-tag' + (st.tag ? '' : ' none'); } }
+        }
         if (u.parentNode) u.parentNode.removeChild(u);
       });
     }));
