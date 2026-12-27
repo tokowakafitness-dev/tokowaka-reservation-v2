@@ -6,8 +6,8 @@
 //   ★分母が10未満は率を出さない（データ不足）・3未満は件数も出さない（suppressed＝再特定のおそれ）
 import { countable, countType } from './countable.js';
 
-export const RATE_RULES = Object.freeze({ windowDays: 90, rateMin: 10, countMin: 3, churnMonths: 3 });
-const DAY = 86400000;
+//   ★契約率の期間は全期間（2026-12-27 オーナー「直近ではなく、全体で契約率を計算してよい」・設計84 §30-1d）＝体験の記録の最初の行の開始から今まで。継続率は月ごとのまま
+export const RATE_RULES = Object.freeze({ window: 'all', rateMin: 10, countMin: 3, churnMonths: 3 });
 const KEEP_STATUSES_OUT = ['退会', '休会', '統合済み'];
 const tkey = (t) => String(t || '') || '?';
 
@@ -150,5 +150,10 @@ export function churnView(months, curMonth, rules) {
   return { months: view, avg };
 }
 
-/** 期間（直近 windowDays 日・JST の日の境ではなく今からの時間） */
-export function rateWindow(nowMs, rules) { const R = rules || RATE_RULES; return { from: nowMs - R.windowDays * DAY, to: nowMs, days: R.windowDays }; }
+/** 期間（全期間）：from＝体験の記録（trial_log）の最初の行の開始（取り消し・rekeyed の行も含めた MIN(start_at)）・to＝今（今より先は入れない）。
+ *   記録が無い・読めない（firstMs が数でない）・最初の行が今より先 → from＝to（何も数えない＝答えない側） */
+export function rateWindow(nowMs, firstMs) {
+  const f = Number(firstMs);
+  const from = firstMs != null && Number.isFinite(f) && f < nowMs ? f : nowMs;
+  return { from, to: nowMs, all: true };
+}
