@@ -386,9 +386,9 @@
   }
   //   設計120（12-26）：種別のタグ。押せるのはオーナーだけ（GAS も断る）
   function tagLabel(k) { var t = (R.tags || []).filter(function (x) { return x.key === k; })[0]; return t ? t.label : 'タグ未選択'; }
-  function saveTag(trialId, tag, rev, done) {
+  function saveTag(trialId, tag, rev, done, fail) {
     call({ action: 'line_trialTagSave', trialId: trialId, tag: tag, rev: rev }).then(function (r) {
-      if (!r.success) { window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
+      if (!r.success) { if (fail) fail(r); window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')); return; }
       done(r);
     });
   }
@@ -409,10 +409,14 @@
   }
   function tagChip(it, st, onSaved) {
     var b = btn(it.tag ? '' : 'none', tagLabel(it.tag)); b.className = 'tri-tag' + (it.tag ? '' : ' none'); b.setAttribute('data-tri', 'tag');
+    //   選ぶ1つで入力がそろう操作＝その場で保存（B20 の「全部入れてから送る」に当たる）。送る間はそのチップだけ「保存中」（関門② 12-27）
     b.onclick = function () {
+      if (st.busy) return;
       openPick(it.tag, function (k) {
         var prev = it.tag;
-        saveTag(it.trialId, k, st.rev, function (r) { st.rev = r.rev; it.tag = k; b.textContent = tagLabel(k); b.className = 'tri-tag'; onSaved(r, prev); });
+        st.busy = true; b.disabled = true; b.textContent = '保存中'; b.setAttribute('data-saving', '1');
+        var back = function () { st.busy = false; b.disabled = false; b.removeAttribute('data-saving'); b.textContent = tagLabel(it.tag); };
+        saveTag(it.trialId, k, st.rev, function (r) { st.rev = r.rev; it.tag = k; back(); b.className = 'tri-tag'; onSaved(r, prev); }, back);
       });
     };
     return b;
@@ -516,9 +520,11 @@
           window.alert(r.code === 'OUTCOME_CHANGED' ? '他の人が先に入れました。開き直してください。' : (r.code === 'NOTE_TOO_LONG' ? 'ひとことは' + NOTE_MAX + '字までにしてください。' : ('保存できませんでした（' + (r.code || '不明') + '）。')));
           sync(); return;
         }
+        if (r.tagFailed) { st.tag = st.tag0; if (chip) { chip.textContent = tagLabel(st.tag); chip.className = 'tri-tag' + (st.tag ? '' : ' none'); } }   // タグは前の値に戻して選び直せるように
         st.rev = r.rev; st.tag0 = st.tag;
         c.setAttribute('data-saved', notTrial() ? 'not_trial' : (p.outcome || p.attended || 'tag'));
-        status.textContent = '保存しました';
+        status.textContent = r.tagFailed ? '結果は保存しました。タグは保存できませんでした（もう一度選んでください）' : '保存しました';
+        if (r.tagFailed) c.setAttribute('data-tag-failed', '1'); else c.removeAttribute('data-tag-failed');
         if (notTrial() || r.hidden) c.style.display = 'none';
         sync();
         if (r.undoable) undoBar(c, st);
@@ -529,7 +535,10 @@
       call(p).then(function (r) {
         if (!r.success && !resultToo && tagSend && r.code === 'BAD_REQUEST') return tagFallback(st.rev);
         if (r.success && tagSend && !r.tagSaved) {
-          return call({ action: 'line_trialTagSave', trialId: it.trialId, tag: st.tag, rev: r.rev }).then(function (r2) { finish(r2.success ? { success: true, rev: r2.rev, hidden: r2.hidden, undoable: false } : r2); });
+          //   ★関門② 高3：結果は1回目で保存済み。2回目（タグ）が落ちても「保存できませんでした」にしない＝結果は保存済み・タグだけ選び直す・結果の［元に戻す］は1回目の rev で効く
+          return call({ action: 'line_trialTagSave', trialId: it.trialId, tag: st.tag, rev: r.rev }).then(function (r2) {
+            finish(r2.success ? { success: true, rev: r2.rev, hidden: r2.hidden, undoable: false } : { success: true, rev: r.rev, undoable: r.undoable, hidden: false, tagFailed: true });
+          });
         }
         finish(r);
       });

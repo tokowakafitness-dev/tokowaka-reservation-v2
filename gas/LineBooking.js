@@ -16272,14 +16272,15 @@ function trialResultSave(trainer, body) {
     var lt = _lbTrialLogT(), row = _lbTrialFind(lt, 'trial_id', body.trialId);
     if (!row) return { success: false, code: 'NOT_FOUND' };
     if (!_lbTrialMayResult(trainer, row)) return { success: false, code: 'FORBIDDEN' };
-    if (!tag && _lbTrialHidden(row)) return { success: false, code: 'SCOPE_EXCLUDED' };   // ★設計120：対象外の行の結果は変えない（対象に戻せば今まで通り・オーナーがタグを選び直せば入れられる）
+    //   ★設計120：対象外の行の結果は変えない。結果を入れられるのは、オーナーが報酬ありのタグ（lp・hpb・other）を一緒に送ったときだけ（関門② 高2）。タグだけなら選び直せる
+    if (_lbTrialHidden(row) && !tagOnly && !(tag && LB_TRIAL_TAG.REWARD[tag])) return { success: false, code: 'SCOPE_EXCLUDED' };
     if (body.rev != null && body.rev !== '' && Number(body.rev) !== Number(row.rev)) return { success: false, code: 'OUTCOME_CHANGED' };
     var now = _lbTrialNow();
     if (Number(row.start_at) > now) return { success: false, code: 'NOT_YET' };
     var prev = {}; ['attended', 'outcome', 'decline_reason', 'reason_note', 'outcome_by', 'recheck_on', 'result_at', 'noshow_kept'].concat(tag ? ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at', 'channel'] : []).forEach(function (k) { prev[k] = row[k] == null ? '' : row[k]; });
-    //   タグを先に（同じロック・同じ rev の確かめの後）。体験ではない・結果なしはタグだけで終わる
-    if (tag && !_lbTrialTagPut(lt, row.trial_id, tag, 'owner')) return { success: false, code: 'BUSY' };
+    //   体験ではない・結果なしはタグだけ（_lbTrialTagPut の1回）
     if (tagOnly) {
+      if (!_lbTrialTagPut(lt, row.trial_id, tag, 'owner')) return { success: false, code: 'BUSY' };
       var undo0 = true;
       try { CacheService.getScriptCache().put('trundo_' + _lbTrialSha(String(row.trial_id) + '|' + row.rev).slice(0, 40), JSON.stringify(prev), 60); } catch (eC0) { undo0 = false; }
       return { success: true, rev: Number(row.rev), undoable: undo0, tagSaved: true, hidden: _lbTrialHidden(row) };
@@ -16323,6 +16324,8 @@ function trialResultSave(trainer, body) {
         if (_d1Done) deleted = true;
       } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
     }
+    //   ★関門② 重大1：結果とタグは同じ f に入れて _lbTrialRowPut を1回だけ（rev は1つ進む・半分だけ残らない）。タグの値は _lbTrialTagFields だけが作る
+    if (tag) { var tf = _lbTrialTagFields(tag, 'owner'); for (var kt in tf) if (tf.hasOwnProperty(kt)) f[kt] = tf[kt]; f[LB_TRIAL_TAG.TOKEN] = 1; }
     _lbTrialRowPut(lt, f);
     var undoable = !deleted;
     if (undoable) { try { CacheService.getScriptCache().put('trundo_' + _lbTrialSha(String(row.trial_id) + '|' + row.rev).slice(0, 40), JSON.stringify(prev), 60); } catch (eC) { undoable = false; } }

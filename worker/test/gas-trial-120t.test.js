@@ -173,6 +173,20 @@ console.log('=== S 結果とタグを1回で保存（12-27・手引き B20・I-T
   const y = mk(); y.run(bad2.match(/\nfunction trialResultUndo\([^)]*\) \{[\s\S]*?\n\}/)[0]);
   const ry = y.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' }); y.ctx.trialResultUndo(TR.O, { trialId: 'E1', rev: ry.rev });
   ok('S11 壊す：元に戻すの印を外すとタグが戻らない（落ちる）', bad2 !== LB && row(y, 'E1').tag === 'referral');
+  //   関門② 重大1：結果とタグは1回の書き込み（rev は1つだけ進む・途中で落ちてもタグだけが残らない）
+  const z = mk(), z0 = Number(row(z, 'E1').rev); let puts = 0; const orig = z.ctx._lbTrialRowPut;
+  z.ctx._lbTrialRowPut = function (t, f) { if (f.trial_id === 'E1') puts++; return orig(t, f); };
+  const rz = z.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'invite' });
+  ok('S12 ★結果とタグで書き込みは1回・rev は1つだけ進む・scope と channel もタグから同じ書き込みで', rz.success && puts === 1 && Number(row(z, 'E1').rev) === z0 + 1 && rz.rev === z0 + 1 && row(z, 'E1').attended === 'no' && row(z, 'E1').tag === 'invite' && row(z, 'E1').scope === 'excluded' && row(z, 'E1').scope_by === 'tag', 'puts=' + puts);
+  const q = mk(); let n2 = 0; const o2 = q.ctx._lbTrialRowPut;
+  q.ctx._lbTrialRowPut = function (t, f) { if (f.trial_id === 'E1' && f.attended) { n2++; return null; } return o2(t, f); };
+  q.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' });
+  ok('S13 ★結果の書き込みが落ちたらタグも残らない（半分だけにならない）', n2 === 1 && row(q, 'E1').tag === 'lp' && !row(q, 'E1').attended);
+  //   関門② 高2：対象外（タグ未選択）の行に結果を入れられるのは報酬ありのタグと一緒のときだけ
+  const h = mk(); seed(h, { trial_id: 'E4', start_at: NOW - 2 * DAY }); legacyExcluded(h, 'E4'); const hb = JSON.stringify(row(h, 'E4'));
+  ok('S14 ★報酬なしのタグ（referral・invite・counseling）と結果の組は SCOPE_EXCLUDED・何も書かない', ['referral', 'invite', 'counseling'].every((g) => h.ctx.trialResultSave(TR.O, { trialId: 'E4', attended: 'no', tag: g }).code === 'SCOPE_EXCLUDED') && JSON.stringify(row(h, 'E4')) === hb);
+  const hn = h.ctx.trialResultSave(TR.O, { trialId: 'E4', attended: 'yes', outcome: 'joined', tag: 'not_trial' });
+  ok('S15 体験ではない＋結果はタグだけ（結果は書かない）・タグだけ（referral）なら選び直せる', hn.success && row(h, 'E4').tag === 'not_trial' && !row(h, 'E4').attended && h.ctx.trialResultSave(TR.O, { trialId: 'E4', tag: 'referral' }).success && row(h, 'E4').tag === 'referral' && !row(h, 'E4').attended);
 }
 
 console.log('=== C お客様への知らせはタグに依らない（I-TRU51） ===');
