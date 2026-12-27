@@ -7,12 +7,9 @@
 export const TRIAL_D1_COLS = ['trial_id', 'route', 'basis', 'kind', 'start_at', 'end_at', 'trainer_id', 'referrer_id', 'source', 'medium', 'campaign',
   'attended', 'outcome', 'decline_reason', 'outcome_by', 'prev_outcome', 'customer_id', 'link_state',
   'result_at', 'nudged_at', 'nudged2_at', 'recheck_on', 'recheck_nudged_at', 'recheck_nudged_for', 'rev', 'person_key', 'repair', 'created_at', 'scope', 'tag', 'channel'];
-//   ★設計120：scope（''／'excluded'＝体験報酬なしで契約率の対象外）を足した。GAS の反映が Worker より遅れる間だけ、scope の無い行も受ける（'' として書く）。
-//     GAS の反映を確かめたら TRIAL_SCOPE_TRANSITION を false にする小さな変更を出す（締める）
-export const TRIAL_SCOPE_TRANSITION = true;
-//   ★設計120（12-26）：tag・channel も同じ移り変わり。受ける列の組は「全部」「tag・channel 無し（#177 の GAS）」「scope も無し（その前の GAS）」の3つ
-export const TRIAL_D1_COLS_NO_TAG = TRIAL_D1_COLS.filter((c) => c !== 'tag' && c !== 'channel');
-export const TRIAL_D1_COLS_LEGACY = TRIAL_D1_COLS_NO_TAG.filter((c) => c !== 'scope');
+//   ★設計120：scope（#177・migration 0060）と tag・channel（#179・0061）を足したときの移り変わり（足りない列の行も受ける）は、2026-12-27 に閉じた。
+//     本番の GAS（a3c7bce）は _lbTrialD1Row が LB_TRIAL.D1_COLS（scope・tag・channel を含む）の全部の欄を毎回作って送る＝古い形の行は来ない。
+//     いまは列が TRIAL_D1_COLS と完全に一致する行だけを受ける（足りない・余分な欄は丸ごと 400＝I-TRI7・I-TRU52）
 
 //   [名前, 型, NOT NULL, 既定値（PRAGMA の dflt_value の文字）, 主キー]
 const T = 'TEXT', I = 'INTEGER', E = "''";

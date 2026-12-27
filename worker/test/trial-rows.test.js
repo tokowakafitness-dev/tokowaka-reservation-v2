@@ -20,7 +20,7 @@ const SECRET = 'test-secret-0000';
 function row(o = {}) {
   const r = { trial_id: 'EV1', route: 'web', basis: 'none', kind: '体験', start_at: Date.now() - 3600000, end_at: Date.now() + 1800000, trainer_id: 't1', referrer_id: '', source: 'instagram', medium: '', campaign: '',
     attended: '', outcome: '', decline_reason: '', outcome_by: '', prev_outcome: '', customer_id: '', link_state: '', result_at: null, nudged_at: null, nudged2_at: null,
-    recheck_on: '', recheck_nudged_at: null, recheck_nudged_for: '', rev: 1, person_key: 'P0001', repair: '', created_at: 1 };
+    recheck_on: '', recheck_nudged_at: null, recheck_nudged_for: '', rev: 1, person_key: 'P0001', repair: '', created_at: 1, scope: '', tag: '', channel: '' };   // 設計120：移り変わりを閉じた＝全部の列が要る
   return Object.assign(r, o);
 }
 async function post(env, body, secret = SECRET) {
