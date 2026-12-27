@@ -38,7 +38,7 @@ console.log('=== 3タップの組み合わせ ===');
   const r1 = w.ctx.trialResultSave(TR.A, { trialId: a.id, attended: 'yes', outcome: 'joined' });
   const x = w.log()[0];
   ok('S1 来た→入会', r1.success && x.attended === 'yes' && x.outcome === 'joined' && x.outcome_by === 'trainer' && Number(x.result_at) === w.now);
-  ok('S2 応答の鍵は許可リストだけ', Object.keys(r1).every((k) => ['success', 'code', 'rev', 'undoable', 'recheckOn', 'kept'].includes(k)));
+  ok('S2 応答の鍵は許可リストだけ', Object.keys(r1).every((k) => ['success', 'code', 'rev', 'undoable', 'recheckOn', 'kept', 'tagSaved', 'hidden'].includes(k)));
   const b = seed(w);
   w.ctx.trialResultSave(TR.A, { trialId: b.id, attended: 'yes', outcome: 'declined', reason: 'price' });
   ok('S3 来た→見送り→理由', w.log()[1].outcome === 'declined' && w.log()[1].decline_reason === 'price');
@@ -129,7 +129,7 @@ console.log('=== 反映の順の両立：古い GAS（main 7380f50 の実物）�
   ok('OG2 新しい GAS：同じ形で全部（reasons を正）とひとことを保存', r2.success === true && y.decline_reason === 'price,schedule,other' && y.reason_note === '架空のひとこと');
   //   画面が実際に reason（1つ目）を送っているか（送らなければ古い GAS は BAD_REQUEST）
   const UI = readFileSync(join(HERE, '../../liff/trial.js'), 'utf8');
-  ok('OG3 画面は reasons と一緒に reason＝1つ目を送る', /reasons: ks\.join\(','\), reason: ks\[0\]/.test(UI) && /reason: v\.reason \|\| ''/.test(UI));
+  ok('OG3 画面は reasons と一緒に reason＝1つ目を送る', /p\.reasons = ks\.join\(','\); p\.reason = ks\[0\] \|\| ''/.test(UI));
   const r3 = w.ctx.oldTrialResultSave(TR.A, Object.assign(oldBody(Object.assign({}, params, { reason: '' })), { trialId: seed(w).id }));
   ok('OG4 reason を送らないと古い GAS は断る（この検査が両立を見ている証拠）', r3.code === 'BAD_REQUEST');
 }
