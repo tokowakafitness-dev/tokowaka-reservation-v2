@@ -313,7 +313,7 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
 
 // ================================================================ トレーナーごとの契約率・継続率（設計84 §30）
 {
-  const W = { from: Date.UTC(2026, 8, 15, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), days: 90 };
+  const W = { from: Date.UTC(2025, 0, 5, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), all: true, days: 709 };   // 全期間（設計84 §30-1d）：始まりは記録の最初の行・days は古い画面のための移り変わり（新しい画面は all を見る）
   const RATES = { state: 'ok', window: W, hpbKnown: true, calMonths: ['2026-11'], uncovered: ['2026-12'], unassigned: 1, trainers: [
     { trainerId: 't1', name: '甲', hpb: 5, contract: { state: 'thin', num: 2, den: 4, noshow: 1, unentered: 2, mismatch: 1, typeUnknown: 1, notInLog: 2, unlinkable: 2, dupRows: 1 },
       churn: { months: [{ month: '2026-12', baseDay: '2026-12-05', partial: true, state: 'thin', num: 1, den: 9 }, { month: '2026-11', baseDay: '2026-11-01', partial: false, state: 'ok', num: 2, den: 11, rate: 2 / 11 }], avg: { state: 'ok', rate: 2 / 11, months: 1 } } },
@@ -327,11 +327,11 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   const row = (k) => card.querySelector('[data-rate-tid="' + k + '"]');
   const txt = (e) => e.textContent.replace(/\s+/g, '');
   ok('店舗タブに「トレーナーごとの契約率・継続率」（名前つき）', card && /トレーナーごとの契約率・継続率/.test(card.textContent) && /甲/.test(row('t1').textContent));
-  ok('データ不足：率は出さず「入会 2／来店 4・期間」と件数', /契約率（直近90日）データ不足/.test(txt(row('t1'))) && /入会2／来店4・9\/15〜12\/14/.test(txt(row('t1'))), txt(row('t1')));
+  ok('データ不足：率は出さず「入会 2／来店 4・期間」と件数・表記は「契約率（全期間）」・期間は始まりの年つき（年が違う）', /契約率（全期間）データ不足/.test(txt(row('t1'))) && /入会2／来店4・2025\/1\/05〜12\/14/.test(txt(row('t1'))) && !/直近/.test(card.textContent), txt(row('t1')));
   ok('未入力・来なかった・食い違い・判定できない予定・記録に無い体験・締めていない月の HPB（参考）を件数で（設計84 §30-1c）', row('t1').querySelector('[data-num="rate-notes"]').textContent === '結果の未入力 2件 ・ 来なかった 1件 ・ 予約と結果の食い違い 1件 ・ 判定できない予定 1件あり ・ 記録に無い体験 2件（率に入れていない） ・ 締めていない月の HPB の予約 5件（参考・記録に入った分は率に含む） ・ 結べない明細 2件（率に入れていない） ・ 予約の表の重なった行 1行（1つとして数えた）');
   ok('記録に無い体験を照らした締めの月と担当不明の体験（率に入れていない）', card.querySelector('[data-num="rate-cal"]').textContent === '記録に無い体験の照合：11月の締めの明細と予約の表 ・ 担当不明の体験 1件（率に入れていない）');
-  ok('分母10以上：率と件数（30%・入会 3／来店 10）', /契約率（直近90日）30%/.test(txt(row('t2'))) && /入会3／来店10/.test(txt(row('t2'))));
-  ok('分母3未満：件数を出さず「件数が少ない」', /契約率（直近90日）件数が少ない/.test(txt(row('t3'))) && !/来店/.test(row('t3').textContent) && /退会率11月件数が少ない/.test(txt(row('t3'))) && !/在籍/.test(row('t3').textContent));
+  ok('分母10以上：率と件数（30%・入会 3／来店 10）', /契約率（全期間）30%/.test(txt(row('t2'))) && /入会3／来店10/.test(txt(row('t2'))));
+  ok('分母3未満：件数を出さず「件数が少ない」', /契約率（全期間）件数が少ない/.test(txt(row('t3'))) && !/来店/.test(row('t3').textContent) && /退会率11月件数が少ない/.test(txt(row('t3'))) && !/在籍/.test(row('t3').textContent));
   ok('退会率は月ごと（12月は5日から・途中）・分子／分母・3か月の平均', /退会率12月（5日から・途中）データ不足/.test(txt(row('t1'))) && /退会1／在籍9・12月/.test(txt(row('t1'))) && /退会率11月18.2%/.test(txt(row('t1'))) && /退会2／在籍11・11月/.test(txt(row('t1'))) && /退会率（3か月の平均）18.2%（1か月）/.test(txt(row('t1'))), txt(row('t1')));
   ok('月の写しが無い担当は「—」', /退会率—/.test(txt(row('t2'))) && /退会率（3か月の平均）—/.test(txt(row('t2'))));
   ok('率は中立の色（注意の色・札を使わない）', !card.querySelector('.num-ub, .num-warn, .num-band, .num-chip, .num-gold'));
@@ -346,11 +346,22 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
     ok('条件1 ' + nm + '：決まりは既定で畳む・「?」は題の隣（44px の部品）', q && q.tagName === 'BUTTON' && q.textContent === '?' && q.classList.contains('num-q') && box && box.hidden === true && q.getAttribute('aria-expanded') === 'false');
     q.click();
     const lines = [...box.querySelectorAll('.num-sub')].map((e) => e.textContent);
-    ok('条件1 ' + nm + '：「?」を押すと決まりの5行（90日・体験の記録から〔12/8 より前は遡った分〕・記録に無い体験は件数だけ・10件と3件・月初の写しと今月は途中）', box.hidden === false && q.getAttribute('aria-expanded') === 'true' && lines.length === 5
-      && lines[0] === '契約率は直近90日・来店した体験が分母' && /体験の記録から数えます/.test(lines[1]) && /12\/8 より前は遡って入れた分/.test(lines[1]) && /結果の未入力/.test(lines[1]) && /体験の記録に無い体験は、件数だけ/.test(lines[2]) && /10件未満はデータ不足/.test(lines[3]) && /3件未満は件数も出しません/.test(lines[3]) && /月初の名簿の写し/.test(lines[4]) && /今月は途中/.test(lines[4]), JSON.stringify(lines));
+    ok('条件1 ' + nm + '：「?」を押すと決まりの5行（全期間・体験の記録から〔12/8 より前は遡った分〕・記録に無い体験は件数だけ・10件と3件・月初の写しと今月は途中）', box.hidden === false && q.getAttribute('aria-expanded') === 'true' && lines.length === 5
+      && lines[0] === '契約率は全期間（体験の記録の最初の体験から今まで）・来店した体験が分母' && !lines.some((l) => /直近|90日/.test(l)) && /体験の記録から数えます/.test(lines[1]) && /12\/8 より前は遡って入れた分/.test(lines[1]) && /結果の未入力/.test(lines[1]) && /体験の記録に無い体験は、件数だけ/.test(lines[2]) && /10件未満はデータ不足/.test(lines[3]) && /3件未満は件数も出しません/.test(lines[3]) && /月初の名簿の写し/.test(lines[4]) && /今月は途中/.test(lines[4]), JSON.stringify(lines));
     q.click();
     ok('条件1 ' + nm + '：もう一度押すと畳む', box.hidden === true && q.getAttribute('aria-expanded') === 'false');
   }
+}
+// ---- 設計84 §30-1d：古い Worker（window.days・all なし）の間は「直近N日」のまま（反映の順で嘘の表記を出さない）・同じ年なら年を付けない
+{
+  const W = { from: Date.UTC(2026, 8, 15, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), days: 90 };
+  const tr = [{ trainerId: 't2', name: '乙', hpb: 0, contract: { state: 'ok', num: 3, den: 10, rate: 0.3 }, churn: { months: [], avg: { state: 'none' } } }];
+  const b = boot({ reply: (x) => (x.action === 'n_store' ? { success: true, month: '2026-12', now: NOW, sessions: { state: 'ok', done: 1, upcoming: 0, byType: {} }, members: { state: 'ok', count: 2 }, rates: { state: 'ok', window: W, closedState: 'none', calMonths: [], uncovered: [], unassigned: 0, trainers: tr }, target: { ...TG, rows: undefined, yen: undefined, trainers: [] } } : { ...BASE, target: TG }) });
+  b.w.__t.renderCustomerList(); await settle();
+  b.doc.querySelector('#numTabs [data-num-tab="store"]').click(); await settle();
+  const cd = b.doc.querySelector('[data-num="rates-store"]');
+  const t2 = cd.querySelector('[data-rate-tid="t2"]').textContent.replace(/\s+/g, '');
+  ok('全期間 互換：古い Worker の window（days 90）は「契約率（直近90日）」・同じ年は年を付けない（9/15〜12/14）', /契約率（直近90日）30%/.test(t2) && /入会3／来店10・9\/15〜12\/14/.test(t2), t2);
 }
 // ---- 関門③ 条件2：締めの明細を読めなかった（closedState error）と、締めた月がまだ無い（none）を分ける・率が出ないときも注記は出す
 {
@@ -434,6 +445,6 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
   ok('下のタブの切り替えに pushState を使わない', !/\.pushState\(|history\.(push|replace|back|go)/.test(SRC));
 }
 ok('大きい数字は 18px を超えない（主の数字 5か所とも 18px・2026-12-18 オーナー）', !/font-size:(19|[2-9][0-9])px/.test(SRC) && (SRC.match(/font-size:18px;font-weight:700/g) || []).length === 5);
-ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（設計113 で 2026-12-21a・LIFF_BUILD は main の 2026-12-18e が履歴に残る・設計105 S3 の合流で 18g に進めた・main の 18f も履歴に残る）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-26b/.test(HTML) && /NUMBERS_BUILD = '2026-12-26b'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[e-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18e 戻る/.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18f 記録の画面の保存の前に/.test(HTML));
+ok('index.html：一覧の後に NumbersUI.rows（お客様の詳細を開く口つき）・numbers.js の版（設計113 で 2026-12-21a・LIFF_BUILD は main の 2026-12-18e が履歴に残る・設計105 S3 の合流で 18g に進めた・main の 18f も履歴に残る）', /NumbersUI\.rows\(_cards, custList, \{[^\n]*open: function\(id, nm\)\{ renderCustomerDetail\(id, nm\); \}/.test(HTML) && /numbers\.js\?v=2026-12-27b/.test(HTML) && /NUMBERS_BUILD = '2026-12-27b'/.test(SRC) && /var LIFF_BUILD = '2026-12-(18[e-z]|19[a-z]|[23]\d[a-z]) /.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18e 戻る/.test(HTML) && /var LIFF_BUILD = '[^']*2026-12-18f 記録の画面の保存の前に/.test(HTML));
 console.log(`liff-numbers-target: ${pass} 通過 / ${fail} 失敗`);
 process.exit(fail ? 1 : 0);

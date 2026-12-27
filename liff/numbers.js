@@ -11,7 +11,7 @@
  */
 (function () {
   'use strict';
-  var NUMBERS_BUILD = '2026-12-26b';
+  var NUMBERS_BUILD = '2026-12-27b';
   //   ★下のタブ（決定0299 追記 2026-12-18）：お客様｜自分｜店舗｜体験｜経営（経営はオーナーだけ・右端）。会員カルテの下のタブ（.mk-tabs／.mk-tab）と同じ部品
   //     お客様＝今の一覧（数字の画面を閉じる）。切り替えは戻るの履歴に積まない
   var SVG = {
@@ -639,8 +639,10 @@
   function rateVal(v, dash) { return !v ? '—' : v.state === 'ok' ? pct(v.rate) : v.state === 'thin' ? 'データ不足' : v.state === 'suppressed' ? '件数が少ない' : (dash || '—'); }
   //   ★関門③ 条件1（2026-12-24）：カードの先頭に「暫定の集計」を常に1行。集計の決まりは題の隣の「?」に畳む（説明文を常に並べない・app-ui E1）
   //     母集団は体験の記録（trial_log・設計84 §30-1c）。12/8 より前は遡って入れた行
-  var RATE_RULES = function (days) { return [
-    '契約率は直近' + (days || 90) + '日・来店した体験が分母',
+  //   ★期間（設計84 §30-1d・2026-12-27 オーナー）：全期間（window.all）。古い Worker（window.days）の間は「直近N日」のまま出す（反映の順で嘘を出さない）
+  function rateSpan(W) { return W && W.all ? '全期間' : '直近' + ((W && W.days) || 90) + '日'; }
+  var RATE_RULES = function (W) { return [
+    W && W.all ? '契約率は全期間（体験の記録の最初の体験から今まで）・来店した体験が分母' : '契約率は' + rateSpan(W) + '・来店した体験が分母',
     '体験は体験の記録から数えます（12/8 より前は遡って入れた分）。結果が空の体験は結果の未入力として率に入れていません',
     '予約の表・締めの明細にあって体験の記録に無い体験は、件数だけ出して率に入れていません',
     '来店10件未満はデータ不足、3件未満は件数も出しません',
@@ -652,7 +654,7 @@
     h.appendChild(q); c.appendChild(h);
     var n = el('div', 'num-sub num-note', '暫定の集計です（評価の確定値ではありません）'); n.setAttribute('data-num', 'rate-caveat'); c.appendChild(n);
     var box = el('div', 'num-rules'); box.setAttribute('data-num', 'rate-rules'); box.hidden = true;
-    RATE_RULES(R && R.window && R.window.days).forEach(function (t) { box.appendChild(el('div', 'num-sub', t)); });
+    RATE_RULES(R && R.window).forEach(function (t) { box.appendChild(el('div', 'num-sub', t)); });
     c.appendChild(box);
     q.onclick = function () { box.hidden = !box.hidden; q.setAttribute('aria-expanded', box.hidden ? 'false' : 'true'); };
   }
@@ -661,7 +663,9 @@
     var c = el('div', 'num-card'); c.setAttribute('data-num', 'rates-' + key);
     ratesHead(c, R, title);
     if (R.state !== 'ok') { c.appendChild(el('div', 'num-sub', '—')); w.appendChild(c); return; }
-    var per = md(R.window.from) + '〜' + md(R.window.to);
+    //   全期間は年をまたぐ＝始まりの年が終わりと違えば年を添える
+    var y0 = new Date(Number(R.window.from) + 9 * 3600000).getUTCFullYear(), y1 = new Date(Number(R.window.to) + 9 * 3600000).getUTCFullYear();
+    var per = (y0 !== y1 ? y0 + '/' : '') + md(R.window.from) + '〜' + md(R.window.to);
     var curMk = new Date(Number(R.window.to) + 9 * 3600000).toISOString().slice(0, 7);
     //   記録に無い体験を照らした締めの明細の月と、担当が決まらない体験の件数（率に入れていない）
     var cm = (R.calMonths || []).map(monthLabel).join('・');
@@ -672,7 +676,7 @@
       var row = el('div', 'num-mrow'); row.setAttribute('data-rate-tid', t.trainerId);
       if (key === 'store') row.appendChild(el('div', 'nm', t.trainerId === '?' ? '担当なし' : t.name));
       var ct = t.contract || {};
-      kv(row, '契約率（直近' + R.window.days + '日）', rateVal(ct, ct.state === 'checking' ? '確認中' : '—'), '', 'rate-contract');
+      kv(row, '契約率（' + rateSpan(R.window) + '）', rateVal(ct, ct.state === 'checking' ? '確認中' : '—'), '', 'rate-contract');
       if (ct.state === 'ok' || ct.state === 'thin') row.appendChild(el('div', 'num-sub', '入会 ' + ct.num + '／来店 ' + ct.den + '・' + per));
       var ex = [];
       if (ct.unentered) ex.push('結果の未入力 ' + ct.unentered + '件');

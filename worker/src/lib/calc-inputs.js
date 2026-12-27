@@ -190,6 +190,17 @@ export async function nextInputs(env, curKey, nowMs, opts) {
 // ================================================================ 設計84 §30：トレーナーごとの契約率・継続率の入力（読むだけ）
 //   ★bookings（体験の分母）・trial_log（結果）・numbers_member_snap（各月の最初の写し）・customers（今の名簿）・numbers_counts（HPB の件数）
 //   ★opts.trainerId を渡すと、予約の表以外は SQL で担当に絞る（予約の表は重複を除くために全担当分を読み、数えた後で本人の分だけを返す）。氏名は読まない
+/** 契約率の全期間の始まり（設計84 §30-1d）：trial_log の最初の行の開始（MIN(start_at)・索引 idx_trial_log_start で1件引き）。
+ *   表の形が違う・読めない・行が無い → null（rateWindow が from＝to にする＝何も数えない） */
+export async function ratesFirstMs(env) {
+  try {
+    const sc = await trialSchemaOk(env);
+    if (!sc.ok) return null;
+    const r = await env.DB.prepare('SELECT MIN(start_at) AS m FROM trial_log').first();
+    return r && r.m != null ? Number(r.m) : null;
+  } catch (_) { return null; }
+}
+
 export async function ratesInputs(env, nowMs, win, opts) {
   const tid = opts && opts.trainerId != null ? String(opts.trainerId) : null;
   const out = { bookings: null, trials: null, trialState: 'ok', firsts: [], current: [], hpb: null, cal: null, calError: false, calMonths: [], uncovered: [] };
@@ -231,16 +242,18 @@ export async function ratesInputs(env, nowMs, win, opts) {
   //   ★締めの明細（設計84 §30-1b・§30-1c）：記録に無い体験を見つけるためだけに読む（母集団には足さない）。billing の締めの明細（numbers_closed_rows・source=close の最新の回）。
   //     billing が題名「種別_担当_顧客」（_parseEventTitle）で種別を決め、予約 GAS が担当名を trainer_id に完全一致で置き換えた行（当たらなければ '?'）。
   //     calendar_events は使えない：題名・種別の列が無い（schema.sql calendar_events）・B1 の行に担当が無い・今日より前の予定を持たない（PushToEdge.js horizonStart＝今日）
+  //   ★全期間（設計84 §30-1d）：月の数が多くなる＝月ごとに回を引かず、締めた月の最新の回を1文で引く（締めた月の分だけ明細を読む）
   const months = [];
-  for (let m = monthKeyOfMs(win.from); m <= monthKeyOfMs(win.to - 1); m = addMonths(m, 1)) months.push(m);
+  if (win.to > win.from) for (let m = monthKeyOfMs(win.from); m <= monthKeyOfMs(win.to - 1); m = addMonths(m, 1)) months.push(m);
   try {
     const rows = [];
+    const bts = months.length ? ((((await env.DB.prepare(`SELECT month_key, MAX(batch_id) AS batch_id FROM numbers_closed_batches WHERE source = 'close' AND complete = 1 AND month_key >= ? AND month_key <= ? GROUP BY month_key`).bind(months[0], months[months.length - 1]).all()) || {}).results) || []) : [];
+    const btOf = new Map(bts.map((x) => [String(x.month_key), x.batch_id]));
     for (const m of months) {
-      const bt = await env.DB.prepare(`SELECT batch_id FROM numbers_closed_batches WHERE month_key = ? AND source = 'close' AND complete = 1 ORDER BY batch_id DESC LIMIT 1`).bind(m).first();
-      if (!bt) { out.uncovered.push(m); continue; }
+      if (!btOf.has(m)) { out.uncovered.push(m); continue; }
       out.calMonths.push(m);
       //   ★鍵の無い明細（key_kind が ev でない）も読む＝結べない明細として数える（黙って消さない・関門② 高2）
-      const r = await env.DB.prepare(`SELECT key_kind, key, trainer_key, start_at, type FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? AND row_kind = 'd' AND type IN ('体験', '[RESERVED]体験', 'HPB体験')${tid != null ? ' AND trainer_key = ?' : ''}`).bind(m, bt.batch_id, ...A).all();
+      const r = await env.DB.prepare(`SELECT key_kind, key, trainer_key, start_at, type FROM numbers_closed_rows WHERE month_key = ? AND batch_id = ? AND row_kind = 'd' AND type IN ('体験', '[RESERVED]体験', 'HPB体験')${tid != null ? ' AND trainer_key = ?' : ''}`).bind(m, btOf.get(m), ...A).all();
       for (const x of ((r && r.results) || [])) rows.push(x);
     }
     //   重複を除く鍵：予約の表の b1_event_id（担当で絞らない＝担当が違っても同じ予定なら二重に数えない）
@@ -267,8 +280,10 @@ export async function ratesInputs(env, nowMs, win, opts) {
     const meta = await env.DB.prepare('SELECT batch_id, computed_at FROM numbers_counts_meta WHERE id = 1').first();
     if (meta && nowMs - Number(meta.computed_at) <= 3 * 3600000) {
       //   締めていない月（明細の無い月）の HPB の体験だけを件数で（分母に入れない・締めた月は上の明細で数える）
-      const um = out.uncovered.length ? out.uncovered : ['-'];
-      const r = await env.DB.prepare(`SELECT trainer_key, SUM(done + upcoming) AS n FROM numbers_counts WHERE batch_id = ? AND type = 'HPB体験' AND month_key IN (${um.map(() => '?').join(', ')})${tid != null ? ' AND trainer_key = ?' : ''} GROUP BY trainer_key`).bind(meta.batch_id, ...um, ...A).all();
+      //   ★全期間（設計84 §30-1d）：締めていない月は多くなりうる＝IN の列にせず「期間の月の範囲で、締めた月でない」で引く（締めた月は少ない）
+      const um = out.uncovered;
+      const cm = out.calMonths.length ? out.calMonths : ['-'];
+      const r = um.length ? await env.DB.prepare(`SELECT trainer_key, SUM(done + upcoming) AS n FROM numbers_counts WHERE batch_id = ? AND type = 'HPB体験' AND month_key >= ? AND month_key <= ? AND month_key NOT IN (${cm.map(() => '?').join(', ')})${tid != null ? ' AND trainer_key = ?' : ''} GROUP BY trainer_key`).bind(meta.batch_id, months[0], months[months.length - 1], ...cm, ...A).all() : { results: [] };
       out.hpb = Object.fromEntries((((r && r.results) || [])).map((x) => [String(x.trainer_key), Number(x.n)]));
     }
   } catch (_) { out.hpb = null; }

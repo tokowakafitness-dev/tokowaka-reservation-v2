@@ -14,7 +14,7 @@
 //   ★I-NUM12 取り込めない予定・計上対象の食い違い・鍵の無い行が1件でもある月は、Worker の金額を確定に使わず、トレーナーに見込みの金額を出さない
 //   ★I-NUM14 numbers_* の書き込みは1日 10,000 行まで。超えたら書かずに日次点検で知らせる
 import { safeEqual } from '../lib/safe-equal.js';
-import { calcInputs, targetInputs, ratesInputs, nextInputs } from '../lib/calc-inputs.js';
+import { calcInputs, targetInputs, ratesInputs, ratesFirstMs, nextInputs } from '../lib/calc-inputs.js';
 import { contractCounts, contractView, churnCounts, churnView, rateWindow } from '../lib/trainer-rates.js';
 import { sumTargets, nextTarget, NEXT_KEYS } from '../lib/target.js';
 import { rewardForMonth } from '../lib/reward.js';
@@ -341,7 +341,8 @@ async function cached(env, key, nowMs, build) {
 //   ★数だけ（分子・分母・期間・未入力・食い違い・判定できない・記録に無い体験・HPB）。会員の名前・個別の行は返さない。分母が3未満は件数も返さない（suppressed）
 function ratesOn(env) { return String((env && env.NUMBERS_RATES) || '') === 'on'; }
 async function ratesCore(env, nowMs, opts) {
-  const win = rateWindow(nowMs);
+  //   ★全期間（設計84 §30-1d・2026-12-27 オーナー）：体験の記録の最初の行の開始から今まで
+  const win = rateWindow(nowMs, await ratesFirstMs(env));
   const I = await ratesInputs(env, nowMs, win, opts);
   const contract = I.bookings && I.trials ? Object.fromEntries(contractCounts(I.bookings, I.trials, win.from, win.to, I.cal)) : null;
   const churn = Object.fromEntries(churnCounts(I.firsts, I.current, monthKeyJst(nowMs)));
@@ -361,7 +362,7 @@ function publicRates(core, mk, keys, names) {
   //   担当不明（'?'）の体験（母集団＝記録の行で担当が空・設計84 §30-1c）は率に混ぜず、件数だけを全員に（会員・予定は出さない）
   const q = core.contract && core.contract['?'];
   const unassigned = q ? (q.came || 0) + (q.noshow || 0) + (q.unentered || 0) : 0;
-  return { state: 'ok', window: { from: core.win.from, to: core.win.to, days: core.win.days }, hpbKnown: !!core.hpb, closedState: core.closedState || 'error', calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
+  return { state: 'ok', window: { from: core.win.from, to: core.win.to, all: true, days: core.win.days }, hpbKnown: !!core.hpb, closedState: core.closedState || 'error', calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
 }
 
 async function nMine({ env, ctx, who }) {
