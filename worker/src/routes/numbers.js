@@ -362,7 +362,7 @@ function publicRates(core, mk, keys, names) {
   //   担当不明（'?'）の体験（母集団＝記録の行で担当が空・設計84 §30-1c）は率に混ぜず、件数だけを全員に（会員・予定は出さない）
   const q = core.contract && core.contract['?'];
   const unassigned = q ? (q.came || 0) + (q.noshow || 0) + (q.unentered || 0) : 0;
-  return { state: 'ok', window: { from: core.win.from, to: core.win.to, all: true }, hpbKnown: !!core.hpb, closedState: core.closedState || 'error', calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
+  return { state: 'ok', window: { from: core.win.from, to: core.win.to, all: true, days: core.win.days }, hpbKnown: !!core.hpb, closedState: core.closedState || 'error', calMonths: core.calMonths || [], uncovered: core.uncovered || [], unassigned, trainers };
 }
 
 async function nMine({ env, ctx, who }) {

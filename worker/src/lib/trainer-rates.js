@@ -8,6 +8,7 @@ import { countable, countType } from './countable.js';
 
 //   ★契約率の期間は全期間（2026-12-27 オーナー「直近ではなく、全体で契約率を計算してよい」・設計84 §30-1d）＝体験の記録の最初の行の開始から今まで。継続率は月ごとのまま
 export const RATE_RULES = Object.freeze({ window: 'all', rateMin: 10, countMin: 3, churnMonths: 3 });
+const DAY = 86400000;
 const KEEP_STATUSES_OUT = ['退会', '休会', '統合済み'];
 const tkey = (t) => String(t || '') || '?';
 
@@ -155,5 +156,6 @@ export function churnView(months, curMonth, rules) {
 export function rateWindow(nowMs, firstMs) {
   const f = Number(firstMs);
   const from = firstMs != null && Number.isFinite(f) && f < nowMs ? f : nowMs;
-  return { from, to: nowMs, all: true };
+  //   ★移り変わり（2026-12-27 司令塔）：古い画面（端末に残る・window.days で「直近N日」と出す）が undefined を出さないよう、全期間の日数（切り上げ）も返す。消すかは設計84 §30-1d の未決
+  return { from, to: nowMs, all: true, days: Math.ceil((nowMs - from) / DAY) };
 }

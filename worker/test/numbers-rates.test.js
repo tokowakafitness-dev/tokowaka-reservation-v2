@@ -102,7 +102,12 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   const c3 = T(st, 'OWN').contract;
   ok('8 分母が3未満は件数も出さない（来店2）', c3.state === 'suppressed' && !('num' in c3) && !('den' in c3) && !('rate' in c3), JSON.stringify(c3));
   ok('41 締めた月がまだ無い：closedState none（読めなかった error と分ける・関門③ 条件2）', st.rates.closedState === 'none' && st.rates.calMonths.length === 0, JSON.stringify([st.rates.closedState, st.rates.calMonths]));
-  ok('9 期間は全期間：始まり＝記録の最初の行（取り消しの行も）・終わり＝今・days を返さない', st.rates.window.all === true && st.rates.window.from === T_FIRST && st.rates.window.to >= NOW && st.rates.window.to <= Date.now() && !('days' in st.rates.window), JSON.stringify(st.rates.window));
+  ok('9 期間は全期間：始まり＝記録の最初の行（取り消しの行も）・終わり＝今・days を返さない', st.rates.window.all === true && st.rates.window.from === T_FIRST && st.rates.window.to >= NOW && st.rates.window.to <= Date.now() && st.rates.window.days === Math.ceil((st.rates.window.to - st.rates.window.from) / DAY), JSON.stringify(st.rates.window));
+  //   移り変わり：端末に残る古い画面（main da566c1 の liff/numbers.js のまま凍結した表記の式）に新しい Worker の答えを渡しても undefined・null・NaN を出さない
+  const OLD_LABEL = (R) => '契約率（直近' + R.window.days + '日）';
+  const OLD_RULE = (days) => '契約率は直近' + (days || 90) + '日・来店した体験が分母';
+  const oldTxt = OLD_LABEL(st.rates) + OLD_RULE(st.rates.window.days);
+  ok('53 古い画面の表記に新しい答えを渡しても数字で出る（直近N日＝全期間の日数・undefined を出さない）', /^契約率（直近\d+日）契約率は直近\d+日/.test(oldTxt) && !/undefined|null|NaN/.test(oldTxt) && oldTxt.indexOf('直近' + Math.ceil(300 + (st.rates.window.to - NOW) / DAY) + '日') >= 0, oldTxt);
   const c2b = T(st, 't2').contract;
   ok('50 全期間の境：始まりより前の予約は照らさない・後は記録に無い体験（担当2：1）', c2b.notInLog === 1, JSON.stringify(c2b));
 }
@@ -240,6 +245,7 @@ const T = (r, k) => (r.rates.trainers || []).find((x) => x.trainerId === k);
   ok('48 期間の外の記録と取り消しの記録は母集団に入らない', !b2.has('b'));
   const wn = rateWindow(1000, null), wf = rateWindow(1000, 1001), we = rateWindow(1000, 1000), wo = rateWindow(1000, 10), wb = rateWindow(1000, 'x');
   ok('51 rateWindow：記録が無い・読めない・最初の行が今かそれより先＝from＝to（何も数えない）・前なら from＝最初の行', wn.from === 1000 && wf.from === 1000 && we.from === 1000 && wb.from === 1000 && wo.from === 10 && wo.to === 1000 && wo.all === true, JSON.stringify([wn, wf, we, wo, wb]));
+  ok('51b rateWindow の days は全期間の日数の切り上げ（記録が無ければ 0）', rateWindow(10 * DAY + 1, 0).days === 11 && rateWindow(10 * DAY, 0).days === 10 && wn.days === 0, JSON.stringify([rateWindow(10 * DAY + 1, 0), wn]));
   const b3 = contractCounts([], [], 0, 10, { rows: [{ key_kind: 'ev', key: 'q', trainer_key: 'a', start_at: 5, type: '体験' }, { key_kind: 'ev', key: 'q', trainer_key: 'a', start_at: 5, type: '体験' }], bookingIds: [] });
   ok('49 同じ鍵の明細が2行でも記録に無い体験は1件', b3.get('a').notInLog === 1 && b3.get('a').came === 0);
   const cv = churnView(churnCounts([{ month: '2026-10', day: '2026-10-01', rows: [{ customer_id: 'x', trainer_id: 'a', status: '' }] }], [], '2026-12').get('a'), '2026-12');

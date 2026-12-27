@@ -313,7 +313,7 @@ const STORE = { success: true, month: '2026-12', now: NOW, sessions: { state: 'o
 
 // ================================================================ トレーナーごとの契約率・継続率（設計84 §30）
 {
-  const W = { from: Date.UTC(2025, 0, 5, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), all: true };   // 全期間（設計84 §30-1d）：始まりは記録の最初の行
+  const W = { from: Date.UTC(2025, 0, 5, 3, 0), to: Date.UTC(2026, 11, 14, 3, 0), all: true, days: 709 };   // 全期間（設計84 §30-1d）：始まりは記録の最初の行・days は古い画面のための移り変わり（新しい画面は all を見る）
   const RATES = { state: 'ok', window: W, hpbKnown: true, calMonths: ['2026-11'], uncovered: ['2026-12'], unassigned: 1, trainers: [
     { trainerId: 't1', name: '甲', hpb: 5, contract: { state: 'thin', num: 2, den: 4, noshow: 1, unentered: 2, mismatch: 1, typeUnknown: 1, notInLog: 2, unlinkable: 2, dupRows: 1 },
       churn: { months: [{ month: '2026-12', baseDay: '2026-12-05', partial: true, state: 'thin', num: 1, den: 9 }, { month: '2026-11', baseDay: '2026-11-01', partial: false, state: 'ok', num: 2, den: 11, rate: 2 / 11 }], avg: { state: 'ok', rate: 2 / 11, months: 1 } } },
