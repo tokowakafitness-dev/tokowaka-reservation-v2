@@ -33,9 +33,10 @@ console.log('=== W Worker ===');
   const base = { trial_id: 'EV9', route: 'web', basis: 'none', kind: '体験', start_at: 1, end_at: 2, trainer_id: 't1', referrer_id: '', source: '', medium: '', campaign: '', attended: '', outcome: '', decline_reason: '', outcome_by: '', prev_outcome: '', customer_id: '', link_state: '',
     result_at: null, nudged_at: null, nudged2_at: null, recheck_on: '', recheck_nudged_at: null, recheck_nudged_for: '', rev: 1, person_key: 'P1', repair: '', created_at: 1 };
   const post = async (rows) => { const res = await worker.fetch(new Request('https://w.example/trial/rows', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': 'test-secret-0000' }, body: JSON.stringify({ rows }) }), env, { waitUntil() {} }); return res.status; };
-  ok('W3 ★移り変わり：scope の無い行（古い GAS）も受けて scope=""', (await post([base])) === 200 && d.prepare("SELECT scope FROM trial_log WHERE trial_id='EV9'").get().scope === '');
-  ok('W4 scope=excluded の行を受ける', (await post([Object.assign({}, base, { rev: 2, scope: 'excluded' })])) === 200 && d.prepare("SELECT scope FROM trial_log WHERE trial_id='EV9'").get().scope === 'excluded');
-  ok('W5 scope に許さない値・余分な欄は丸ごと断る', (await post([Object.assign({}, base, { rev: 3, scope: 'x' })])) === 400 && (await post([Object.assign({}, base, { rev: 3, scope: '', phone: '0' })])) === 400);
+  //   2026-12-27：移り変わりを閉じた（I-TRU52）＝scope・tag・channel の無い行は 400
+  ok('W3 ★移り変わりを閉じた後は scope の無い行（古い GAS の形）を断る（400・書かない）', (await post([base])) === 400 && !d.prepare("SELECT 1 FROM trial_log WHERE trial_id='EV9'").get());
+  ok('W4 scope=excluded の行を受ける（tag・channel も付けた今の形）', (await post([Object.assign({}, base, { rev: 2, scope: 'excluded', tag: 'referral', channel: '' })])) === 200 && d.prepare("SELECT scope FROM trial_log WHERE trial_id='EV9'").get().scope === 'excluded');
+  ok('W5 scope に許さない値・余分な欄は丸ごと断る', (await post([Object.assign({}, base, { rev: 3, scope: 'x', tag: '', channel: '' })])) === 400 && (await post([Object.assign({}, base, { rev: 3, scope: '', tag: '', channel: '', phone: '0' })])) === 400);
 }
 {
   const F = jst(2026, 10, 1, 0, 0), T = jst(2026, 12, 31, 0, 0), s = jst(2026, 11, 1, 10, 0);

@@ -8,14 +8,12 @@
 //   窓口（画面・LINE の ID トークン）：n_trial（trainer＝担当か紹介者の行だけ／owner＝全部）。入口で NUMBERS・NUMBERS_TRAINER・役割の鮮度を通ってから届く
 //     ★判定できないときは数を出さない：表の形が違う＝checking／一度も届いていない＝none／心拍が45分より古い＝stale（送った時刻だけ）
 import { safeEqual } from '../lib/safe-equal.js';
-import { trialSchemaOk, TRIAL_D1_COLS, TRIAL_D1_COLS_LEGACY, TRIAL_D1_COLS_NO_TAG, TRIAL_SCOPE_TRANSITION } from '../lib/trial-schema.js';
+import { trialSchemaOk, TRIAL_D1_COLS } from '../lib/trial-schema.js';
 import { trialNumbers, monthOf } from '../lib/trial-numbers.js';
 
 export const TRIAL_LIMITS = { MAX_ROWS: 50, MAX_BYTES: 256 * 1024, STALE_MS: 45 * 60000, HB_KEY: 'trial:hb', HB_TTL_S: 7 * 86400 };
 const jres = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const COLS_SORTED = [...TRIAL_D1_COLS].sort().join(',');
-const COLS_SORTED_LEGACY = [...TRIAL_D1_COLS_LEGACY].sort().join(',');
-const COLS_SORTED_NO_TAG = [...TRIAL_D1_COLS_NO_TAG].sort().join(',');   // 設計120（12-26）：tag・channel の無い行（#177 の GAS）   // 設計120：移り変わりの間だけ（scope の無い行）
 const INT_COLS = new Set(['start_at', 'end_at', 'result_at', 'nudged_at', 'nudged2_at', 'recheck_nudged_at', 'rev', 'created_at']);
 const NULLABLE = new Set(['end_at', 'result_at', 'nudged_at', 'nudged2_at', 'recheck_nudged_at', 'created_at']);
 const ENUM = {
@@ -27,13 +25,8 @@ const ENUM = {
 
 function rowShapeOk(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
-  const ks = Object.keys(r).sort().join(',');
-  //   ★設計120 の移り変わり：scope の無い行（古い GAS）は scope='' として受ける。余分な欄の付いた行は今まで通り丸ごと断る（I-TRI7）
-  if (ks !== COLS_SORTED) {
-    if (TRIAL_SCOPE_TRANSITION && ks === COLS_SORTED_NO_TAG) { r.tag = ''; r.channel = ''; }
-    else if (TRIAL_SCOPE_TRANSITION && ks === COLS_SORTED_LEGACY) { r.scope = ''; r.tag = ''; r.channel = ''; }
-    else return false;
-  }
+  //   ★列は TRIAL_D1_COLS と完全一致だけ（設計120 の移り変わりは 2026-12-27 に閉じた・足りない／余分な欄は丸ごと断る＝I-TRI7・I-TRU52）
+  if (Object.keys(r).sort().join(',') !== COLS_SORTED) return false;
   for (const c of TRIAL_D1_COLS) {
     const v = r[c];
     if (INT_COLS.has(c)) { if (!(Number.isSafeInteger(v) || (v === null && NULLABLE.has(c)))) return false; }
