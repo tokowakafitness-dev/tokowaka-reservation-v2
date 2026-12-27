@@ -14805,17 +14805,24 @@ function _lbTrialStatGet(section) {
  * 行を作る・直す。★段1〜3 は basis を引数で受け取らない：作るときは常に 'none'（段4 で HPB の経路だけ別の引数を足す）
  *   fields に basis を含めて渡したら書かない（BAD_BASIS を数える）。rev は書くたび +1
  */
-function _lbTrialRowPut(t, fields) {
-  if (!fields || !fields.trial_id) return null;
-  if (fields.hasOwnProperty('basis')) { _lbTrialStatAdd('guard', 'badBasis'); return null; }
+//   書き込みの前の確かめ（_lbTrialRowPut が null を返す理由はここだけ・_lbTrialSave は null を返さない＝失敗は例外）。
+//     副作用の前に同じ確かめを呼ぶ手（trialResultSave）のために分けた（関門② 2周目 高）
+function _lbTrialRowPutOk(t, fields) {
+  if (!fields || !fields.trial_id) return false;
+  if (fields.hasOwnProperty('basis')) { _lbTrialStatAdd('guard', 'badBasis'); return false; }
   //   ★設計120（12-26）：tag・scope の欄は _lbTrialTagPut（と鍵のそろえ直し）だけが書く。印の無い呼び手からは断る（タグが正本・scope はタグから作る値）
   var tagOk = fields.hasOwnProperty(LB_TRIAL_TAG.TOKEN);
-  if (!tagOk && ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at'].some(function (k) { return fields.hasOwnProperty(k); })) { _lbTrialStatAdd('guard', 'badTag'); return null; }
+  if (!tagOk && ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at'].some(function (k) { return fields.hasOwnProperty(k); })) { _lbTrialStatAdd('guard', 'badTag'); return false; }
   var row = _lbTrialFind(t, 'trial_id', fields.trial_id);
   var basis = row ? String(row.basis || '') : 'none';
-  if (!LB_TRIAL.BASIS[basis]) { _lbTrialStatAdd('guard', 'badBasis'); return null; }
+  if (!LB_TRIAL.BASIS[basis]) { _lbTrialStatAdd('guard', 'badBasis'); return false; }
   //   ★設計121：予定から拾う行（route=sweep・見回りと遡り）は、作り直した招待の予定（券の hold_b1_id で、券の trial_id が別）には作らない＝同じ体験の2行目を作らない
-  if (!row && String(fields.route) === 'sweep' && _lbTrialHeldByInvite(String(fields.trial_id))) { _lbTrialStatAdd('guard', 'inviteOwned'); return null; }
+  if (!row && String(fields.route) === 'sweep' && _lbTrialHeldByInvite(String(fields.trial_id))) { _lbTrialStatAdd('guard', 'inviteOwned'); return false; }
+  return true;
+}
+function _lbTrialRowPut(t, fields) {
+  if (!_lbTrialRowPutOk(t, fields)) return null;
+  var row = _lbTrialFind(t, 'trial_id', fields.trial_id);
   if (!row) {
     row = { trial_id: String(fields.trial_id), basis: 'none', rev: 0, sent_rev: 0, created_at: _lbTrialNow() };
     for (var k in fields) if (fields.hasOwnProperty(k) && k !== LB_TRIAL_TAG.TOKEN) row[k] = fields[k];
@@ -16291,6 +16298,10 @@ function trialResultSave(trainer, body) {
       for (var i = 0; i < ch.length; i++) if (ch[i].days === (days || LB_TRIAL.RECHECK_DEFAULT)) pick = ch[i];
       f.recheck_on = pick ? pick.day : '';   // 30日を超えるなら空＝30日の自動の見送りに任せる
     }
+    //   ★関門② 重大1：結果とタグは同じ f に入れて _lbTrialRowPut を1回だけ（rev は1つ進む・半分だけ残らない）。タグの値は _lbTrialTagFields だけが作る
+    if (tag) { var tf = _lbTrialTagFields(tag, 'owner'); for (var kt in tf) if (tf.hasOwnProperty(kt)) f[kt] = tf[kt]; f[LB_TRIAL_TAG.TOKEN] = 1; }
+    //   ★関門② 2周目 高：書けない行なら、予定を消す・D1 の取り消し・控えの前に BUSY（副作用なし）。後で足すのは noshow_kept だけで、確かめの結果は変わらない
+    if (!_lbTrialRowPutOk(lt, f)) return { success: false, code: 'BUSY' };
     var deleted = false;
     if (att === 'no' && String(row.attended) !== 'no' && !row.backfill_run) {   // ★設計120 守り②：遡った行は記録だけ（予定を消さない・D1 を取り消さない・noshow_kept を付けない）
       //   来なかった：その月を billing がまだ締めていなければ予定を消す（OPEN だけ・I-TRI9・I-TRI18）
@@ -16324,9 +16335,7 @@ function trialResultSave(trainer, body) {
         if (_d1Done) deleted = true;
       } else f.noshow_kept = monthState.state + '|' + _lbTrialYm(Number(row.start_at));
     }
-    //   ★関門② 重大1：結果とタグは同じ f に入れて _lbTrialRowPut を1回だけ（rev は1つ進む・半分だけ残らない）。タグの値は _lbTrialTagFields だけが作る
-    if (tag) { var tf = _lbTrialTagFields(tag, 'owner'); for (var kt in tf) if (tf.hasOwnProperty(kt)) f[kt] = tf[kt]; f[LB_TRIAL_TAG.TOKEN] = 1; }
-    _lbTrialRowPut(lt, f);
+    if (!_lbTrialRowPut(lt, f)) return { success: false, code: 'BUSY' };   // 上の確かめと同じ理由でしか null にならない（守りの2つ目・控えは作らない）
     var undoable = !deleted;
     if (undoable) { try { CacheService.getScriptCache().put('trundo_' + _lbTrialSha(String(row.trial_id) + '|' + row.rev).slice(0, 40), JSON.stringify(prev), 60); } catch (eC) { undoable = false; } }
     return { success: true, rev: Number(row.rev), undoable: undoable, recheckOn: f.recheck_on || '', kept: !!f.noshow_kept, tagSaved: !!tag, hidden: _lbTrialHidden(row) };

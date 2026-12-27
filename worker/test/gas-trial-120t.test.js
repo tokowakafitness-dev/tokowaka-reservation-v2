@@ -43,9 +43,9 @@ console.log('=== T 持ち方 ===');
   w.ctx._lbTrialTagPut(t, 'EV1', 'other', 'owner');
   ok('T4 報酬ありへ戻すと scope は空・channel はそのまま（その他は流入元を決めない）', row(w, 'EV1').scope === '' && row(w, 'EV1').channel === 'referral');
   ok('T5 7つ以外のタグ・auto／owner 以外は書かない', w.ctx._lbTrialTagPut(t, 'EV1', 'x', 'owner') === null && w.ctx._lbTrialTagPut(t, 'EV1', 'lp', 'trainer') === null);
-  const keys = (LB.match(/function _lbTrialRowPut[\s\S]*?\n\}/) || [''])[0];
-  const bad = LB.replace("  if (!tagOk && ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at'].some(function (k) { return fields.hasOwnProperty(k); })) { _lbTrialStatAdd('guard', 'badTag'); return null; }\n", '');
-  const w2 = mkw(); w2.run(bad.match(/\nfunction _lbTrialRowPut\([^)]*\) \{[\s\S]*?\n\}/)[0]); seed(w2, { trial_id: 'EV1', start_at: NOW - DAY });
+  const keys = (LB.match(/function _lbTrialRowPutOk[\s\S]*?\n\}/) || [''])[0];
+  const bad = LB.replace("  if (!tagOk && ['tag', 'tag_by', 'tag_at', 'scope', 'scope_by', 'scope_at'].some(function (k) { return fields.hasOwnProperty(k); })) { _lbTrialStatAdd('guard', 'badTag'); return false; }\n", '');
+  const w2 = mkw(); w2.run(bad.match(/\nfunction _lbTrialRowPutOk\([^)]*\) \{[\s\S]*?\n\}/)[0]); seed(w2, { trial_id: 'EV1', start_at: NOW - DAY });
   ok('T6 壊す：守りを外すと印の無い呼び手が scope を書けてしまう（落ちる）', bad !== LB && !!keys && w2.ctx._lbTrialRowPut(w2.ctx._lbTrialLogT(), { trial_id: 'EV1', scope: 'excluded' }) !== null && row(w2, 'EV1').scope === 'excluded');
 }
 
@@ -182,6 +182,27 @@ console.log('=== S 結果とタグを1回で保存（12-27・手引き B20・I-T
   q.ctx._lbTrialRowPut = function (t, f) { if (f.trial_id === 'E1' && f.attended) { n2++; return null; } return o2(t, f); };
   q.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' });
   ok('S13 ★結果の書き込みが落ちたらタグも残らない（半分だけにならない）', n2 === 1 && row(q, 'E1').tag === 'lp' && !row(q, 'E1').attended);
+  //   関門② 2周目 高：書けない行なら BUSY・予定を消さない・D1 を取り消さない・元に戻すの控えを作らない（結果だけ・結果とタグの両方）
+  for (const [nm, extra] of [['結果だけ', {}], ['結果とタグ', { tag: 'referral' }]]) {
+    const v = mk(); const before = JSON.stringify(row(v, 'E1'));
+    const del = [], rel = [], cache = [];
+    v.ctx._lbTrialRowPutOk = () => false;   // 書けない行（守りが断る）の身代わり
+    v.ctx._lbTrialMonthState = () => ({ state: 'OPEN' }); v.ctx._lbResvGate = () => ({ mode: 'd1' }); v.ctx._lbS3ReleaseApply = () => true;   // 来なかったの予定を消す・D1 を取り消す道を開けておく
+    v.ctx._lbTrialEv = () => ({ getId: () => 'E1', deleteEvent: () => del.push(1) });
+    v.ctx._lbS3ReleaseConfirm = () => { rel.push(1); return { ok: true, res: {} }; };
+    const c0 = v.ctx.CacheService.getScriptCache(), put0 = c0.put; c0.put = function (k, val, t) { cache.push(k); return put0 ? put0.call(c0, k, val, t) : undefined; };
+    v.ctx.CacheService.getScriptCache = () => c0;
+    const rv = v.ctx.trialResultSave(TR.O, Object.assign({ trialId: 'E1', attended: 'no' }, extra));
+    ok('S16 ★書けないときは BUSY・行も変えない・予定を消さない・D1 を取り消さない・控えを作らない（' + nm + '）', rv.code === 'BUSY' && !rv.success && JSON.stringify(row(v, 'E1')) === before && del.length === 0 && rel.length === 0 && cache.length === 0, JSON.stringify({ rv, del: del.length, rel: rel.length, cache: cache.length }));
+  }
+  {
+    const v = mk(); let cache = 0;
+    const c0 = v.ctx.CacheService.getScriptCache(), put0 = c0.put; c0.put = function (k, val, t) { cache++; return put0 ? put0.call(c0, k, val, t) : undefined; };
+    v.ctx.CacheService.getScriptCache = () => c0;
+    v.ctx._lbTrialRowPut = () => null;   // 確かめを抜けた後に書けなかった（守りの2つ目）
+    const rv = v.ctx.trialResultSave(TR.O, { trialId: 'E1', attended: 'no', tag: 'referral' });
+    ok('S17 書き込みが null なら success・tagSaved を返さず控えも作らない', rv.code === 'BUSY' && !rv.tagSaved && cache === 0, JSON.stringify(rv));
+  }
   //   関門② 高2：対象外（タグ未選択）の行に結果を入れられるのは報酬ありのタグと一緒のときだけ
   const h = mk(); seed(h, { trial_id: 'E4', start_at: NOW - 2 * DAY }); legacyExcluded(h, 'E4'); const hb = JSON.stringify(row(h, 'E4'));
   ok('S14 ★報酬なしのタグ（referral・invite・counseling）と結果の組は SCOPE_EXCLUDED・何も書かない', ['referral', 'invite', 'counseling'].every((g) => h.ctx.trialResultSave(TR.O, { trialId: 'E4', attended: 'no', tag: g }).code === 'SCOPE_EXCLUDED') && JSON.stringify(row(h, 'E4')) === hb);
