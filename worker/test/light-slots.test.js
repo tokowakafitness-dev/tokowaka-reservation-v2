@@ -247,7 +247,10 @@ for (const [id, o, why] of [
   const mid = ymdOf(D3).slice(0, 8) + '15';
   const env = dEnv({ light: 'on', lightFrom: mid });
   const r = await compatTrainerSlots({ env, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });
-  const covers = ymdOf(D2) >= mid || ymdOf(D3) >= mid;
+  //   ★判定は枠のある日だけでなく、問い合わせの期間の全部の日を見る（compat.js の slotsRange）＝期間の終わりまでに mid が入れば掛かる。
+  //     D2・D3 だけで予想すると、3日後が月の1〜14日の日（毎月およそ半分）に落ちていた（2026-12-29）
+  const { slotsRange } = await import('../src/routes/slots.js');
+  const covers = ymdOf(slotsRange(Date.now()).toMs - 1) >= mid;
   ok('D-16 月の途中から始まるライトの行が掛かる日があれば答えない（light_mid_month）', covers ? (r._fallback === true && statOf(env)['w:light_mid_month'] === 1) : !r._fallback, J(r) + J(statOf(env)));
   const envP = dEnv({ light: 'on', lightCourse: 'ペア・ライト' });
   const rp = await compatTrainerSlots({ env: envP, body: { trainerId: 't1' }, who: cust('CL'), ctx: ctx0 });

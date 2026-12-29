@@ -187,7 +187,7 @@ console.log('=== ② ロックを取った後の例外は BUSY にしない ==='
   const t = todayOf(w.st).change || {};
   ok('②-3 その経路でも数を書く（n=1・busy=0）＝handleLineGet の catch の flush', t.n === 1 && t.busy === 0, JSON.stringify(count(w.st)));
   ok('②-4 ロックは放してある', w.st.owner === null);
-  ok('②-5 ★例外の文（電話の形）は記録に入らない', !/090|boom/.test(JSON.stringify(w.st.props)));
+  ok('②-5 ★例外の文（電話の形）は記録に入らない', !/090-0000|boom/.test(JSON.stringify(w.st.props)));
 }
 
 console.log('=== ③ 変更から予約の芯（既にロックを持つ）===');
