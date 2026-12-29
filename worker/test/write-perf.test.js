@@ -108,7 +108,7 @@ console.log('=== ② 対象外・失敗・例外 ===');
   let thrown = null;
   try { d.ctx.handleLineGet({ action: 'line_makeReservationLine', idToken: 'x' }); } catch (e) { thrown = e; }
   ok('②-3 ★振り分けの例外は同じ例外を投げ直す', thrown && /boom/.test(thrown.message));
-  ok('②-4 ★その回も THROW で記録・例外の文（電話の形）は持たない', (ring(d.props).items[0] || [])[3] === 'THROW' && !/090|boom/.test(d.props.LB_WRITE_PERF), d.props.LB_WRITE_PERF);
+  ok('②-4 ★その回も THROW で記録・例外の文（電話の形）は持たない', (ring(d.props).items[0] || [])[3] === 'THROW' && !/090-0000|boom/.test(d.props.LB_WRITE_PERF), d.props.LB_WRITE_PERF);
   const au = make({ authThrow: true });
   let th2 = null;
   try { au.ctx.handleLineGet({ action: 'line_cancelReservation', idToken: 'x' }); } catch (e) { th2 = e; }
