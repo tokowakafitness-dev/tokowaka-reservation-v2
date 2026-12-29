@@ -11,7 +11,7 @@
 //   gas/LineBooking.js の「NOTIFY_QUEUE_BEGIN〜END」の区画を丸ごと取り出し、
 //   LINE・シート・ロック・メール・時計を身代わりにして vm で動かす。
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -100,7 +100,7 @@ function makeEnv(opts = {}) {
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => props.set(k, String(v)) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => { if (!lock.free || lock.held) return false; lock.held = true; return true; }, releaseLock: () => { lock.held = false; } }) },
-    MailApp: { sendEmail: (to, subject, body) => { if (opts.mailThrows) throw new Error('mail quota'); mails.push({ to, subject, body }); } },
+    GmailApp: { sendEmail: (to, subject, body) => { if (opts.mailThrows) throw new Error('mail quota'); mails.push({ to, subject, body }); } },
     SETTINGS: { TIMEZONE: 'Asia/Tokyo' },
     LINE_BOOKING: { RESV_SHEET: 'line_reservations' },
     LB_METRICS_SHEET: 'booking_metrics',
@@ -466,6 +466,14 @@ ok('4-15 予約確定の残数も同じ関数で作る（文面が分かれな�
 ok('4-16 ★取り分けのロックは待つ（0だと押し出しと毎回重なって1回も走らなかった）',
    /if \(!lock\.tryLock\(LB_NQ\.CLAIM_LOCK_WAIT_MS\)\)/.test(S) && /CLAIM_LOCK_WAIT_MS: 30000/.test(S));
 ok('4-11 窓口 notifyFails が繋がっている', /args\.notifyFails\) return _ejScrub\(notifyFailsText\(Number\(args\.notifyFails\)\)\)/.test(readFileSync(join(ROOT, 'gas/EdgeJob.js'), 'utf8')));
+// 2026-12-29：知らせのメールだけ MailApp を使い、権限（gmail.send だけ）に無い script.send_mail が要るため必ず失敗していた。
+//   コメントに当たらないよう、行頭からの // を落としてから呼び出しの形だけを見る
+{
+  const scopes = JSON.parse(readFileSync(join(ROOT, 'gas/appsscript.json'), 'utf8')).oauthScopes;
+  const calls = readdirSync(join(ROOT, 'gas')).filter((f) => f.endsWith('.js')).flatMap((f) =>
+    readFileSync(join(ROOT, 'gas', f), 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l) && /\bMailApp\.\w+\(/.test(l)).map(() => f));
+  ok('4-17 ★権限（script.send_mail）が無い間は MailApp を呼ばない', scopes.includes('https://www.googleapis.com/auth/script.send_mail') || calls.length === 0, calls.join(','));
+}
 
 console.log('');
 console.log(`${fail ? '❌' : '✅'} 通知の送り直し 検証: ${pass} passed / ${fail} failed`);
