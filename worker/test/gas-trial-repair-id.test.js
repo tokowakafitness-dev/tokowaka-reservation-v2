@@ -53,7 +53,9 @@ console.log('=== 鍵をそろえる ===');
   const S = setup(); const { env, d, call } = S;
   env.SHARED_SECRET = 'test-secret-0000'; env.NUMBERS = 'on';
   //   鍵をそろえる前の写し（古い行が生きた状態）と、そろえた後の写し（古い行は rev が大きい rekeyed）を順に送る
-  const shift = Date.now() + 86400000 - S0;   // 月の窓（今月）に入れるため開始をずらす（2つの行を同じだけ）
+  //   明日へずらす。月の末日は明日が翌月になり窓から外れるので昨日へ（2026-12-31 に落ちた）
+  const jm = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 7), nw = Date.now();
+  const shift = (jm(nw + 86400000) === jm(nw) ? nw + 86400000 : nw - 86400000) - S0;   // 月の窓（今月）に入れるため開始をずらす（2つの行を同じだけ）
   const D1COL = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, (k === 'start_at' || k === 'end_at') && v != null ? Number(v) + shift : v]));
   const post = async (rows) => (await worker.fetch(new Request('https://w.example/trial/rows', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ingest-Secret': 'test-secret-0000' }, body: JSON.stringify({ rows: rows.map(D1COL) }) }), env, { waitUntil() {} })).json();
   //   設計120（12-26）：招待の行は推定のタグが「招待」（体験報酬なし）＝契約率・体験タブから外れる。ここは鍵のそろえ直しを見るので、オーナーが「その他の体験」（報酬あり）を選んだ形で送る
