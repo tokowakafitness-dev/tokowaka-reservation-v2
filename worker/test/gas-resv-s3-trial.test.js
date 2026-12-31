@@ -89,7 +89,7 @@ let t1w = null;
 }
 // T6
 {
-  const pm = (() => { const d = new Date(NOW + 9 * H); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const pm = (() => { const d = new Date(NOW + 9 * H); d.setUTCDate(0); return d.toISOString().slice(0, 7);   /* 前の月の末日。月を1引くだけだと31日に同じ月へ戻る（2026-12-31 に落ちた） */ })();
   const w = mk({ closed: ['numbers_closed', pm, 1765000000000, 'billing-v1', '', 0, 'close-1', 0, 'close'] });   // 先月まで締め済み＝今月は OPEN
   w.on('LB_TRIAL_LOG'); w.on('LB_TRIAL_RESULT');
   const start = NOW - 5 * MIN;
