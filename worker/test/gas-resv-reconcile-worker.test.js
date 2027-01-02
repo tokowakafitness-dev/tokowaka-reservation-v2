@@ -9,7 +9,7 @@
 process.env.TZ = 'Asia/Tokyo';
 const { startD1 } = await import('./_resv-bridge.mjs');
 const { makeWorld, shift, B1 } = await import('./_gas-s3-world.mjs');
-const { at } = await import('./_resv-s3-fixture.mjs');
+const { jst, NOW } = await import('./_resv-s3-fixture.mjs');
 const { makeGas, ev, B1: B1G } = await import('./_resv-gas.mjs');
 
 let pass = 0, fail = 0;
@@ -17,9 +17,16 @@ function ok(name, cond, why) { if (cond) pass++; else { fail++; console.log(`❌
 
 const d1 = await startD1();
 d1.seedS3();
+//   共通の土台の契約は来月1日から。予約の日（下の DAY）が今月になる日もあるので、この検査の M001 だけ今月1日からにする
+{ const t = new Date(NOW + 9 * 3600000); d1.run("UPDATE calc_contract_rows SET start_ms = ? WHERE customer_id = 'M001'", jst(t.getUTCFullYear(), t.getUTCMonth() + 1, 1, 0)); }
 const LUID = 'U' + '0'.repeat(32);
 const cust = { customerId: 'M001', customerName: 'テスト 太郎', contractType: '通常', lineUserId: LUID };
 const iso = (ms) => new Date(ms).toISOString();
+//   予約の日＝今日（JST）の3日後。照合はカレンダーを「今日〜_lbBookingHorizonEnd（24日までは今月末・25日からは来月末）」しか読まない。
+//   ★来月3日に置いていたときは、毎月1〜24日は範囲の外＝予定が読めず prop:end_mismatch で落ちていた（2027-01-02）。
+//   3日後は、今日が24日以前なら今月の27日以前・25日以降なら来月の3日以前＝どの日に走らせても範囲の内側
+const DAY = (() => { const d = new Date(NOW + 9 * 3600000 + 3 * 86400000); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; })();
+const at = (h) => jst(DAY.y, DAY.m, DAY.d, h);
 
 // 1. ledger の間に取り込み（台帳は空）→ 完了した回
 d1.run("UPDATE booking_meta SET truth = 'ledger' WHERE id = 1");
@@ -30,7 +37,7 @@ ok('RW0 取り込みが完了', /完了/.test(ex), ex);
 d1.run("UPDATE booking_meta SET truth = 'd1', changed_at = ? WHERE id = 1", Date.now());
 
 const w = makeWorld({ d1 });
-shift(w.st, 'tcalB', at(3, 7), at(3, 23));
+shift(w.st, 'tcalB', at(7), at(23));
 //   照合の世界：S3 の世界の台帳・振替権・キャンセルの記録・B1 の予定をそのまま見る
 function gasOf(mut) {
   const toEv = (calId) => w.st.live(calId).map((e) => ev({ id: e.id, title: e.title, desc: e.desc, s: e.s, e: e.e, tags: e.tags }));
@@ -41,7 +48,7 @@ function gasOf(mut) {
 function reconcile(mut) { const g = gasOf(mut); const out = g.ctx.lbResvReconcile({}); return { out, last: g.ctx._LB_RESV_LAST }; }
 
 // RW1
-const r = w.ctx._lbReserveCoreImpl(cust, { trainerId: 'B', startISO: iso(at(3, 10)) }, 'line');
+const r = w.ctx._lbReserveCoreImpl(cust, { trainerId: 'B', startISO: iso(at(10)) }, 'line');
 ok('RW1-0 d1 で予約できた（Worker の行）', r.success === true && d1.q('SELECT origin FROM bookings WHERE reservation_id = ?', r.reservationId)[0].origin === 'worker', JSON.stringify(r));
 const c1 = reconcile();
 ok('RW1-1 ★Worker が作った予約も照合で一致に数える（ok=1）', c1.last.ok === 1 && /match=1/.test(c1.out) && !/missing_in_d1=[1-9]/.test(c1.out), c1.out);
